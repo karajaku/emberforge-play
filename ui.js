@@ -459,7 +459,8 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     // A strike of the forest scene is one event among others still playing: its command ends no sound or motion (M1-d).
     if (!(automaticGuard && HuntWatch.active)) {
       Feedback.clear(true); // the forge hammer may stay raised and strike again (FP1 §9.3)
-      GameSound.stop();
+      // The third timing input is already sounding; committing its result must not cut it off.
+      if (!(action === "affixUse" && EmberScene.host?.dataset.timing === "sending")) GameSound.stop();
     }
     const goldBefore = state.gold;
     const breaksBefore = state.breaks;
@@ -1981,7 +1982,10 @@ function animate(now) {
         delta = now - (actor ? Number(actor.dataset.attackAt ?? -1e6) : animationStart);
       let index = 0;
       if (motionEnabled()) {
-        if(canvas.closest('#emberStage[data-timing]')) {
+        if(canvas.closest('#emberStage[data-timing]') ||
+          (canvas.closest('#emberStage[data-ember-result="true"]') &&
+            now-Number(canvas.dataset.emberStrikeAt ?? -1e6)>=0 &&
+            now-Number(canvas.dataset.emberStrikeAt ?? -1e6)<480)) {
           const strikeDelta=now-Number(canvas.dataset.emberStrikeAt ?? -1e6);
           index=strikeDelta>=0&&strikeDelta<480?6+Math.floor(strikeDelta/80):0;
         } else if (equipment)

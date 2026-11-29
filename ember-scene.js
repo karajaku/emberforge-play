@@ -11,6 +11,7 @@ const EmberScene = (() => {
     timingFrame = 0,
     sending = false,
     marks = [],
+    finalStrikeAt = null,
     homeN = 0,
     windowBlurred = false;
   const related = (key) => /^(blade(?:Armor)?(?:Work|Final|Lining)|soul:|craft$|final$)/.test(key);
@@ -425,6 +426,10 @@ const EmberScene = (() => {
         : "");
     if (p.result && receipt?.outcome === "destroyed") host.classList.add("ember-result-destroyed");
     else host.classList.remove("ember-result-destroyed");
+    if (p.result && Number.isFinite(receipt?.strikeAt) && performance.now() - receipt.strikeAt < 480) {
+      const canvas = host.querySelector(".ember-scene-gear canvas");
+      if (canvas) canvas.dataset.emberStrikeAt = String(receipt.strikeAt);
+    }
     const selected = host.querySelector('.ember-scene-tray [aria-pressed="true"]');
     selected?.scrollIntoView({ block: "nearest", inline: "nearest" });
     if (p.result && receipt?.timingMarks?.length) {
@@ -443,6 +448,8 @@ const EmberScene = (() => {
   }
   function hide() {
     cancelTiming();
+    finalStrikeAt = null;
+    if (receipt) receipt.strikeAt = null;
     if (host) host.hidden = true;
     el("screen").inert = false;
     active = false;
@@ -459,7 +466,8 @@ const EmberScene = (() => {
     return true;
   }
   function result(r, arg) {
-    receipt = { ...r, id: arg.id, n: arg.n, timingMarks: [...marks] };
+    receipt = { ...r, id: arg.id, n: arg.n, timingMarks: [...marks], strikeAt: finalStrikeAt };
+    finalStrikeAt = null;
   }
   function focus() {
     (
@@ -561,6 +569,7 @@ const EmberScene = (() => {
     }
     if (!active) showModal("affix:item:" + arg.id + "|" + arg.n);
     marks = [];
+    finalStrikeAt = null;
     detail = "";
     timing = EmberTiming.create({ ...arg }, performance.now());
     syncTimingPause();
@@ -599,6 +608,7 @@ const EmberScene = (() => {
     if (!timing || sending) return;
     const result = timing.stop(performance.now());
     if (!result) return;
+    sound("forge-tap", 0, true);
     marks = result.marks;
     const canvas = host.querySelector(".ember-scene-gear canvas");
     if (canvas) canvas.dataset.emberStrikeAt = String(performance.now());
@@ -611,6 +621,7 @@ const EmberScene = (() => {
         );
     }
     if (result.complete) {
+      finalStrikeAt = performance.now();
       const request = result.request;
       cancelTiming();
       sending = true;
