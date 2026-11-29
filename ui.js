@@ -584,7 +584,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
       (["sell", "rebirth", "restart", "guild", "fuse", "raid"].includes(action) && result.ok)
     )
       modal = "";
-    if (result.battle && !["manualTowerStep","fastTowerStep"].includes(action)) {
+    if (result.battle && !["manualTowerStep","fastTowerStep","startTower","towerMode","resumeTower"].includes(action)) {
       battle = { ...result.battle, start: performance.now(), message: result.message };
       modal = "battle";
     }
@@ -1021,7 +1021,7 @@ function modalDataContent() {
     case "towerRun":
       return ["고속 등반 결과", towerRunView(s)];
     case "towerRewards":
-      return ["무한의 탑 보물상자",desc("우리 게임 적용: 승리 시 40%로 상자를 얻습니다. 1~10층 나무, 11~40층은 상자 획득 시 나무 90%·강철 10%, 41~80층 강철, 81~120층 황금, 121층부터 고대입니다. 개봉 시 꽝 30%를 포함합니다. 원본에서 확인하지 못한 확률은 로컬 설계입니다.")];
+      return ["무한의 탑 보물상자",desc("우리 게임 적용: 승리 시 40%로 상자를 얻습니다. 1~10층 나무, 11~40층은 상자 획득 시 나무 90%·강철 10%, 41~80층 강철, 81~120층 황금, 121층부터 고대입니다. 나무·강철 상자 꽝 15%, 황금·고대 상자 꽝 30%입니다. 원본에서 확인하지 못한 확률은 로컬 설계입니다.")];
     case "treasure":
       return ["상자 개봉", chestReceipt(s.lastChest) +
         (s.chests.length ? chestButton(s.chests[0]) : "") + '<button class="primary" data-close>확인</button>'];
@@ -1802,7 +1802,7 @@ document.addEventListener("click", (e) => {
     if (d.act === "openTowerBatch") {
       return act("openTowerBatch", {tier:towerChestTier, count:towerBatchSize, firstId:d.firstId});
     }
-    if (d.act === "startTower") return act("startTower",towerStartMode);
+    if (d.act === "startTower") { b.disabled=true; return act("startTower",{mode:towerStartMode,expectedSerial:Number(d.towerSerial)}); }
   if (d.act === "resell") {
       b.disabled = true;
       return act("resell", { id: el("saleItem").value, count: el("saleCount").valueAsNumber });
@@ -1997,7 +1997,7 @@ function updateTowerChestNumbers() {
   if(button) {button.textContent=actual+"개 열기";button.disabled=!actual;button.dataset.firstId=state.chests.find(c=>c.source==="tower"&&c.tier===towerChestTier)?.id||"";}
   document.querySelectorAll('[data-tower-tier]').forEach(b=>{const i=Number(b.dataset.towerTier);b.querySelector('small').textContent=fmt(counts[i]||0)+"개"+(i>3?" · 탑 드랍 없음":"");});
 }
-// A separate clock preserves fast mode's 250 ms pace without speeding other systems.
+// The core clocks visible automatic phases; fast mode drains bounded calculation chunks.
 let towerTickPending=false;
 setInterval(() => {
   if(document.hidden || !ready || storageError || towerTickPending || !state.towerRun || state.towerRun.paused || state.towerRun.mode==="manual" || Date.now()<state.towerRun.nextAt) return;
@@ -2006,6 +2006,7 @@ setInterval(() => {
     const result=Game.perform(state,"fastTowerStep");
     if(!result.ok) return;
     save();
+    if(state.towerRun?.mode === "fast") return;
     if(current()==="tower") {
       if(towerScreen==="chests") updateTowerChestNumbers();
       else if(!document.querySelector(".tower-rules[open]")) render();

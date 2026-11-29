@@ -124,6 +124,9 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.towerSerial !== undefined || state?.towerFragments !== undefined ||
+        state?.towerRun?.liveRule || state?.lastTowerRun?.liveRule ||
+        (Array.isArray(state?.chests) && state.chests.some(c => c?.towerLootVersion >= 2))) return 17;
     if (state?.towerRun?.mode !== undefined || state?.lastTowerRun?.mode !== undefined ||
         state?.lastChest?.openedCount !== undefined || (Array.isArray(state?.chests) && state.chests.some(c => c?.towerLootVersion !== undefined))) return 16;
     if (state?.monsterHunt !== undefined) return 15;
@@ -481,7 +484,26 @@ const SaveStore = (() => {
       if (name in data && !shape(data[name], defaults[name])) throw fault("corrupt");
     for (const name of ["hunt", "dive", "autoMine", "lastAutoMine", "towerRun", "lastTowerRun", "guild", "lastChest", "lastHunt", "inheritedRecipe"])
       if (data[name] != null && !object(data[name])) throw fault("corrupt");
+    const validFragments = a => Array.isArray(a) && a.length === 3 && a.every(n => Number.isSafeInteger(n) && n >= 0);
+    if (data.towerFragments !== undefined && !validFragments(data.towerFragments)) throw fault("corrupt");
+    if (data.towerSerial !== undefined && (!Number.isSafeInteger(data.towerSerial) || data.towerSerial < 1)) throw fault("corrupt");
     for (const run of [data.towerRun, data.lastTowerRun]) {
+      if (run?.liveRule > 1) throw fault("future");
+      if (run?.liveRule !== undefined) {
+        if (run.liveRule !== 1 || !Number.isInteger(run.seed) || run.seed < 0 || run.seed > 0xffffffff ||
+            !Number.isSafeInteger(run.startFloor) || run.startFloor < 1 || !Number.isSafeInteger(run.cleared) || run.cleared < 0) throw fault("corrupt");
+        if (run.fastLoot !== undefined && (run !== data.towerRun || run.mode !== "fast" || run.paused ||
+            !Array.isArray(run.fastLoot) || !Array.isArray(run.chests) || run.fastLoot.length !== run.chests.length ||
+            run.fastLoot.some((c, i) => !c || c.id !== run.chests[i] || c.source !== "tower" || c.towerLootVersion !== 2))) throw fault("corrupt");
+        const c = run.combat;
+        if (c && (run !== data.towerRun || c.floor !== data.tower || c.fight?.f !== c.floor ||
+            !["start","attack","counter"].includes(c.phase) || !Number.isSafeInteger(c.turn) || c.turn < 0 ||
+            !Number.isSafeInteger(c.fight.turns) || c.turn > c.fight.turns ||
+            ![c.playerHp,c.enemyHp,c.maxHp,c.enemyMax,c.damage,c.taken,c.healed].every(n => Number.isFinite(n) && n >= 0) ||
+            c.playerHp > c.maxHp || c.enemyHp > c.enemyMax ||
+            (c.frames !== null && (!Array.isArray(c.frames) || c.frames.length !== c.fight.turns ||
+              c.frames.some(f => !f || ![f.damage,f.taken,f.healed].every(n => Number.isFinite(n) && n >= 0)))))) throw fault("corrupt");
+      }
       if (run?.chestCounts !== undefined && (!Array.isArray(run.chestCounts) || run.chestCounts.length !== 4 ||
           !run.chestCounts.every(n => Number.isSafeInteger(n) && n >= 0) || !Array.isArray(run.chests) ||
           run.chestCounts.reduce((sum, n) => sum + n, 0) !== run.chests.length)) throw fault("corrupt");
@@ -564,19 +586,21 @@ const SaveStore = (() => {
         !validEntry(h.id) || h.id !== data.hunting.lastStart.id || h.rank !== data.hunting.lastStart.rank ||
         h.ticketSource !== data.hunting.lastStart.source || h.request !== data.hunting.serial)) throw fault("corrupt");
     const entries = new Set(h?.materialRule ? [h.id] : []), ids = new Set();
-    for (const c of [...(data.chests || []), ...(data.lastChest ? [data.lastChest] : [])]) {
+    for (const c of [...(data.chests || []), ...(data.towerRun?.fastLoot || []), ...(data.lastChest ? [data.lastChest] : [])]) {
       if (!object(c)) throw fault("corrupt");
-      if (c.towerLootVersion > 1) throw fault("future");
+      if (c.towerLootVersion > 2) throw fault("future");
       if (c.towerLootVersion !== undefined) {
         const reward = game.towerRewards[c.tier];
         const lowSteel = c.tier === 1 && c.rank >= 11 && c.rank <= 40;
-        if (c.towerLootVersion !== 1 || c.source !== "tower" || typeof c.id !== "string" || !c.id ||
+        const fragments = c.towerLootVersion === 2 ? c.fragments : [0,0,0];
+        if ((c.towerLootVersion === 1 && c.fragments !== undefined) || !validFragments(fragments) || fragments.some((n, i) => n > 0 && (c.tier > 1 || (c.tier === 1 && i !== 1)))) throw fault("corrupt");
+        if (![1,2].includes(c.towerLootVersion) || c.source !== "tower" || typeof c.id !== "string" || !c.id ||
             !Number.isInteger(c.tier) || !Number.isSafeInteger(c.rank) || c.rank < 1 ||
             (!reward || (reward !== game.towerReward(c.rank) && !lowSteel)) || !Array.isArray(c.charms) || c.charms.length !== 3 ||
             ![...c.charms, c.scrolls, c.stones].every(n => n === 0 || n === 1) ||
             !Number.isSafeInteger(c.gold) || (c.gold !== 0 && (c.gold < reward.minGold || c.gold > reward.maxGold)) ||
             c.base !== c.gold || c.shards !== 0 || c.extra !== 0 || c.counter !== 0 ||
-            c.charms.reduce((a,b) => a+b, Number(c.gold > 0) + c.scrolls + c.stones) > 1) throw fault("corrupt");
+            c.charms.reduce((a,b) => a+b, Number(c.gold > 0) + c.scrolls + c.stones + fragments.reduce((a,b) => a+b, 0)) > 1) throw fault("corrupt");
       }
       if (c.huntLoot !== undefined && !validHuntLoot(c, outfit)) throw fault("corrupt");
       if (modernHunt(c.huntLoot) && (!hasMonsters || !validEntry(c.huntLoot.entryId) ||

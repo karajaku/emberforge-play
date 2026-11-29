@@ -150,7 +150,8 @@ const InventoryView = (() => {
     stack("shards", "별의 파편", s.shards, icon("sparkles"), "별의 제단에서 장비를 각성하거나 대표 유물을 강화합니다.",
       go("altar", "별의 제단으로", "action") + openBtn("relicWorkshop", "유물 강화"));
     stack("fiber", "숲결 섬유", s.forestFiber, icon("trees"), "방어구의 숲 방호 안감을 제작하고 보강합니다.", openBtn("bladeArmorLining","안감 제작"));
-    stack("tickets", "탑 입장권", s.tickets, icon("ticket"), "도전의 탑 등반에 사용합니다.", go("tower", "도전의 탑으로", "action"));
+    (s.towerFragments || [0,0,0]).forEach((count,i)=>stack("tower-fragment-"+i,["희미한","반짝이는","찬란한"][i]+" 탑 파편",count,icon("gem"),"탑 상자에서 얻은 "+["희미","반짝","찬란"][i]+" 등급 파편입니다. 사용처는 아직 없습니다.",go("tower","탑으로","action"),["희미","반짝","찬란"][i]+" 등급"));
+    stack("tickets", "탑 입장권", s.tickets, icon("ticket"), "무한의 탑 1층에서 새 등반을 시작할 때 1장을 사용합니다. 2층 이상 이어가기는 무료입니다.", go("tower", "도전의 탑으로", "action"));
     stack("stones", "전설 제련석", s.stones, icon("gem"), "베이스 IV 무기의 초월 합성에 사용합니다.", openBtn("fusion", "합성 재료 보기"));
     stack("marks", "길드 징표", s.marks, icon("castle"), "개인 길드 창설에 사용합니다.", openBtn("guild", "길드 열기"));
     stack("clues", "단조 단서", s.forgeClues, icon("book-open"), "단조 수첩에서 집중 강화와 최고점 복구에 사용합니다.", forgeButton("weapon", "대장간으로"));

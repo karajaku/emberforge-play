@@ -132,7 +132,9 @@ const Game = (() => {
   const towerChestKinds = [...towerRewards.map(row => row.name), "심연의 상자", "심해 유물 상자", "고대 유물 상자"];
   const towerBatchSizes = [1, 10, 50, 100, 1000];
   const towerModes = ["manual", "auto", "fast"];
-  const towerInterval = mode => mode === "auto" ? 1000 : 250;
+  const towerPhaseMs = 700;
+  const fastTowerChunk = 64;
+  const fragmentNames = ["희미한 파편", "반짝이는 파편", "찬란한 파편"];
   function towerChestCounts(s) {
     const counts = towerChestKinds.map(() => 0);
     for (const c of s.chests) if (c.source === "tower" && counts[c.tier] !== undefined) counts[c.tier]++;
@@ -817,9 +819,13 @@ const Game = (() => {
     if (source === "tower") {
       const reward = rank >= 11 && rank <= 40 && int(1, 100) <= 10 ? towerRewards[1] : towerReward(rank);
       const roll = int(1, 100);
+      const tier = towerRewards.indexOf(reward);
+      const fragments = [0, 0, 0];
+      if (tier <= 1 && roll >= 16 && roll <= 30)
+        fragments[tier === 1 ? 1 : roll <= 23 ? 0 : roll <= 28 ? 1 : 2] = 1;
       const gold = roll > 30 && roll <= 75 ? int(reward.minGold, reward.maxGold) : 0;
       if (roll > 75 && roll <= 97) charms[roll <= 87 ? 0 : roll <= 94 ? 1 : 2]++;
-      return { id, source, rank, tier: towerRewards.indexOf(reward), name: reward.name, towerLootVersion: 1,
+      return { id, source, rank, tier, name: reward.name, towerLootVersion: 2, fragments,
         gold, base: gold, extra: 0, counter: 0, shards: 0, charms, scrolls: Number(roll === 98 || roll === 99),
         stones: Number(roll === 100) };
     }
@@ -831,8 +837,11 @@ const Game = (() => {
     if (tier === 2) charms[int(0, 2)]++;
     return { id, source, rank, tier, base, counter, extra, gold: base + counter + extra, shards, charms, scrolls: 0 };
   }
-  function towerDrop(s, floor, int) {
-    return int(1, 100) <= 40 ? awardChest(s, "tower", floor, 0, 0, int) : null;
+  function towerDrop(s, floor, int, inventory = s.chests) {
+    if (int(1, 100) > 40) return null;
+    const chest = rollChest(s, "tower", floor, 0, 0, int);
+    inventory.push(chest);
+    return chest;
   }
   // Credits a chest's contents. The fiber balance is checked before anything changes.
   function creditChest(s, c) {
@@ -844,7 +853,13 @@ const Game = (() => {
     s.gold += c.gold;
     s.shards += c.shards;
     s.scrolls += c.scrolls;
-    if (c.source === "tower") s.stones += c.stones ?? 0;
+    if (c.source === "tower") {
+      s.stones += c.stones ?? 0;
+      if (c.fragments?.some(Boolean)) {
+        s.towerFragments ||= [0, 0, 0];
+        c.fragments.forEach((n, i) => { s.towerFragments[i] += n; });
+      }
+    }
     c.charms.forEach((amount, i) => { s.charms[i] += amount; });
     s.lastChest = c;
     return { ok: true };
@@ -854,17 +869,19 @@ const Game = (() => {
     const receipt = { ...(selected.length === 1 ? selected[0] : { source: "tower", rank: selected[0].rank,
       tier: selected.reduce((highest, c) => Math.max(highest, c.tier), 0) }), name: selected.length === 1 ? selected[0].name : "등반 상자 " + selected.length + "개",
       rankEnd: selected.at(-1).rank, openedCount: selected.length, emptyCount: 0, legacyCount: 0,
-      gold: 0, shards: 0, scrolls: 0, stones: 0, charms: [0, 0, 0] };
+      gold: 0, shards: 0, scrolls: 0, stones: 0, charms: [0, 0, 0], fragments: [0, 0, 0] };
     delete receipt.towerLootVersion;
     for (const c of selected) {
       for (const key of ["gold", "shards", "scrolls", "stones"]) receipt[key] += c[key] ?? 0;
       c.charms.forEach((n, i) => { receipt.charms[i] += n; });
+      c.fragments?.forEach((n, i) => { receipt.fragments[i] += n; });
       if (!c.towerLootVersion) receipt.legacyCount++;
-      if (!c.gold && !c.shards && !c.scrolls && !c.stones && !c.charms.some(Boolean)) receipt.emptyCount++;
+      if (!c.gold && !c.shards && !c.scrolls && !c.stones && !c.charms.some(Boolean) && !c.fragments?.some(Boolean)) receipt.emptyCount++;
     }
     const fits = (balance, gain) => Number.isSafeInteger(balance + gain) && gain >= 0;
     if (!["gold", "shards", "scrolls", "stones"].every(k => fits(s[k], receipt[k])) ||
-        !receipt.charms.every((n, i) => fits(s.charms[i], n))) return { ok: false, message: "보유 한도로 인해 상자를 보관합니다." };
+        !receipt.charms.every((n, i) => fits(s.charms[i], n)) ||
+        !receipt.fragments.every((n, i) => fits(s.towerFragments?.[i] ?? 0, n))) return { ok: false, message: "보유 한도로 인해 상자를 보관합니다." };
     creditChest(s, receipt);
     const opened = new Set(selected.map(c => c.id));
     s.chests = s.chests.filter(c => !opened.has(c.id));
@@ -1026,7 +1043,7 @@ const Game = (() => {
       ...(elementKit ? {fieldKit:elementKit,rank:Math.max(1,s.bladeForge.cleared)}:{}) };
   }
   // Tower floors and the guild target use the forest's actual turn resolver, including affix procs.
-  function bladeDuel(attributes, enemyHp, enemyAttack, turnLimit, random, enemyKey = "charge") {
+  function bladeDuel(attributes, enemyHp, enemyAttack, turnLimit, random, enemyKey = "charge", frames) {
     const h = {
       bladeCombat: attributes.bladeCombat,fieldKit:attributes.fieldKit,rank:attributes.rank,
       hp: attributes.hp,
@@ -1056,6 +1073,7 @@ const Game = (() => {
         enemySkillState: m.enemySkillState,
         momentum: m.momentum,
       });
+      if (frames) frames.push({ damage: m.damage, taken: m.taken, healed: m.healed || 0, critical: !!m.critical });
       h.enemyHp -= m.damage;
       h.hp = Math.min(h.maxHp, h.hp - m.taken + m.healed);
       h.waveTurn++;
@@ -1063,11 +1081,11 @@ const Game = (() => {
     }
     return { turns, win: h.enemyHp === 0, timedOut: h.hp > 0 && h.enemyHp > 0, damage: enemyHp - h.enemyHp };
   }
-  function towerBattle(f, tr, attributes, random=Math.random) {
+  function towerBattle(f, tr, attributes, random=Math.random, frames) {
     if (attributes.bladeCombat) {
       const hp=Math.round((tr?65:40)+f*(tr?10:6)), atk=Math.round((tr?11:8)+f*(tr?.7:.45));
       return {f,hp:attributes.hp,attack:attributes.attack,enemyHp:hp,enemyAtk:atk,tr,
-        ...bladeDuel(attributes,hp,atk,tr?20:60,random,["charge","bind","crush","dust"][(f-1)%4])};
+        ...bladeDuel(attributes,hp,atk,tr?20:60,random,["charge","bind","crush","dust"][(f-1)%4],frames)};
     }
     const { attack, hp } = attributes;
     const enemyHp = Math.round((tr ? 66 : 36) * Math.pow(1.09, Math.min(f, 120)) + (f - 1) * (tr ? 650 : 55));
@@ -1079,6 +1097,81 @@ const Game = (() => {
     const turns = Math.min(attacksToWin, attacksToLose, turnLimit);
     const timedOut = !win && attacksToLose > turnLimit;
     return { f, hp, attack, enemyHp, enemyAtk, win, tr, turns, timedOut };
+  }
+  // Persist the stream between actions so pacing and a reload cannot change a run's rolls.
+  function towerRandom(run) {
+    return () => {
+      run.seed = (run.seed + 0x6d2b79f5) >>> 0;
+      let n = Math.imul(run.seed ^ run.seed >>> 15, run.seed | 1);
+      n ^= n + Math.imul(n ^ n >>> 7, n | 61);
+      return ((n ^ n >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function beginTowerCombat(s, run) {
+    const frames = run.attributes.bladeCombat ? [] : null;
+    const fight = towerBattle(s.tower, false, run.attributes, towerRandom(run), frames);
+    run.combat = { floor: s.tower, turn: 0, phase: "start", playerHp: fight.hp, maxHp: fight.hp,
+      enemyHp: fight.enemyHp, enemyMax: fight.enemyHp, damage: 0, taken: 0, healed: 0, critical: false, fight, frames };
+  }
+  function resolveTowerFloor(s, run, fight, t) {
+    run.combat = null;
+    run.battle = fight;
+    if (!fight.win) {
+      if (run.fastLoot) {
+        for (const c of run.fastLoot) s.chests.push(c);
+        delete run.fastLoot;
+      }
+      finishTowerRun(s, "defeat", t);
+      s.tower = 1;
+      return;
+    }
+    const rng = towerRandom(run);
+    const int = (a, b) => a + Math.floor(rng() * (b - a + 1));
+    const chest = towerDrop(s, s.tower, int, run.fastLoot || s.chests);
+    fight.chestName = chest?.name ?? null;
+    if (chest) {
+      run.chests.push(chest.id);
+      if (run.chestCounts) run.chestCounts[chest.tier]++;
+    }
+    run.cleared++;
+    s.tower++;
+  }
+  function beginFastTower(s, run, t) {
+    Object.assign(run, { mode: "fast", paused: false, startFloor: s.tower, cleared: 0, chests: [], chestCounts: [0, 0, 0, 0] });
+    return runFastTower(s, run, t);
+  }
+  function runFastTower(s, run, t) {
+    run.fastLoot ||= [];
+    for (let i = 0; i < fastTowerChunk; i++) {
+      const fight = run.combat?.fight || towerBattle(s.tower, false, run.attributes, towerRandom(run));
+      resolveTowerFloor(s, run, fight, t);
+      if (!fight.win) return { ok: true, kind: "loss", battle: fight };
+    }
+    run.nextAt = 0;
+    return { ok: true, kind: "info" };
+  }
+  function advanceTowerCombat(s, run, t) {
+    run.nextAt = t + towerPhaseMs;
+    if (!run.combat) {
+      beginTowerCombat(s, run);
+      return;
+    }
+    const c = run.combat;
+    if (c.phase === "attack" && (c.enemyHp > 0 || c.healed || c.taken)) {
+      c.phase = "counter";
+      c.playerHp = Math.max(0, Math.min(c.maxHp, c.playerHp - c.taken + c.healed));
+    } else if (c.turn === c.fight.turns) {
+      resolveTowerFloor(s, run, c.fight, t);
+    } else {
+      const frame = c.frames?.[c.turn];
+      c.turn++;
+      c.phase = "attack";
+      c.damage = frame?.damage ?? Math.min(c.enemyHp, c.fight.attack);
+      c.enemyHp = Math.max(0, c.enemyHp - c.damage);
+      c.taken = frame?.taken ?? (c.enemyHp ? Math.min(c.playerHp, c.fight.enemyAtk) : 0);
+      c.healed = frame?.healed || 0;
+      c.critical = !!frame?.critical;
+    }
   }
   function finishTowerRun(s, reason, t) {
     s.lastTowerRun = { ...s.towerRun, reason, finished: t };
@@ -2345,55 +2438,65 @@ const Game = (() => {
       }
       case "startTower":
       case "fastTower": {
-        const mode = act === "fastTower" ? "fast" : arg;
+        const mode = act === "fastTower" ? "fast" : (arg?.mode ?? arg);
         if (!towerModes.includes(mode) || s.towerRun) return fail("등반 방식을 확인하세요.");
-        if (!s.tickets) return fail("입장권이 필요합니다.");
-        s.tickets--;
-        s.towerRun = { startFloor: s.tower, cleared: 0, chests: [], chestCounts: [0, 0, 0, 0], mode, paused: false,
-          attributes: bladeAttributes(s), nextAt: t + towerInterval(mode), started: t, battle: null };
-        return success("등반 시작 · 입장권 1장 사용");
+        if (arg?.expectedSerial !== undefined && arg.expectedSerial !== (s.towerSerial || 0))
+          return fail("이미 처리한 등반입니다.");
+        if (s.tower === 1 && !s.tickets) return fail("1층 새 등반에는 입장권이 필요합니다.");
+        const paid = s.tower === 1;
+        if (paid) s.tickets--;
+        s.towerSerial = (s.towerSerial || 0) + 1;
+        const run = s.towerRun = { id: s.created + "-tower-" + s.towerSerial, liveRule: 1,
+          startFloor: s.tower, cleared: 0, chests: [], chestCounts: [0, 0, 0, 0], mode, paused: false,
+          seed: Math.floor(random() * 4294967296) >>> 0, attributes: bladeAttributes(s),
+          nextAt: t + towerPhaseMs, started: t, battle: null, combat: null };
+        if (mode === "fast") return runFastTower(s, run, t);
+        if (mode === "auto") beginTowerCombat(s, run);
+        return success(paid ? "1층 새 등반 · 입장권 1장 사용" : s.tower + "층 이어가기 · 무료");
       }
       case "towerMode":
       case "pauseTower":
-      case "resumeTower": {
-        const run = s.towerRun;
-        if (!run) return fail("진행 중인 등반이 없습니다.");
-        if (act === "towerMode") {
-          if (!towerModes.includes(arg) || arg === (run.mode || "fast")) return fail("등반 방식을 확인하세요.");
-          run.mode = arg;
-        } else {
-          if (Boolean(run.paused) === (act === "pauseTower")) return fail("");
-          run.paused = act === "pauseTower";
-        }
-        run.mode ||= "fast";
-        run.nextAt = t + towerInterval(run.mode);
-        return success(act === "towerMode" ? "등반 방식 변경" : run.paused ? "등반 일시정지" : "등반 재개");
-      }
+      case "resumeTower":
       case "manualTowerStep":
       case "fastTowerStep": {
         const run = s.towerRun;
-        if (!run || run.paused || (run.mode === "manual") !== (act === "manualTowerStep") ||
-            (act !== "manualTowerStep" && t < run.nextAt)) return fail("");
-        const fight = towerBattle(s.tower, false, run.attributes, random);
-        run.battle = fight;
-        run.nextAt = t + towerInterval(run.mode);
-        if (fight.win) {
-          const chest = towerDrop(s, s.tower, int);
-          fight.chestName = chest?.name ?? null;
-          if (chest) {
-            run.chests.push(chest.id);
-            if (run.chestCounts) run.chestCounts[chest.tier]++;
-          }
-          run.cleared++;
-          s.tower++;
-        } else {
-          finishTowerRun(s, "defeat", t);
-          s.tower = 1;
+        if (!run) return fail("진행 중인 등반이 없습니다.");
+        // A v2.7 run has already paid its entrance fee and owns all earlier drops.
+        if (!run.liveRule) {
+          run.liveRule = 1;
+          run.mode ||= "fast";
+          run.seed = Math.floor(random() * 4294967296) >>> 0;
         }
-        return { ok: true, kind: fight.win ? "win" : "loss", battle: fight };
+        if (run.fastLoot && act !== "fastTowerStep") return fail("고속 등반 정산 중입니다.");
+        if (act === "towerMode") {
+          if (!towerModes.includes(arg) || arg === run.mode) return fail("등반 방식을 확인하세요.");
+          run.mode = arg;
+          if (arg === "fast") return beginFastTower(s, run, t);
+          if (arg === "auto" && !run.paused && !run.combat) beginTowerCombat(s, run);
+        } else if (act === "pauseTower" || act === "resumeTower") {
+          if (Boolean(run.paused) === (act === "pauseTower")) return fail("");
+          run.paused = act === "pauseTower";
+          run.combat = null;
+          if (!run.paused && run.mode === "fast") return beginFastTower(s, run, t);
+          if (!run.paused && run.mode === "auto") beginTowerCombat(s, run);
+        } else {
+          if (run.paused || (run.mode === "manual") !== (act === "manualTowerStep") ||
+              (act !== "manualTowerStep" && t < run.nextAt)) return fail("");
+          if (run.mode === "fast") return run.fastLoot ? runFastTower(s, run, t) : beginFastTower(s, run, t);
+          if (run.mode === "auto") {
+            advanceTowerCombat(s, run, t);
+            return { ok: true, kind: s.towerRun ? "info" : "loss" };
+          }
+          const fight = run.combat?.fight || towerBattle(s.tower, false, run.attributes, towerRandom(run));
+          resolveTowerFloor(s, run, fight, t);
+          return { ok: true, kind: fight.win ? "win" : "loss", battle: fight };
+        }
+        run.nextAt = t + towerPhaseMs;
+        return success(act === "towerMode" ? "등반 방식 변경" : run.paused ? "등반 일시정지" : "등반 재개");
       }
       case "stopTower":
-        if (!s.towerRun) return fail("진행 중인 등반이 없습니다.");
+        if (!s.towerRun || s.towerRun.fastLoot) return fail("종료할 수 있는 등반이 없습니다.");
+        s.towerRun.combat = null;
         finishTowerRun(s, "stopped", t);
         return success("등반 종료 · 현재 층과 획득한 상자를 보존합니다.");
       case "openTowerBatch":
@@ -2417,8 +2520,8 @@ const Game = (() => {
         if (tr && (trial.choices.length || trial.done))
           return fail("보상을 선택하거나 처음부터 도전하세요.");
         if (!tr && s.towerRun) return fail("고속 등반을 먼저 마치세요.");
-        if (!tr && !s.tickets) return fail("입장권이 필요합니다. 오늘의 출석 보상을 확인하세요.");
-        if (!tr) s.tickets--;
+        if (!tr && s.tower === 1 && !s.tickets) return fail("입장권이 필요합니다. 오늘의 출석 보상을 확인하세요.");
+        if (!tr && s.tower === 1) s.tickets--;
         const f = tr ? trial.floor : s.tower;
         const fight = towerBattle(f, tr, bladeAttributes(s, tr),random);
         const { win, turns, timedOut } = fight;
@@ -2610,7 +2713,7 @@ const Game = (() => {
     mining,
     towerReward,
     towerRewards,
-    towerChestKinds, towerBatchSizes, towerChestCounts,
+    towerChestKinds, towerBatchSizes, towerChestCounts, fragmentNames,
     huntMove,
     orders,
     bladeStage,

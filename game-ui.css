@@ -720,7 +720,7 @@ body.ui-game:has(#shade:not([hidden])) #modalBody #toast { visibility:visible; }
 .tower-floor { font-size:25px; font-weight:bold; }
 .tower-climb-display canvas { width:180px; height:180px; image-rendering:pixelated; object-fit:contain; }
 .tower-climb-display b { font-size:19px; color:#ffe4a4; }
-.tower-climb-display span { font-size:13px; }
+.tower-climb-display>span { font-size:13px; }
 .tower-climb-controls,.tower-opening-controls { flex:none; display:flex; flex-direction:column; gap:6px; text-align:center; }
 .tower-climb-controls .actions { margin:0; display:flex; gap:6px; }
 .tower-climb-controls .actions button { flex:1; }
@@ -748,7 +748,7 @@ body.ui-game:has(#shade:not([hidden])) #modalBody #toast { visibility:visible; }
  .tower-climb-display { min-height:95px; }
  .tower-climb-display canvas { width:105px;height:105px; }
  .tower-climb-display b { font-size:15px; }
- .tower-climb-display span {font-size:11px;}
+ .tower-climb-display>span {font-size:11px;}
  .tower-floor {font-size:19px;}
  .tower-chest-display { min-height:115px; gap:1px; }
  .tower-chest-display>.chest-art { width:80px;height:80px; }
@@ -770,3 +770,52 @@ body.ui-game:has(#shade:not([hidden])) #modalBody #toast { visibility:visible; }
  .tower-climb-display canvas {flex:none;width:72px;height:72px;}
  .tower-climb-display {min-height:0;}
 }
+/* TCR-3a: actual automatic battle phases in the tower scene. */
+.tower-live-combat {position:relative;display:flex;flex-direction:column;align-items:center;width:100%;min-height:260px;justify-content:center;gap:4px;}
+.tower-live-health {width:min(86%,260px);font-size:12px;display:grid;grid-template-columns:auto 1fr;gap:2px 8px;text-align:left;}
+.tower-live-health>span {text-align:right;}
+.tower-live-bar {grid-column:1/-1;height:8px;background:#231a18;box-shadow:0 0 0 1px #c4a26c;overflow:hidden;}
+.tower-live-bar i {display:block;height:100%;background:#dc674c;}
+.player-health .tower-live-bar i {background:#81c497;}
+.tower-live-phase {font-size:12px;color:#ffe4a4;}
+.tower-live-combat .tower-live-hit {position:absolute;font-size:23px;font-weight:bold;color:#fff4cc;text-shadow:2px 2px #572215,0 0 4px #000;}
+.tower-live-hit.enemy-hit {top:38%;right:16%;}
+.tower-live-hit.player-hit {bottom:30px;left:8%;}
+.tower-live-heal {font-size:12px;color:#94e1b1;}
+.tower-climb-display.has-live-combat {justify-content:center;min-height:0;}
+.tower-climb-display.has-live-combat>b {font-size:14px;}
+.tower-opening-result small {flex-basis:100%;}
+.tower-calculating {gap:10px;}
+@media (max-height:620px) {
+ .tower-live-combat {min-height:145px;gap:2px;}
+ .tower-live-combat canvas {width:62px;height:62px;}
+ .tower-live-health {font-size:10px;line-height:1.1;}
+ .tower-live-bar {height:5px;}
+ .tower-live-phase {font-size:10px;}
+ .tower-live-combat .tower-live-hit {font-size:17px;}
+ .tower-live-hit.enemy-hit {top:30%;right:13%;}
+ .tower-live-hit.player-hit {bottom:28px;left:6%;}
+ .tower-opening-result:has(small) {max-height:100px;}
+}
+@keyframes tower-enemy-hit { 30% {transform:translateX(5px);} 65% {transform:translateX(-3px);} }
+@keyframes tower-enemy-attack { 45% {transform:scale(1.12) translateY(5px);} }
+body[data-motion="on"] .tower-live-combat.phase-attack:has(.enemy-hit) canvas {animation:tower-enemy-hit .28s steps(3,end);}
+body[data-motion="on"] .tower-live-combat.phase-counter:has(.player-hit) canvas {animation:tower-enemy-attack .32s steps(4,end);}
+@media(max-height:620px) {
+ .tower-live-combat {min-height:138px;}
+ .tower-chest-display:has(.tower-opening-result small)>.chest-art {width:48px;height:48px;}
+}
+
+.tower-live-health>b {font-size:12px;}
+.tower-opening-result {box-sizing:border-box;width:100%;flex-shrink:0;}
+.tower-opening-result span {font-size:12px;white-space:normal;}
+.tower-fragment-balance {font-size:11px;line-height:1.15;text-align:center;max-width:100%;}
+@media(max-height:620px) {
+ .tower-live-health>b {font-size:10px;}
+ .tower-live-combat {min-height:0;flex:1;}
+ .tower-climb-display.has-live-combat {justify-content:flex-start;padding-top:4px;}
+ .tower-opening-result {max-height:74px;}
+ .tower-chest-display:has(.tower-fragment-balance)>.chest-art {width:40px;height:40px;}
+}
+
+.tower-opening-result {text-align:center;}
