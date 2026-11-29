@@ -65,23 +65,28 @@ const BladeView = (() => {
     return AffixView.options(item);
   }
 
-  function info(s, item, equip = "") {
+  function info(s, item, equip = "", extra = {}) {
     const b = rules(), profile = b.weaponProfile(item);
-    return GearGradeView.detail(item) + GearCompareView.detail(Game.compareGear(s,item,"blade"), "blade") + equip +
-      line("무기 종류", profile.name) +
-      line("무기 특성", escapeHtml(profile.trait) + (profile.trait2 ? "<br>" + escapeHtml(profile.trait2) : "")) +
-      (item.base ? line("재질 특성", escapeHtml(b.bases[item.base].trait)) : "") +
-      line("획득", item.base ? "숲 " + item.rank + "단계" : "대장간 지급") +
-      line("+20 완성 공격력", fmt(b.attack(item, 20))) + slots(item);
+    return EquipmentTooltip.render(s,item,"blade",{
+      art:artwork(item),
+      traits:desc(escapeHtml(profile.trait) + (profile.trait2 ? "<br>" + escapeHtml(profile.trait2) : "")) +
+        (item.base ? desc(escapeHtml(b.bases[item.base].trait)) : ""),
+      details:GearGradeView.detail(item) + line("획득",item.base ? "숲 " + item.rank + "단계" : "대장간 지급") +
+        line("+20 완성 공격력",fmt(b.attack(item,20))) + (extra.details || ""),
+      actions:equip, status:extra.status, warnings:extra.warnings,
+    });
   }
   function itemDetail(s, item) {
     const b = rules(), on = b.current(s).id === item.id;
     const g=Game.endgame.info(s), deployed=g.deployed.includes(item.id);
-    const field = item.level >= 13 ? line("배치 수익",fmt(b.income(item)) + " G / 분") +
+    const field = item.level >= 13 ?
       (deployed ? btn("bladeRecall","배치 회수",item.id) : !on ? btn("bladeDeploy","사냥터 배치",item.id,"action",g.deployed.length >= (g.unlocked.land?2:1) || item.id===s.hunt?.bladeId || !!item.soulChoice) : "") : "";
     const equip = on ? "" : btn("bladeEquip","이 무기 장착",item.id,"primary",deployed);
-    return info(s,item,equip) + AffixView.link(item.id) + field + soulActions(s,item) + (on ? openBtn("bladeCraft","옵션 제작","primary") :
-      openBtn("bladeSalvage-" + item.id, "분해 · 각인석 회수","action",deployed || item.id===s.hunt?.bladeId || !!item.soulChoice)) + (s.hunt && !on ? desc("새 장착 무기는 다음 사냥에 적용됩니다.") : "");
+    const actions = equip + AffixView.link(item.id) + field + soulActions(s,item) + (on ? openBtn("bladeCraft","옵션 제작","primary") :
+      openBtn("bladeSalvage-" + item.id, "분해 · 각인석 회수","action",deployed || item.id===s.hunt?.bladeId || !!item.soulChoice));
+    return info(s,item,actions,{status:deployed ? "사냥터 배치 중" : on ? "착용 중" : "미착용",
+      details:item.level >= 13 ? line("배치 수익",fmt(b.income(item)) + " G / 분") : "",
+      warnings:s.hunt && !on ? desc("새 장착 무기는 다음 사냥에 적용됩니다.") : ""});
   }
   function soulActions(s,item) {
     const g=Game.endgame.info(s), deployed=g.deployed.includes(item.id);
@@ -128,13 +133,12 @@ const BladeView = (() => {
   }
   function armorDetail(s, item) {
     const b=rules(), current=b.currentArmor(s), equipped=item.id===current.id;
-    return GearGradeView.detail(item) + GearCompareView.detail(Game.compareGear(s,item,"chest"), "chest") +
-      (equipped ? "" : btn("bladeArmorEquip","이 방어구 장착",item.id,"primary")) +
-      line("획득", item.base ? "숲 "+item.rank+"단계" : "대장간 지급") +
-      line("착용 방어력 합계", fmt(b.armorStats(s,item).armorRating)) +
-      desc("방어력은 약한 타격일수록 받는 피해를 더 높은 비율로 줄입니다.") + slots(item) + soulActions(s,item) + (equipped ? openBtn("bladeArmorCraft","옵션 제작","primary") :
-        openBtn("bladeArmorSalvage-"+item.id,"분해 · 각인석 회수","action",item.id===s.hunt?.armorId || !!item.soulChoice)) +
-      (s.hunt && !equipped ? desc("새 방어구는 다음 사냥에 적용됩니다.") : "");
+    return EquipmentTooltip.render(s,item,"chest",{art:artwork(item),
+      details:GearGradeView.detail(item) + line("획득",item.base ? "숲 "+item.rank+"단계" : "대장간 지급") +
+        line("착용 방어력 합계",fmt(b.armorStats(s,item).armorRating)) + desc("방어력은 약한 타격일수록 받는 피해를 더 높은 비율로 줄입니다."),
+      actions:(equipped ? "" : btn("bladeArmorEquip","이 방어구 장착",item.id,"primary")) + soulActions(s,item) +
+        (equipped ? openBtn("bladeArmorCraft","옵션 제작","primary") : openBtn("bladeArmorSalvage-"+item.id,"분해 · 각인석 회수","action",item.id===s.hunt?.armorId || !!item.soulChoice)),
+      warnings:s.hunt && !equipped ? desc("새 방어구는 다음 사냥에 적용됩니다.") : ""});
   }
   function armorModal(s, key) {
     const b=rules(), item=b.currentArmor(s), list=b.armors(s);

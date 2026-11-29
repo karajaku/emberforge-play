@@ -124,39 +124,41 @@ const OutfitView = (() => {
     const targets = preferred ? kinds.filter(slot => slot.key === preferred) : kinds;
     const q = api().quote(item);
     const comparison = Game.compareGear(s,item,"outfit",preferred);
-    let body = '<div class="bag-detail-art">' + art(item.kind) + '</div>' + GearGradeView.detail(item);
-    if (current) body += GearCompareView.detail(comparison, "outfit", api().preview(s,item,current.key));
-    else {
+    let details = GearGradeView.detail(item), actions = "";
+    if (!current) {
       const ordered = [...targets].sort((a,b) => Number(b.key === comparison.slot) - Number(a.key === comparison.slot));
       for (const slot of ordered) {
         const match = slot.key === comparison.slot ? comparison : Game.compareGear(s,item,"outfit",slot.key);
-        body += GearCompareView.detail(match,"outfit",api().preview(s,item,slot.key));
+        let comparisonDetails = GearCompareView.detail(match,"outfit",api().preview(s,item,slot.key));
         const armor = match.rows.find(stat => stat.key === "armorRating");
-        if (armor) body += line("착용 방어력 합계",fmt(Game.blades.armorStats(s).armorRating + armor.delta));
-        body += btn("outfitEquip", slot.name + (match.current ? " 교체" : " 착용"), slot.key + ":" + item.id, "primary");
+        if (armor) comparisonDetails += line("착용 방어력 합계",fmt(Game.blades.armorStats(s).armorRating + armor.delta));
+        actions += '<section class="equipment-target" data-slot="' + slot.key + '">' +
+          EquipmentTooltip.fold(comparisonDetails,slot.name + " 비교·상세") +
+          btn("outfitEquip",slot.name + (match.current ? " 교체" : " 착용"),slot.key + ":" + item.id,"primary") + '</section>';
       }
     }
-    body += line("장비 상태",current ? current.name + " 착용" : "미착용") +
-      line("획득", "숲 " + item.rank + "단계");
+    details += line("획득", "숲 " + item.rank + "단계");
     const region = [1,6,11,16].find(rank => api().preferredElement(rank) === item.element);
     if (region) {
       const area = Game.trail.region(region);
       const kind = area.pack.find(kind => api().profile(region,kind)[item.element] < 0);
-      if (kind) body += line("유리한 사냥터",area.name + " · " + Game.trail.enemy(region,kind).name);
+      if (kind) details += line("유리한 사냥터",area.name + " · " + Game.trail.enemy(region,kind).name);
     }
     if (current) {
       // A level that can reset the item is struck only at the forge, where the odds, notice and result are shown.
-      body += item.level >= 20 ? line("재련","최고 단계 +20") : q.destroy > 0 ?
+      actions += item.level >= 20 ? line("재련","최고 단계 +20") : q.destroy > 0 ?
         line("재련 +" + (item.level + 1), "성공 " + pct(q.success) + ' · <b data-tone="down">파괴 ' + pct(q.destroy) + '</b>') +
           '<button class="primary" data-forge-item="' + item.id + '">' + icon("hammer") + '대장간에서 강화</button>' :
         btn("outfitForge","재련 +" + (item.level + 1) + " · " + fmt(q.cost) + " G · 성공 " + pct(q.success),
           item.id,"primary",s.gold < q.cost);
-      body += btn("outfitUnequip", current.name + " 해제", current.key + ":" + item.id);
+      actions += btn("outfitUnequip", current.name + " 해제", current.key + ":" + item.id);
     }
-    if (s.hunt) body += desc("착용과 재련으로 바뀐 능력치는 다음 사냥부터 적용됩니다.");
-    if (!current) body += openBtn("outfit:salvage:" + item.id, "분해");
-    body += AffixView.options(item) + AffixView.link(item.id) + openBtn("outfit:slots","착용 장비로");
-    return [label(item), body, Game.blades.itemRarity(item)];
+    if (!current) actions += openBtn("outfit:salvage:" + item.id, "분해");
+    actions += AffixView.link(item.id) + openBtn("outfit:slots","착용 장비로");
+    return [label(item),EquipmentTooltip.render(s,item,"outfit",{comparison,art:art(item.kind),
+      status:current ? current.name + " 착용" : "미착용",details,actions,
+      totals:current ? api().preview(s,item,current.key) : [],comparisonInActions:!current,
+      warnings:s.hunt ? desc("착용과 재련으로 바뀐 능력치는 다음 사냥부터 적용됩니다.") : ""}),Game.blades.itemRarity(item)];
   }
   function enemyInfo(rank,kind,build) {
     const profile = api().profile(rank,kind);

@@ -85,8 +85,7 @@ const InventoryView = (() => {
       art: gearPortrait(g, type), status,
       detail() {
         const weapon = type === "weapon", journey = Game.isJourneyGear(s, g);
-        let info = GearGradeView.detail(g) + GearCompareView.detail(comparison, weapon ? "legacyWeapon" : "legacyArmor") +
-          line("장비 상태", status || "보관 중");
+        let info = GearGradeView.detail(g);
         const craft = craftSummary(g);
         if (craft) info += line("제작", escapeHtml(craft));
         if (journey && weapon) info += line("이력", "기록 중인 검");
@@ -108,7 +107,9 @@ const InventoryView = (() => {
           }
           if (!journey) actions += openBtn("sell-" + type, g.level >= 1 ? "판매" : "판매 조건");
         }
-        return info + (journey && weapon ? AffixView.options({...g,promotionGrade:g.grade}) + AffixView.link("j:"+g.recordId) : "") + actions;
+        return EquipmentTooltip.render(s,journey && weapon ? {...g,promotionGrade:g.grade} : g,weapon ? "legacyWeapon" : "legacyArmor",{
+          comparison,art:gearPortrait(g,type),status:status || "보관 중",details:info,
+          actions:(journey && weapon ? AffixView.link("j:"+g.recordId) : "") + actions});
       },
     };
   }
@@ -253,8 +254,9 @@ const InventoryView = (() => {
   function menu(s, key) {
     const item = entries(s).find(item => item.key === key);
     if (!item) return ["아이템", desc("이미 사용했거나 옮긴 아이템입니다.")];
+    const detail = item.detail();
     return [item.name + (item.group === "gear" ? " " + item.mark : ""),
-      '<div class="bag-detail-art" aria-hidden="true">' + item.art + '</div>' + item.detail(), item.rarity];
+      (detail.includes('class="equipment-tooltip"') ? "" : '<div class="bag-detail-art" aria-hidden="true">' + item.art + '</div>') + detail, item.rarity];
   }
   return { view, menu };
 })();

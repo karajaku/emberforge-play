@@ -1,0 +1,110 @@
+/* ET1: only explicit equipment details use this tooltip surface. */
+#shade.equipment-sheet { align-items:center; padding:8px; }
+#shade.equipment-sheet .dialog {
+  --text:#ddd9cf; --muted:#aaa69d; --gold:#ffda79; --mint:#9fe0bd;
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto;
+  width:min(470px,100%); max-height:calc(100dvh - 16px); min-height:0;
+  padding:0; overflow:hidden; color:var(--text); background:#090c0e;
+  border:1px solid #8e7952; border-radius:5px; box-shadow:0 12px 55px #000c;
+}
+#shade.equipment-sheet .dialog-head {
+  position:relative; inset:auto; margin:0; padding:11px 48px; min-height:64px;
+  justify-content:center; text-align:center; background:#242720;
+  border:0 solid transparent; border-image:var(--control-plate) 28 fill / 7px stretch;
+}
+#shade.equipment-sheet #modalTitle {
+  margin:0; font-size:19px; line-height:1.3; text-align:center;
+  color:#eee6d4; text-shadow:0 2px 2px #000; overflow-wrap:anywhere;
+}
+#shade.equipment-sheet .dialog-head .round {
+  position:absolute; right:5px; top:50%; transform:translateY(-50%);
+  width:44px; height:44px; min-width:44px; min-height:44px; padding:0;
+  border-radius:5px; font-size:24px;
+}
+#shade.equipment-sheet #modalBody {
+  grid-row:2; padding:10px 12px 14px; overflow:auto; overscroll-behavior:contain;
+  min-height:0; min-width:0; scrollbar-color:#76694c #101311;
+}
+#shade.equipment-sheet .bag-sheet-close {
+  grid-row:3; display:flex; align-items:center; justify-content:center; gap:6px;
+  width:100%; min-height:48px; margin:0; color:#fff1d0; background:#292b23;
+  border:0 solid transparent; border-image:var(--control-plate) 28 fill / 7px stretch;
+  border-radius:0; box-shadow:none; font:700 15px var(--sans);
+}
+#shade.equipment-sheet .bag-sheet-close[hidden] { display:none; }
+#shade.equipment-sheet .bag-sheet-close::before { display:none; }
+#shade.equipment-sheet :is(.gear-grade,#modalTitle)[data-rarity="magic"] { --rarity-ink:#a3dcff; }
+#shade.equipment-sheet :is(.gear-grade,#modalTitle)[data-rarity="rare"] { --rarity-ink:#ffda79; }
+#shade.equipment-sheet #modalTitle[data-rarity] { color:var(--rarity-ink); }
+.equipment-tooltip { min-width:0; text-align:center; line-height:1.55; font-variant-numeric:tabular-nums; }
+#shade.equipment-sheet .equipment-art { width:56px; height:56px; margin:0 auto 4px; }
+#shade.equipment-sheet .equipment-art :is(.gear-portrait,.outfit-art) { width:56px; height:56px; }
+.equipment-meta { color:#aaa69d; font-size:12px; margin-bottom:7px; }
+.equipment-stats { padding:0 4px 7px; }
+#shade.equipment-sheet .equipment-stat { margin:2px 0; color:#b8b5ad; font-size:14px; }
+.equipment-stat > span::after { content:":"; }
+.equipment-stat > b { color:#eee9df; font-weight:600; }
+.equipment-effects,.equipment-affixes { position:relative; padding:10px 0 8px; }
+.equipment-effects::before,.equipment-affixes::before {
+  content:""; position:absolute; top:0; left:20%; right:20%; height:1px;
+  background:linear-gradient(90deg,transparent,#9b8143,transparent);
+}
+#shade.equipment-sheet .equipment-effects p { margin:3px 0; color:#c6b18b; font-size:13px; line-height:1.5; }
+#shade.equipment-sheet .equipment-effects .equipment-unique { color:#e1ac7b; }
+.equipment-affix {
+  display:grid; grid-template-columns:32px minmax(0,1fr) 32px;
+  gap:3px; align-items:start; margin:5px 0;
+}
+.equipment-affix-marker { text-align:left; color:#f29994; font-size:12px; line-height:1.8; }
+.equipment-affix[data-side="S"] .equipment-affix-marker { color:#8ec4f6; }
+.equipment-affix-text { min-width:0; color:#aaa9ff; font-size:14px; overflow-wrap:anywhere; }
+.equipment-affix-text b { font-weight:500; white-space:nowrap; }
+.equipment-affix-text small { display:block; font-size:11px; line-height:1.45; color:#bebcde; }
+.equipment-affix-text .equipment-option-note { color:#a49d88; }
+.equipment-summary { display:flex; justify-content:center; align-items:baseline; flex-wrap:wrap; gap:5px 14px; padding:9px 0; border-top:1px solid #51472e; }
+#shade.equipment-sheet .equipment-summary .gear-score { color:#e7dfcb; font-size:14px; }
+#shade.equipment-sheet .equipment-summary .gear-score[data-tone="up"] { color:#a1edbd; }
+#shade.equipment-sheet .equipment-summary .gear-score[data-tone="down"] { color:#ffaaa5; }
+#shade.equipment-sheet [data-tone="up"] { color:#a1edbd; }
+#shade.equipment-sheet [data-tone="down"] { color:#ffaaa5; }
+#shade.equipment-sheet [data-tone="same"] { color:#d6cfbd; }
+.equipment-status { color:#b6b29d; font-size:12px; }
+#shade.equipment-sheet .equipment-warning { color:#ffc18e; font-size:13px; margin:5px 0 9px; }
+#shade.equipment-sheet .equipment-tooltip > .desc { font-size:12px; color:#e5c78f; }
+.equipment-details { margin:7px 0; text-align:left; }
+.equipment-details > summary {
+  display:flex; align-items:center; justify-content:center; min-height:44px;
+  padding:7px 10px; cursor:pointer; color:#c6baa0; background:#20251f;
+  border:1px solid #746444; border-radius:5px; font-size:13px;
+}
+.equipment-details > summary::before { content:"▸"; margin-right:7px; font-size:11px; }
+.equipment-details[open] > summary::before { content:"▾"; }
+.equipment-details-body { padding:8px 0 3px; overflow-wrap:anywhere; }
+#shade.equipment-sheet .equipment-details :is(.line,.gear-comparison) { color:#d6d0c1; }
+#shade.equipment-sheet .equipment-details .line { font-size:12px; padding:5px 0; }
+#shade.equipment-sheet .equipment-details .line > span { color:#b5ac99; }
+#shade.equipment-sheet .equipment-details .line > strong { color:#d9d2c0; }
+#shade.equipment-sheet .equipment-details :is(p,.desc,.gear-equal) { color:#c0b7a4; }
+#shade.equipment-sheet .equipment-details .gear-baseline { flex-wrap:wrap; font-size:12px; }
+#shade.equipment-sheet .gear-comparison table { font-size:11px; }
+#shade.equipment-sheet .gear-comparison :is(th,td) { padding:5px 2px; }
+#shade.equipment-sheet .gear-comparison :is(thead,.gear-worn-stats thead) { color:#c7bb9f; background:#24291f; border-color:#6b5d3d; }
+#shade.equipment-sheet .gear-item-stats tbody tr:first-child { background:#25251c; }
+#shade.equipment-sheet .gear-comparison td { white-space:normal; }
+#shade.equipment-sheet .gear-comparison th:first-child { width:44%; }
+.equipment-actions { display:grid; gap:7px; margin-top:10px; }
+#shade.equipment-sheet .equipment-actions button { width:100%; min-height:44px; margin:0; }
+#shade.equipment-sheet .equipment-actions :is(.primary,.action) { font-size:14px; }
+.equipment-target { display:grid; gap:4px; }
+.equipment-target .equipment-details { margin:0; }
+#shade.equipment-sheet :is(button,summary):focus-visible { outline:2px solid #ffe398; outline-offset:2px; }
+#shade.equipment-sheet #modalBody > button { width:100%; min-height:44px; }
+#shade.equipment-sheet :is(.forge-risk-detail,.artisan-permit-detail) { color:#e9d4af; background:#29241c; }
+@media (max-width:350px) {
+  #shade.equipment-sheet #modalBody { padding-inline:9px; }
+  #shade.equipment-sheet #modalTitle { font-size:17px; }
+  .equipment-affix { grid-template-columns:27px minmax(0,1fr) 27px; gap:2px; }
+  .equipment-affix-text { font-size:13px; }
+  #shade.equipment-sheet .equipment-stat { font-size:13px; }
+  #shade.equipment-sheet .gear-comparison table { font-size:10px; }
+}

@@ -289,6 +289,8 @@ const AffixView = (() => {
     EmberScene.result(r, arg);
   }
   return {
+    meanings,
+    uniqueEffects,
     options,
     units,
     marker,

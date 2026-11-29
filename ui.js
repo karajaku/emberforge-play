@@ -1400,12 +1400,16 @@ function displayModal() {
   EmberScene.hide();
   cancelForgePress();
   const selectedSale = el("saleItem")?.value;
+  const previousEquipment = el("modalBody").querySelector(".equipment-tooltip");
+  const previousEquipmentKey = !el("shade").hidden && previousEquipment ? previousEquipment.dataset.type + ":" + previousEquipment.dataset.itemId : "";
   const [title, html, rarity] = modalData();
   document.body.dataset.storyMotion = motionEnabled() ? "on" : "off";
   el("shade").dataset.modal = modal;
+  const equipmentItem = html.includes('class="equipment-tooltip"');
+  el("shade").classList.toggle("equipment-sheet", equipmentItem);
   const bagItem = current() === "bag" && (modal.startsWith("inventory-") || modal.startsWith("outfit:item:"));
   el("shade").classList.toggle("bag-item-sheet", bagItem);
-  el("shade").querySelector(".bag-sheet-close").hidden = !bagItem;
+  el("shade").querySelector(".bag-sheet-close").hidden = !bagItem && !equipmentItem;
   const titleNode = el("modalTitle");
   titleNode.textContent = title;
   if (GearGradeView.emphasized(rarity)) titleNode.dataset.rarity = rarity.key;
@@ -1424,6 +1428,12 @@ function displayModal() {
     updateSaleQuote(true);
   }
   el("shade").hidden = false;
+  const nextEquipment = el("modalBody").querySelector(".equipment-tooltip");
+  if (nextEquipment && previousEquipmentKey !== nextEquipment.dataset.type + ":" + nextEquipment.dataset.itemId) {
+    el("modalBody").scrollTop = 0;
+    el("shade").scrollTop = 0;
+    el("shade").querySelector(".dialog").scrollTop = 0;
+  }
   EmberView.afterRender();
   if(modal.startsWith("affix:")) {
     el("shade").scrollTop = 0;
