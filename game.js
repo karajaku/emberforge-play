@@ -646,7 +646,7 @@ const Game = (() => {
     return enhancementChances(s, g).success;
   }
   function enhancementProtection(s, g) {
-    const active = s.enabled.map((on, i) => on && s.charms[i] > 0);
+    const active = economy.activeGuards(s);
     const swordWard = g === s.weapon && (g.seal?.escort || craft.wards(g) > 0);
     return { active, drop: active[0] || active[2] || swordWard, destroy: active[1] || active[2] || swordWard };
   }
@@ -1665,12 +1665,7 @@ const Game = (() => {
           s.scrolls--;
           if (!s.scrolls) s.scrollOn = false;
         }
-        guards.forEach((v, i) => {
-          if (v) {
-            s.charms[i]--;
-            if (!s.charms[i]) s.enabled[i] = false;
-          }
-        });
+        economy.consumeGuards(s, guards);
         const enhancementRoll = random() * 100;
         if (enhancementRoll < chances.success) {
           const previousStage = bladeStage(g);

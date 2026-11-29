@@ -99,7 +99,7 @@ const GameUI = (() => {
       }
       if (Game.affixList && (!archiveBlade || gear === "weapon")) {
         const q = ForgeItemView.shown;
-        const id = archiveBlade && gear === "weapon" ? "j:"+s.weapon.recordId : q?.id;
+        const id = archiveBlade ? (gear === "weapon" && state.weapon.recordId ? "j:"+state.weapon.recordId : null) : q?.id;
         const craft = rail.querySelector('[data-open="bladeCraft"],[data-open="bladeArmorCraft"],[data-go="forge/craft"]') || (q && !q.wornSlot ? rail.querySelector('[data-open="bladeCollection"],[data-open="bladeArmorCollection"],[data-open="outfit:slots"]') : null);
         const html = id ? AffixView.link(id,"옵션 제작") : openBtn("affix:list",icon("anvil")+"옵션 제작");
         if(craft && ["bladeCraft","bladeArmorCraft"].includes(craft.dataset.open)) {

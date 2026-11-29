@@ -95,6 +95,15 @@ const ForgeItemView = (() => {
       '>' + controlArt("hammer") + '강화<small>' + fee + '</small></button>';
   }
   const oddsText = q => "성공 " + pct(q.success) + " · 유지 " + pct(q.hold) + " · 하락 " + pct(q.drop || 0) + " · 파괴 " + pct(q.destroy);
+  function guardButton(s) {
+    const equipped = Game.blessings.flatMap((name, i) =>
+      s.enabled[i] && s.charms[i] > 0 ? [name + " " + fmt(s.charms[i]) + "개"] : []);
+    const label = equipped.length ? "가호 켬" : "가호";
+    const summary = equipped.length ? "장착 중 · " + equipped.join(", ") : "미장착";
+    return '<button type="button" class="forge-guard-button" data-open="forgeGuards" aria-haspopup="dialog" aria-label="강화 가호 · ' +
+      summary + '" title="' + summary + '"' + (equipped.length ? ' data-equipped' : '') + '>' +
+      icon("shield") + '<span>' + label + '</span></button>';
+  }
   // All ordinary equipment shares the same four-result quote; promotion retains its own meter.
   function odds(q) {
     const growth=q.type === "blade" && q.item.level >= 20 && Game.weaponGrowth?.(state,q.id);
@@ -104,7 +113,7 @@ const ForgeItemView = (() => {
       [['success',q.success],['hold',q.hold],['drop',q.drop || 0],['destroy',q.destroy]].map(([key,value]) =>
         value > 0 ? '<i class="odds-' + key + '" style="width:' + pct(value) + '"></i>' : '').join('') + '</div>';
     return bar + '<span class="forge-four-odds"><span>성공 ' + pct(q.success) + ' · 유지 ' + pct(q.hold) +
-      '</span><span' + ((q.drop || q.destroy) ? ' class="forge-loss-odds"' : '') + '>하락 ' + pct(q.drop || 0) + ' · 파괴 ' + pct(q.destroy) + '</span></span>';
+      '</span><span' + ((q.drop || q.destroy) ? ' class="forge-loss-odds"' : '') + '>하락 ' + pct(q.drop || 0) + ' · 파괴 ' + pct(q.destroy) + '</span></span>' + (q.enhanceBlocked ? '' : guardButton(state));
   }
 
   function hold(outcome, before, after) {
@@ -118,6 +127,8 @@ const ForgeItemView = (() => {
   // Ways past this level with no destroy roll, each with what a failure costs.
   function safePaths(q) {
     const {paths} = q.risk, rows = [];
+    if (state.charms[1]) rows.push(["대장장이의 가호", "장착하면 파괴 방지 · 강화 시도당 1개"]);
+    if (state.charms[2]) rows.push(["신의 가호", "장착하면 강화비 무료 · 하락과 파괴 방지 · 강화 시도당 1개"]);
     if (paths.permit) rows.push(["장인의 보증", "이 강화 1회 성공 보장 · 파괴 없음 · 1회 소모"]);
     const choices = paths.breakthrough.length ? Breakthrough.choices(q.item, Game.price) : [];
     for (const {key, count, fee} of choices) {
@@ -155,13 +166,13 @@ const ForgeItemView = (() => {
     const breakthrough = paths.breakthrough.length ?
       openBtn(q.type === "chest" ? "bladeArmorFinal" : "bladeFinal", icon("hammer") + "돌파 방식 선택", "action") : "";
     const permit = paths.permit ?
-      '<button class="action" data-forge-preview="permit">성공 보장 사용 · ' + fmt(q.cost) + ' G</button>' : "";
+      '<button class="action" data-forge-preview="permit">성공 보장 사용 · ' + fmt(q.baseCost) + ' G</button>' : "";
     return '<section class="forge-risk-detail" aria-label="강화 파괴">' +
       line("강화 파괴", '<b data-tone="down">이번 강화 파괴 ' + pct(q.destroy) + '</b>') + resetNote(q) + rebuildLine(q) + desc("참고 비용은 하락과 추가 파괴를 제외한 단순합이며 실제 평균 복구 비용이 아닙니다.") +
       line("이번 강화", '<span class="forge-detail-odds">성공 ' + pct(q.success) + ' · 유지 ' + pct(q.hold) + '<br>하락 ' + pct(q.drop || 0) + ' · 파괴 ' + pct(q.destroy) + '</span>') +
       (rows.length ? '<h3>파괴 없는 경로</h3>' + pathList(rows) + breakthrough + permit :
         '<p class="forge-risk-none"><b>파괴 없는 경로 없음</b> ' + noPathReason[paths.reason] + '</p>') + huntingNote(q) +
-      '<details class="forge-risk-table"><summary>단계별 일반 강화 확률</summary><table class="loot-table"><thead><tr><th>단계</th><th>성공</th><th>유지</th><th>하락</th><th>파괴</th></tr></thead><tbody>' +
+      '<details class="forge-risk-table"><summary>가호 미장착 시 단계별 강화 확률</summary><table class="loot-table"><thead><tr><th>단계</th><th>성공</th><th>유지</th><th>하락</th><th>파괴</th></tr></thead><tbody>' +
       table.join("") + '</tbody></table>' +
       '</details></section>';
   }
@@ -387,17 +398,17 @@ const ForgeItemView = (() => {
     const q = pending;
     if(key==='forgeItem:permit'&&q){
       const eligible=q.permitApplies&&q.permitId;
-      const enough=state.gold>=q.cost;
+      const enough=state.gold>=q.baseCost;
       if(!eligible)return ['장인의 보증 사용 조건',line('선택 장비',GearGradeView.colored(q.item,itemName(q)))+
         desc(q.enhanceBlocked||'일반 +3~+18 무기·흉갑 중 성공률 100% 미만인 적격 장비만 사용할 수 있습니다. 공정·마지막 돌파는 제외됩니다.')+
         desc('보증은 소모되지 않습니다. 대장간에서 다른 적격 장비를 선택해 상세를 확인하세요.')+'<button class="action" data-close>닫기</button>'];
       return ['장인의 보증 사용',line('선택 장비',GearGradeView.colored(q.item,itemName(q)))+
         line('강화 결과','+'+q.item.level+' → +'+(q.item.level+1)+' · 성공 보장')+
         (q.risk?line('일반 강화','성공 '+pct(q.success)+' · <b data-tone="down">파괴 '+pct(q.destroy)+'</b>'):'')+
-        line('정상 강화비',fmt(q.cost)+' G'+(!enough?' · 골드 부족':''))+
-        desc('장인의 보증 1회를 사용합니다. 일반 강화의 골드 비용은 그대로 냅니다.'+(q.risk?' 보증으로 강화하면 파괴 판정이 없습니다.':''))+
+        line('정상 강화비',fmt(q.baseCost)+' G'+(!enough?' · 골드 부족':''))+
+        desc('장인의 보증 1회를 사용합니다. 가호는 보관하고 정상 강화비를 냅니다.'+(q.risk?' 보증으로 강화하면 파괴 판정이 없습니다.':''))+
         '<div class="forge-dialog-actions"><button class="action" data-close>취소</button><button class="primary" data-forge-action="forgeItemEnhance" data-forge-permit'+
-        (!eligible||!enough?' disabled':'')+'>성공 보장 사용<small>'+fmt(q.cost)+' G · 보증 1회 소모</small></button></div>'];
+        (!eligible||!enough?' disabled':'')+'>성공 보장 사용<small>'+fmt(q.baseCost)+' G · 보증 1회 소모</small></button></div>'];
     }
     if (key === "forgeItem:equip" && q) {
       const baseline = Game.compareGear(state,q.item,"outfit").slot;
@@ -467,7 +478,7 @@ const ForgeItemView = (() => {
     // A usable permit is offered inside the risk block; otherwise it keeps its place at the end.
     if(s.artisanCache?.status==='claimed'&&!q.risk?.paths.permit)
       body+='<section class="artisan-permit-detail"><b>장인의 보증 1회 보유</b><p>정상 골드 비용을 내고 적격 일반 강화 한 번의 성공을 보장합니다.</p>'+
-        '<button class="action" data-forge-preview="permit">'+(q.permitApplies?'성공 보장 사용 · '+fmt(q.cost)+' G':'보증 사용 조건')+'</button></section>';
+        '<button class="action" data-forge-preview="permit">'+(q.permitApplies?'성공 보장 사용 · '+fmt(q.baseCost)+' G':'보증 사용 조건')+'</button></section>';
     return [content[0],body,...content.slice(2)];
   }
   // The first dangerous hammer stays in the forge scene. It never pays or strikes.

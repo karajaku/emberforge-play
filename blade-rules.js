@@ -384,20 +384,23 @@ const BladeRules = (() => {
   function reward(s,h,rng) {
     return rewardText(rollReward(s,h,rng));
   }
-  function enhance(s, item, quote, itemName, rng, pay) {
+  function enhance(s, item, base, itemName, rng, pay, useGuards = true) {
     if (item.finalTrial) return {ok:false, message:"진행 중인 마지막 돌파를 먼저 마치세요."};
     if (item.level >= 20) return {ok:false, message:"+20 완성 장비입니다."};
+    const quote = useGuards ? economy.guardedQuote(s, base) : base;
     if (s.gold < quote.cost) return {ok:false, message:"강화 골드가 부족합니다."};
-    const destroy = Math.max(0, Math.min(100 - quote.success, quote.destroy || 0));
-    const drop = Math.max(0, Math.min(100 - quote.success - destroy, quote.drop || 0));
+    const destroy = Math.max(0, Math.min(100 - base.success, base.destroy || 0));
+    const drop = Math.max(0, Math.min(100 - base.success - destroy, base.drop || 0));
     // The player must have seen the one-time notice before any hit that can reset the item.
-    if (destroy > 0 && !riskNoticed(s))
+    if (quote.destroy > 0 && !riskNoticed(s))
       return {ok:false, code:"riskNotice", message:"강화 파괴 안내를 먼저 확인하세요."};
     pay(s, quote.cost);
+    if (useGuards) economy.consumeGuards(s, economy.activeGuards(s));
     const roll = rng() * 100;
     const success = roll < quote.success;
-    if (destroy > 0) s.forgeRisk.attempts++;
+    if (quote.destroy > 0) s.forgeRisk.attempts++;
     if (!success && roll >= 100 - destroy) {
+      if (!quote.destroy) return {ok:true, kind:"info", outcome:"hold", message:itemName + " +" + item.level + " 유지 · 가호로 파괴 방지"};
       const from = item.level;
       item.level = 0;
       delete item.work;
@@ -406,6 +409,7 @@ const BladeRules = (() => {
         message:itemName + " +" + from + " → +0 · 강화 파괴"};
     }
     if (!success && roll >= 100 - destroy - drop) {
+      if (!quote.drop) return {ok:true, kind:"info", outcome:"hold", message:itemName + " +" + item.level + " 유지 · 가호로 하락 방지"};
       const from = item.level;
       item.level = Math.max(0, from - 1);
       return {ok:true, kind:"loss", outcome:"drop", from,

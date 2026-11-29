@@ -11,9 +11,26 @@ const EnhancementEconomy = (() => {
     const success = successes[level], drop = level >= 10 ? 10 : 0, destroy = level >= 11 ? 5 : 0;
     return {cost:costs[level], success, hold:100-success-drop-destroy, drop, destroy};
   }
+  function activeGuards(s) {
+    return s.enabled.map((on, i) => on && s.charms[i] > 0);
+  }
+  function guardedQuote(s, base) {
+    const [spirit, smith, god] = activeGuards(s);
+    const drop = spirit || god ? 0 : base.drop || 0;
+    const destroy = smith || god ? 0 : base.destroy || 0;
+    return {...base, baseCost:base.cost, cost:god ? 0 : base.cost, drop, destroy,
+      hold:100 - base.success - drop - destroy};
+  }
+  function consumeGuards(s, active) {
+    active.forEach((on, i) => {
+      if (!on) return;
+      s.charms[i]--;
+      if (s.charms[i] === 0) s.enabled[i] = false;
+    });
+  }
   function sale(level) {
     return Number.isInteger(level) && level >= 0 && level <= 20 ? sales[level] : 0;
   }
-  return Object.freeze({version,costs,successes,sales,quote,sale});
+  return Object.freeze({version,costs,successes,sales,quote,sale,activeGuards,guardedQuote,consumeGuards});
 })();
 if (typeof module !== "undefined") module.exports = EnhancementEconomy;

@@ -102,16 +102,17 @@ function createForgeItems(blades, outfit, craft, price) {
     const productionCost = standardCost(type, item);
     const value = economy.sale(item.level);
     const ore = type === "outfit" ? outfit.salvageOre(item) : blades.salvageOre(item);
-    const {cost, success, drop, destroy} = enhancementQuote(type, item);
+    const {cost, baseCost, success, drop, destroy, hold} = economy.guardedQuote(s, enhancementQuote(type, item));
     const permitId = s.artisanCache?.status === "claimed" && canUsePermit(s, entry) ? s.artisanCache.id : undefined;
-    const token = JSON.stringify([item, wornSlot, hunting, deployed, cost, success, value, ore, permitId, drop, destroy, economy.version]);
+    const token = JSON.stringify([item, wornSlot, hunting, deployed, cost, success, value, ore, permitId, drop, destroy, economy.version,
+      ...s.charms.map((count, i) => s.enabled[i] ? count : 0)]);
     // Present only while this level can reset the item; a 0% table leaves every screen as it was.
     const risk = destroy > 0 ? {
       rebuildCost: rebuildCost(type, item),
       noticeNeeded: !blades.riskNoticed(s),
       paths: safePaths(type, item, wornSlot, permitId !== undefined, deployed),
     } : null;
-    return {...entry, cost, success, hold:100 - success - drop - destroy, drop, destroy, risk, hunting,
+    return {...entry, cost, baseCost, success, hold, drop, destroy, risk, hunting,
       value, productionCost, ore, enhanceBlocked, disposeBlocked, equipBlocked, equipTargets, token,
       permitId, permitApplies: permitId !== undefined};
   }
@@ -138,12 +139,12 @@ function createForgeItems(blades, outfit, craft, price) {
       if (request.permitId !== undefined) {
         if (!q.permitId || request.permitId !== q.permitId)
           return {ok:false, message:"현재 장비에 사용할 장인의 보증을 다시 확인하세요."};
-        const result = blades.enhance(s, item, { ...q, success: 100, hold: 0, drop: 0, destroy: 0 }, itemName, () => 0, pay);
+        const result = blades.enhance(s, item, { cost:q.baseCost, success:100, drop:0, destroy:0 }, itemName, () => 0, pay, false);
         if (!result.ok) return result;
         s.artisanCache.status = "spent";
         return {...result, message:result.message + " · 장인의 보증 사용", item, type};
       }
-      const result = blades.enhance(s, item, q, itemName, rng, pay);
+      const result = blades.enhance(s, item, enhancementQuote(type, item), itemName, rng, pay);
       return {...result, item, type};
     }
     if (q.disposeBlocked) return {ok:false, message:q.disposeBlocked};

@@ -122,7 +122,7 @@ const BladeView = (() => {
     const available = b.available(item).map(key => [key, b.modDefs[key]]);
     if (item.soulChoice) return SoulView.modal(s,"soul:craft:"+item.id)[1];
     const firstProcess = item.level===7 && Swordcraft.stageIndex(item)===0;
-    const choice = firstProcess ? line("일반 강화 → +8",fmt(b.cost(item))+" G · 성공 "+pct(b.rate(item))) +
+    const choice = firstProcess ? line("일반 강화 → +8",fmt(Game.forgeItems.quote(s,item.id).cost)+" G · 성공 "+pct(b.rate(item))) +
       line((armor ? armorStageNames[0] : Swordcraft.stages[0].title)+" → +"+Swordcraft.stages[0].target,"연마 3회 후 마감") : "";
     return line(armor ? "장착 방어구" : "장착 무기", GearGradeView.colored(item,label(item))) + (armor ? "" : line("한 방", hitLine(item))) + line("베이스 등급",b.baseGradeNames[item.grade]) + line("각인석 / 우두머리 인장",fmt(rack.ore)+"개 / "+fmt(rack.seals || 0)+"개") + choice + processes(s,item) +
       slots(item,true,rack.ore) + (available.length ? btn(prefix(item)+"Etch",icon("sparkles")+"무작위 각인 · 2석","","primary",rack.ore<2) +
@@ -199,7 +199,11 @@ const BladeView = (() => {
     if (key.startsWith("bladeLoot-")) return lootPreview(s, Number(key.slice(10)));
     if (key === "bladeWork") return craftWorkshop({...s,weapon:item},true);
     if (key === "bladeFinal") return finalWorkshop({...s,weapon:item},true);
-    if (key === "bladeInfo") return [label(item), info(s,item)+desc(b.destroyRate(item) > 0 ? "실패하면 강화비를 쓰고 현재 강화를 유지하거나, 파괴 "+pct(b.destroyRate(item))+" 확률로 강화 단계만 +0이 됩니다. 장비는 남습니다." : "실패하면 강화비를 쓰고 현재 강화를 유지합니다.")+openBtn("bladeCraft","옵션 제작"),b.itemRarity(item)];
+    if (key === "bladeInfo") {
+      const q = Game.forgeItems.quote(s,item.id);
+      const terms = item.level < 20 && !q.enhanceBlocked ? line("이번 일반 강화",fmt(q.cost) + " G · 하락 " + pct(q.drop) + " · 파괴 " + pct(q.destroy)) : "";
+      return [label(item),info(s,item,"",{details:terms}) + openBtn("bladeCraft","옵션 제작"),b.itemRarity(item)];
+    }
     if (key === "bladeStyles") return ["검술 선택",styles(s)];
     if (key === "bladeCraft") return ["무기 제작",workshop(s)];
     if (key === "bladeCollection") return ["무기 보관함",collection(s)];

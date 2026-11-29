@@ -466,6 +466,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
       // The third timing input is already sounding; committing its result must not cut it off.
       if (!(action === "affixUse" && EmberScene.host?.dataset.timing === "sending")) GameSound.stop();
     }
+    const heldGuards = heldEnhance ? Game.blades.economy.activeGuards(state) : null;
     const goldBefore = state.gold;
     const breaksBefore = state.breaks;
     const actionLevel = () => {
@@ -550,7 +551,8 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     );
     const retryOutcome = heldEnhance && (forgeOutcome === "hold" || forgeOutcome === "drop");
     const shortOfGold = retryOutcome && state.gold < Game.enhancementCost(state, state[arg]);
-    const repeatStrike = retryOutcome && !shortOfGold;
+    const guardDepleted = retryOutcome && heldGuards.some((on, i) => on && state.charms[i] === 0);
+    const repeatStrike = retryOutcome && !shortOfGold && !guardDepleted;
     if (result.ok && forgeAction) {
       animationStart = performance.now();
       navigator.vibrate?.(result.kind === "win" ? 18 : 36);
@@ -595,6 +597,9 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
       if (modal) {
         // Keep the receipt, keyboard focus and expanded comparisons stable between automatic turns.
         if (!(automaticGuard || repeatGuard) || !HuntLootView.isReader(modal)) displayModal();
+        if (action === "guard" && (modal === "forgeGuards" || modal === "guards")) {
+          el("modalBody").querySelector('[data-act="guard"][data-arg="' + arg + '"]')?.focus({preventScroll:true});
+        }
       } else closeModal(inventoryAction);
     }
     if (result.impact && !stagedHit) showHuntDamage(document.querySelector("#screen .combat-hud"), result.impact, motionEnabled());
@@ -629,7 +634,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
       // The rule's log line ends with the result's name; the notice titles it and says what the item keeps.
       const kept = destroyed && ForgeItemView.keepTag(forgeItemAction ? Game.forgeItems.quote(state,arg.id)?.type : action.startsWith("outfit") ? "outfit" : "blade");
       const text = destroyed ? result.message.replace(/ · 강화 파괴$/, "") + " · " + kept : result.message;
-      notify(text + (shortOfGold ? " · 골드 부족으로 연속 강화 종료" : ""), result.promotion ? "forge-promotion" : forgeOutcome ? "forge-" + forgeOutcome : result.ok ? result.kind : "loss", forgeItemAction, destroyed ? "강화 파괴" : "");
+      notify(text + (guardDepleted ? " · 장착 가호 소진으로 연속 강화 종료" : shortOfGold ? " · 골드 부족으로 연속 강화 종료" : ""), result.promotion ? "forge-promotion" : forgeOutcome ? "forge-" + forgeOutcome : result.ok ? result.kind : "loss", forgeItemAction, destroyed ? "강화 파괴" : "");
     }
     if (result.ok && action !== "temperStart") {
       const stage = document.querySelector("#screen .scene");
@@ -1058,29 +1063,29 @@ function modalDataContent() {
       return swordPromotionView(s);
     case "swordTrait":
       return swordPromotionView(s, true);
-    case "guards":
+    case "forgeGuards":
+    case "guards": {
+      const ordinary = modal === "forgeGuards";
       return [
         "강화 가호",
         desc(
-          "장착한 가호와 주문서는 강화 시도마다 1개씩 소모합니다. 정령과 대장장이 가호는 함께 쓸 수 있습니다.",
+          ordinary ? "일반 강화 1회마다 장착한 가호를 종류별로 1개씩 씁니다. 정령과 대장장이는 함께, 신의 가호는 단독으로 장착합니다." :
+            "장착한 가호와 주문서는 강화 시도마다 1개씩 소모합니다. 정령과 대장장이 가호는 함께 쓸 수 있습니다.",
         ) +
           Game.blessings
             .map((n, i) =>
               row(
                 n + " ×" + s.charms[i],
                 guardLabels[i],
-                btn(
-                  "guard",
-                  s.enabled[i] ? "장착됨" : "장착",
-                  i,
-                  "mini " + (s.enabled[i] ? "active" : ""),
-                  !s.charms[i],
-                ),
+                '<button type="button" class="mini guard-toggle' + (s.enabled[i] ? ' active' : '') +
+                  '" data-act="guard" data-arg="' + i + '" aria-label="' + n + ' ' + (s.enabled[i] ? '장착 해제' : '장착') +
+                  '" aria-pressed="' + s.enabled[i] + '"' + (s.charms[i] ? '' : ' disabled') + '>' +
+                  (s.enabled[i] ? '장착 해제' : '장착') + '</button>',
                 ["leaf", "hammer", "star"][i],
               ),
             )
             .join("") +
-          row(
+          (ordinary ? '<button type="button" class="action guard-return" data-close>대장간으로</button>' : row(
             "10% 주문서 ×" + s.scrolls,
             "기본 성공률 ×1.1",
             btn(
@@ -1090,8 +1095,9 @@ function modalDataContent() {
               "mini " + (s.scrollOn ? "active" : ""),
               !s.scrolls,
             ),
-          ),
+          )),
       ];
+    }
     case "temperGuide":
       return [
         "담금질 준비",
