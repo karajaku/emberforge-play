@@ -204,15 +204,34 @@ function orderView(s) {
   );
 }
 const forgeOutcomes = [["success", "성공"], ["hold", "유지"], ["drop", "하락"], ["destroy", "파괴"]];
+function forgeGuardMode(s) {
+  const [spirit, smith, god] = Game.blades.economy.activeGuards(s);
+  if (god) return "신의 가호";
+  if (spirit && smith) return "듀얼 보호";
+  if (spirit) return "하락 보호";
+  if (smith) return "파괴 보호";
+  return "꺼짐";
+}
+function forgeGuardButton(s, dialog = "forgeGuards") {
+  const mode = forgeGuardMode(s);
+  const active = Game.blades.economy.activeGuards(s);
+  const full = Game.blessings.map((name, i) => name + " " + fmt(s.charms[i]) + "개" + (active[i] ? " 장착" : "")).join(", ");
+  const icons = ["leaf", "hammer", "star"];
+  const cells = ["정령", "대장장이", "신"].map((name, i) =>
+    '<span class="guard-stock"' + (active[i] ? ' data-equipped' : '') + '><img alt="" src="assets/' + icons[i] + '.png">' +
+    '<span class="guard-stock-text"><small>' + name + '</small><b>' + fmt(s.charms[i]) + '</b></span></span>').join("");
+  return '<button type="button" class="forge-guard-button"' + (s.charms.some(n => n >= 1000) ? ' data-wide' : '') + ' data-open="' + dialog + '" aria-haspopup="dialog" aria-label="강화 가호 · ' +
+    mode + ' · ' + full + '"><span class="guard-mode"><b>가호</b><small>' + mode + '</small></span>' + cells + '</button>';
+}
 function forgeChances(s, g) {
   if (g.level >= 20) return line("일반 강화", "최고 단계 도달");
-  const chances = Game.nextEnhancementChances(s, g);
-  return '<div class="forge-odds"><b>일반 강화 +' + g.level + ' → +' + (g.level + 1) +
+  const chances = Game.enhancementChances(s, g);
+  return '<div class="forge-odds"><b>보호 전 판정 +' + g.level + ' → +' + (g.level + 1) +
     '</b><div class="odds-bar" aria-hidden="true">' +
     forgeOutcomes.map(([key]) => '<i class="odds-' + key + '" style="width:' + chances[key] + '%"></i>').join("") +
     '</div><div class="odds-labels">' + forgeOutcomes.map(([key, label]) =>
       '<span><i class="odds-' + key + '" aria-hidden="true"></i>' + label + ' <strong>' + pct(chances[key]) + '</strong></span>').join("") +
-    '</div></div>';
+    '</div>' + (g.finalTrial ? '' : forgeGuardButton(s, 'guards')) + '</div>';
 }
 function swordOddsTable(level) {
   const rows = Array.from({length:20}, (_, n) => {
@@ -336,8 +355,6 @@ function forgeView(s) {
       desc("검 +17부터 단조 수첩 · 첫 환생 이후 전승 수련"), "anvil");
   }
   const stat = Game.stats(s), next = Game.nextEnhancementStats(s, gear);
-  const equipped = plan ? [] : Game.blessings.flatMap((name, i) => s.enabled[i] && s.charms[i] > 0
-    ? ['<span>' + name + ' <b>' + fmt(s.charms[i]) + '개 남음</b></span>'] : []);
   const finalChoice = !plan && weapon && g.level === 19 && Breakthrough.choices(g, Game.price).length > 0;
   const journey = plan && journeyForgeControls(s, gear, plan);
   const hasNext = plan ? plan.next > g.level : g.level < 20;
@@ -350,13 +367,12 @@ function forgeView(s) {
       (hasNext && !g.finalTrial ? '<div class="odds-bar" aria-hidden="true"><i class="odds-success" style="width:' +
         pct(plan.success) + '"></i><i class="odds-hold" style="width:' + pct(100 - plan.success) + '"></i></div>' : '') +
       '<span>' + journey.detail + '</span></div>' : forgeChances(s, g)) + '</div>' +
-    (equipped.length ? '<div class="forge-blessings" role="group" aria-label="장착한 가호">' + equipped.join('') + '</div>' : '') +
     (recovery ? go("forge/training", "+" + recovery.target + " 확정 복구 가능 · 수련", "action") : "") +
     (finalChoice ? openBtn("final", icon("sword") + (g.finalTrial ? Breakthrough.methods[g.finalTrial.key].name + " 계속" : "+20 돌파 방식 선택"), "primary") : "") +
     (journey ? journey.button : g.level >= 20 ? go("growth", "초월 · 환생 확인", "primary") : btn("enhance", icon("hammer") +
       (recovery ? "일반 강화 +15" : finalChoice ? "일반 강화 +20" : "강화하기") + '<small>' + fmt(cost) + ' G<span class="forge-hold-hint">꾹 눌러 연속</span></small>', gear, finalChoice || recovery ? "action split" : "primary split", !!g.finalTrial)) +
     '<div class="actions forge-support">' + openBtn("temper", icon("flame") + (s.heat ? "담금질 +" + s.heat + "%p" : "담금질")) +
-    (journey ? go("forest", icon("trees") + "숲 사냥", "action") : openBtn("guards", icon("shield") + (equipped.length ? "가호 장착됨" : "가호"))) +
+    go("forest", icon("trees") + "숲 사냥", "action") +
     '<button class="round" data-open="risk" aria-label="' + (journey ? "재련 비용과 승급 조건" : "강화 확률과 실패 조건") + '">' + icon("circle-help") + '</button></div>' +
     (weapon ? '' : liningCard(s)) + smithExperienceBar(s) + '</section></div>';
 }

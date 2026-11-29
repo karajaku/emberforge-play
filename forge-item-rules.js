@@ -102,9 +102,11 @@ function createForgeItems(blades, outfit, craft, price) {
     const productionCost = standardCost(type, item);
     const value = economy.sale(item.level);
     const ore = type === "outfit" ? outfit.salvageOre(item) : blades.salvageOre(item);
-    const {cost, baseCost, success, drop, destroy, hold} = economy.guardedQuote(s, enhancementQuote(type, item));
+    const base = enhancementQuote(type, item);
+    const baseOdds = {success:base.success, hold:100-base.success-base.drop-base.destroy, drop:base.drop, destroy:base.destroy};
+    const {cost, baseCost, success, drop, destroy, hold} = economy.guardedQuote(s, base);
     const permitId = s.artisanCache?.status === "claimed" && canUsePermit(s, entry) ? s.artisanCache.id : undefined;
-    const token = JSON.stringify([item, wornSlot, hunting, deployed, cost, success, value, ore, permitId, drop, destroy, economy.version,
+    const token = JSON.stringify([item, wornSlot, hunting, deployed, cost, success, value, ore, permitId, baseOdds, drop, destroy, economy.version,
       ...s.charms.map((count, i) => s.enabled[i] ? count : 0)]);
     // Present only while this level can reset the item; a 0% table leaves every screen as it was.
     const risk = destroy > 0 ? {
@@ -112,7 +114,7 @@ function createForgeItems(blades, outfit, craft, price) {
       noticeNeeded: !blades.riskNoticed(s),
       paths: safePaths(type, item, wornSlot, permitId !== undefined, deployed),
     } : null;
-    return {...entry, cost, baseCost, success, hold, drop, destroy, risk, hunting,
+    return {...entry, cost, baseCost, baseOdds, success, hold, drop, destroy, risk, hunting,
       value, productionCost, ore, enhanceBlocked, disposeBlocked, equipBlocked, equipTargets, token,
       permitId, permitApplies: permitId !== undefined};
   }

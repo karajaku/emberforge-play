@@ -395,12 +395,12 @@ const BladeRules = (() => {
     if (quote.destroy > 0 && !riskNoticed(s))
       return {ok:false, code:"riskNotice", message:"강화 파괴 안내를 먼저 확인하세요."};
     pay(s, quote.cost);
-    if (useGuards) economy.consumeGuards(s, economy.activeGuards(s));
-    const roll = rng() * 100;
-    const success = roll < quote.success;
+    const outcome = economy.rollOutcome({success:base.success, drop, destroy}, rng() * 100);
+    const spent = useGuards ? economy.spendGuard(s, outcome) : "";
+    const success = outcome === "success";
     if (quote.destroy > 0) s.forgeRisk.attempts++;
-    if (!success && roll >= 100 - destroy) {
-      if (!quote.destroy) return {ok:true, kind:"info", outcome:"hold", message:itemName + " +" + item.level + " 유지 · 가호로 파괴 방지"};
+    if (outcome === "destroy") {
+      if (!quote.destroy) return {ok:true, kind:"info", outcome:"hold", message:itemName + " +" + item.level + " 유지 · 파괴 방어" + spent};
       const from = item.level;
       item.level = 0;
       delete item.work;
@@ -408,8 +408,8 @@ const BladeRules = (() => {
       return {ok:true, kind:"loss", outcome:"destroy", from,
         message:itemName + " +" + from + " → +0 · 강화 파괴"};
     }
-    if (!success && roll >= 100 - destroy - drop) {
-      if (!quote.drop) return {ok:true, kind:"info", outcome:"hold", message:itemName + " +" + item.level + " 유지 · 가호로 하락 방지"};
+    if (outcome === "drop") {
+      if (!quote.drop) return {ok:true, kind:"info", outcome:"hold", message:itemName + " +" + item.level + " 유지 · 하락 방어" + spent};
       const from = item.level;
       item.level = Math.max(0, from - 1);
       return {ok:true, kind:"loss", outcome:"drop", from,
@@ -417,7 +417,7 @@ const BladeRules = (() => {
     }
     if (success) item.level++;
     return {ok:true, kind:success ? "win" : "info", outcome:success ? "success" : "hold",
-      message:itemName + " +" + item.level + (success ? " 강화 성공" : " 강화 유지")};
+      message:itemName + " +" + item.level + (success ? " 강화 성공" : " 강화 유지") + spent};
   }
   function act(s, action, arg, rng, pay) {
     const b = state(s);

@@ -201,7 +201,7 @@ const BladeView = (() => {
     if (key === "bladeFinal") return finalWorkshop({...s,weapon:item},true);
     if (key === "bladeInfo") {
       const q = Game.forgeItems.quote(s,item.id);
-      const terms = item.level < 20 && !q.enhanceBlocked ? line("이번 일반 강화",fmt(q.cost) + " G · 하락 " + pct(q.drop) + " · 파괴 " + pct(q.destroy)) : "";
+      const terms = item.level < 20 && !q.enhanceBlocked ? line("이번 일반 강화",fmt(q.cost) + " G · " + forgeGuardMode(s)) + line("보호 전 판정","하락 " + pct(q.baseOdds.drop) + " · 파괴 " + pct(q.baseOdds.destroy)) : "";
       return [label(item),info(s,item,"",{details:terms}) + openBtn("bladeCraft","옵션 제작"),b.itemRarity(item)];
     }
     if (key === "bladeStyles") return ["검술 선택",styles(s)];

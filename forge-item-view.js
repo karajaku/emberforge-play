@@ -90,30 +90,23 @@ const ForgeItemView = (() => {
     const blocked = q.enhanceBlocked || s.gold < q.cost;
     // The first risky hit of a save opens the notice instead of striking.
     const target = !blocked && q.risk?.noticeNeeded ? 'data-forge-preview="risk"' : 'data-forge-action="forgeItemEnhance"';
-    const name = q.success !== undefined ? ' aria-label="강화 · ' + fee + ' · ' + oddsText(q) + '"' : "";
+    const name = q.success !== undefined ? ' aria-label="강화 · ' + fee + ' · 판정 확률 ' + oddsText(q.baseOdds) + '"' : "";
     return '<button class="primary" ' + target + (blocked ? " disabled" : "") + name +
       '>' + controlArt("hammer") + '강화<small>' + fee + '</small></button>';
   }
   const oddsText = q => "성공 " + pct(q.success) + " · 유지 " + pct(q.hold) + " · 하락 " + pct(q.drop || 0) + " · 파괴 " + pct(q.destroy);
-  function guardButton(s) {
-    const equipped = Game.blessings.flatMap((name, i) =>
-      s.enabled[i] && s.charms[i] > 0 ? [name + " " + fmt(s.charms[i]) + "개"] : []);
-    const label = equipped.length ? "가호 켬" : "가호";
-    const summary = equipped.length ? "장착 중 · " + equipped.join(", ") : "미장착";
-    return '<button type="button" class="forge-guard-button" data-open="forgeGuards" aria-haspopup="dialog" aria-label="강화 가호 · ' +
-      summary + '" title="' + summary + '"' + (equipped.length ? ' data-equipped' : '') + '>' +
-      icon("shield") + '<span>' + label + '</span></button>';
-  }
+
   // All ordinary equipment shares the same four-result quote; promotion retains its own meter.
   function odds(q) {
     const growth=q.type === "blade" && q.item.level >= 20 && Game.weaponGrowth?.(state,q.id);
     if(growth) return growth.canPromote ? '<b>승급 준비 완료</b><span>현재 +'+fmt(growth.level)+'</span>' : growth.canForge ? '<b>'+(growth.grade >= 3 ? '최종 승급 완료 · 최고 단계 기록' : '승급까지 +'+fmt(growth.level)+' / +'+fmt(growth.threshold))+'</b><div class="odds-bar"><i class="odds-success" style="width:'+pct(growth.success)+'"></i></div><span>성공 '+pct(growth.success)+' · 전투 변화 0</span>' : '<b>최종 재련 완료</b>';
     if (q.item.level >= 20) return '<b>일반 강화 완료 · +20</b>';
-    const bar = '<b>강화 +' + q.item.level + ' → +' + (q.item.level + 1) + '</b><div class="odds-bar" aria-hidden="true">' +
-      [['success',q.success],['hold',q.hold],['drop',q.drop || 0],['destroy',q.destroy]].map(([key,value]) =>
+    const raw = q.baseOdds;
+    const bar = '<b>판정 +' + q.item.level + ' → +' + (q.item.level + 1) + '</b><div class="odds-bar" aria-hidden="true">' +
+      [['success',raw.success],['hold',raw.hold],['drop',raw.drop],['destroy',raw.destroy]].map(([key,value]) =>
         value > 0 ? '<i class="odds-' + key + '" style="width:' + pct(value) + '"></i>' : '').join('') + '</div>';
-    return bar + '<span class="forge-four-odds"><span>성공 ' + pct(q.success) + ' · 유지 ' + pct(q.hold) +
-      '</span><span' + ((q.drop || q.destroy) ? ' class="forge-loss-odds"' : '') + '>하락 ' + pct(q.drop || 0) + ' · 파괴 ' + pct(q.destroy) + '</span></span>' + (q.enhanceBlocked ? '' : guardButton(state));
+    return bar + '<span class="forge-four-odds"><span>성공 ' + pct(raw.success) + ' · 유지 ' + pct(raw.hold) +
+      '</span><span' + ((raw.drop || raw.destroy) ? ' class="forge-loss-odds"' : '') + '>하락 ' + pct(raw.drop) + ' · 파괴 ' + pct(raw.destroy) + '</span></span>' + (q.enhanceBlocked ? '' : forgeGuardButton(state));
   }
 
   function hold(outcome, before, after) {
@@ -127,8 +120,8 @@ const ForgeItemView = (() => {
   // Ways past this level with no destroy roll, each with what a failure costs.
   function safePaths(q) {
     const {paths} = q.risk, rows = [];
-    if (state.charms[1]) rows.push(["대장장이의 가호", "장착하면 파괴 방지 · 강화 시도당 1개"]);
-    if (state.charms[2]) rows.push(["신의 가호", "장착하면 강화비 무료 · 하락과 파괴 방지 · 강화 시도당 1개"]);
+    if (state.charms[1]) rows.push(["대장장이의 가호", "파괴를 막을 때만 1개 소모"]);
+    if (state.charms[2]) rows.push(["신의 가호", "무료 강화 1회당 1개 · 하락과 파괴 방지"]);
     if (paths.permit) rows.push(["장인의 보증", "이 강화 1회 성공 보장 · 파괴 없음 · 1회 소모"]);
     const choices = paths.breakthrough.length ? Breakthrough.choices(q.item, Game.price) : [];
     for (const {key, count, fee} of choices) {
@@ -169,7 +162,7 @@ const ForgeItemView = (() => {
       '<button class="action" data-forge-preview="permit">성공 보장 사용 · ' + fmt(q.baseCost) + ' G</button>' : "";
     return '<section class="forge-risk-detail" aria-label="강화 파괴">' +
       line("강화 파괴", '<b data-tone="down">이번 강화 파괴 ' + pct(q.destroy) + '</b>') + resetNote(q) + rebuildLine(q) + desc("참고 비용은 하락과 추가 파괴를 제외한 단순합이며 실제 평균 복구 비용이 아닙니다.") +
-      line("이번 강화", '<span class="forge-detail-odds">성공 ' + pct(q.success) + ' · 유지 ' + pct(q.hold) + '<br>하락 ' + pct(q.drop || 0) + ' · 파괴 ' + pct(q.destroy) + '</span>') +
+      line("보호 전 판정", oddsText(q.baseOdds)) + line("장착 보호",forgeGuardMode(state)) +
       (rows.length ? '<h3>파괴 없는 경로</h3>' + pathList(rows) + breakthrough + permit :
         '<p class="forge-risk-none"><b>파괴 없는 경로 없음</b> ' + noPathReason[paths.reason] + '</p>') + huntingNote(q) +
       '<details class="forge-risk-table"><summary>가호 미장착 시 단계별 강화 확률</summary><table class="loot-table"><thead><tr><th>단계</th><th>성공</th><th>유지</th><th>하락</th><th>파괴</th></tr></thead><tbody>' +
@@ -404,7 +397,7 @@ const ForgeItemView = (() => {
         desc('보증은 소모되지 않습니다. 대장간에서 다른 적격 장비를 선택해 상세를 확인하세요.')+'<button class="action" data-close>닫기</button>'];
       return ['장인의 보증 사용',line('선택 장비',GearGradeView.colored(q.item,itemName(q)))+
         line('강화 결과','+'+q.item.level+' → +'+(q.item.level+1)+' · 성공 보장')+
-        (q.risk?line('일반 강화','성공 '+pct(q.success)+' · <b data-tone="down">파괴 '+pct(q.destroy)+'</b>'):'')+
+        (q.risk?line('보호 전 판정',oddsText(q.baseOdds)):'')+
         line('정상 강화비',fmt(q.baseCost)+' G'+(!enough?' · 골드 부족':''))+
         desc('장인의 보증 1회를 사용합니다. 가호는 보관하고 정상 강화비를 냅니다.'+(q.risk?' 보증으로 강화하면 파괴 판정이 없습니다.':''))+
         '<div class="forge-dialog-actions"><button class="action" data-close>취소</button><button class="primary" data-forge-action="forgeItemEnhance" data-forge-permit'+
@@ -488,7 +481,7 @@ const ForgeItemView = (() => {
     actions.classList.add('forge-risk-open');
     for (const child of actions.children) { child.inert = true; child.setAttribute('aria-hidden','true'); }
     actions.insertAdjacentHTML('beforeend','<section class="forge-risk-scene" role="group" aria-label="강화 파괴 안내">' +
-      '<p><b>파괴 ' + pct(shown.destroy) + ' · 강화 단계 +0</b><span>장비·옵션은 남습니다. 하락 시 한 단계 내려갑니다.</span></p>' +
+      '<p><b>파괴 ' + pct(shown.destroy) + ' · 강화 단계 +0</b><span>장비·옵션은 남습니다. ' + (shown.drop ? '하락 시 한 단계 내려갑니다.' : shown.baseOdds.drop ? '하락은 보호됩니다.' : '') + '</span></p>' +
       '<div><button class="action" data-forge-risk-cancel>취소</button><button class="primary" data-forge-risk-ack>확인</button></div></section>');
   }
   function closeRiskNotice() {

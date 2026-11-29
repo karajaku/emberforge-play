@@ -148,7 +148,7 @@ const OutfitView = (() => {
     if (current) {
       // A level that can reset the item is struck only at the forge, where the odds, notice and result are shown.
       actions += item.level >= 20 ? line("재련","최고 단계 +20") : base.destroy > 0 ?
-        line("재련 +" + (item.level + 1), "성공 " + pct(q.success) + ' · <b data-tone="down">파괴 ' + pct(q.destroy) + '</b>') +
+        line("재련 +" + (item.level + 1), "판정 성공 " + pct(base.success) + " · 파괴 " + pct(base.destroy) + " · 가호 " + forgeGuardMode(s)) +
           '<button class="primary" data-forge-item="' + item.id + '">' + icon("hammer") + '대장간에서 강화</button>' :
         btn("outfitForge","재련 +" + (item.level + 1) + " · " + fmt(q.cost) + " G · 성공 " + pct(q.success),
           item.id,"primary",s.gold < q.cost);

@@ -143,7 +143,7 @@ const Game = (() => {
   function towerReward(floor) {
     return towerRewards.find(reward => floor <= reward.max);
   }
-  const blessings = ["정령의 가호", "대장장이의 가호", "신의 가호"];
+  const blessings = economy.blessings;
   const oreNames = ["석탄", "구리", "은", "금", "보석", "다이아", "에테르", "미스릴"];
   const orePrices = [50000, 100000, 500000, 3000000, 5000000, 30000000, 1000000000, 50000000000];
   const bosses = [
@@ -1665,9 +1665,9 @@ const Game = (() => {
           s.scrolls--;
           if (!s.scrolls) s.scrollOn = false;
         }
-        economy.consumeGuards(s, guards);
-        const enhancementRoll = random() * 100;
-        if (enhancementRoll < chances.success) {
+        const rolled = economy.rollOutcome(chances, random() * 100);
+        const spent = economy.spendGuard(s, rolled);
+        if (rolled === "success") {
           const previousStage = bladeStage(g);
           const from = g.level;
           if (type === "weapon" && !s.swordRecord) startSwordRecord(s, "equipped");
@@ -1689,10 +1689,10 @@ const Game = (() => {
               name(g, type) +
               " +" +
               g.level;
-          return success(message + (evolved ? " · 검 외형 진화!" : " 강화 성공"), "win");
+          return success(message + (evolved ? " · 검 외형 진화!" : " 강화 성공") + spent, "win");
         }
-        const destroyed = enhancementRoll >= 100 - chances.destroy;
-        const dropped = !destroyed && enhancementRoll >= 100 - chances.destroy - chances.drop;
+        const destroyed = rolled === "destroy";
+        const dropped = rolled === "drop";
         // Record the failure before resolving protection or replacing a destroyed sword.
         const note = focused ? " · 단서 1개 사용 후 1개 회수" : book?.active ? " · 단서 +1" : "";
         if (book?.active) s.forgeClues = (s.forgeClues || 0) + 1;
@@ -1737,7 +1737,7 @@ const Game = (() => {
             "loss",
           );
         }
-        return success("강화 유지 · +" + g.level + (destroyed || dropped ? " · 가호로 보호" : "") + note, "loss");
+        return success("강화 유지 · +" + g.level + (destroyed ? " · 파괴 방어" : dropped ? " · 하락 방어" : "") + spent + note, "loss");
       }
       case "guard": {
         const i = Number(arg);
