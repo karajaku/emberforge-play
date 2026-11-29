@@ -124,6 +124,8 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.towerRun?.mode !== undefined || state?.lastTowerRun?.mode !== undefined ||
+        state?.lastChest?.openedCount !== undefined || (Array.isArray(state?.chests) && state.chests.some(c => c?.towerLootVersion !== undefined))) return 16;
     if (state?.monsterHunt !== undefined) return 15;
     if (state?._save?.format === 14 || state?.hunt?.bladeCombat?.affix?.live) return 14;
     if (state?.affixWallet) {
@@ -479,6 +481,14 @@ const SaveStore = (() => {
       if (name in data && !shape(data[name], defaults[name])) throw fault("corrupt");
     for (const name of ["hunt", "dive", "autoMine", "lastAutoMine", "towerRun", "lastTowerRun", "guild", "lastChest", "lastHunt", "inheritedRecipe"])
       if (data[name] != null && !object(data[name])) throw fault("corrupt");
+    for (const run of [data.towerRun, data.lastTowerRun]) {
+      if (run?.chestCounts !== undefined && (!Array.isArray(run.chestCounts) || run.chestCounts.length !== 4 ||
+          !run.chestCounts.every(n => Number.isSafeInteger(n) && n >= 0) || !Array.isArray(run.chests) ||
+          run.chestCounts.reduce((sum, n) => sum + n, 0) !== run.chests.length)) throw fault("corrupt");
+      if (run?.mode !== undefined && (!["manual","auto","fast"].includes(run.mode) ||
+          (run.paused !== undefined && typeof run.paused !== "boolean") || !Array.isArray(run.chests) ||
+          !Number.isSafeInteger(run.nextAt) || !object(run.attributes))) throw fault("corrupt");
+    }
     if (data.journeyEconomy !== undefined) {
       const j = data.journeyEconomy;
       if (j?.version > 2) throw fault("future");
@@ -556,6 +566,18 @@ const SaveStore = (() => {
     const entries = new Set(h?.materialRule ? [h.id] : []), ids = new Set();
     for (const c of [...(data.chests || []), ...(data.lastChest ? [data.lastChest] : [])]) {
       if (!object(c)) throw fault("corrupt");
+      if (c.towerLootVersion > 1) throw fault("future");
+      if (c.towerLootVersion !== undefined) {
+        const reward = game.towerRewards[c.tier];
+        const lowSteel = c.tier === 1 && c.rank >= 11 && c.rank <= 40;
+        if (c.towerLootVersion !== 1 || c.source !== "tower" || typeof c.id !== "string" || !c.id ||
+            !Number.isInteger(c.tier) || !Number.isSafeInteger(c.rank) || c.rank < 1 ||
+            (!reward || (reward !== game.towerReward(c.rank) && !lowSteel)) || !Array.isArray(c.charms) || c.charms.length !== 3 ||
+            ![...c.charms, c.scrolls, c.stones].every(n => n === 0 || n === 1) ||
+            !Number.isSafeInteger(c.gold) || (c.gold !== 0 && (c.gold < reward.minGold || c.gold > reward.maxGold)) ||
+            c.base !== c.gold || c.shards !== 0 || c.extra !== 0 || c.counter !== 0 ||
+            c.charms.reduce((a,b) => a+b, Number(c.gold > 0) + c.scrolls + c.stones) > 1) throw fault("corrupt");
+      }
       if (c.huntLoot !== undefined && !validHuntLoot(c, outfit)) throw fault("corrupt");
       if (modernHunt(c.huntLoot) && (!hasMonsters || !validEntry(c.huntLoot.entryId) ||
           !Number.isSafeInteger(c.fiber) || c.fiber < 0 || c.fiber % game.forestYield(c.rank) !== 0 ||

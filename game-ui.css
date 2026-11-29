@@ -709,3 +709,64 @@ body.ui-game:has(#shade:not([hidden])) #modalBody #toast { visibility:visible; }
 .forge-risk-scene button:focus-visible { outline:3px solid #ffe6a5; outline-offset:2px; }
 .forge-risk-detail .line > span:first-child { white-space:nowrap; }
 .forge-detail-odds { white-space:nowrap; }
+/* TCR-2: the tower and its chests are one game scene. */
+.tower-play-scene { flex:1 !important; min-height:0; display:flex; flex-direction:column; gap:8px; padding:2px 6px 8px; }
+.tower-play-scene .tabrow { flex:none; margin:0; }
+.tower-play-scene button { min-height:44px; }
+.tower-mode-choices { display:flex; gap:5px; justify-content:center; }
+.tower-mode-choices button { min-width:70px; }
+.tower-play-scene button[aria-pressed="true"] { border-image:var(--leather) 48 fill / 7px; color:#ffe4a4; box-shadow:inset 0 0 0 2px #d8b870; }
+.tower-climb-display { flex:1; min-height:160px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-shadow:1px 2px 3px #000,0 0 6px #000; }
+.tower-floor { font-size:25px; font-weight:bold; }
+.tower-climb-display canvas { width:180px; height:180px; image-rendering:pixelated; object-fit:contain; }
+.tower-climb-display b { font-size:19px; color:#ffe4a4; }
+.tower-climb-display span { font-size:13px; }
+.tower-climb-controls,.tower-opening-controls { flex:none; display:flex; flex-direction:column; gap:6px; text-align:center; }
+.tower-climb-controls .actions { margin:0; display:flex; gap:6px; }
+.tower-climb-controls .actions button { flex:1; }
+.tower-progress { min-height:44px; display:grid; place-items:center; color:#ffe4a4; }
+.tower-rules { text-align:left; font-size:12px; }
+.tower-rules p { margin:5px 0; }
+.tower-rules[open] { max-height:160px; overflow:auto; }
+.tower-chest-display { flex:1; min-height:180px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; text-shadow:1px 2px 3px #000,0 0 6px #000; }
+.tower-chest-display>.chest-art { width:144px; height:144px; }
+.tower-chest-display>.chest-art.opened { background-position-x:100%; }
+.tower-chest-display>b { color:#ffe4a4; font-size:19px; }
+.tower-chest-display p { font-size:12px; margin:0; }
+.tower-chest-tray { display:flex; gap:5px; overflow-x:auto; flex:none; padding:3px; scroll-padding:3px; }
+.tower-chest-choice { flex:0 0 110px; display:flex; flex-direction:column; align-items:center; gap:1px; padding:4px 3px; }
+.tower-chest-choice .chest-art { width:36px; height:36px; }
+.tower-chest-choice b { font-size:11px; white-space:normal; line-height:1.2; }
+.tower-chest-choice small { font-size:10px; }
+.tower-batches { display:flex; gap:4px; }
+.tower-batches button { flex:1; min-width:44px; padding:3px; }
+.tower-opening-controls>small { text-shadow:0 1px 3px #000; font-size:12px; }
+.tower-opening-result { display:flex; flex-wrap:wrap; justify-content:center; gap:2px 8px; font-size:12px; max-width:100%; }
+.tower-opening-result b { flex-basis:100%; color:#ffe4a4; }
+@media(max-height:620px) {
+ .tower-play-scene { gap:3px; padding:0 2px 3px; }
+ .tower-climb-display { min-height:95px; }
+ .tower-climb-display canvas { width:105px;height:105px; }
+ .tower-climb-display b { font-size:15px; }
+ .tower-climb-display span {font-size:11px;}
+ .tower-floor {font-size:19px;}
+ .tower-chest-display { min-height:115px; gap:1px; }
+ .tower-chest-display>.chest-art { width:80px;height:80px; }
+ .tower-chest-display>b {font-size:15px;}
+ .tower-chest-choice {flex-basis:100px;}
+ .tower-chest-choice .chest-art {width:28px;height:28px;}
+ .tower-chest-display:has(.tower-opening-result)>.chest-art {width:64px;height:64px;}
+ .tower-climb-controls,.tower-opening-controls {gap:3px;}
+}
+.tower-opening-result { max-height:78px; overflow:auto; }
+.tower-chest-tray { overflow-y:hidden; }
+
+.tower-chest-top {display:flex;align-items:center;gap:15px;flex:none;min-height:44px;}
+.tower-chest-top b {color:#ffe4a4;text-shadow:0 1px 3px #000;}
+.ui-game .tower-play-scene .primary {min-height:44px!important;}
+@media(max-height:620px) {.tower-chest-display {min-height:145px;}}
+
+@media(max-height:620px) {
+ .tower-climb-display canvas {flex:none;width:72px;height:72px;}
+ .tower-climb-display {min-height:0;}
+}

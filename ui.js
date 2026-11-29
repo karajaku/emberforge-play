@@ -22,6 +22,8 @@ let prefs = { sound: true, music: true, musicVolume: .35, motion: !matchMedia("(
 try {
   Object.assign(prefs, JSON.parse(localStorage.getItem(settingsKey) || "{}"));
 } catch {}
+let towerSceneError = "";
+let towerScreen = "climb", towerChestTier = 0, towerBatchSize = 1, towerStartMode = "auto";
 let archiveBlade = false;
 let forgeOutfitSlot = "";
 let gear = "weapon",
@@ -485,6 +487,11 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     const affixDisplayLabel=action==="affixUse" ? Game.affixList(state).find(x=>x.id===arg.id)?.label : "";
     const result = Game.perform(state, action, arg, undefined, undefined, pressedAt);
     if(action==="affixUse" && result.ok){result.displayLabel=affixDisplayLabel;dismissToast();}
+    if(action === "openTowerBatch") {
+      towerSceneError=result.ok ? "" : result.message;
+      dismissToast();
+      if(!result.ok) { render(); return; }
+    }
     EmberView.observe(state,result);
     if (action === "affixUse" && result.ok) { AffixView.result(result,arg); modal = "affix:result"; }
     // The rules refuse an unannounced hit that could reset the item. Nothing changed, so show the notice.
@@ -567,7 +574,8 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     if (result.ok && equivalent === "bladeWorkFinish") modal = "";
     if (result.ok && action === "craftStart") modal = "craft";
     if (!repeatGuard && result.ok && ["openChest", "openTowerChests"].includes(action)) modal = "treasure";
-    if (result.ok && action === "stopTower") modal = "towerRun";
+    if (result.ok && action === "stopTower") modal = "";
+    if (result.ok && action === "openTowerBatch") { modal = ""; towerScreen = "chests"; }
     if (result.ok && ["craftFinish", "autoMine", "promoteSword", "chooseSwordTrait", "journeyBulk"].includes(action)) modal = "";
     if (result.ok && action === "finalStart") modal = "final";
     if (result.ok && finalKey && !workWeapon.finalTrial) modal = "";
@@ -576,7 +584,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
       (["sell", "rebirth", "restart", "guild", "fuse", "raid"].includes(action) && result.ok)
     )
       modal = "";
-    if (result.battle) {
+    if (result.battle && !["manualTowerStep","fastTowerStep"].includes(action)) {
       battle = { ...result.battle, start: performance.now(), message: result.message };
       modal = "battle";
     }
@@ -615,7 +623,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
       } else if (action === "huntStart" || action === "flee") Impacts.clear();
     }
     // A settled cart choice is shown as the receipt in the forest itself, not as a second toast.
-    const sceneReceipt = result.ok && ["huntChoose","artisanChoose"].includes(action) && current() === "forest" && phonePage("forest") === "hunt";
+    const sceneReceipt = result.ok && ((["huntChoose","artisanChoose"].includes(action) && current() === "forest" && phonePage("forest") === "hunt") || (["startTower","towerMode","pauseTower","resumeTower","stopTower","openTowerBatch"].includes(action) && current() === "tower"));
     if (!repeatGuard && (action !== "affixUse" || !result.ok) && action !== "temperStart" && !sceneReceipt && !(result.ok && ["openChest", "openTowerChests"].includes(action)) && !result.battle && !result.impact && result.message)
     {
       // The rule's log line ends with the result's name; the notice titles it and says what the item keeps.
@@ -689,6 +697,11 @@ function nav(id) {
   }
 }
 function render() {
+  const towerTrayScroll=document.querySelector(".tower-chest-tray")?.scrollLeft || 0;
+  const towerActive=document.activeElement?.closest(".tower-play-scene button");
+  const towerFocusKey=towerActive && ["act","towerModeChoice","towerTier","towerBatch","towerScreen","tower"].find(key=>towerActive.dataset[key]!==undefined);
+  const towerFocusValue=towerFocusKey && towerActive.dataset[towerFocusKey];
+  const towerRulesOpen=!!document.querySelector(".tower-rules[open]");
   if (!state) return;
   ForgeItemView.cancelSwipe();
   HuntEffects.cancel();
@@ -778,6 +791,12 @@ function render() {
   const huntButtonFocused = document.activeElement?.matches(".watch-start");
   document.body.append(el("noticeSlot"));
   screen.innerHTML = view;
+  const towerTray=screen.querySelector(".tower-chest-tray"); if(towerTray) towerTray.scrollLeft=towerTrayScroll;
+  if(towerRulesOpen && screen.querySelector(".tower-rules")) screen.querySelector(".tower-rules").open=true;
+  if(towerFocusKey) {
+    const attr=towerFocusKey.replace(/[A-Z]/g,c=>"-"+c.toLowerCase());
+    screen.querySelector('[data-'+attr+'="'+CSS.escape(towerFocusValue)+'"]:not(:disabled)')?.focus({preventScroll:true});
+  }
   if (huntButtonFocused) screen.querySelector(".watch-start")?.focus({ preventScroll: true });
   HuntWatch.afterRender();
   EmberView.afterRender();
@@ -1002,10 +1021,7 @@ function modalDataContent() {
     case "towerRun":
       return ["고속 등반 결과", towerRunView(s)];
     case "towerRewards":
-      return ["무한의 탑 보물상자", Game.towerRewards.map((reward, i) =>
-        line((i ? Game.towerRewards[i - 1].max + 1 : 1) + (Number.isFinite(reward.max) ? "~" + reward.max : "+") + "층 · " + reward.name,
-          (reward.minGold >= 1e8 ? brief(reward.minGold) : fmt(reward.minGold / 10000) + "만") + "~" + (reward.maxGold >= 1e8 ? brief(reward.maxGold) : fmt(reward.maxGold / 10000) + "만") + " G")).join("") +
-        desc("입장 시 능력치로 패배하거나 중단할 때까지 등반합니다. 재접속하면 이어집니다. 층마다 상자 한 개를 얻고 개봉할 때 골드와 아이템이 지급됩니다.")];
+      return ["무한의 탑 보물상자",desc("우리 게임 적용: 승리 시 40%로 상자를 얻습니다. 1~10층 나무, 11~40층은 상자 획득 시 나무 90%·강철 10%, 41~80층 강철, 81~120층 황금, 121층부터 고대입니다. 개봉 시 꽝 30%를 포함합니다. 원본에서 확인하지 못한 확률은 로컬 설계입니다.")];
     case "treasure":
       return ["상자 개봉", chestReceipt(s.lastChest) +
         (s.chests.length ? chestButton(s.chests[0]) : "") + '<button class="primary" data-close>확인</button>'];
@@ -1485,7 +1501,7 @@ function closeModal(focus = true) {
     lastFocus?.classList.contains("forge-strike") && el("screen").querySelector(".forge-strike"),
     key && el("screen").querySelector('[data-open="' + CSS.escape(key) + '"]'),
     lastFocus?.classList.contains("bag-slot") && el("screen").querySelector(".bag-slot"),
-    key === "daily" && el("screen").querySelector('[data-act="fastTower"]'),
+    key === "daily" && el("screen").querySelector('[data-act="startTower"]'),
     el("pageNav").querySelector("[aria-current]"),
     el("mobileNav").querySelector("[aria-current]"),
   ];
@@ -1741,6 +1757,11 @@ document.addEventListener("click", (e) => {
     return nav("forge");
   }
   if (d.go) return nav(d.go);
+  if (d.open?.startsWith("towerChest-")) {
+    towerChestTier = Number(d.open.slice(11)); towerScreen = "chests"; towerMode = "infinite"; towerSceneError=""; closeModal(false);
+    if (current() !== "tower") location.hash = "tower"; else render(); return;
+  }
+  if (d.open === "towerRun") { towerScreen = "climb"; closeModal(false); render(); return; }
   if (d.open) return showModal(d.open, b);
   if ("close" in d) return dismissModal();
   if (d.soulAct) {
@@ -1768,7 +1789,11 @@ document.addEventListener("click", (e) => {
       return act(d.act, { generation: state._save.generation, revision: state._save.revision,
         expectedLevel: Number(d.level) });
     }
-    if (d.act === "resell") {
+    if (d.act === "openTowerBatch") {
+      return act("openTowerBatch", {tier:towerChestTier, count:towerBatchSize, firstId:d.firstId});
+    }
+    if (d.act === "startTower") return act("startTower",towerStartMode);
+  if (d.act === "resell") {
       b.disabled = true;
       return act("resell", { id: el("saleItem").value, count: el("saleCount").valueAsNumber });
     }
@@ -1782,7 +1807,11 @@ document.addEventListener("click", (e) => {
       press?.button === b && e.detail > 0 ? press.time : undefined,
     );
   }
-  if (d.tower) towerMode = d.tower;
+  if (d.towerScreen) { dismissToast(); towerScreen=d.towerScreen; render(); return; }
+  if (d.towerTier !== undefined) { towerChestTier=Number(d.towerTier); towerSceneError=""; render(); const choice=document.querySelector('[data-tower-tier="'+towerChestTier+'"]');choice?.focus({preventScroll:true});choice?.scrollIntoView({block:'nearest',inline:'nearest'}); return; }
+  if (d.towerBatch) { towerBatchSize=Number(d.towerBatch); render(); document.querySelector('[data-tower-batch="'+towerBatchSize+'"]')?.focus({preventScroll:true}); return; }
+  if (d.towerModeChoice) { towerStartMode=d.towerModeChoice; if(state.towerRun && (state.towerRun.mode||"fast")===towerStartMode) return; if(state.towerRun) return act("towerMode",towerStartMode); render(); return; }
+  if (d.tower) { towerMode = d.tower; towerScreen="climb"; }
   if (d.motionPolicy) {
     HuntWatch.stop('',false);
     prefs.motionOverride=d.motionPolicy==='full';
@@ -1917,7 +1946,7 @@ setInterval(() => {
   }
   if (modal === "daily" && document.querySelector("[data-attendance-day]")?.dataset.attendanceDay !== Game.day(Date.now())) displayModal();
   if (current() === "tower" && !state.tickets && dailyAvailable(state) &&
-      el("screen").querySelector('[data-act="fastTower"]:disabled')) render();
+      el("screen").querySelector('[data-act="startTower"]:disabled') && !el("screen").querySelector('[data-open="daily"]')) render();
   if (state.autoMine) {
     locked(() => {
       const settled = sync();
@@ -1934,18 +1963,6 @@ setInterval(() => {
       }
     });
   } else locked(() => { sync(); });
-  if (state.towerRun) locked(() => {
-    sync();
-    const result = Game.perform(state, "fastTowerStep");
-    if (!result.ok) return;
-    save();
-    if (current() === "tower") {
-      render();
-      if (!state.towerRun && !modal) showModal("towerRun");
-    }
-    if (current() === "bag") render();
-    if (modal === "towerRun") displayModal();
-  });
   if (active >= 15000) flush();
   if (el("yield")) el("yield").textContent = brief(state.unclaimed);
   for (const balance of document.querySelectorAll("[data-field-balance]"))
@@ -1962,6 +1979,30 @@ setInterval(() => {
       Breakthrough.invoice(finishing, Game.price),
     );
 }, 1000);
+function updateTowerChestNumbers() {
+  const counts=Game.towerChestCounts(state),actual=Math.min(counts[towerChestTier]||0,towerBatchSize);
+  const owned=el("towerOwned"),quantity=el("towerQuantity"),button=document.querySelector('[data-act="openTowerBatch"]');
+  if(owned) owned.textContent="보유 "+fmt(counts[towerChestTier]||0)+"개";
+  if(quantity) quantity.textContent="요청 "+fmt(towerBatchSize)+"개 · 실제 "+fmt(actual)+"개"+(towerChestTier>3?" · 현재 탑에서 획득할 수 없습니다":"");
+  if(button) {button.textContent=actual+"개 열기";button.disabled=!actual;button.dataset.firstId=state.chests.find(c=>c.source==="tower"&&c.tier===towerChestTier)?.id||"";}
+  document.querySelectorAll('[data-tower-tier]').forEach(b=>{const i=Number(b.dataset.towerTier);b.querySelector('small').textContent=fmt(counts[i]||0)+"개"+(i>3?" · 탑 드랍 없음":"");});
+}
+// A separate clock preserves fast mode's 250 ms pace without speeding other systems.
+let towerTickPending=false;
+setInterval(() => {
+  if(document.hidden || !ready || storageError || towerTickPending || !state.towerRun || state.towerRun.paused || state.towerRun.mode==="manual" || Date.now()<state.towerRun.nextAt) return;
+  towerTickPending=true;
+  locked(() => {
+    const result=Game.perform(state,"fastTowerStep");
+    if(!result.ok) return;
+    save();
+    if(current()==="tower") {
+      if(towerScreen==="chests") updateTowerChestNumbers();
+      else if(!document.querySelector(".tower-rules[open]")) render();
+    }
+    if(current()==="bag") render();
+  }).finally(()=>{towerTickPending=false;});
+},50);
 function animate(now) {
   if (!document.hidden && ready && !storageError) {
     const needle = el("finalNeedle");

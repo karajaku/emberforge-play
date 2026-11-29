@@ -129,7 +129,7 @@ const InventoryView = (() => {
     ];
     for (const chest of s.chests) {
       const name = chest.name || ["나무 상자", "은장 상자", "황금 상자"][chest.tier] || "보물상자";
-      items.push({ key: "chest-" + chest.id, group: "items", name, mark: "", art: '<i class="chest-art"></i>',
+      items.push({ key: "chest-" + chest.id, open: chest.source === "tower" ? "towerChest-"+chest.tier : undefined, group: "items", name, mark: "", art: '<i class="chest-art"></i>',
         detail: () => line("발견 장소", escapeHtml(chestOrigin(chest))) + btn("openChest", "상자 열기", escapeHtml(chest.id), "primary") });
     }
 

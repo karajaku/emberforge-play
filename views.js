@@ -540,6 +540,7 @@ function chestOrigin(c) {
   return c.source === "tower" ? "무한의 탑 " + c.rank + (c.rankEnd && c.rankEnd !== c.rank ? "~" + c.rankEnd : "") + "층" : "이끼숲 " + c.rank + "구역";
 }
 function chestButton(c) {
+  if (c.source === "tower") return '<button class="chest-find" data-open="towerChest-'+c.tier+'"><i class="chest-art" aria-hidden="true"></i><span>'+escapeHtml(c.name)+' 열기</span></button>';
   return btn("openChest", '<i class="chest-art" aria-hidden="true"></i><span><small>' +
     escapeHtml(chestOrigin(c)) + '</small><b>' + escapeHtml(c.name || '보물상자') + ' 열기</b></span>', escapeHtml(c.id), "chest-find");
 }
@@ -700,59 +701,15 @@ function miningResult(s) {
       .map(([name, q]) => q ? line(name, "×" + fmt(q)) : "").join("");
 }
 function towerView(s) {
-  const tr = towerMode === "trial",
-    run = s.trial,
-    f = tr ? run.floor : s.tower,
-    st = !tr && s.towerRun ? s.towerRun.attributes : Game.bladeAttributes(s, tr);
-  return (
-    tabs(
-      [
-        ["infinite", "무한의 탑"],
-        ["trial", "시련의 탑"],
-      ],
-      towerMode,
-      "tower",
-    ) +
-    metrics(
-      metric("도전 층", f + " F"),
-      metric("공격력", fmt(st.attack)),
-      metric("체력", fmt(st.hp)),
-    ) +
-    (tr
-      ? run.choices.length ? rewardView(s) : btn("trial", icon("swords") + "시련 도전", "", "primary", run.done)
-      : s.towerRun
-        ? line("고속 등반 중", s.towerRun.cleared + "층 돌파 · 상자 " + s.towerRun.chests.length + "개") +
-          btn("stopTower", "등반 중단하고 결과 보기", "", "primary")
-        : !s.tickets && dailyAvailable(s)
-          ? openBtn("daily", icon("gift") + "출석 보상 · 입장권 5장", "primary")
-          : btn("fastTower", icon("chevrons-up") + "고속 등반 · 입장권 1장", "", "primary", !s.tickets)) +
-    // The tower keeps the weapon numbers shipped before the rule clock until its own update (AS1-2).
-    (tr ? '<details><summary>시련 규칙</summary>' +
-      desc("매 층 체력 회복 · 20턴 이내 승리 · 보상 3개 중 1개 선택. 매주 월요일 0시(한국 시간)에 초기화됩니다.") +
-      desc("탑과 길드 표적은 다음 업데이트까지 이전 무기 수치로 싸웁니다.") + '</details>'
-      : '<details><summary>탑 전투 안내</summary>' + desc("탑과 길드 표적은 다음 업데이트까지 이전 무기 수치로 싸웁니다.") + '</details>') +
-    (tr ? openBtn("restart", "1층부터 다시 도전")
-      : line("보유 입장권", s.tickets + "장") +
-        line(Game.towerReward(f).name, brief(Game.towerReward(f).minGold) + "~" + brief(Game.towerReward(f).maxGold) + " G") +
-        '<div class="actions">' +
-        (s.towerRun ? "" : btn("tower", "한 층 · 1장", "", "action", !s.tickets)) +
-        openBtn("towerRewards", "상자 보상") +
-        (s.towerRun || s.lastTowerRun ? openBtn("towerRun", "등반 결과") : "") + '</div>')
-  );
+  const run=s.trial, st=Game.bladeAttributes(s,true);
+  return tabs([["infinite","무한의 탑"],["trial","시련의 탑"]],towerMode,"tower")+
+    metrics(metric("도전 층",run.floor+" F"),metric("공격력",fmt(st.attack)),metric("체력",fmt(st.hp)))+
+    (run.choices.length?rewardView(s):btn("trial",icon("swords")+"시련 도전","","primary",run.done))+
+    '<details><summary>시련 규칙</summary>'+desc("매 층 체력 회복 · 20턴 이내 승리 · 보상 3개 중 1개 선택. 매주 월요일 0시(한국 시간)에 초기화됩니다.")+
+    desc("탑과 길드 표적은 다음 업데이트까지 이전 무기 수치로 싸웁니다.")+'</details>'+openBtn("restart","1층부터 다시 도전");
 }
 function towerRunView(s) {
-  const run = s.towerRun || s.lastTowerRun;
-  if (!run) return desc("고속 등반을 시작하면 결과가 기록됩니다.");
-  const ids = new Set(run.chests);
-  const pending = s.chests.filter(c => ids.has(c.id));
-  const end = run.startFloor + run.cleared - 1;
-  return line(s.towerRun ? "등반 중" : run.reason === "defeat" ? "패배로 종료" : "등반 중단",
-      run.cleared ? run.startFloor + "~" + end + "층 돌파" : run.startFloor + (s.towerRun ? "층 도전 중" : "층에서 종료")) +
-    line("사용 입장권", "1장") + line("획득 상자", run.chests.length + "개") +
-    line("미개봉 상자", pending.length + "개") +
-    (run.battle ? line("최근 전투", run.battle.f + "층 · " + run.battle.turns + "턴 " + (run.battle.win ? "승리" : "패배")) : "") +
-    btn("openTowerChests", "등반 상자 " + pending.length + "개 모두 열기", "", "primary", !pending.length) +
-    desc("층마다 상자를 보관합니다. 상자는 보관함에서도 하나씩 열 수 있습니다.");
+  return desc("등반 결과와 보관한 상자는 무한의 탑 장면에서 확인합니다.")+go("tower","무한의 탑으로","action");
 }
 
 function rewardView(s) {
@@ -784,6 +741,7 @@ function altarView(s) {
   );
 }
 function zoneView(s, id) {
+  if (id === "tower" && towerMode === "infinite") return towerSceneView(s);
   const z = zones[id],
     f = towerMode === "trial" ? s.trial.floor : s.tower;
   if (id === "forest" && phonePage(id) === "field")
@@ -868,4 +826,92 @@ function growthView(s, archivePage) {
   // The archive modal selects its historical page explicitly.
   return page ? summary + cards[page] : summary + section("영구 성장") +
     '<div class="baggrid">' + Object.values(cards).join("") + "</div>" + orderView(s);
+}
+
+// TCR-2: play, interruption and opening all stay in the tower scene.
+function towerSceneView(s) {
+  const chests = towerScreen === "chests";
+  const top = chests
+    ? '<div class="tower-chest-top"><button class="action" data-tower-screen="climb">← 등반으로</button><b>상자 보관함</b></div>'
+    : tabs([["infinite", "무한의 탑"], ["trial", "시련의 탑"]], towerMode, "tower");
+  return '<section class="tower-play-scene ' + (chests ? "is-chests" : "is-climb") + '">' +
+    top + (chests ? towerChestSceneView(s) : towerClimbSceneView(s)) + '</section>';
+}
+function towerOpeningResult(receipt) {
+  if (towerSceneError) return '<p class="tower-error" role="alert">' + escapeHtml(towerSceneError) + '</p>';
+  if (!receipt) return '<p>열 상자와 수량을 고르세요</p>';
+  const summary = receipt.openedCount !== undefined
+    ? fmt(receipt.openedCount) + "개 개봉 · 꽝 " + fmt(receipt.emptyCount || 0) + "개"
+    : "이전 개봉 결과";
+  const rewards = [
+    ["골드", receipt.gold, " G"], ["별의 파편", receipt.shards, "개"],
+    ["10% 주문서", receipt.scrolls, "개"], ["전설 제련석", receipt.stones, "개"],
+    ...(receipt.charms || []).map((q, i) => [Game.blessings[i], q, "개"]),
+  ].filter(([, q]) => q);
+  return '<div class="tower-opening-result" role="status"><b>' + summary + '</b>' +
+    rewards.map(([name, q, unit]) => '<span>' + name + ' +' + fmt(q) + unit + '</span>').join("") +
+    (receipt.legacyCount ? '<small>기존 상자 ' + receipt.legacyCount + '개는 저장된 보상을 지급했습니다.</small>' : "") + '</div>';
+}
+function towerChestSceneView(s) {
+  const kinds = Game.towerChestKinds, counts = Game.towerChestCounts(s), tier = towerChestTier;
+  const owned = counts[tier] || 0, actual = Math.min(owned, towerBatchSize);
+  const first = s.chests.find(c => c.source === "tower" && c.tier === tier);
+  const receipt = s.lastChest?.source === "tower" && s.lastChest.tier === tier ? s.lastChest : null;
+  const display = '<div class="tower-chest-display"><i class="chest-art ' + (receipt ? "opened" : "") +
+    '" aria-hidden="true"></i><b>' + escapeHtml(kinds[tier]) + '</b>' +
+    '<span id="towerOwned">보유 ' + fmt(owned) + '개</span>' + towerOpeningResult(receipt) + '</div>';
+  const tray = '<div class="tower-chest-tray" aria-label="상자 종류">' + kinds.map((name, i) =>
+    '<button data-tower-tier="' + i + '" aria-pressed="' + (i === tier) + '" class="tower-chest-choice">' +
+    '<i class="chest-art" aria-hidden="true"></i><b>' + escapeHtml(name) + '</b><small>' +
+    fmt(counts[i] || 0) + '개' + (i > 3 ? ' · 탑 드랍 없음' : '') + '</small></button>').join("") + '</div>';
+  const batches = '<div class="tower-batches" aria-label="개봉 요청 수량">' + Game.towerBatchSizes.map(n =>
+    '<button class="action" data-tower-batch="' + n + '" aria-pressed="' + (n === towerBatchSize) + '">' + n + '</button>').join("") + '</div>';
+  const controls = '<div class="tower-opening-controls">' + batches +
+    '<small id="towerQuantity">요청 ' + fmt(towerBatchSize) + '개 · 실제 ' + fmt(actual) + '개' +
+    (tier > 3 ? ' · 현재 탑에서 획득할 수 없습니다' : '') + '</small>' +
+    '<button class="primary" data-act="openTowerBatch" data-first-id="' + escapeHtml(first?.id || "") +
+    '"' + (!actual ? ' disabled' : '') + '>' + actual + '개 열기</button></div>';
+  return display + tray + controls;
+}
+function towerSessionReceipt(last) {
+  if (!last) return "";
+  const floors = last.cleared ? (last.cleared === 1 ? last.startFloor : last.startFloor + "~" + (last.startFloor + last.cleared - 1)) + "층 돌파" : "돌파한 층 없음";
+  const kinds = last.chestCounts?.map((q, i) => q ? escapeHtml(Game.towerChestKinds[i]) + " " + q + "개" : "").filter(Boolean).join(" · ");
+  return '<span class="tower-run-receipt">' + floors + ' · 상자 ' + last.chests.length + '개' +
+    (kinds ? '<br>' + kinds : '') + '</span>';
+}
+function towerRulesView(s) {
+  const attributes = s.towerRun?.attributes || Game.bladeAttributes(s);
+  return '<details class="tower-rules"><summary>진행·상자 규칙</summary>' +
+    '<p>공격력 ' + fmt(attributes.attack) + ' · 체력 ' + fmt(attributes.hp) + '</p>' +
+    '<p>한 번 입장에 입장권 1장. 수동은 직접 한 층씩, 자동은 1초, 고속은 0.25초마다 도전합니다. ' +
+    '일시정지·재개·방식 변경은 추가 입장권을 쓰지 않습니다. 종료하면 다음 미완료 층을 보존하고 패배하면 1층으로 돌아갑니다.</p>' +
+    '<p>승리마다 상자 획득 40%. 상자는 종류별로 열며 꽝 30%를 포함합니다. 이는 우리 게임의 적용 규칙입니다.</p>' +
+    '<p>우리 게임의 상자 획득 시 종류: 1~10층 나무, 11~40층 나무 90%·강철 10%, 41~80층 강철, ' +
+    '81~120층 황금, 121층+ 고대. 원본에서 확인되지 않은 확률은 로컬 설계입니다.</p>' +
+    Game.towerRewards.map(r => '<p>' + r.name + ' · 골드가 나올 때 ' + brief(r.minGold) + '~' + brief(r.maxGold) + ' G</p>').join("") + '</details>';
+}
+function towerClimbSceneView(s) {
+  const run = s.towerRun, last = run || s.lastTowerRun;
+  const mode = run?.mode || (run ? "fast" : towerStartMode), battle = last?.battle;
+  const labels = { manual: "수동", auto: "자동", fast: "고속" };
+  const status = run ? (run.paused ? "일시정지" : labels[mode] + " 등반")
+    : last ? (last.reason === "defeat" ? "패배 · 1층부터 재도전" : "등반 종료") : "도전할 방식을 고르세요";
+  const choices = '<div class="tower-mode-choices" aria-label="등반 방식">' + Object.entries(labels).map(([v, label]) =>
+    '<button class="action" data-tower-mode-choice="' + v + '" aria-pressed="' + (mode === v) + '">' + label + '</button>').join("") + '</div>';
+  const display = '<div class="tower-climb-display"><span class="tower-floor">' + fmt(s.tower) + '층</span>' +
+    '<canvas width="144" height="144" data-sprite="' + creature(s.tower) + '" aria-label="이번 층의 적"></canvas><b>' + status + '</b>' +
+    '<span>' + (run ? run.cleared + '층 돌파 · 상자 ' + run.chests.length + '개' : '입장권 ' + s.tickets + '장 · 시작 시 1장 사용') + '</span>' +
+    (!run ? towerSessionReceipt(last) : '') +
+    (battle ? '<span class="tower-last-battle">' + battle.f + '층 ' + (battle.win ? '승리' : '패배') + ' · ' + (battle.chestName || '상자 없음') + '</span>' : '') + '</div>';
+  const main = !run ? btn("startTower", labels[towerStartMode] + " 등반 · 입장권 1장", "", "primary", !s.tickets)
+    : run.paused ? btn("resumeTower", "등반 재개", "", "primary")
+    : mode === "manual" ? btn("manualTowerStep", "한 층 오르기", "", "primary")
+    : '<b class="tower-progress" role="status">' + (mode === "fast" ? "고속으로 오르는 중" : "자동으로 오르는 중") + '</b>';
+  const stop = run ? '<div class="actions">' + (!run.paused ? btn("pauseTower", "일시정지", "", "action") : "") +
+    btn("stopTower", "등반 종료", "", "action") + '</div>' : "";
+  const controls = '<div class="tower-climb-controls">' + main + stop +
+    '<button class="action" data-tower-screen="chests">' + icon("gift") + '상자 보관함 · ' + Game.towerChestCounts(s).reduce((a, b) => a + b, 0) + '개</button>' +
+    (!s.tickets && dailyAvailable(s) ? openBtn("daily", "출석 입장권 받기", "action") : "") + towerRulesView(s) + '</div>';
+  return choices + display + controls;
 }

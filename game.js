@@ -125,10 +125,19 @@ const Game = (() => {
   // Gold ranges and floors 1–40 are documented. Upper cutoffs are provisional.
   const towerRewards = [
     { max: 40, name: "낡은 나무 상자", minGold: 10000, maxGold: 50000 },
-    { max: 80, name: "강철 상자", minGold: 5000000, maxGold: 15000000 },
-    { max: 120, name: "황금 상자", minGold: 300000000, maxGold: 1000000000 },
-    { max: Infinity, name: "고대 상자", minGold: 5000000000, maxGold: 10000000000 },
+    { max: 80, name: "견고한 강철 상자", minGold: 5000000, maxGold: 15000000 },
+    { max: 120, name: "화려한 황금 상자", minGold: 300000000, maxGold: 1000000000 },
+    { max: Infinity, name: "봉인된 고대의 함", minGold: 5000000000, maxGold: 10000000000 },
   ];
+  const towerChestKinds = [...towerRewards.map(row => row.name), "심연의 상자", "심해 유물 상자", "고대 유물 상자"];
+  const towerBatchSizes = [1, 10, 50, 100, 1000];
+  const towerModes = ["manual", "auto", "fast"];
+  const towerInterval = mode => mode === "auto" ? 1000 : 250;
+  function towerChestCounts(s) {
+    const counts = towerChestKinds.map(() => 0);
+    for (const c of s.chests) if (c.source === "tower" && counts[c.tier] !== undefined) counts[c.tier]++;
+    return counts;
+  }
   function towerReward(floor) {
     return towerRewards.find(reward => floor <= reward.max);
   }
@@ -802,22 +811,28 @@ const Game = (() => {
   }
   // Rolls one chest and reserves its id. It neither stores nor credits the chest.
   function rollChest(s, source, rank, base, counter, int, fixedGold = false) {
-    const tower = source === "tower";
-    const reward = tower ? towerReward(rank) : null;
-    const roll = int(1, 100);
-    const tier = tower ? towerRewards.indexOf(reward) : roll <= 70 ? 0 : roll <= 95 ? 1 : 2;
-    if (tower) base = int(reward.minGold, reward.maxGold);
-    const percent = tier === 0 ? int(0, 10) : tier === 1 ? int(12, 25) : int(30, 50);
-    const extra = tower || fixedGold ? 0 : Math.round((base + counter) * percent / 100);
-    const shards = Number(tower || rank % 3 === 0) + (tier === 2 ? int(2, 4) : tier);
-    const charms = [0, 0, 0];
-    if (tower) charms[int(0, 1)]++;
-    if (tier === 2) charms[int(0, 2)]++;
     s.chestSerial = (s.chestSerial || 0) + 1;
-    const chest = { id: s.created + "-" + s.chestSerial, source, rank, tier, base, counter, extra,
-      gold: base + counter + extra, shards, charms, scrolls: Number(tower) };
-    if (tower) chest.name = reward.name;
-    return chest;
+    const id = s.created + "-" + s.chestSerial;
+    const charms = [0, 0, 0];
+    if (source === "tower") {
+      const reward = rank >= 11 && rank <= 40 && int(1, 100) <= 10 ? towerRewards[1] : towerReward(rank);
+      const roll = int(1, 100);
+      const gold = roll > 30 && roll <= 75 ? int(reward.minGold, reward.maxGold) : 0;
+      if (roll > 75 && roll <= 97) charms[roll <= 87 ? 0 : roll <= 94 ? 1 : 2]++;
+      return { id, source, rank, tier: towerRewards.indexOf(reward), name: reward.name, towerLootVersion: 1,
+        gold, base: gold, extra: 0, counter: 0, shards: 0, charms, scrolls: Number(roll === 98 || roll === 99),
+        stones: Number(roll === 100) };
+    }
+    const roll = int(1, 100);
+    const tier = roll <= 70 ? 0 : roll <= 95 ? 1 : 2;
+    const percent = tier === 0 ? int(0, 10) : tier === 1 ? int(12, 25) : int(30, 50);
+    const extra = fixedGold ? 0 : Math.round((base + counter) * percent / 100);
+    const shards = Number(rank % 3 === 0) + (tier === 2 ? int(2, 4) : tier);
+    if (tier === 2) charms[int(0, 2)]++;
+    return { id, source, rank, tier, base, counter, extra, gold: base + counter + extra, shards, charms, scrolls: 0 };
+  }
+  function towerDrop(s, floor, int) {
+    return int(1, 100) <= 40 ? awardChest(s, "tower", floor, 0, 0, int) : null;
   }
   // Credits a chest's contents. The fiber balance is checked before anything changes.
   function creditChest(s, c) {
@@ -829,9 +844,31 @@ const Game = (() => {
     s.gold += c.gold;
     s.shards += c.shards;
     s.scrolls += c.scrolls;
+    if (c.source === "tower") s.stones += c.stones ?? 0;
     c.charms.forEach((amount, i) => { s.charms[i] += amount; });
     s.lastChest = c;
     return { ok: true };
+  }
+  function openTowerSelection(s, selected) {
+    if (!selected.length) return { ok: false, message: "열 수 있는 등반 상자가 없습니다." };
+    const receipt = { ...(selected.length === 1 ? selected[0] : { source: "tower", rank: selected[0].rank,
+      tier: selected.reduce((highest, c) => Math.max(highest, c.tier), 0) }), name: selected.length === 1 ? selected[0].name : "등반 상자 " + selected.length + "개",
+      rankEnd: selected.at(-1).rank, openedCount: selected.length, emptyCount: 0, legacyCount: 0,
+      gold: 0, shards: 0, scrolls: 0, stones: 0, charms: [0, 0, 0] };
+    delete receipt.towerLootVersion;
+    for (const c of selected) {
+      for (const key of ["gold", "shards", "scrolls", "stones"]) receipt[key] += c[key] ?? 0;
+      c.charms.forEach((n, i) => { receipt.charms[i] += n; });
+      if (!c.towerLootVersion) receipt.legacyCount++;
+      if (!c.gold && !c.shards && !c.scrolls && !c.stones && !c.charms.some(Boolean)) receipt.emptyCount++;
+    }
+    const fits = (balance, gain) => Number.isSafeInteger(balance + gain) && gain >= 0;
+    if (!["gold", "shards", "scrolls", "stones"].every(k => fits(s[k], receipt[k])) ||
+        !receipt.charms.every((n, i) => fits(s.charms[i], n))) return { ok: false, message: "보유 한도로 인해 상자를 보관합니다." };
+    creditChest(s, receipt);
+    const opened = new Set(selected.map(c => c.id));
+    s.chests = s.chests.filter(c => !opened.has(c.id));
+    return { ok: true, message: "등반 상자 " + selected.length + "개 개봉" };
   }
   function bladePrizeGold(rank, t = Date.now()) {
     return Math.round(
@@ -1308,6 +1345,10 @@ const Game = (() => {
         const index = (s.chests || []).findIndex((c) => c.id === arg);
         if (index < 0) return fail("이미 열었거나 보관함에 없는 상자입니다.");
         const c = s.chests[index];
+        if (c.source === "tower") {
+          const result = openTowerSelection(s, [c]);
+          return result.ok ? success(result.message, "win") : result;
+        }
         const credited = creditChest(s, c);
         if (!credited.ok) return fail(credited.message);
         s.chests.splice(index, 1);
@@ -2302,49 +2343,73 @@ const Game = (() => {
         s.imprints[arg]++;
         return success(def[0] + " 각인 Lv." + s.imprints[arg], "win");
       }
+      case "startTower":
       case "fastTower": {
-        if (s.towerRun) return fail("고속 등반이 진행 중입니다.");
+        const mode = act === "fastTower" ? "fast" : arg;
+        if (!towerModes.includes(mode) || s.towerRun) return fail("등반 방식을 확인하세요.");
         if (!s.tickets) return fail("입장권이 필요합니다.");
         s.tickets--;
-        s.towerRun = { startFloor: s.tower, cleared: 0, chests: [],
-          attributes: bladeAttributes(s), nextAt: t + 1000, started: t, battle: null };
-        return success("고속 등반 시작 · 입장권 1장 사용");
+        s.towerRun = { startFloor: s.tower, cleared: 0, chests: [], chestCounts: [0, 0, 0, 0], mode, paused: false,
+          attributes: bladeAttributes(s), nextAt: t + towerInterval(mode), started: t, battle: null };
+        return success("등반 시작 · 입장권 1장 사용");
       }
+      case "towerMode":
+      case "pauseTower":
+      case "resumeTower": {
+        const run = s.towerRun;
+        if (!run) return fail("진행 중인 등반이 없습니다.");
+        if (act === "towerMode") {
+          if (!towerModes.includes(arg) || arg === (run.mode || "fast")) return fail("등반 방식을 확인하세요.");
+          run.mode = arg;
+        } else {
+          if (Boolean(run.paused) === (act === "pauseTower")) return fail("");
+          run.paused = act === "pauseTower";
+        }
+        run.mode ||= "fast";
+        run.nextAt = t + towerInterval(run.mode);
+        return success(act === "towerMode" ? "등반 방식 변경" : run.paused ? "등반 일시정지" : "등반 재개");
+      }
+      case "manualTowerStep":
       case "fastTowerStep": {
         const run = s.towerRun;
-        if (!run || t < run.nextAt) return fail("");
-        const fight = towerBattle(s.tower, false, run.attributes,random);
+        if (!run || run.paused || (run.mode === "manual") !== (act === "manualTowerStep") ||
+            (act !== "manualTowerStep" && t < run.nextAt)) return fail("");
+        const fight = towerBattle(s.tower, false, run.attributes, random);
         run.battle = fight;
-        run.nextAt = t + 1000;
+        run.nextAt = t + towerInterval(run.mode);
         if (fight.win) {
-          const chest = awardChest(s, "tower", s.tower, 0, 0, int);
-          run.chests.push(chest.id);
+          const chest = towerDrop(s, s.tower, int);
+          fight.chestName = chest?.name ?? null;
+          if (chest) {
+            run.chests.push(chest.id);
+            if (run.chestCounts) run.chestCounts[chest.tier]++;
+          }
           run.cleared++;
           s.tower++;
-        } else finishTowerRun(s, "defeat", t);
-        return { ok: true, kind: fight.win ? "win" : "loss" };
+        } else {
+          finishTowerRun(s, "defeat", t);
+          s.tower = 1;
+        }
+        return { ok: true, kind: fight.win ? "win" : "loss", battle: fight };
       }
       case "stopTower":
-        if (!s.towerRun) return fail("진행 중인 고속 등반이 없습니다.");
+        if (!s.towerRun) return fail("진행 중인 등반이 없습니다.");
         finishTowerRun(s, "stopped", t);
-        return success("등반 중단 · 획득한 상자는 보관함에 보관됩니다.");
+        return success("등반 종료 · 현재 층과 획득한 상자를 보존합니다.");
+      case "openTowerBatch":
       case "openTowerChests": {
-        const run = s.towerRun || s.lastTowerRun;
-        const ids = new Set(run?.chests || []);
-        const chests = s.chests.filter(c => c.source === "tower" && ids.has(c.id));
-        if (!chests.length) return fail("열 수 있는 등반 상자가 없습니다.");
-        const receipt = { source: "tower", rank: chests[0].rank, rankEnd: chests.at(-1).rank,
-          name: "등반 보물상자 " + chests.length + "개", tier: Math.max(...chests.map(c => c.tier)),
-          gold: 0, shards: 0, scrolls: 0, charms: [0, 0, 0] };
-        for (const chest of chests) {
-          for (const key of ["gold", "shards", "scrolls"]) receipt[key] += chest[key];
-          chest.charms.forEach((n, i) => { receipt.charms[i] += n; });
+        let selected;
+        if (act === "openTowerBatch") {
+          if (!towerBatchSizes.includes(arg?.count) || !Number.isInteger(arg.tier) || !towerRewards[arg.tier])
+            return fail("상자 종류와 수량을 확인하세요.");
+          selected = s.chests.filter(c => c.source === "tower" && c.tier === arg.tier).slice(0, arg.count);
+          if (!selected.length || selected[0].id !== arg.firstId) return fail("보관 수량이 바뀌었습니다.");
+        } else {
+          const ids = new Set((s.towerRun || s.lastTowerRun)?.chests);
+          selected = s.chests.filter(c => c.source === "tower" && ids.has(c.id));
         }
-        for (const key of ["gold", "shards", "scrolls"]) s[key] += receipt[key];
-        receipt.charms.forEach((n, i) => { s.charms[i] += n; });
-        s.chests = s.chests.filter(c => c.source !== "tower" || !ids.has(c.id));
-        s.lastChest = receipt;
-        return success("등반 상자 " + chests.length + "개 개봉", "win");
+        const result = openTowerSelection(s, selected);
+        return result.ok ? success(result.message, "win") : result;
       }
       case "tower":
       case "trial": {
@@ -2370,9 +2435,10 @@ const Game = (() => {
           ];
         } else if (win) {
           s.tower++;
-          chest = awardChest(s, "tower", f, 0, 0, int);
-          message += " · 보물상자 발견";
-        }
+          chest = towerDrop(s, f, int);
+          fight.chestName = chest?.name ?? null;
+          message += chest ? " · 보물상자 발견" : " · 상자 없음";
+        } else if (!tr) s.tower = 1;
         const result = success(message, win ? "win" : "loss");
         result.battle = fight;
         if (chest) result.battle.chestId = chest.id;
@@ -2544,6 +2610,7 @@ const Game = (() => {
     mining,
     towerReward,
     towerRewards,
+    towerChestKinds, towerBatchSizes, towerChestCounts,
     huntMove,
     orders,
     bladeStage,
