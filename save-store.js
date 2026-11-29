@@ -124,6 +124,7 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.balanceVersion === 1) return 18;
     if (state?.towerSerial !== undefined || state?.towerFragments !== undefined ||
         state?.towerRun?.liveRule || state?.lastTowerRun?.liveRule ||
         (Array.isArray(state?.chests) && state.chests.some(c => c?.towerLootVersion >= 2))) return 17;
@@ -312,6 +313,12 @@ const SaveStore = (() => {
     let data;
     try { data = JSON.parse(raw); } catch { throw fault("corrupt"); }
     if (data?.heirloom !== undefined) throw fault("future");
+    const balanceMarkers = [data?.balanceVersion, data?.hunt?.balanceVersion,
+      data?.towerRun?.attributes?.balanceVersion, data?.lastTowerRun?.attributes?.balanceVersion];
+    if (balanceMarkers.some(v => v > 1)) throw fault("future");
+    if (balanceMarkers.some(v => v !== undefined && v !== 1) ||
+        (balanceMarkers.slice(1).includes(1) && data.balanceVersion !== 1) ||
+        (data?.hunt?.balanceVersion === 1 && data.hunt.encounterVersion !== 1)) throw fault("corrupt");
     const monsterMark = data?.monsterHunt;
     if (monsterMark?.version > 1) throw fault("future");
     if (monsterMark !== undefined && (!object(monsterMark) || monsterMark.version !== 1 || Object.keys(monsterMark).length !== 1))

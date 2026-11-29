@@ -263,7 +263,7 @@ const HuntWatch=(()=>{
     const rank = nextRank();
     const area = validRank(rank) && Game.blades.area(rank);
     const estimate = area && !s.hunt ? '<div class="watch-estimate" aria-label="' + rank + '단계 권장 장비와 승리 보상"><span>' +
-      (reward || held || lastRound ? rank + '단계 · ' : '') + '권장 공격 ' + fmt(area.attack) + '</span><b>' + icon('coins') + '승리 ' + fmt(Game.bladePrizeGold(rank)) + ' G</b></div>' : '';
+      (reward || held || lastRound ? rank + '단계 · ' : '') + '권장 공격 ' + fmt(Math.round(area.attack * Game.trail.depthScale(rank).hp)) + '</span><b>' + icon('coins') + '승리 ' + fmt(Game.bladePrizeGold(rank)) + ' G</b></div>' : '';
     const training = task?.open && !task.ready ? '<small>수련 ' + task.needed + '단계 이상</small>' : '';
     return '<div class="watch-status">' + estimate + training + motion + '</div>';
   }
@@ -478,7 +478,8 @@ const HuntWatch=(()=>{
       ...result, ...result.lastDice, lastDice:result.lastDice,
       enemySkillState:result.lastDice.enemySkillState,
     } : lastRound?.id===result?.id ? lastRound : null);
-    const hp=h?.hp??resultHealth?.hp??st.hp,max=h?.maxHp??resultHealth?.maxHp??st.hp,enemyHp=h?.enemyHp??resultHealth?.enemyHp??Game.blades.area(rank).enemyHp;
+    const hp=h?.hp??resultHealth?.hp??st.hp,max=h?.maxHp??resultHealth?.maxHp??st.hp;
+    const enemyHp=h?.enemyHp??resultHealth?.enemyHp??Math.round(Game.blades.area(rank).enemyHp * Game.trail.depthScale(rank).hp);
     const total=h?.enemyMax??resultHealth?.enemyMax??enemyHp;
     function fighter(side,label,level,asset,width,current,maxHp) {
       const elite = side === 'enemy' && enemy.elite;

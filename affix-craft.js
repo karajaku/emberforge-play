@@ -250,13 +250,18 @@ const AffixCraft = (() => {
     if (item.ascended && !item.mods.some((mod) => mod.ascended)) delete item.ascended;
     return { ok: true, item };
   }
-  function effectiveValue(item, mod) {
+  function effectiveValue(item, mod, balanced = true) {
+    // Keep the rolled tier and value intact. Only the two flat stats scale with the equipment base.
+    let value = mod.value;
+    if (balanced && Number.isInteger(item.base) && (mod.key === "PN01" || mod.key === "PN05")) {
+      value *= 0.4 + 0.0375 * Math.min(12, Math.max(0, item.base));
+    }
     if (kindOf(item) !== "weapon") {
-      if (!live.defs[mod.key]) return mod.value;
-      return mod.value * (100 + 5 * Math.min(3, Math.floor((item.level || 0) / 5))) / 100;
+      if (!live.defs[mod.key]) return value;
+      return value * (100 + 5 * Math.min(3, Math.floor((item.level || 0) / 5))) / 100;
     }
     const grade = item.promotionGrade ?? (item.recordId ? item.grade : 0);
-    return (mod.value * (10 + grade)) / (10 + (mod.migrationGrade || 0));
+    return (value * (10 + grade)) / (10 + (mod.migrationGrade || 0));
   }
   function generateDrop(item, rng, rarity) {
     const count = rarity===undefined ? weighted([5000, 2100, 1400, 900, 450, 135, 15], rng) :

@@ -968,7 +968,7 @@ const Game = (() => {
     h.bladeId = item.id;
     if (h.affixRules===1) h.affixGearIds=[item.id,armor.id,...Object.values(s.bladeForge.outfit?.equipped||{})];
     h.blade = { stage: gradeForLevel(item.level), level: item.level, name: blades.name(item), weaponKind:item.weaponKind ?? "sword" };
-    h.bladeCombat = prepared ?? blades.skills(s,item,armor,style,outfitRating,!onRuleClock(h));
+    h.bladeCombat = prepared ?? blades.skills(s,item,armor,style,outfitRating,!onRuleClock(h),h.balanceVersion === 1);
     h.attack = h.bladeCombat.attack;
   }
   function refreshHuntGear(s, id) {
@@ -986,7 +986,7 @@ const Game = (() => {
   }
   function preparedHunt(s) {
     const h = s.hunt, timed = onRuleClock(h);
-    const bladeCombat = blades.skills(s, af.battleWeapon(s), undefined, undefined, undefined, !timed);
+    const bladeCombat = blades.skills(s, af.battleWeapon(s), undefined, undefined, undefined, !timed, h.balanceVersion === 1);
     const maxHp = bladeCombat.hp;
     const ready = { ...h, bladeCombat, fieldKit: outfit.build(s), maxHp,
       hp: h.turn === 1 ? maxHp : Math.min(h.hp, maxHp) };
@@ -1027,7 +1027,7 @@ const Game = (() => {
   function bladeAttributes(s, trial = false, raid = false) {
     if (!s.bladeForge) return stats(s, trial, raid);
     // The tower and the guild target keep the kind numbers shipped before AS1-1 until AS1-2 (R8).
-    const build = blades.skills(s, af.battleWeapon(s), undefined, undefined, undefined, true),
+    const build = blades.skills(s, af.battleWeapon(s), undefined, undefined, undefined, true, !trial && !raid),
       original = build.attack;
     if (trial) {
       build.attack += Math.round(Math.sqrt(s.trial.buffs.attack));
@@ -1040,6 +1040,7 @@ const Game = (() => {
       build[key] = Math.round((build[key] * build.attack) / original);
     const elementKit=build.affix?.exposure.some(n=>n>0) ? outfit.build(s) : undefined;
     return { attack: build.attack, hp: build.hp, bladeCombat: build,
+      ...(!trial && !raid ? {balanceVersion:1} : {}),
       ...(elementKit ? {fieldKit:elementKit,rank:Math.max(1,s.bladeForge.cleared)}:{}) };
   }
   // Tower floors and the guild target use the forest's actual turn resolver, including affix procs.
@@ -1083,7 +1084,9 @@ const Game = (() => {
   }
   function towerBattle(f, tr, attributes, random=Math.random, frames) {
     if (attributes.bladeCombat) {
-      const hp=Math.round((tr?65:40)+f*(tr?10:6)), atk=Math.round((tr?11:8)+f*(tr?.7:.45));
+      const balanced = attributes.balanceVersion === 1;
+      const hp = tr ? 65 + 10 * f : 40 + (balanced ? 9 : 6) * f;
+      const atk = tr ? Math.round(11 + 0.7 * f) : Math.round(8 + (balanced ? 0.68 : 0.45) * f);
       return {f,hp:attributes.hp,attack:attributes.attack,enemyHp:hp,enemyAtk:atk,tr,
         ...bladeDuel(attributes,hp,atk,tr?20:60,random,["charge","bind","crush","dust"][(f-1)%4],frames)};
     }
@@ -1926,7 +1929,7 @@ const Game = (() => {
         if (bladeBattle && arg.affixRules===1) af.wallet(s);
         if (monsterRules) s.monsterHunt={version:1};
         const clearedBefore = bladeBattle ? blades.state(s).cleared : 0;
-        const st = bladeBattle ? blades.skills(s, af.battleWeapon(s), undefined, undefined, undefined, !timedBattle) : trailBattle ? huntStats(s) : stats(s),
+        const st = bladeBattle ? blades.skills(s, af.battleWeapon(s), undefined, undefined, undefined, !timedBattle, monsterRules) : trailBattle ? huntStats(s) : stats(s),
           enemyHp = 90 + Math.round(36 * (rank - 1) ** 1.65);
         const enemy = huntEnemy(rank);
         const task = routeTask(s);
@@ -2022,6 +2025,10 @@ const Game = (() => {
         }
         if (trailBattle) {
           if (bladeBattle) {
+            if (monsterRules) {
+              s.balanceVersion = 1;
+              s.hunt.balanceVersion = 1;
+            }
             if (arg.affixRules===1) { s.hunt.affixRules=1; af.wallet(s); }
             bindBladeCombat(s,s.hunt);
             outfit.state(s);
@@ -2445,6 +2452,7 @@ const Game = (() => {
           startFloor: s.tower, cleared: 0, chests: [], chestCounts: [0, 0, 0, 0], mode, paused: false,
           seed: Math.floor(random() * 4294967296) >>> 0, attributes: bladeAttributes(s),
           nextAt: t + towerPhaseMs, started: t, battle: null, combat: null };
+        if (run.attributes.balanceVersion === 1) s.balanceVersion = 1;
         if (mode === "fast") return runFastTower(s, run, t);
         if (mode === "auto") beginTowerCombat(s, run);
         return success(paid ? "1층 새 등반 · 입장권 1장 사용" : s.tower + "층 이어가기 · 무료");

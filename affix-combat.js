@@ -5,7 +5,7 @@ const AffixCombat = (() => {
   const cap = (old, bonus, max) => old + Math.min(bonus, Math.max(0, max - old));
   // Families with the same combat calculation share one cap across both generations.
   const common = rules.statFamilyCounts;
-  function apply(stats, gear, hpBase) {
+  function apply(stats, gear, hpBase, balanced = true) {
     const sums = {},
       unique = [];
     function add(k, v) {
@@ -15,7 +15,7 @@ const AffixCombat = (() => {
     for (const item of gear) {
       if (item.id && ids.has(item.id)) continue;
       if (item.id) ids.add(item.id);
-      for (const m of item.mods || []) if (rules.defs[m.key]) add(m.key, rules.effectiveValue(item, m));
+      for (const m of item.mods || []) if (rules.defs[m.key]) add(m.key, rules.effectiveValue(item, m, balanced));
       if (item.unique) {
         unique.push(item.unique);
         ["P1", "P8", "P9"].forEach((key, i) => add(key, item.uniqueStats[i]));

@@ -46,6 +46,11 @@ const HuntTrail = (() => {
     const share = kind === "goblin" ? .14 : bossStage && kind !== region(rank).boss ? .25 : .5;
     return { hp: Math.max(1, Math.round(base * share)), attack: kind === "goblin" ? 0 : 20 + 9 * rank };
   }
+  function depthScale(rank) {
+    const progress = Math.min(1, Math.max(0, (rank - 5) / 55));
+    const beyond = Math.log2(1 + Math.max(0, rank - 60) / 40);
+    return {hp: 1 + 0.47 * progress + 0.15 * beyond, attack: 1 + 0.37 * progress + 0.12 * beyond};
+  }
   function enter(h, wave) {
     h.wave = wave;
     h.waveTurn = 1;
@@ -64,6 +69,11 @@ const HuntTrail = (() => {
         stats.hp=Math.round(a.enemyHp*monsters.grades[h.enemyGrade].hp);
         stats.attack=Math.round(a.enemyAttack*monsters.grades[h.enemyGrade].attack);
       }
+      if (h.balanceVersion === 1 && !goblin) {
+        const scale = depthScale(h.rank);
+        stats.hp = Math.round(stats.hp * scale.hp);
+        stats.attack = Math.round(stats.attack * scale.attack);
+      }
       if (h.encounterVersion!==1 && h.rank === 5 && boss) {
         stats.hp = Math.round(a.enemyHp * 1.85);
         stats.attack = Math.round(a.enemyAttack * 1.6);
@@ -79,6 +89,6 @@ const HuntTrail = (() => {
   function awaitingNext(h) {
     return h?.trailVersion === 1 && (h.enemyHp === 0 || h.lastDice?.enemySkill === "escape" || h.ended === "escape");
   }
-  return { region, lineup, pack, validEncounters, enemy, opponent, enter, awaitingNext };
+  return { region, lineup, pack, validEncounters, enemy, opponent, depthScale, enter, awaitingNext };
 })();
 if (typeof module !== "undefined") module.exports = HuntTrail;

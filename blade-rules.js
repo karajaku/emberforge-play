@@ -111,16 +111,18 @@ const BladeRules = (() => {
   const weaponProfile = (item, legacy=false) => (legacy ? legacyProfiles : weaponProfiles)[item.weaponKind ?? "sword"];
   const name = item => item.unique ? affixes.uniqueNames[affixes.kinds.indexOf(affixes.kindOf(item))] : item.type === "armor" ? armorNames[item.base] :
     (item.base ? names[item.base - 1] : "순철") + " " + weaponProfile(item).name;
-  const attack = (item, level = item.level, legacy = false) =>
+  // Keep the older powers for deployment income and for fights already in progress.
+  const combatPowers = [30, 35, 37, 40, 43, 50, 58, 66, 75, 78, 80, 82, 85];
+  const attack = (item, level = item.level, legacy = false, balanced = true) =>
     item.boundAttack ?? Math.round(
-      bases[item.base].power * weaponProfile(item, legacy).power *
-        (1 + 0.08 * level) *
+      (balanced ? combatPowers[item.base] : bases[item.base].power) * weaponProfile(item, legacy).power *
+        (1 + (balanced ? 0.065 : 0.08) * level) *
         (1 + value(item, "power") / 100) *
         (1 + 0.02 * marks(item, "edge")) *
         (1 + craft.grindBonus(item.grind, 2) / 100),
     );
-  function weaponStats(item, level=item.level, legacy=false) {
-    const power = attack(item,level,legacy);
+  function weaponStats(item, level=item.level, legacy=false, balanced=true) {
+    const power = attack(item,level,legacy,balanced);
     const profile = weaponProfile(item,legacy);
     const spread = Math.round(power * profile.spread);
     return {attack:power, minDamage:power-spread, maxDamage:power+spread, critChance:profile.critChance};
@@ -201,8 +203,11 @@ const BladeRules = (() => {
   function currentArmor(s) {
     return armors(s).find(i=>i.id===s.bladeForge.armorEquipped);
   }
-  function armorStats(s, armor=currentArmor(s), level=armor.level, weapon=current(s), outfitRating=outfitArmorRating(s)) {
-    const baseHealth=170 + 6*level + armor.base*2;
+  function armorHealth(armor, level, balanced) {
+    return balanced ? 170 + 5 * armor.base + (4 + 0.25 * armor.base) * level : 170 + 6 * level + 2 * armor.base;
+  }
+  function armorStats(s, armor=currentArmor(s), level=armor.level, weapon=current(s), outfitRating=outfitArmorRating(s), balanced=true) {
+    const baseHealth=armorHealth(armor, level, balanced);
     const healthBonus= value(armor,"vitality")+2*marks(armor,"edge")+craft.grindBonus(armor.grind,2);
     const hp=Math.round(baseHealth*(1+healthBonus/100)*(1+.04*(s.huntLining||0)));
     const enhancedDefense=Math.round(level*1.3)+armor.grade*2+3*marks(weapon,"ward");
@@ -211,9 +216,9 @@ const BladeRules = (() => {
     return {hp,defense,armorRating:armorRating(armor,level)+outfitRating, outfitArmorRating:outfitRating};
   }
   // `legacy`: the kind numbers shipped before AS1-1 and none of the bound kind traits.
-  function skills(s, item=current(s), armor=currentArmor(s), style=state(s).style, outfitRating, legacy=false) {
+  function skills(s, item=current(s), armor=currentArmor(s), style=state(s).style, outfitRating, legacy=false, balanced=true) {
     const family = bases[item.base].family,
-      weapon = weaponStats(item, item.level, legacy), a = weapon.attack;
+      weapon = weaponStats(item, item.level, legacy, balanced), a = weapon.attack;
     const profile = weaponProfile(item, legacy);
     const mods=Object.fromEntries(item.mods.filter(m=>!affixes.defs[m.key]).map(m=>[m.key,affixes.effectiveValue(item,m)]));
     const combined={
@@ -226,7 +231,7 @@ const BladeRules = (() => {
     const stats = {
       ...weapon,
       blockedDamagePercent: profile.blockedDamagePercent ?? 25,
-      ...armorStats(s,armor,armor.level,item,outfitRating),
+      ...armorStats(s,armor,armor.level,item,outfitRating,balanced),
       skillWard:value(armor,"skillWard"), lastWard:value(armor,"lastWard"),
       heavy: Math.round(a * 2.1 * pct("heavy") * (family === 2 ? 1.12 : 1) * (profile.heavyMultiplier ?? 1)),
       counter: Math.round(a * 2.8 * pct("counter") * (family === 3 ? 1.3 : 1) * (item.ascended?.style === "counter" ? 0.8 : 1)),
@@ -255,10 +260,10 @@ const BladeRules = (() => {
       stats.journeyWork=work;
     }
     return combat.apply(stats,[item,armor,...parts],{
-      base:170+6*armor.level+armor.base*2,
+      base:armorHealth(armor, armor.level, balanced),
       bonus:value(armor,"vitality")+2*marks(armor,"edge")+craft.grindBonus(armor.grind,2),
       lining:1+.04*(s.huntLining||0)
-    });
+    }, balanced);
   }
   const anchors = [
     [1, 30, 32, 8, 420],
