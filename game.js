@@ -122,12 +122,13 @@ const Game = (() => {
   }
   const income = [2000, 4000, 8000, 16000, 30000, 50000, 80000, 120000];
   const mining = { stepMs: 6000, maxTanks: 500, feverCost: 100, feverMultiplier: 10 };
-  // Gold ranges and floors 1–40 are documented. Upper cutoffs are provisional.
+  // Legacy ranges validate boxes whose contents were sealed before the rebalance.
+  const previousTowerGold = [[10000, 50000], [5000000, 15000000], [300000000, 1000000000], [5000000000, 10000000000]];
   const towerRewards = [
     { max: 40, name: "낡은 나무 상자", minGold: 10000, maxGold: 50000 },
-    { max: 80, name: "견고한 강철 상자", minGold: 5000000, maxGold: 15000000 },
-    { max: 120, name: "화려한 황금 상자", minGold: 300000000, maxGold: 1000000000 },
-    { max: Infinity, name: "봉인된 고대의 함", minGold: 5000000000, maxGold: 10000000000 },
+    { max: 80, name: "견고한 강철 상자", minGold: 45000, maxGold: 55000 },
+    { max: 120, name: "화려한 황금 상자", minGold: 170000, maxGold: 290000 },
+    { max: Infinity, name: "봉인된 고대의 함", minGold: 600000, maxGold: 1500000 },
   ];
   const towerChestKinds = [...towerRewards.map(row => row.name), "심연의 상자", "심해 유물 상자", "고대 유물 상자"];
   const towerBatchSizes = [1, 10, 50, 100, 1000];
@@ -825,7 +826,7 @@ const Game = (() => {
         fragments[tier === 1 ? 1 : roll <= 23 ? 0 : roll <= 28 ? 1 : 2] = 1;
       const gold = roll > 30 && roll <= 75 ? int(reward.minGold, reward.maxGold) : 0;
       if (roll > 75 && roll <= 97) charms[roll <= 87 ? 0 : roll <= 94 ? 1 : 2]++;
-      return { id, source, rank, tier, name: reward.name, towerLootVersion: 2, fragments,
+      return { id, source, rank, tier, name: reward.name, towerLootVersion: 3, fragments,
         gold, base: gold, extra: 0, counter: 0, shards: 0, charms, scrolls: Number(roll === 98 || roll === 99),
         stones: Number(roll === 100) };
     }
@@ -2716,6 +2717,7 @@ const Game = (() => {
     mining,
     towerReward,
     towerRewards,
+    previousTowerGold,
     towerChestKinds, towerBatchSizes, towerChestCounts, fragmentNames,
     huntMove,
     orders,
