@@ -79,7 +79,11 @@ function createAffixForge({
     if (!entry) return { id, n, reason: "대상 장비가 없습니다.", count: 0 };
     const { item, worn } = entry,
       b = s.bladeForge,
-      w = s.affixWallet;
+      w = s.affixWallet,
+      hunt = s.hunt;
+    // The next encounter has yet to start. Only operations that add lines can
+    // change its gear here, and the updated stats bind on explicit resume.
+    const preparingAddition = hunt?.powerHeld === true && [1, 2, 3, 4, 5].includes(n);
     const count = w?.counts[n - 1] || 0;
     let reason = "";
     if (item.mods && !rules.validLines(item, blades.modDefs)) reason = "기존 옵션 구성을 확인하세요.";
@@ -95,9 +99,10 @@ function createAffixForge({
     )
       reason = "잠금·배치·진행 중인 공정을 확인하세요.";
     else if (
-      (entry.source.recordId && entry.source.recordId === s.hunt?.weaponKey) ||
-      [s.hunt?.bladeId, s.hunt?.armorId, ...(s.hunt?.affixGearIds || [])].includes(id) ||
-      (s.hunt && !s.hunt.affixGearIds && worn && item.kind)
+      !preparingAddition &&
+      ((entry.source.recordId && entry.source.recordId === hunt?.weaponKey) ||
+        [hunt?.bladeId, hunt?.armorId, ...(hunt?.affixGearIds || [])].includes(id) ||
+        (hunt && !hunt.affixGearIds && worn && item.kind))
     )
       reason = "사냥이 끝난 후 사용할 수 있습니다.";
     else if (n === 9 && worn) reason = "파괴될 수 있어 착용 해제 후 사용할 수 있습니다.";
@@ -110,7 +115,9 @@ function createAffixForge({
       worn,
       b.deployed,
       b.extraDeployed,
-      s.hunt?.id,
+      hunt?.id,
+      hunt?.wave,
+      hunt?.powerHeld === true,
       s._save?.generation,
     ]);
     return { id, item, n, count, reason, token };
