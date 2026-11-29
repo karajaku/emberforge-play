@@ -738,6 +738,9 @@ body.ui-game:has(#shade:not([hidden])) #modalBody #toast { visibility:visible; }
   .journey-odds .guard-stock img {width:12px;height:12px;}
   .journey-odds .guard-stock small {font-size:10px;}
   .journey-odds .guard-stock b {font-size:12px;}
+  body:has(#screen > .forge-layout > #noticeSlot:not([hidden]) #toast.on:is(.forge-success,.forge-hold,.forge-drop,.forge-destroy)) #apprentice[data-place="forge"] {
+    visibility:hidden;
+  }
 }
 #shade button.guard-toggle, #shade button.guard-return {min-width:44px;min-height:44px;}
 #shade .guard-toggle[aria-pressed="true"] {color:#b9f5ce;border-color:#9bdcb8;}
