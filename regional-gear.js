@@ -44,7 +44,7 @@ const RegionalGear = (() => {
     return {conversion:22+3*i.grade+i.level+depth,exposure:0};
   }
   function quote(i) {
-    return {cost:blades.cost(i),success:blades.rate(i),destroy:blades.destroyRate(i)};
+    return {cost:blades.cost(i),success:blades.rate(i),drop:blades.dropRate(i),destroy:blades.destroyRate(i)};
   }
   const salvageOre = item => 1 + item.grade;
   function build(s, override, mainEquipment) {

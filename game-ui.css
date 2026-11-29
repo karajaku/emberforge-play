@@ -691,3 +691,21 @@ body.ui-game:has(#shade:not([hidden])) #modalBody #toast { visibility:visible; }
 .ui-game[data-lesson="on"] .titlebar { min-height:44px; }
 #modalBody > details { margin-top:16px; }
 #modalBody > details > summary { min-height:44px; display:flex; align-items:center; cursor:pointer; }
+/* REF2: four exact results in the existing odds row; no extra information panel. */
+.forge-control-layout .journey-odds:has(.forge-four-odds) { display:grid; grid-template-columns:auto minmax(25px,1fr); gap:2px 8px; }
+.journey-odds:has(.forge-four-odds) .odds-bar { width:100%; margin:0; }
+.journey-odds:has(.forge-four-odds) .odds-destroy { min-width:0; }
+.journey-odds .forge-four-odds { grid-column:1/-1; display:flex; justify-content:center; flex-wrap:wrap; gap:0 10px; line-height:1.25; }
+.forge-four-odds > span { white-space:nowrap; }
+.forge-four-odds .forge-loss-odds { color:#ffd2a2; }
+.forge-risk-open { position:relative; }
+.forge-risk-open > :not(.forge-risk-scene) { visibility:hidden; }
+.forge-risk-scene { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center; gap:5px; color:#ffebcc; text-shadow:0 2px 2px #160c03; }
+.forge-risk-scene p { margin:0; text-align:center; font-size:12px; line-height:1.35; }
+.forge-risk-scene p span { display:block; }
+.forge-risk-scene p b { color:#ffb9a7; }
+.forge-risk-scene > div { display:flex; justify-content:center; gap:8px; }
+.forge-risk-scene button { min-width:80px; min-height:44px; padding:6px 12px; font-size:14px; }
+.forge-risk-scene button:focus-visible { outline:3px solid #ffe6a5; outline-offset:2px; }
+.forge-risk-detail .line > span:first-child { white-space:nowrap; }
+.forge-detail-odds { white-space:nowrap; }

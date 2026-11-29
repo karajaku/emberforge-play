@@ -270,7 +270,7 @@ function journeyDetails(s, type, plan) {
   let html = line('장비', Game.name(s[type], type) + ' +' + fmt(plan.level));
   const smith = Game.journeySmith(s);
   html += line('대장장이 Lv.' + smith.level, fmt(smith.xp) + (smith.next ? ' / ' + fmt(smith.next) : '') + ' XP') +
-    line('즉시 제작 상한', '+' + fmt(smith.cap)) + desc('재련비 1 G를 쓸 때마다 1 XP를 얻습니다. 검이 파괴되면 그 검의 판매가만큼 XP를 얻습니다.');
+    line('즉시 제작 상한', '+' + fmt(smith.cap)) + desc('재련비 1 G를 쓸 때마다 1 XP를 얻습니다. 검이 파괴되면 검의 등급과 강화 단계에 따라 추가 XP를 얻습니다.');
   if (s.hunt) html += desc('재련한 장비의 능력치는 다음 토벌부터 적용됩니다.');
   if (type === 'weapon' && Number.isInteger(s.weapon.journeyTrait)) html += line('베이스 III 특성', Game.journeyTraits[s.weapon.journeyTrait]);
   if (plan.canChooseTrait) {

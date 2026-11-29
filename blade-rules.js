@@ -1,5 +1,6 @@
 "use strict";
 const BladeRules = (() => {
+  const economy = typeof module !== "undefined" ? require("./enhancement-economy.js") : EnhancementEconomy;
   const affixes = typeof module !== "undefined" ? require("./affix-craft.js") : AffixCraft;
   const combat = typeof module !== "undefined" ? require("./affix-combat.js") : AffixCombat;
   const loot = typeof module !== "undefined" ? require("./hunt-loot.js") : HuntLoot;
@@ -139,18 +140,12 @@ const BladeRules = (() => {
   const caps = (r) => (r <= 10 ? [1, 1] : r <= 20 ? [2, 1] : r <= 40 ? [2, 2] : r <= 50 ? [3, 2] : [3, 3]);
   const itemCaps = item => item.affixVersion===1 ? [3,3] : item.lootVersion === 1 ? loot.baseGradeRules[item.grade].caps : caps(item.rank);
   const maxTier = (r) => (r <= 10 ? 1 : r <= 20 ? 2 : r <= 40 ? 3 : 4);
-  function cost(item) {
-    const baseFactor = 1 + Math.floor(Math.max(0, item.base - 1) / 4) * 0.25;
-    const formerWeaponFee = Math.round((80 + 40 * item.level ** 1.8) * baseFactor);
-    // The former ten slot prices added up to roughly twice the weapon fee.
-    return Math.ceil(formerWeaponFee / 5);
-  }
-  const rates = [100, 100, 100, 95, 90, 85, 80, 80, 78, 75, 72, 70, 68, 65, 60, 55, 50, 45, 40, 35];
-  const rate = (item) => rates[item.level] || 0;
-  // Chance per attempt that a failed hit resets the item to +0. It is taken out of the hold share,
-  // so the success chance and the single random draw stay as they were.
-  const destroyRates = { 15: 1, 16: 2, 17: 3, 18: 4, 19: 5 };
-  const destroyRate = (item) => Math.min(100 - rate(item), destroyRates[item.level] || 0);
+  const cost = item => economy.quote(item.level)?.cost ?? 0;
+  const rate = item => economy.quote(item.level)?.success ?? 0;
+  const dropRate = item => economy.quote(item.level)?.drop ?? 0;
+  // Kept as an explicit per-level table for the existing diagnostic/test API.
+  const destroyRates = Object.fromEntries(Array.from({length:9},(_,i)=>[i+11,5]));
+  const destroyRate = item => Math.min(100-rate(item)-dropRate(item),destroyRates[item.level] || 0);
   const riskNoticed = (s) => s.forgeRisk !== undefined;
   const income = (item) =>
     item && item.level >= 13
@@ -394,6 +389,7 @@ const BladeRules = (() => {
     if (item.level >= 20) return {ok:false, message:"+20 완성 장비입니다."};
     if (s.gold < quote.cost) return {ok:false, message:"강화 골드가 부족합니다."};
     const destroy = Math.max(0, Math.min(100 - quote.success, quote.destroy || 0));
+    const drop = Math.max(0, Math.min(100 - quote.success - destroy, quote.drop || 0));
     // The player must have seen the one-time notice before any hit that can reset the item.
     if (destroy > 0 && !riskNoticed(s))
       return {ok:false, code:"riskNotice", message:"강화 파괴 안내를 먼저 확인하세요."};
@@ -408,6 +404,12 @@ const BladeRules = (() => {
       s.forgeRisk.breaks++;
       return {ok:true, kind:"loss", outcome:"destroy", from,
         message:itemName + " +" + from + " → +0 · 강화 파괴"};
+    }
+    if (!success && roll >= 100 - destroy - drop) {
+      const from = item.level;
+      item.level = Math.max(0, from - 1);
+      return {ok:true, kind:"loss", outcome:"drop", from,
+        message:itemName + " +" + from + " → +" + item.level + " · 강화 하락"};
     }
     if (success) item.level++;
     return {ok:true, kind:success ? "win" : "info", outcome:success ? "success" : "hold",
@@ -485,7 +487,7 @@ const BladeRules = (() => {
       case "bladeArmor":
       case "bladeForge": {
         if (arg && arg !== item.id) return fail("장착 장비가 바뀌었습니다.");
-        return enhance(s, item, {cost:cost(item), success:rate(item), destroy:destroyRate(item)}, name(item), rng, pay);
+        return enhance(s, item, {cost:cost(item), success:rate(item), drop:dropRate(item), destroy:destroyRate(item)}, name(item), rng, pay);
       }
       case "bladeArmorEtch":
       case "bladeEtch": {
@@ -620,7 +622,7 @@ const BladeRules = (() => {
     caps,
     cost,
     rate,
-    destroyRate, destroyRates, riskNoticed,
+    destroyRate, destroyRates, dropRate, economy, riskNoticed,
     income,
     salvageOre, enhance,
     armorRate,

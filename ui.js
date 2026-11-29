@@ -196,6 +196,7 @@ function dismissToast() {
   clearTimeout(toastTimer);
   toast.classList.remove("on");
   el("noticeSlot").hidden = true;
+  syncLesson();
   requestAnimationFrame(() => { fitNoticeRails(); placeLesson(); });
   document.querySelectorAll(".has-notice").forEach(node => node.classList.remove("has-notice"));
 }
@@ -332,6 +333,7 @@ function notify(msg, kind = "info", forgeItem = false, title = "") {
   toast.className = "on " + kind + (forgeItem ? " forge-item-notice" : "");
   el("noticeText").scrollTop = 0;
   placeToast();
+  syncLesson();
 }
 // `layered`: the sound joins the ones still playing instead of ending them (two strikes of one instant).
 function sound(kind, delay = 0, layered = false) {
@@ -797,7 +799,11 @@ function lessonBusy() {
 function lessonHidden() {
   // AT2-R1: visible in normal play, including the idle/result/paused forest hunt page; hidden only
   // during active combat, a modal, a storage error or before the save is ready.
-  return !ready || !!storageError || !!modal || lessonBusy();
+  // Result text takes priority over the transient next-goal prompt. The short forge
+  // CSS anchor otherwise puts that prompt over the loss notice (REF2 320px regression).
+  const forgeLoss = current() === "forge" && phonePage("forge") === "work" &&
+    toast.matches(".on.forge-drop,.on.forge-destroy");
+  return !ready || !!storageError || !!modal || lessonBusy() || forgeLoss;
 }
 function syncLesson() {
   const host = el("apprentice");
@@ -1697,14 +1703,13 @@ document.addEventListener("click", (e) => {
   const hammer = b.closest("#screen") && (d.forgePreview === "risk" || d.forgeAction === "forgeItemEnhance");
   if (hammer && ForgeItemView.held()) return;
   if (d.forgePreview) return ForgeItemView.preview(d.forgePreview,b);
+  if ("forgeRiskCancel" in d) return ForgeItemView.closeRiskNotice();
   if ("forgeRiskAck" in d) return locked(() => {
-    // Only the notice's own button confirms it; closing the dialog any other way leaves it unread.
-    if (modal !== "forgeItem:risk") return;
+    // Only the scene notice's own button confirms it; cancellation leaves it unread.
+    if (!ForgeItemView.riskOpen) return;
     sync();
     if (Game.perform(state, "forgeRiskAck").ok) { save(); ForgeItemView.hold("ack"); }
-    closeModal(false);
-    render();
-    el("screen").querySelector(".forge-strike")?.focus({ preventScroll: true });
+    ForgeItemView.closeRiskNotice();
   });
   if (d.forgeItem) {
     // Leads from an item's detail to the forge with that item on the anvil.

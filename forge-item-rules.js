@@ -1,7 +1,7 @@
 "use strict";
 
 function createForgeItems(blades, outfit, craft, price) {
-  const saleRates = [[0,45], [5,65], [9,90], [10,110], [13,150], [16,220], [18,300], [20,400]];
+  const economy = blades.economy;
   function list(s) {
     const rack = blades.state(s), kit = outfit.state(s);
     const worn = new Map(Object.entries(kit.equipped).map(([slot, id]) => [id, slot]));
@@ -16,7 +16,7 @@ function createForgeItems(blades, outfit, craft, price) {
 
   function enhancementQuote(type, item) {
     if (type === "outfit") return outfit.quote(item);
-    return {cost:blades.cost(item), success:blades.rate(item), destroy:blades.destroyRate(item)};
+    return {cost:blades.cost(item), success:blades.rate(item), drop:blades.dropRate(item), destroy:blades.destroyRate(item)};
   }
 
   function canUsePermit(s, { type, item }) {
@@ -51,7 +51,7 @@ function createForgeItems(blades, outfit, craft, price) {
     return total;
   }
 
-  // Average gold to climb from +0 back to the current level by ordinary enhancement.
+  // Sum of C/p for each step, excluding drops and further resets (not an expected recovery bill).
   // A finished workshop stage does not reopen after a reset, so this ignores marks.
   function rebuildCost(type, item) {
     let total = 0;
@@ -74,13 +74,6 @@ function createForgeItems(blades, outfit, craft, price) {
       else reason = craft.stageIndex(item) >= 0 ? "process" : "noPermit";
     }
     return {permit, breakthrough, reason};
-  }
-
-  function salePercent(level) {
-    const next = saleRates.findIndex(([at]) => at >= level);
-    if (next === 0) return saleRates[0][1];
-    const [lo, start] = saleRates[next - 1], [hi, end] = saleRates[next];
-    return start + (end - start) * (level - lo) / (hi - lo);
   }
 
   function quote(s, id) {
@@ -107,18 +100,18 @@ function createForgeItems(blades, outfit, craft, price) {
       : [{slot:kind, currentId:type === "chest" ? rack.armorEquipped : rack.equipped}];
 
     const productionCost = standardCost(type, item);
-    const value = 20 + 5 * item.base + 10 * item.grade + Math.floor(productionCost * salePercent(item.level) / 100);
+    const value = economy.sale(item.level);
     const ore = type === "outfit" ? outfit.salvageOre(item) : blades.salvageOre(item);
-    const {cost, success, destroy} = enhancementQuote(type, item);
+    const {cost, success, drop, destroy} = enhancementQuote(type, item);
     const permitId = s.artisanCache?.status === "claimed" && canUsePermit(s, entry) ? s.artisanCache.id : undefined;
-    const token = JSON.stringify([item, wornSlot, hunting, deployed, cost, success, value, ore, permitId, destroy]);
+    const token = JSON.stringify([item, wornSlot, hunting, deployed, cost, success, value, ore, permitId, drop, destroy, economy.version]);
     // Present only while this level can reset the item; a 0% table leaves every screen as it was.
     const risk = destroy > 0 ? {
       rebuildCost: rebuildCost(type, item),
       noticeNeeded: !blades.riskNoticed(s),
       paths: safePaths(type, item, wornSlot, permitId !== undefined, deployed),
     } : null;
-    return {...entry, cost, success, hold:100 - success - destroy, destroy, risk, hunting,
+    return {...entry, cost, success, hold:100 - success - drop - destroy, drop, destroy, risk, hunting,
       value, productionCost, ore, enhanceBlocked, disposeBlocked, equipBlocked, equipTargets, token,
       permitId, permitApplies: permitId !== undefined};
   }
@@ -145,7 +138,7 @@ function createForgeItems(blades, outfit, craft, price) {
       if (request.permitId !== undefined) {
         if (!q.permitId || request.permitId !== q.permitId)
           return {ok:false, message:"현재 장비에 사용할 장인의 보증을 다시 확인하세요."};
-        const result = blades.enhance(s, item, { ...q, success: 100, destroy: 0 }, itemName, () => 0, pay);
+        const result = blades.enhance(s, item, { ...q, success: 100, hold: 0, drop: 0, destroy: 0 }, itemName, () => 0, pay);
         if (!result.ok) return result;
         s.artisanCache.status = "spent";
         return {...result, message:result.message + " · 장인의 보증 사용", item, type};

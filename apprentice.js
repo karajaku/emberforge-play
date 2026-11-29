@@ -62,7 +62,7 @@ const Apprentice = (() => {
       ? Swordcraft.fee(s.weapon, Game.price, craftIndex)
       : plan ? plan.cost : s.enabled[2] && s.charms[2]
         ? 0
-        : Game.price(s.weapon);
+        : Game.enhancementCost(s,s.weapon);
     if (needsWeapon && s.gold < neededGold) {
       if (s.chests?.length) return target("보관함에 남겨 둔 보물상자를 열어 강화비를 마련하세요.", "bag", '[data-open^="inventory-chest-"]', "상자 열기");
       const order = Game.currentOrder(s);

@@ -6,7 +6,7 @@ const ForgeItemView = (() => {
   let selected = "", position = 0, emptySlot = "", visible = [], shown = null;
   let selectionVersion = 0, pending = null;
   // The hammer ignores taps for a moment after a hit that changes what the next tap risks.
-  let holdUntil = 0;
+  let holdUntil = 0, riskTarget = "";
   const enterHoldMs = 800, destroyHoldMs = 1000;
 
   const slotName = key => Game.outfit.slots.find(slot => slot.key === key)?.name || "무기";
@@ -89,26 +89,27 @@ const ForgeItemView = (() => {
     const fee = q.enhanceBlocked ? escapeHtml(q.enhanceBlocked) : fmt(q.cost) + " G" + (s.gold < q.cost ? " · 부족 " + fmt(q.cost - s.gold) + " G" : "");
     const blocked = q.enhanceBlocked || s.gold < q.cost;
     // The first risky hit of a save opens the notice instead of striking.
-    const target = !blocked && q.risk?.noticeNeeded ? 'data-forge-preview="risk" aria-haspopup="dialog"' : 'data-forge-action="forgeItemEnhance"';
-    const name = q.risk ? ' aria-label="강화 · ' + fee + ' · ' + oddsText(q) + '"' : "";
+    const target = !blocked && q.risk?.noticeNeeded ? 'data-forge-preview="risk"' : 'data-forge-action="forgeItemEnhance"';
+    const name = q.success !== undefined ? ' aria-label="강화 · ' + fee + ' · ' + oddsText(q) + '"' : "";
     return '<button class="primary" ' + target + (blocked ? " disabled" : "") + name +
       '>' + controlArt("hammer") + '강화<small>' + fee + '</small></button>';
   }
-  const oddsText = q => "성공 " + pct(q.success) + " · 유지 " + pct(q.hold) + " · 파괴 " + pct(q.destroy);
-  // One odds row for the weapon, chest and outfit views. A level that cannot reset the item renders
-  // exactly as it always did; a risk level shows success and destroy, with hold left to the bar.
+  const oddsText = q => "성공 " + pct(q.success) + " · 유지 " + pct(q.hold) + " · 하락 " + pct(q.drop || 0) + " · 파괴 " + pct(q.destroy);
+  // All ordinary equipment shares the same four-result quote; promotion retains its own meter.
   function odds(q) {
     const growth=q.type === "blade" && q.item.level >= 20 && Game.weaponGrowth?.(state,q.id);
     if(growth) return growth.canPromote ? '<b>승급 준비 완료</b><span>현재 +'+fmt(growth.level)+'</span>' : growth.canForge ? '<b>'+(growth.grade >= 3 ? '최종 승급 완료 · 최고 단계 기록' : '승급까지 +'+fmt(growth.level)+' / +'+fmt(growth.threshold))+'</b><div class="odds-bar"><i class="odds-success" style="width:'+pct(growth.success)+'"></i></div><span>성공 '+pct(growth.success)+' · 전투 변화 0</span>' : '<b>최종 재련 완료</b>';
-    const bar = '<b>강화 +' + q.item.level + ' → +' + (q.item.level + 1) + '</b><div class="odds-bar" aria-hidden="true"><i class="odds-success" style="width:' +
-      pct(q.success) + '"></i><i class="odds-hold" style="width:' + pct(q.hold) + '"></i>';
-    if (!q.risk) return bar + '</div><span>성공 ' + pct(q.success) + ' · 유지 ' + pct(q.hold) + '</span>';
-    return bar + '<i class="odds-destroy" style="width:' + pct(q.destroy) + '"></i></div><span class="odds-risk"><span aria-hidden="true">성공 ' +
-      pct(q.success) + ' · <em>파괴 ' + pct(q.destroy) + '</em></span><span class="grade-access">' + oddsText(q) + '</span></span>';
+    if (q.item.level >= 20) return '<b>일반 강화 완료 · +20</b>';
+    const bar = '<b>강화 +' + q.item.level + ' → +' + (q.item.level + 1) + '</b><div class="odds-bar" aria-hidden="true">' +
+      [['success',q.success],['hold',q.hold],['drop',q.drop || 0],['destroy',q.destroy]].map(([key,value]) =>
+        value > 0 ? '<i class="odds-' + key + '" style="width:' + pct(value) + '"></i>' : '').join('') + '</div>';
+    return bar + '<span class="forge-four-odds"><span>성공 ' + pct(q.success) + ' · 유지 ' + pct(q.hold) +
+      '</span><span' + ((q.drop || q.destroy) ? ' class="forge-loss-odds"' : '') + '>하락 ' + pct(q.drop || 0) + ' · 파괴 ' + pct(q.destroy) + '</span></span>';
   }
+
   function hold(outcome, before, after) {
-    // The notice's 확인 sits over the hammer, so a second tap right after it must not strike either.
-    const ms = outcome === "destroy" ? destroyHoldMs : outcome === "ack" || (outcome === "success" && !(before > 0) && after > 0) ? enterHoldMs : 0;
+    // The scene notice's 확인 sits over the hammer, so a second tap right after it must not strike either.
+    const ms = (outcome === "destroy" || outcome === "drop") ? destroyHoldMs : outcome === "ack" || (outcome === "success" && !(before > 0) && after > 0) ? enterHoldMs : 0;
     if (ms) holdUntil = Math.max(holdUntil, performance.now() + ms);
   }
   const held = () => performance.now() < holdUntil;
@@ -141,43 +142,33 @@ const ForgeItemView = (() => {
     '<li><b>' + name + '</b><span>' + text + '</span></li>').join("") + '</ul>';
   const huntingNote = q => q.hunting ? desc("지금 사냥에 쓰는 장비입니다. 파괴되면 진행 중인 전투에도 바로 반영됩니다.") : "";
   const resetNote = q => '<p class="forge-risk-reset">파괴되면 강화 단계만 +0으로 돌아가고 장비는 남습니다. <b>' + keepTag(q.type) + '</b></p>';
-  const rebuildLine = q => line("다시 +" + q.item.level + "까지 평균 비용", '<span class="forge-risk-cost">' + average(q.risk.rebuildCost) + '</span>');
-  function riskNotice(q) {
-    const rows = safePaths(q);
-    return ["강화 파괴 안내", '<div class="forge-risk-notice">' + line("선택 장비", GearGradeView.colored(q.item, itemName(q))) +
-      line("이번 강화", '성공 ' + pct(q.success) + ' · 유지 ' + pct(q.hold) + ' · <b data-tone="down">파괴 ' + pct(q.destroy) + '</b>') +
-      resetNote(q) + rebuildLine(q) +
-      (rows.length ? '<h3>파괴 없는 경로</h3>' + pathList(rows) : "") + huntingNote(q) +
-      desc("이 안내는 한 번만 나옵니다. 확인한 뒤 망치를 다시 눌러야 강화합니다.") +
-      '<button class="primary" data-forge-risk-ack>확인</button></div>'];
-  }
+  const rebuildLine = q => line("다시 +" + q.item.level + "까지 참고 비용", '<span class="forge-risk-cost">' + average(q.risk.rebuildCost) + '</span>');
   // The risk block that leads the detail of a level that can reset the item.
   function riskDetail(q) {
     const rows = safePaths(q), {paths} = q.risk;
     const table = [];
     for (let level = 0; level < 20; level++) {
-      const destroy = Game.blades.destroyRate({level});
-      if (!(destroy > 0)) continue;
-      const success = Game.blades.rate({level});
+      const {success,hold,drop,destroy} = EnhancementEconomy.quote(level);
       table.push('<tr' + (level === q.item.level ? ' aria-current="true"' : '') + '><th scope="row">+' + level + '</th><td>' + pct(success) +
-        '</td><td>' + pct(100 - success - destroy) + '</td><td>' + pct(destroy) + '</td></tr>');
+        '</td><td>' + pct(hold) + '</td><td>' + pct(drop) + '</td><td>' + pct(destroy) + '</td></tr>');
     }
     const breakthrough = paths.breakthrough.length ?
       openBtn(q.type === "chest" ? "bladeArmorFinal" : "bladeFinal", icon("hammer") + "돌파 방식 선택", "action") : "";
     const permit = paths.permit ?
       '<button class="action" data-forge-preview="permit">성공 보장 사용 · ' + fmt(q.cost) + ' G</button>' : "";
     return '<section class="forge-risk-detail" aria-label="강화 파괴">' +
-      line("강화 파괴", '<b data-tone="down">이번 강화 파괴 ' + pct(q.destroy) + '</b>') + resetNote(q) + rebuildLine(q) +
-      line("이번 강화", "성공 " + pct(q.success) + " · 유지 " + pct(q.hold)) +
+      line("강화 파괴", '<b data-tone="down">이번 강화 파괴 ' + pct(q.destroy) + '</b>') + resetNote(q) + rebuildLine(q) + desc("참고 비용은 하락과 추가 파괴를 제외한 단순합이며 실제 평균 복구 비용이 아닙니다.") +
+      line("이번 강화", '<span class="forge-detail-odds">성공 ' + pct(q.success) + ' · 유지 ' + pct(q.hold) + '<br>하락 ' + pct(q.drop || 0) + ' · 파괴 ' + pct(q.destroy) + '</span>') +
       (rows.length ? '<h3>파괴 없는 경로</h3>' + pathList(rows) + breakthrough + permit :
         '<p class="forge-risk-none"><b>파괴 없는 경로 없음</b> ' + noPathReason[paths.reason] + '</p>') + huntingNote(q) +
-      '<details class="forge-risk-table"><summary>단계별 파괴 확률</summary><table class="loot-table"><thead><tr><th>단계</th><th>성공</th><th>유지</th><th>파괴</th></tr></thead><tbody>' +
+      '<details class="forge-risk-table"><summary>단계별 일반 강화 확률</summary><table class="loot-table"><thead><tr><th>단계</th><th>성공</th><th>유지</th><th>하락</th><th>파괴</th></tr></thead><tbody>' +
       table.join("") + '</tbody></table>' +
-      desc("확률 막대의 파괴 구간은 보이도록 넓힌 표시이며 정확한 값은 글자를 따릅니다. 평균 비용은 일반 강화 기준이고 추가 파괴는 넣지 않았습니다.") +
       '</details></section>';
   }
   function decorate(s,layout) {
     if (archiveBlade || !layout.querySelector(".forge-slot-switch")) return;
+    if (riskTarget && (riskTarget !== shown?.id || !shown?.risk?.noticeNeeded)) riskTarget = "";
+    if (riskTarget) mountRiskNotice(layout);
     layout.classList.add("forge-item-browser");
     const stage = layout.querySelector(".stage-side");
     const scene = stage.querySelector(".scene");
@@ -393,10 +384,6 @@ const ForgeItemView = (() => {
         '<div class="forge-filter-footer"><button type="button" data-forge-reset>초기화</button>' +
         '<button type="button" data-close>닫기</button></div>'];
     }
-    if (key === "forgeItem:risk") {
-      const live = pending && Game.forgeItems.quote(state, pending.id);
-      return live?.risk ? riskNotice(live) : ["강화 파괴 안내", desc("대장간에서 장비를 다시 선택하세요.") + '<button class="action" data-close>닫기</button>'];
-    }
     const q = pending;
     if(key==='forgeItem:permit'&&q){
       const eligible=q.permitApplies&&q.permitId;
@@ -451,6 +438,7 @@ const ForgeItemView = (() => {
   }
   function preview(mode,button) {
     if (!shown || !["sell","salvage","equip","permit","risk"].includes(mode)) return;
+    if (mode === "risk") return openRiskNotice();
     pending = structuredClone(shown);
     showModal("forgeItem:" + mode, button);
   }
@@ -482,12 +470,32 @@ const ForgeItemView = (() => {
         '<button class="action" data-forge-preview="permit">'+(q.permitApplies?'성공 보장 사용 · '+fmt(q.cost)+' G':'보증 사용 조건')+'</button></section>';
     return [content[0],body,...content.slice(2)];
   }
-  // Opens the one-time notice for the shown item, e.g. after the rules refused an unannounced risky hit.
+  // The first dangerous hammer stays in the forge scene. It never pays or strikes.
+  function mountRiskNotice(layout) {
+    const actions = layout.querySelector('.forge-actions');
+    if (!actions || !shown?.risk) return;
+    actions.classList.add('forge-risk-open');
+    for (const child of actions.children) { child.inert = true; child.setAttribute('aria-hidden','true'); }
+    actions.insertAdjacentHTML('beforeend','<section class="forge-risk-scene" role="group" aria-label="강화 파괴 안내">' +
+      '<p><b>파괴 ' + pct(shown.destroy) + ' · 강화 단계 +0</b><span>장비·옵션은 남습니다. 하락 시 한 단계 내려갑니다.</span></p>' +
+      '<div><button class="action" data-forge-risk-cancel>취소</button><button class="primary" data-forge-risk-ack>확인</button></div></section>');
+  }
+  function closeRiskNotice() {
+    riskTarget = '';
+    render();
+    el('screen').querySelector('.forge-strike')?.focus({preventScroll:true});
+  }
   function openRiskNotice() {
     if (!shown?.risk || modal) return false;
-    preview("risk", el("screen").querySelector(".forge-strike"));
-    return modal === "forgeItem:risk";
+    riskTarget = shown.id;
+    render();
+    el('screen').querySelector('[data-forge-risk-cancel]')?.focus({preventScroll:true});
+    return true;
   }
-  return {view,selectSlot,selectItem,step,detailKey,strike,odds,hold,held,keepTag,decorate,equipButton,disposalButtons,modalContent,filterChange,preview,request,guard,detail,openRiskNotice,filtering,cancelSwipe,
+  document.addEventListener('keydown',event => {
+    if (riskTarget && event.key === 'Escape') { event.preventDefault(); closeRiskNotice(); }
+  });
+  return {view,selectSlot,selectItem,step,detailKey,strike,odds,hold,held,keepTag,decorate,equipButton,disposalButtons,modalContent,filterChange,preview,request,guard,detail,openRiskNotice,closeRiskNotice,filtering,cancelSwipe,
+    get riskOpen(){return Boolean(riskTarget);},
     get shown(){return shown;},get version(){return selectionVersion;},invalidate(){selectionVersion++;}};
 })();

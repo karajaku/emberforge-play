@@ -1,5 +1,6 @@
 "use strict";
 const Game = (() => {
+  const economy = typeof module !== "undefined" ? require("./enhancement-economy.js") : EnhancementEconomy;
   const endgame = typeof module !== "undefined" ? require("./blade-endgame.js") : BladeEndgame;
   const blades = typeof module !== "undefined" ? require("./blade-rules.js") : BladeRules;
   const outfit = typeof module !== "undefined" ? require("./regional-gear.js") : RegionalGear;
@@ -595,11 +596,15 @@ const Game = (() => {
     return Math.round((80 + 40 * g.level ** 1.8) * (1 + g.grade * 0.5));
   }
   function saleValue(g) {
+    return economy.sale(g.level);
+  }
+  // The old broken-sword XP contract is independent from ordinary sale prices.
+  function brokenSwordValue(g) {
     return 300 + Math.round(price(g) * (1 + g.level) * 1.6);
   }
   function brokenSwordBonus(s, sword) {
     if (!s.journeyEconomy) return "";
-    const value = saleValue(sword);
+    const value = brokenSwordValue(sword);
     earnSmithXp(s, value);
     return " · 대장장이 +" + value.toLocaleString("ko-KR") + " XP";
   }
@@ -607,15 +612,15 @@ const Game = (() => {
     if (s.journeyEconomy && (g === s.armor || isJourneyGear(s, g))) {
       return journey.step(g.level + 1);
     }
-    return s.enabled[2] && s.charms[2] > 0 ? 0 : price(g);
+    return s.enabled[2] && s.charms[2] > 0 ? 0 : (economy.quote(g.level)?.cost ?? 0);
   }
   function enhancementChances(s, g, focusBonus = 0) {
     if (s.journeyEconomy && (g === s.armor || isJourneyGear(s, g))) {
       const success = journey.forgeSuccess(Math.min(g.level + 1, journey.limit), journey.smith(s.journeyEconomy.xp).cap);
       return {success, hold:100 - success, drop:0, destroy:0};
     }
-    const sword = g === s.weapon ? baseSwordChances(g.level) : null;
-    const base = sword?.success ?? live.current.balance.armorRates[g.level] ?? 0;
+    const sword = baseSwordChances(g.level);
+    const base = (g === s.armor ? live.current.balance.armorRates[g.level] : sword?.success) ?? 0;
     const success = Math.min(
       100,
       (base + s.imprints.luck * 0.2 + s.heat) * (s.scrollOn && s.scrolls ? 1.1 : 1) + focusBonus,
@@ -1532,7 +1537,8 @@ const Game = (() => {
             if (!s.charms[i]) s.enabled[i] = false;
           }
         });
-        if (random() * 100 < chances.success) {
+        const enhancementRoll = random() * 100;
+        if (enhancementRoll < chances.success) {
           const previousStage = bladeStage(g);
           const from = g.level;
           if (type === "weapon" && !s.swordRecord) startSwordRecord(s, "equipped");
@@ -1556,10 +1562,8 @@ const Game = (() => {
               g.level;
           return success(message + (evolved ? " · 검 외형 진화!" : " 강화 성공"), "win");
         }
-        const mixedFailure = chances.destroy > 0 || (chances.drop > 0 && chances.hold > 0);
-        const failureRoll = mixedFailure ? random() * (100 - chances.success) : 0;
-        const destroyed = failureRoll < chances.destroy;
-        const dropped = !destroyed && failureRoll < chances.destroy + chances.drop;
+        const destroyed = enhancementRoll >= 100 - chances.destroy;
+        const dropped = !destroyed && enhancementRoll >= 100 - chances.destroy - chances.drop;
         // Record the failure before resolving protection or replacing a destroyed sword.
         const note = focused ? " · 단서 1개 사용 후 1개 회수" : book?.active ? " · 단서 +1" : "";
         if (book?.active) s.forgeClues = (s.forgeClues || 0) + 1;
