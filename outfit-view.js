@@ -5,7 +5,7 @@ const OutfitView = (() => {
   const elementIcon = key => key === "lightning" ? '<i aria-hidden="true">ϟ</i>' : icon(key === "fire" ? "flame" : "snowflake");
   const api = () => Game.outfit;
   const loadout = () => openBtn("outfit:slots", icon("shield") + "착용 장비", "action outfit-open");
-  const label = item => api().name(item) + " +" + item.level;
+  const label = item => ItemDisplay.label(item);
   const slotFor = (s, id) => api().slots.find(slot => api().state(s).equipped[slot.key] === id);
   function art(kind) {
     const i = spriteIndex[kind];
@@ -26,7 +26,7 @@ const OutfitView = (() => {
       const comparison = Game.compareGear(s,item,"outfit");
       const compareSlot = !worn && item.kind === "ring" && api().slots.find(slot => slot.key === comparison.slot);
       return {
-        key:"outfit-" + item.id, comparison, compareLabel:compareSlot ? compareSlot.name + " 기준" : "", id:item.id, wornSlot:worn?.key, group:"gear", name:api().name(item), rarity:Game.blades.itemRarity(item), baseGrade:Game.blades.baseGradeNames[item.grade], mark:"+" + item.level,
+        key:"outfit-" + item.id, gearItem:item, comparison, compareLabel:compareSlot ? compareSlot.name + " 기준" : "", id:item.id, wornSlot:worn?.key, group:"gear", name:api().name(item), rarity:Game.blades.itemRarity(item), baseGrade:Game.blades.baseGradeNames[item.grade], mark:"+" + item.level,
         art:art(item.kind), status:worn ? "착용" : "", open:"outfit:item:" + item.id,
       };
     });
@@ -45,9 +45,9 @@ const OutfitView = (() => {
       const part = {shoulder:"어깨",legs:"다리"}[slot.key] || slot.name;
       return '<button class="bag-slot bag-worn-slot" data-forge-slot="' + slot.key +
         '" data-empty="' + !item + '"' + GearGradeView.attribute(rarity) + ' aria-pressed="' + (slot.key === chosen) +
-        '" aria-label="' + escapeHtml(slot.name + " · " + name + (item ? " +" + item.level + " · " + rarity.name : "")) + '"><span class="bag-worn-part">' + part +
+        '" aria-label="' + escapeHtml(slot.name + " · " + (item ? ItemDisplay.label(item) + " · " + rarity.name : name)) + '"><span class="bag-worn-part">' + part +
         '</span><span class="bag-slot-art">' + image + '</span><b class="bag-slot-name">' +
-        escapeHtml(name) + '</b>' + (item ? '<small class="bag-worn-level">+' + item.level + '</small>' : '') + '</button>';
+        (item ? ItemDisplay.name(item,{label:name}) : escapeHtml(name)) + '</b>' + (item ? '<small class="bag-base">' + ItemDisplay.meta(item) + '</small>' : '') + (item ? '<small class="bag-worn-level">+' + fmt(item.growthLevel ?? item.level) + '</small>' : '') + '</button>';
     });
     return ["강화할 부위 선택", '<div class="bag-loadout-grid forge-slot-grid">' + cells.join("") + '</div>'];
   }
@@ -92,7 +92,7 @@ const OutfitView = (() => {
       return '<button class="bag-slot outfit-slot" data-open="outfit:slot:' + slot.key +
         '" aria-label="' + escapeHtml(slot.name + ' · ' + name + (item ? ' +' + item.level + ' · ' + rarity.name : '')) + '" data-empty="' + !item + '"' +
         GearGradeView.attribute(rarity) + '><span class="outfit-slot-title">' + slot.name + '</span><span class="bag-slot-art">' +
-        picture + '</span><b class="bag-slot-name">' + escapeHtml(name) + '</b>' +
+        picture + '</span><b class="bag-slot-name">' + (item ? ItemDisplay.name(item,{label:name}) : escapeHtml(name)) + '</b>' + (item ? '<small class="bag-base">' + ItemDisplay.meta(item) + '</small>' : '') +
         (item ? '<small>+' + item.level + '</small>' : '') + '</button>';
     });
     return ["착용 장비", '<div class="outfit-grid">' + cells.join("") + '</div>' +
@@ -113,7 +113,7 @@ const OutfitView = (() => {
     return [slot.name, list.length ? list.map(item => {
       const worn = slotFor(s,item.id);
       return row(GearGradeView.colored(item,label(item)),
-        GearCompareView.score(Game.compareGear(s,item,"outfit",slot.key)) + " · " + (worn ? worn.name + " 착용 · " : "") + statsLabel(item),
+        ItemDisplay.meta(item) + " · " + GearCompareView.score(Game.compareGear(s,item,"outfit",slot.key)) + " · " + (worn ? worn.name + " 착용 · " : "") + statsLabel(item),
         openBtn("outfit:item:"+item.id+":"+slot.key,"살펴보기","mini"),"",art(item.kind));
     }).join("") : '<div class="bag-detail-art">' + art(slot.kind) + '</div>' +
       desc("숲 사냥에서 얻은 " + (slot.kind === "ring" ? "반지" : slot.name) + "를 여기에 착용할 수 있습니다.")];
@@ -218,7 +218,7 @@ const OutfitView = (() => {
       const choices = kit.items.filter(it => it.kind === slot.kind && !slotFor(s,it.id));
       const current = worn ? line("현재 착용",GearGradeView.colored(worn,label(worn))) + line("능력치",statsLabel(worn)) : "";
       return [slot.name + " 착용", current + (choices.length ? choices.map(it =>
-        row(GearGradeView.colored(it,label(it)), GearCompareView.score(Game.compareGear(s,it,"outfit",arg)) + " · " + statsLabel(it),
+        row(GearGradeView.colored(it,label(it)), ItemDisplay.meta(it) + " · " + GearCompareView.score(Game.compareGear(s,it,"outfit",arg)) + " · " + statsLabel(it),
           btn("outfitEquip",worn ? "교체" : "착용",arg + ":" + it.id,"mini"),"",art(it.kind))).join("") :
         desc("숲 사냥에서 얻은 장비를 여기에 착용할 수 있습니다."))];
     }
@@ -240,7 +240,7 @@ const OutfitView = (() => {
     if (result.outfitSalvaged) return '<span class="blade-drop">'+icon("gem")+'착용 장비 보관함 가득 참 · 각인석 +1</span>';
     const item = result.outfitDrop;
     if (!item) return "";
-    const content = art(item.kind) + '<b>' + GearGradeView.colored(item,api().name(item)) + '</b><small>' + effectLabel(item) + '</small>';
+    const content = art(item.kind) + '<b>' + ItemDisplay.name(item) + '</b>' + ItemDisplay.meta(item) + '<small>' + effectLabel(item) + '</small>';
     return api().state(s).items.some(it => it.id === item.id) ?
       openBtn("outfit:item:"+item.id,content,GearGradeView.lootClass(item)) :
       '<span class="loot-gear">'+content+'</span>';

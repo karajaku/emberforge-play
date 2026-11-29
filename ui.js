@@ -1122,7 +1122,7 @@ function modalDataContent() {
       const chances = Game.enhancementChances(s, g);
       return [
         "현재 강화 조건",
-        line("장비", Game.name(g, gear) + " +" + g.level) +
+        line("장비", ItemDisplay.name(g,{legacy:true,type:gear}) + ItemDisplay.meta(g,{legacy:true,type:gear})) +
           line("성공 확률", pct(chances.success)) +
           (gear === "weapon" && g.level >= 14 && g.level <= 16
             ? desc(

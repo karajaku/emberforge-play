@@ -10,7 +10,7 @@ const ForgeItemView = (() => {
   const enterHoldMs = 800, destroyHoldMs = 1000;
 
   const slotName = key => Game.outfit.slots.find(slot => slot.key === key)?.name || "무기";
-  const itemName = q => (q.type === "outfit" ? Game.outfit.name(q.item) : Game.blades.name(q.item)) + " +" + (q.item.growthLevel ?? q.item.level);
+  const itemName = q => ItemDisplay.label(q.item);
   const filtering = () => Object.values(filter).some(Boolean);
   function matches(entry) {
     return (!filter.kind || filter.kind === entry.kind) &&
@@ -230,9 +230,9 @@ const ForgeItemView = (() => {
     const delta = c.delta === 0 ? "0" : (c.delta < 0 ? "−" : "+") + fmt(Math.abs(c.delta));
     const baseline = q.kind === "ring" ? slotName(c.slot) + " 대비" : "착용 대비";
     // A weapon's interval and one hit open the summary (hand-over §7.5).
-    const grade = (q.type === "blade" ? BladeView.hitMark(q.item) + " · " : "") + Game.blades.itemRarity(q.item).name + " · " + Game.blades.baseGradeNames[q.item.grade];
+    const grade = (q.type === "blade" ? BladeView.hitMark(q.item) + " · " : "") + Game.blades.itemRarity(q.item).name + " · " + ItemDisplay.meta(q.item);
     const status = q.wornSlot ? (q.kind === "ring" ? slotName(q.wornSlot) + " 착용" : "착용 중") : (q.disposeBlocked ? "미착용 · " + q.disposeBlocked : "미착용");
-    return '<div class="forge-item-summary"><span>' + grade + (q.item.promotionGrade ? " · 검 승급 "+q.item.promotionGrade+"등급" : "") + (q.item.corrupted ? " · 타락" : "") + ' · ' + status + '</span><span>전투력 <b>' +
+    return '<div class="forge-item-summary"><span>' + grade + ' · ' + status + '</span><span>전투력 <b>' +
       fmt(c.score) + '</b> <i data-tone="' + (c.delta > 0 ? "up" : c.delta < 0 ? "down" : "same") + '">' +
       baseline + ' ' + delta + '</i></span><span class="forge-item-value">' + icon("coins") + '가치 <b>' + fmt(q.value) +
       ' G</b></span></div>';

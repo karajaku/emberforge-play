@@ -105,77 +105,35 @@ const AffixView = (() => {
     );
   }
   function summary(m, item) {
-    return modName(m) + " +" + value(m, item) + " · " + marker(m);
+    const notes = marker(m).split(" · ").filter(part => !/^T\d+$/.test(part)).join(" · ");
+    return side(m) + m.tier + " · " + modName(m) + (m.ascended ? " · 초월" : " +" + value(m, item)) + (notes ? " · " + notes : "");
+  }
+  function row(m, item, options = {}) {
+    const sideKey = side(m), def = optionDef(m), mode = options.mode || "current";
+    const explanation = meanings[m.key] || (def.exclusiveSlot ? def.description : "");
+    const modeLabel = mode === "candidate" ? "후보 원값" : mode === "range" ? "후보 범위" : "";
+    const shown = mode === "range" ? options.range : m.ascended ? "초월" : "+" + value(m,mode === "candidate" ? undefined : item);
+    const notes = marker(m).split(" · ").filter(part => !/^T\d+$/.test(part)).join(" · ");
+    return '<div class="equipment-affix item-affix affix-option" data-key="' + escapeHtml(m.key) + '" data-side="' + sideKey + '" data-tier="' + m.tier + '" data-value-source="' + mode + '">' +
+      '<span class="equipment-affix-marker" aria-label="' + (sideKey === "P" ? "접두" : "접미") + ' T' + m.tier + '">' + sideKey + m.tier + '</span>' +
+      '<span class="equipment-affix-text">' + escapeHtml(modName(m)) + ' <b>' + escapeHtml(shown) + '</b>' +
+      (modeLabel ? '<small class="item-value-source">' + modeLabel + '</small>' : '') +
+      (explanation && explanation !== modName(m) ? '<small>' + escapeHtml(explanation) + '</small>' : '') +
+      (notes ? '<small class="equipment-option-note">' + escapeHtml(notes) + '</small>' : '') + '</span></div>';
+  }
+  function rows(item) {
+    return ["P","S"].flatMap(key => (item.mods || []).filter(mod => side(mod) === key).map(mod => row(mod,item))).join("");
   }
   function options(item) {
-    const mods = item.mods || [];
-    let body = item.unique
-      ? line(
-          "고유 장비",
-          escapeHtml(
-            Game.affixes?.uniqueNames?.[Game.affixes.kinds.indexOf(Game.affixes.kindOf(item))] || "유니크",
-          ),
-        )
-      : "";
-    body += item.corrupted ? '<p class="affix-warning">잠김 · 타락 · 불씨 사용 불가 · 재련·승급 가능</p>' : "";
-    for (const [key, title] of [
-      ["P", "접두"],
-      ["S", "접미"],
-    ]) {
-      const list = mods.filter((m) => side(m) === key);
-      body +=
-        '<section class="affix-options"><h4>' +
-        title +
-        " " +
-        list.length +
-        "/3</h4>" +
-        list
-          .map(
-            (m) =>
-              '<div class="affix-option"><span>' +
-              escapeHtml(modName(m)) +
-              (meanings[m.key] || optionDef(m).exclusiveSlot
-                ? "<small>" + escapeHtml(meanings[m.key] || optionDef(m).description) + "</small>"
-                : "") +
-              "<small>" +
-              escapeHtml(marker(m)) +
-              "</small></span><b>" +
-              (value(m, item) !== value(m) && !m.ascended ? "<small>원값 +" + value(m) + "</small>→ " : "") +
-              "+" +
-              value(m, item) +
-              "</b></div>",
-          )
-          .join("") +
-        (list.length < 3 ? "<small>빈자리 " + (3 - list.length) + "</small>" : "") +
-        "</section>";
-    }
-    if (item.unique) body += desc(uniqueEffects[Game.affixes.kinds.indexOf(Game.affixes.kindOf(item))] || "");
-    if (item.uniqueStats)
-      body += line(
-        "고유 효과",
-        "공격력 +" +
-          number(item.uniqueStats[0]) +
-          "% · HP +" +
-          number(item.uniqueStats[1]) +
-          "% · 방어도 +" +
-          number(item.uniqueStats[2]) +
-          "%",
-      );
-    if (item.sockets?.length)
-      body += line(
-        "자동 활성 봉인 소켓",
-        item.sockets
-          .map((x) => {
-            const key = typeof x === "string" ? x : x.type || x.key;
-            return escapeHtml(
-              { fire: "불꽃 · 공격력 +3%", life: "숨결 · HP +3%", iron: "철벽 · 방어도 +6%" }[key] ||
-                key ||
-                "룬",
-            );
-          })
-          .join(" · "),
-      );
-    return body;
+    const changed = (item.mods || []).filter(mod => !mod.ascended && value(mod,item) !== value(mod));
+    const effects = EquipmentTooltip.effects(item), affixes = rows(item);
+    return '<section class="item-readout affix-readout" data-item-id="' + escapeHtml(item.id || (item.recordId ? "j:" + item.recordId : "")) + '">' +
+      '<header class="item-readout-title">' + ItemDisplay.name(item) + ItemDisplay.meta(item) + '</header>' +
+      (item.corrupted ? '<p class="affix-warning">잠김 · 타락 · 불씨 사용 불가 · 재련·승급 가능</p>' : '') +
+      (effects ? '<div class="equipment-effects">' + effects + '</div>' : '') +
+      (affixes ? '<div class="equipment-affixes">' + affixes + '</div>' : '') +
+      (changed.length ? '<details class="item-option-original"><summary>옵션 원값·실효값</summary>' + changed.map(mod =>
+        line(escapeHtml(summary(mod)), '원값 +' + value(mod) + ' → 실효값 +' + value(mod,item))).join("") + '</details>' : '') + '</section>';
   }
   const link = (id, label = "세공", cls = "action") => openBtn("affix:item:" + id, icon("anvil") + label, cls);
   function action(name, arg, label, disabled = false) {
@@ -196,27 +154,15 @@ const AffixView = (() => {
     const old = before?.mods || [],
       now = after.mods || [];
     const rows = [];
+    const snapshot = (label,mod,item,key) => '<div class="item-change" data-snapshot="' + key + '"><small>' + label + '</small>' + row(mod,item) + '</div>';
     for (const m of old)
-      if (!now.some((n) => n.key === m.key && n.ascended === m.ascended))
-        rows.push(line("제거", escapeHtml(modName(m)) + " " + value(m, before)));
+      if (!now.some(n => n.key === m.key && n.ascended === m.ascended)) rows.push(snapshot("제거 · 이전 실효값",m,before,"before"));
     for (const m of now) {
-      const was = old.find((n) => n.key === m.key && n.ascended === m.ascended);
-      if (!was) rows.push(line("추가", escapeHtml(summary(m, after))));
-      else if (was.value !== m.value || was.tier !== m.tier)
-        rows.push(
-          line(
-            m.value < was.value ? "하락" : m.value > was.value ? "상승" : "변경",
-            escapeHtml(modName(m)) +
-              " · T" +
-              was.tier +
-              " " +
-              value(was, before) +
-              " → T" +
-              m.tier +
-              " " +
-              value(m, after),
-          ),
-        );
+      const was = old.find(n => n.key === m.key && n.ascended === m.ascended);
+      if (!was) rows.push(snapshot("추가 · 현재 실효값",m,after,"after"));
+      else if (was.tier !== m.tier || value(was,before) !== value(m,after)) {
+        rows.push(snapshot("변경 전 실효값",was,before,"before") + snapshot("변경 후 실효값",m,after,"after"));
+      }
     }
     if (JSON.stringify(before?.uniqueStats) !== JSON.stringify(after.uniqueStats)) {
       ["공격력", "최대 HP", "방어도"].forEach((name, i) =>
@@ -245,7 +191,7 @@ const AffixView = (() => {
             "개)",
         ),
       );
-    return rows.join("");
+    return '<section class="item-readout item-changes">' + rows.join("") + '</section>';
   }
   function growthButton(s, id) {
     const g = Game.weaponGrowth(s, id),
@@ -292,6 +238,8 @@ const AffixView = (() => {
     meanings,
     uniqueEffects,
     options,
+    row,
+    rows,
     units,
     marker,
     summary,

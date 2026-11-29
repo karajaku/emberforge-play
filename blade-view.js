@@ -9,7 +9,7 @@ const BladeView = (() => {
   });
   const sideLabel = {prefix: "접두", suffix: "접미"};
   const isArmor = item => item.type === "armor";
-  const label = item => rules().name(item) + " +" + (item.growthLevel ?? item.level);
+  const label = item => ItemDisplay.label(item);
   const prefix = item => isArmor(item) ? "bladeArmor" : "blade";
   function sprite(item, stage = Game.bladeStage({level:item.level, grade:0})) {
     if (isArmor(item)) return "cuirass";
@@ -99,7 +99,7 @@ const BladeView = (() => {
   function collection(s) {
     const b = rules(), rack = b.state(s);
     return line("무기",rack.items.length+" / 120자루") + (Game.endgame.info(s).gift ? SoulView.open("lessons","첫 +20 선물 선택","primary") : "") + rack.items.slice().reverse().map(item => row(GearGradeView.colored(item,label(item)),
-      GearCompareView.score(Game.compareGear(s,item,"blade")) + " · " + hitMark(item) + " · 명중 시 치명타 " + pct(b.weaponStats(item).critChance) + (item.id === rack.equipped ? " · 장착 중" : [rack.deployed,rack.extraDeployed].includes(item.id) ? " · 배치 중" : ""),
+      ItemDisplay.meta(item) + " · " + GearCompareView.score(Game.compareGear(s,item,"blade")) + " · " + hitMark(item) + " · 명중 시 치명타 " + pct(b.weaponStats(item).critChance) + (item.id === rack.equipped ? " · 장착 중" : [rack.deployed,rack.extraDeployed].includes(item.id) ? " · 배치 중" : ""),
       openBtn("bladeItem-"+item.id,"살펴보기","mini"),"",artwork(item))).join("") +
       '<button class="action" data-archive-blade>기록 검 대장간</button>';
   }
@@ -157,7 +157,7 @@ const BladeView = (() => {
       return [label(target),armorDetail(s,target),b.itemRarity(target)];
     }
     return ["방어구 보관함",OutfitView.loadout() + line("흉갑",list.length+" / 120벌") + (Game.endgame.info(s).gift ? SoulView.open("lessons","첫 +20 선물 선택","primary") : "") + list.slice().reverse().map(it=>
-      row(GearGradeView.colored(it,label(it)),GearCompareView.score(Game.compareGear(s,it,"chest"))+" · 방어력 "+fmt(b.armorRating(it))+" · 체력 "+fmt(b.armorStats(s,it).hp)+(it.id===item.id?" · 장착 중":""),
+      row(GearGradeView.colored(it,label(it)),ItemDisplay.meta(it)+" · "+GearCompareView.score(Game.compareGear(s,it,"chest"))+" · 방어력 "+fmt(b.armorRating(it))+" · 체력 "+fmt(b.armorStats(s,it).hp)+(it.id===item.id?" · 장착 중":""),
         openBtn("bladeArmorItem-"+it.id,"살펴보기","mini"),"",artwork(it))).join("")+
       '<button class="action" data-archive-blade="armor">기록 방어구 대장간</button>'];
   }

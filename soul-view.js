@@ -16,16 +16,17 @@ const SoulView = (() => {
   const gear = s => [...Game.blades.state(s).items, ...Game.blades.armors(s)];
   const recipes = item => armor(item) ? Game.endgame.armorTransform : Game.endgame.transform;
   const tokensFor = (s,item) => Game.endgame.info(s).tokens.filter(t=>t.id.startsWith("a")===armor(item));
-  const unit = key => key==="plating" ? "%p" : "%";
-  const prop = m => m.ascended ? (Game.endgame.armorTransform[m.ascended] || Game.endgame.transform[m.ascended]).name :
-    AffixView.summary(m);
+  const unit = key => AffixView.units(key);
+  const prop = (m,item,mode = "current") => AffixView.row(m,item,{mode});
+  const choice = (m,item,subtitle,action,mode = "current",range) => '<section class="item-readout item-choice">' + AffixView.row(m,item,{mode,range}) +
+    '<small>' + escapeHtml(subtitle) + '</small><div class="item-choice-action">' + action + '</div></section>';
   function where(s,item) {
     const b=Game.blades.state(s);
     if (item.id===b.equipped || item.id===b.armorEquipped) return "장착 중";
     if (item.id===b.deployed || item.id===b.extraDeployed) return "배치 중";
     return (armor(item)?s.hunt?.armorId:s.hunt?.bladeId) === item.id ? "사냥 중" : "보관 중";
   }
-  const identity = item => GearGradeView.colored(item,BladeView.label(item)) + " · " + escapeHtml(item.id.toUpperCase());
+  const identity = item => ItemDisplay.name(item) + ItemDisplay.meta(item) + " · " + escapeHtml(item.id.toUpperCase());
   const normMods = item => item.mods.filter(m => !m.ascended);
   const canOffer = (s, item) => item.level === 20 && where(s,item) === "보관 중" && !item.soulChoice && normMods(item).length>0;
   const mark = () => '<div class="progression-stage" aria-hidden="true"></div>';
@@ -58,12 +59,12 @@ const SoulView = (() => {
     if (!item) {
       const candidates = gear(s).filter(it=>canOffer(s,it));
       return ["환생할 장비", desc("여분의 +20 무기나 방어구 하나를 바치고 영혼 5 P와 선택한 옵션 한 줄의 전승 재료를 얻습니다.") +
-        (candidates.length ? candidates.map(it=>row(identity(it), normMods(it).map(prop).join(" · "),open("offer:"+it.id,"선택","mini"),"",BladeView.artwork(it))).join("") :
+        (candidates.length ? candidates.map(it=>row(identity(it), normMods(it).map(m=>escapeHtml(AffixView.summary(m,it))).join(" · "),open("offer:"+it.id,"선택","mini"),"",BladeView.artwork(it))).join("") :
           line("필요 장비","옵션이 붙은 보관 중 +20 무기·방어구") + openBtn("bladeCollection","무기함 열기") + openBtn("bladeArmorCollection","방어구함 열기"))];
     }
     const m = normMods(item).find(mod=>mod.key===key);
     if (!m) return ["전승할 옵션 선택", line("환생할 "+kind(item),identity(item)) + line("장비 상태",where(s,item)) + desc("장비 하나에서 한 줄의 종류와 등급을 전승할 수 있습니다.") +
-      normMods(item).map(mod=>open("offer:"+item.id+":"+mod.key,prop(mod),"action",!canOffer(s,item))).join("")];
+      normMods(item).map(mod=>open("offer:"+item.id+":"+mod.key,prop(mod,item),"action item-choice",!canOffer(s,item))).join("")];
     const targets = Game.endgame.transferTargets(s,{id:item.id,key});
     return ["환생 미리보기",line("소모할 "+kind(item), identity(item)) + line("전승 재료",grade(m.tier)+" "+AffixView.compatibility(m.key).name) +
       line("지금 전승 가능한 장비",targets.length+"개") + (targets.length === 1 ? line("전승 가능",identity(targets[0])) :
@@ -77,24 +78,24 @@ const SoulView = (() => {
     const ready = !item.inherited && !item.soulChoice && !g.deployed.includes(item.id);
     if (!staged) return ["옵션 전승",line("전승받을 "+kind(item),identity(item)) +
       (item.inherited ? desc("이 장비는 이미 한 줄을 전승받았습니다.") : desc("같은 부위 재료로 빈자리에 한 줄을 전승합니다. 같은 종류의 옵션은 중복되지 않습니다.")) +
-      (tokens.length ? tokens.map(t=>row(grade(t.tier)+" "+AffixView.compatibility(t.key).name,AffixView.compatibility(t.key).side==="prefix"?"접두":"접미",
-        open("transfer:"+item.id+":"+t.id,allowed.includes(t.key)?"미리보기":"자리 없음","mini",!ready || !allowed.includes(t.key)))).join("") : line(kind(item)+" 전승 재료","0개")) + open("targets:transfer","다른 장비 선택")];
+      (tokens.length ? tokens.map(t=>choice(t,item,"전승 재료 · 재굴림 범위",
+        open("transfer:"+item.id+":"+t.id,allowed.includes(t.key)?"미리보기":"자리 없음","mini",!ready || !allowed.includes(t.key)),"range",AffixView.compatibility(t.key).ranges[t.tier-1].join("~")+unit(t.key))).join("") : line(kind(item)+" 전승 재료","0개")) + open("targets:transfer","다른 장비 선택")];
     const tier = Math.min(staged.tier,Game.blades.maxTier(item.rank));
     return ["전승 미리보기",line("전승받을 "+kind(item),identity(item)) + line("쓸 재료",grade(staged.tier)+" "+AffixView.compatibility(staged.key).name) +
-      line("새 옵션",grade(tier)+" · "+AffixView.compatibility(staged.key).ranges[tier-1].join("~")+unit(staged.key)) +
+      '<section class="item-readout">'+AffixView.row({...staged,tier},item,{mode:"range",range:AffixView.compatibility(staged.key).ranges[tier-1].join("~")+unit(staged.key)})+'</section>' +
       desc("재료 한 개를 소모합니다. 장비 하나가 받을 수 있는 전승은 한 줄입니다.") +
       soulAction("soulTransfer",{id:item.id,token:staged.id},"재료를 써서 전승",!ready || !allowed.includes(staged.key),"primary")];
   }
   function craft(s,item) {
     const g=Game.endgame.info(s), b=Game.blades.state(s);
     if(item.soulChoice) return ["남길 옵션 선택",line(kind(item),identity(item)) + item.soulChoice.mods.map((m,i)=>
-      row(prop(m),item.soulChoice.type==="lung"?(i?"새 연마 수치":"기존 수치"):"각인 후보 "+(i+1),soulAction("soulChoose",{id:item.id,index:i},"선택",false,"mini"))).join("")];
+      choice(m,item,item.soulChoice.type==="lung"?(i?"새 연마 수치":"기존 실효값"):"각인 후보 "+(i+1),soulAction("soulChoose",{id:item.id,index:i},"선택",false,"mini"),item.soulChoice.type==="lung" && !i ? "current" : "candidate")).join("")];
     const mods=normMods(item).filter(m=>m.value<AffixView.compatibility(m.key).ranges[m.tier-1][1]);
-    return ["영혼 제작",line(kind(item),identity(item))+line("각인석",fmt(b.ore)+"개") +
+    return ["영혼 제작",AffixView.options(item)+line("장비 ID",escapeHtml(item.id.toUpperCase()))+line("각인석",fmt(b.ore)+"개") +
       (g.unlocked.luck ? line("행운",item.luckUsed?"사용 완료":"장비마다 1회") +
         soulAction("soulLuck",{id:item.id},"후보 두 줄 보기 · 2석",item.luckUsed || b.ore<2 || Game.blades.available(item).length<2) : "") +
       (g.unlocked.lung ? line("폐활량",item.lungUsed?"사용 완료":"기존·새 수치 중 선택 · 3석") +
-        (item.lungUsed ? "" : mods.map(m=>row(prop(m),"선택 연마",soulAction("soulPolish",{id:item.id,key:m.key},"3석",b.ore<3,"mini"))).join("") || desc("연마할 수 있는 옵션이 없습니다.")) : "") +
+        (item.lungUsed ? "" : mods.map(m=>choice(m,item,"현재 실효값 · 선택 연마",soulAction("soulPolish",{id:item.id,key:m.key},"3석",b.ore<3,"mini"))).join("") || desc("연마할 수 있는 옵션이 없습니다.")) : "") +
       (!g.unlocked.luck && !g.unlocked.lung ? open("lessons","영혼각인 배우기") : "") + open("transfer:"+item.id,"전승 재료 · "+tokensFor(s,item).length+"개")];
   }
   function ascension(s,item,style,family) {
@@ -109,11 +110,11 @@ const SoulView = (() => {
     const mask=(armor(item) ? item.bossProofs : item.proofs?.[style]) || 0;
     const condition = armor(item) ? "이 흉갑으로" : "이 검술로";
     if(family===undefined) return [def.name,line(kind(item),identity(item)) + line("필요 강화", "+"+item.level+" / +20") +
-      line("대체할 접두", m ? prop(m) : AffixView.compatibility(def.key).name+" 필요") + desc(def.detail) +
+      '<section class="item-readout"><h4>대체할 접두</h4>' + (m ? prop(m,item) : escapeHtml(AffixView.compatibility(def.key).name)+" 필요") + '</section>' + desc(def.detail) +
       bosses.map((boss,i)=>row(boss,condition+(mask&(1<<i)?" 토벌 완료":" 토벌 필요")+" · 고유 인장 "+g.bossSeals[i]+"/"+def.cost,
         open("ascend:"+item.id+":"+style+":"+i,"미리보기","mini",!m || item.level!==20 || b.cleared<60 || !(mask&(1<<i)) || g.bossSeals[i]<def.cost || !!item.soulChoice))).join("")];
     const i=Number(family);
-    return ["초월 미리보기",line(kind(item),identity(item)) + line("대체할 접두",m?prop(m):"없음") +
+    return ["초월 미리보기",line(kind(item),identity(item)) + '<section class="item-readout"><h4>대체할 접두</h4>' + (m?prop(m,item):"없음") + '</section>' +
       line("완성 효과",def.name) + desc(def.detail) + line("쓸 인장",bosses[i]+" ×"+def.cost) +
       desc("선택한 접두 한 줄이 이 효과로 바뀝니다. 장비 하나에서 초월은 한 번입니다.") +
       soulAction("soulAscend",{id:item.id,style,family:i},"인장을 써서 초월",!m || item.level!==20 || b.cleared<60 || !!item.soulChoice || !(mask&(1<<i)) || g.bossSeals[i]<def.cost,"primary")];

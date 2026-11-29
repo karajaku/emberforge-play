@@ -23,10 +23,7 @@ const GearCompareView = (() => {
     const {current, equipped, score, delta, rows} = comparison;
     let name;
     if (current) {
-      if (type === "outfit") name = Game.outfit.name(current);
-      else if (type === "legacyWeapon" || type === "legacyArmor") name = Game.name(current, type === "legacyWeapon" ? "weapon" : "armor");
-      else name = Game.blades.name(current);
-      name += " +" + number(current.level);
+      name = ItemDisplay.label(current,{legacy:type === "legacyWeapon" || type === "legacyArmor",type});
     }
     const slot = Game.outfit.slots.find(it => it.key === comparison.slot);
     const heading = equipped ? "착용 중" : (type === "outfit" && slot ? slot.name + " 기준" : "비교 기준");
@@ -81,7 +78,7 @@ const InventoryView = (() => {
     const comparison = Game.compareGear(s, g, type === "weapon" ? "legacyWeapon" : "legacyArmor");
     const status = stored ? "" : deployed ? "배치" : type === "weapon" ? "기록 검" : "기록";
     return {
-      key, comparison, compareLabel:stored || deployed ? "기록 검 기준" : "", rarity:Game.blades.itemRarity(g), baseGrade:Game.grades[g.grade], group: "gear", name: Game.name(g, type), mark: "+" + fmt(g.level),
+      key, comparison, gearItem:g, legacy:true, itemType:type, compareLabel:stored || deployed ? "기록 검 기준" : "", rarity:Game.blades.itemRarity(g), baseGrade:Game.grades[g.grade], group: "gear", name: Game.name(g, type), mark: "+" + fmt(g.level),
       art: gearPortrait(g, type), status,
       detail() {
         const weapon = type === "weapon", journey = Game.isJourneyGear(s, g);
@@ -172,6 +169,7 @@ const InventoryView = (() => {
   }
 
   function baseMark(item) {
+    if (item?.gearItem) return '<small class="bag-base">' + ItemDisplay.meta(item.gearItem,{legacy:item.legacy,type:item.itemType}) + '</small>';
     return item?.baseGrade ? '<small class="bag-base">' + item.baseGrade + '</small>' : "";
   }
   function tile(item) {
@@ -181,12 +179,11 @@ const InventoryView = (() => {
       '<span class="bag-slot-art" aria-hidden="true">' + item.art + '</span>' +
       (item.status ? '<small class="bag-slot-status">' + item.status + '</small>' : '') +
       baseMark(item) +
-      (item.rarity?.key === 'unique' || item.gearItem?.corrupted ? '<small class="bag-slot-affix">'+[item.rarity?.key === 'unique'?'유니크':'',item.gearItem?.corrupted?'타락':''].filter(Boolean).join(' · ')+'</small>' : '') +
-      '<b class="bag-slot-name">' + escapeHtml(item.shortName || item.name) + '</b>' +
+      '<b class="bag-slot-name">' + (item.gearItem ? ItemDisplay.name(item.gearItem,{label:item.shortName || item.name}) : '<span class="item-name">' + escapeHtml(item.shortName || item.name) + '</span>') + '</b>' +
       (item.affix ? '<small class="bag-slot-affix">'+escapeHtml(item.affix)+'</small>' : '')+
       (item.comparison ? GearCompareView.score(item.comparison,true) : '') +
       (item.compareLabel ? '<small class="bag-compare-label">' + escapeHtml(item.compareLabel) + '</small>' : '') +
-      (item.mark ? '<span class="bag-slot-mark">' + escapeHtml(item.mark) + '</span>' : '') + '</button>';
+      (item.mark ? '<span class="bag-slot-mark' + (item.group === "gear" ? '' : ' item-quantity') + '">' + escapeHtml(item.mark) + '</span>' : '') + '</button>';
   }
 
   function markMatchingGear(items) {
@@ -196,8 +193,8 @@ const InventoryView = (() => {
       counts.set(key,(counts.get(key)||0)+1);
     }
     for (const entry of items) {
-      if (!entry.gearItem || counts.get(entry.rarity.key+entry.name+entry.mark)<2) continue;
-      const mod = entry.gearItem.mods[0];
+      if (!entry.gearItem || entry.legacy || entry.key.startsWith("outfit-") || counts.get(entry.rarity.key+entry.name+entry.mark)<2) continue;
+      const mod = (entry.gearItem.mods || [])[0];
       entry.affix = mod?.ascended ? SoulView.recipes(entry.gearItem)[mod.ascended].name :
         mod ? AffixView.summary(mod,entry.gearItem) : "옵션 없음";
     }
@@ -210,7 +207,7 @@ const InventoryView = (() => {
     const cells = slots.map(slot => {
       const item = items.find(entry => entry.wornSlot === slot.key);
       const part = {shoulder:"어깨", legs:"다리"}[slot.key] || slot.name;
-      const name = item?.gearItem ? Game.blades.name(item.gearItem) : item?.name;
+      const name = item?.name;
       const open = item ? item.open || "inventory-" + item.key : "outfit:slot:" + slot.key;
       const label = [slot.name, item ? item.rarity.name + " " + item.name + " " + item.baseGrade + " " + item.mark : "빈칸", item?.affix, item?.comparison && GearCompareView.accessible(item.comparison)].filter(Boolean).join(" · ");
       return '<button class="bag-slot bag-worn-slot" data-slot="' + slot.key + '" data-empty="' + !item +
@@ -219,7 +216,7 @@ const InventoryView = (() => {
         '<span class="bag-worn-part">' + part + '</span><span class="bag-slot-art" aria-hidden="true">' +
         (item ? item.art : OutfitView.art(slot.kind)) + '</span>' +
         baseMark(item) +
-        '<b class="bag-slot-name">' + escapeHtml(name || "빈칸") + '</b>' +
+        '<b class="bag-slot-name">' + (item?.gearItem ? ItemDisplay.name(item.gearItem,{label:name}) : escapeHtml(name || "빈칸")) + '</b>' +
         (item?.affix ? '<small class="bag-slot-affix">' + escapeHtml(item.affix) + '</small>' : '') +
         (item ? GearCompareView.score(item.comparison,true) : '') +
         (item ? '<small class="bag-worn-level">' + item.mark + '</small>' : '') + '</button>';

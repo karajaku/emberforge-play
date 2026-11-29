@@ -135,7 +135,7 @@ const EmberScene = (() => {
       const token = Game.affixQuote(s, selectedId, 1).token;
       return (
         "<h2>같은 검 재련·승급</h2>" +
-        line("대상", escapeHtml(entry.label)) +
+        line("대상", ItemDisplay.name(item) + ItemDisplay.meta(item)) +
         line("재련 단계", "+" + fmt(g.level)) +
         line("검 승급", g.grade + "등급 · 옵션 ×" + (1 + g.grade / 10).toFixed(2)) +
         (g.canPromote
@@ -183,23 +183,18 @@ const EmberScene = (() => {
                   (Game.affixes.defs[k].exclusiveSlot ? " · 이 부위 전용" : ""),
               ) +
               "</summary>" +
-              desc(Game.affixes.defs[k].description || "") +
+              desc(Game.affixes.defs[k].description || "") + '<div class="item-readout">' +
               Array.from({ length: 10 }, (_, i) => {
                 const [a, b, scale] = Game.affixes.bounds(k, i + 1);
-                return line(
-                  "T" + (i + 1),
-                  "+" + a / scale + AffixView.units(k) + "~" + b / scale + AffixView.units(k),
-                );
+                return AffixView.row({key:k,tier:i+1},item,{mode:"range",range:"+" + a / scale + AffixView.units(k) + "~" + b / scale + AffixView.units(k)});
               }).join("") +
-              "</details>",
+              "</div></details>",
           )
           .join("")
       );
     }
     return (
       "<h2>현재 장비 옵션</h2>" +
-      line("장비", escapeHtml(entry?.label || receipt?.displayLabel || "선택한 장비")) +
-      line("등급", Game.blades.itemRarity(item).name) +
       AffixView.options(item) +
       (receipt?.id === selectedId && currentKey === "affix:result"
         ? "<h3>이번 변화</h3>" + AffixView.changes(receipt.before, receipt.item)
@@ -217,9 +212,8 @@ const EmberScene = (() => {
     document.body.append(el("noticeSlot"));
     const p = parse(s, key),
       item = p.result ? receipt?.item || receipt?.before : p.entry?.item;
-    const name = p.result
-      ? (receipt?.displayLabel || p.entry?.label || "선택한 장비") + (receipt?.item ? "" : " · 영구 소실")
-      : p.entry?.label || "장비가 없습니다";
+    const name = item ? ItemDisplay.label(item) + (p.result && !receipt?.item ? " · 영구 소실" : "") :
+      receipt?.displayLabel || p.entry?.label || "장비가 없습니다";
     const q =
       !p.choosing && !p.result && selectedN && p.entry ? Game.affixQuote(s, selectedId, selectedN) : null;
     const risk = detail === "risk";
@@ -229,14 +223,11 @@ const EmberScene = (() => {
       prefix = mods.filter((m) => Game.affixes.sideOf(m) === "P").length;
     const status = item
       ? Game.blades.itemRarity(item).name +
-        " · +" +
-        (item.growthLevel ?? item.level) +
         " · 접두 " +
         prefix +
         "/3 · 접미 " +
         (mods.length - prefix) +
-        "/3" +
-        (item.corrupted ? " · 타락" : "")
+        "/3"
       : "사냥에서 장비를 얻으세요";
     const graphic = item ? '<div class="ember-scene-gear">' + equipment(item, true) + "</div>" : "";
     const delta =
@@ -299,9 +290,9 @@ const EmberScene = (() => {
                     '"',
                   equipment(x.item) +
                     "<b>" +
-                    escapeHtml(x.label) +
+                    ItemDisplay.name(x.item) +
                     "</b><small>" +
-                    Game.blades.itemRarity(x.item).name +
+                    ItemDisplay.meta(x.item) + " · " + Game.blades.itemRarity(x.item).name +
                     " · " +
                     (x.item.mods?.length || 0) +
                     "옵션</small>",
@@ -324,7 +315,7 @@ const EmberScene = (() => {
                   EmberView.art(i + 1, 48) +
                     "<b>" +
                     escapeHtml(label) +
-                    "</b><small>×" +
+                    '</b><small class="item-quantity">×' +
                     fmt(s.affixWallet?.counts?.[i] || 0) +
                     "</small>",
                   "ember-tray-item",
@@ -382,9 +373,9 @@ const EmberScene = (() => {
       " G</span><b>불씨 세공대</b>" +
       button('data-close aria-label="세공대 닫기"', icon("x")) +
       '</header><div class="ember-scene-name"><strong>' +
-      escapeHtml(name) +
+      (item ? ItemDisplay.name(item,{label:name}) : escapeHtml(name)) +
       "</strong><span>" +
-      status +
+      (item ? ItemDisplay.meta(item) + " · " : "") + status +
       '</span></div><div class="ember-scene-centre"' +
       (p.result && receipt?.operationId
         ? ' data-ember-operation="' + escapeHtml(receipt.operationId) + '"'

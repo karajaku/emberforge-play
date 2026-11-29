@@ -225,7 +225,7 @@ const HuntWatch=(()=>{
           value(pct(worn.critChance),pct(stats.critChance));
       }
       const mods = item.mods.map(m => escapeHtml(AffixView.summary(m,item)));
-      return row(GearGradeView.colored(item,BladeView.label(item)), numbers+(mods.length ? '<br>'+mods.join(' · ') : ''),
+      return row(ItemDisplay.name(item), ItemDisplay.meta(item)+numbers+(mods.length ? '<br>'+mods.join(' · ') : ''),
         btn(armor ? 'bladeArmorEquip' : 'bladeEquip',equipped ? '장착 중' : '장착',item.id,'mini',equipped),'',BladeView.artwork(item));
     }).join('');
     const drop = receipt.result.outfitDrop;
@@ -241,7 +241,7 @@ const HuntWatch=(()=>{
         const diff = outfit.profile(receipt.result.territoryRank || receipt.chest.rank)[item.element] < 0 ? ' · '+area.name+' 약점' : '';
         const action = slot ? btn('outfitEquip',current ? slot.name+' 착용 중' : slot.name+' 착용',slot.key+':'+item.id,'mini',!!current) :
           openBtn('outfit:item:'+item.id,'교체할 부위 선택','mini');
-        regional = row(GearGradeView.colored(item,outfit.name(item)),(b.armorRating(item) ? '방어력 '+fmt(b.armorRating(item))+' · ' : '')+element+' 피해 전환 '+effect.conversion+'%'+
+        regional = row(ItemDisplay.name(item),ItemDisplay.meta(item)+(b.armorRating(item) ? '방어력 '+fmt(b.armorRating(item))+' · ' : '')+element+' 피해 전환 '+effect.conversion+'%'+
           (effect.exposure ? ' · 저항 −'+effect.exposure+'%p' : '')+diff,action,'',OutfitView.art(item.kind));
       }
     } else if (receipt.result.outfitSalvaged) regional = OutfitView.receipt(s,receipt.result);

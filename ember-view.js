@@ -56,9 +56,9 @@ const EmberView = (() => {
             fmt(drop.count) +
             '개 획득 · 세공할 장비 선택">' +
             art(drop.n, detailed || drops.length > 1 ? 64 : 96) +
-            "<span><b>" +
+            '<span><b class="item-name">' +
             escapeHtml(Game.affixes.currency[drop.n - 1]) +
-            "</b><small class=\"ember-rarity\">" + Game.monsters.emberRarity(drop.n).name + "</small><strong>×" +
+            "</b><small class=\"ember-rarity\">" + Game.monsters.emberRarity(drop.n).name + '</small><strong class="item-quantity">×' +
             fmt(drop.count) +
             "</strong>" +
             (detailed

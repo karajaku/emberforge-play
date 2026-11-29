@@ -107,12 +107,30 @@ const GearGradeView = {
     const rarity = Game.blades.itemRarity(item), name = escapeHtml(text);
     const attr = this.attribute(rarity);
     const visible = attr ? '<span class="gear-grade"' + attr + '>' + name + '</span>' : name;
-    return visible + '<span class="grade-access"> (' + rarity.name + ')</span>';
+    return '<span class="item-name" data-item-id="' + escapeHtml(item.id || (item.recordId ? "j:" + item.recordId : "")) + '">' + visible + '<span class="grade-access"> (' + rarity.name + ')</span></span>';
   },
   detail(item) {
     const count = item.mods?.length || 0;
     return line("장비 등급",Game.blades.itemRarity(item).name) + (item.corrupted ? line("제작 상태","타락 · 옵션 변경 불가") : "") + (item.promotionGrade ? line("검 승급",item.promotionGrade+"등급") : "") + line("접두·접미", count + "개") +
       line("베이스 등급", Game.blades.baseGradeNames[item.grade]);
+  },
+};
+// The same identity and metadata at full and compact item surfaces. No game rules live here.
+const ItemDisplay = {
+  legacy(item) { return !!item.recordId || (!item.kind && !Object.hasOwn(item,"base")); },
+  label(item, options = {}) {
+    const legacy = options.legacy ?? this.legacy(item);
+    const name = legacy ? Game.name(item,options.type === "armor" || options.type === "legacyArmor" ? "armor" : "weapon") :
+      item.kind && !["weapon","armor"].includes(item.kind) ? Game.outfit.name(item) : Game.blades.name(item);
+    return name + (options.level === false ? "" : " +" + fmt(item.growthLevel ?? item.level));
+  },
+  name(item, options = {}) { return GearGradeView.colored(item,options.label ?? this.label(item,options)); },
+  metadata(item, options = {}) {
+    const legacy = options.legacy ?? this.legacy(item), grade = legacy ? Game.grades[item.grade] : Game.blades.baseGradeNames[item.grade];
+    return [grade,item.promotionGrade ? "승급 " + item.promotionGrade + "등급" : "",item.unique ? "유니크" : "",item.corrupted ? "타락" : ""].filter(Boolean).join(" · ");
+  },
+  meta(item, options = {}) {
+    return '<span class="item-meta" data-item-id="' + escapeHtml(item.id || (item.recordId ? "j:" + item.recordId : "")) + '">' + escapeHtml(this.metadata(item,options)) + '</span>';
   },
 };
 const tier = (g, type) => Game.grades[g.grade] + " " + (type === "armor" ? "방어구" : "무기");
@@ -286,7 +304,7 @@ function journeyForgeControls(s, type, plan) {
 function journeyDetails(s, type, plan) {
   const controls = journeyForgeControls(s, type, plan);
   const nextGrade = Game.grades[plan.targetGrade];
-  let html = line('장비', Game.name(s[type], type) + ' +' + fmt(plan.level));
+  let html = line('장비', ItemDisplay.name(s[type],{legacy:true,type,label:Game.name(s[type],type)+" +"+fmt(plan.level)}) + ItemDisplay.meta(s[type],{legacy:true,type}));
   const smith = Game.journeySmith(s);
   html += line('대장장이 Lv.' + smith.level, fmt(smith.xp) + (smith.next ? ' / ' + fmt(smith.next) : '') + ' XP') +
     line('즉시 제작 상한', '+' + fmt(smith.cap)) + desc('재련비 1 G를 쓸 때마다 1 XP를 얻습니다. 검이 파괴되면 검의 등급과 강화 단계에 따라 추가 XP를 얻습니다.');
@@ -317,7 +335,7 @@ function swordPromotionView(s, traitOnly = false) {
   const available = traitOnly ? p?.canChooseTrait : p?.canPromote;
   if (!available) return ['검의 기록', desc('대장간에서 이 검의 현재 조건을 확인하세요.')];
   const title = traitOnly ? '베이스 III 특성 새기기' : Game.grades[p.targetGrade] + ' 승급';
-  const summary = line('현재 검', Game.name(s.weapon) + ' +' + fmt(p.level)) +
+  const summary = line('현재 검', ItemDisplay.name(s.weapon,{label:Game.name(s.weapon)+" +"+fmt(p.level)}) + ItemDisplay.meta(s.weapon)) +
     line('베이스 등급', traitOnly ? Game.grades[p.grade] : Game.grades[p.grade] + ' → ' + Game.grades[p.targetGrade]);
   if (!traitOnly && p.targetGrade !== 2) return [title, summary + btn('promoteSword', icon('hammer') + title, 0, 'primary')];
   return [title, summary + section('검에 새길 특성') + '<div class="journey-traits">' +
@@ -345,7 +363,7 @@ function forgeView(s) {
   const recovery = weapon && !plan ? Game.midRecovery(g) : null;
   const cost = Game.enhancementCost(s, g);
   if (page === "orders") return orderView(s);
-  if (page === "craft") return scene("forge", Game.name(s.weapon) + " +" + s.weapon.level, "", "검 제작", "blade" + (Game.bladeStage(s.weapon) || "")) + card("검 제작", patternView(s) + craftEntry(s) ||
+  if (page === "craft") return scene("forge", Game.name(s.weapon) + " +" + s.weapon.level, "", "검 제작", "blade" + (Game.bladeStage(s.weapon) || ""),0,null,"",s.weapon) + card("검 제작", patternView(s) + craftEntry(s) ||
     desc("검 +7부터 칼날 연마를 시작할 수 있습니다."), "anvil");
   if (page === "training") {
     if (plan) return card('재련 수첩', journeyDetails(s, gear, plan), 'anvil') + (legacyView(s) || '');
@@ -637,21 +655,21 @@ function fieldView(s) {
   const rack = Game.blades.state(s), progress = Game.endgame.info(s);
   const held = progress.deployed.map(id=>rack.items.find(item=>item.id===id)).filter(Boolean);
   const bladeSlot = line("무기 배치",held.length+" / "+(progress.unlocked.land?2:1)) +
-    held.map(item=>row(Game.blades.name(item)+" +"+item.level,fmt(Game.blades.income(item))+" G / 분",btn("bladeRecall","회수",item.id,"mini"))).join("") +
+    held.map(item=>row(ItemDisplay.name(item),ItemDisplay.meta(item)+fmt(Game.blades.income(item))+" G / 분",btn("bladeRecall","회수",item.id,"mini"))).join("") +
     (held.length<(progress.unlocked.land?2:1) ? openBtn("bladeCollection","+13 이상 무기 배치") : "");
   const candidates = s.bag
     .map((g, i) =>
       g.level >= 13 && !Game.isJourneyGear(s, g)
         ? row(
-            Game.name(g) + " +" + g.level,
-            fmt(Game.perMinute(g) / 6) + " G / 10초",
+            ItemDisplay.name(g),
+            ItemDisplay.meta(g) + fmt(Game.perMinute(g) / 6) + " G / 10초",
             btn("deploy", "배치", i, "mini"), "", gearPortrait(g,"weapon"),
           )
         : "",
     )
     .filter(Boolean);
   const deployed = s.field.map((g, i) =>
-    row(Game.name(g) + " +" + g.level, Game.isJourneyGear(s, g) ? "기록 검 · 회수 후 재련" : fmt(Game.perMinute(g) / 6) + " G / 10초",
+    row(ItemDisplay.name(g), ItemDisplay.meta(g) + (Game.isJourneyGear(s, g) ? "기록 검 · 회수 후 재련" : fmt(Game.perMinute(g) / 6) + " G / 10초"),
       btn("recall", "회수", i, "mini"), "", gearPortrait(g,"weapon")));
   return (
     metrics(

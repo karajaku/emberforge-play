@@ -42,8 +42,8 @@ const HuntLootView = (() => {
     const outfit = !!drop.kind;
     const name = outfit ? Game.outfit.name(item) : Game.blades.name(item);
     const art = outfit ? OutfitView.art(item.kind) : BladeView.artwork(item);
-    const label = GearGradeView.colored(item,name);
-    if (!owned) return '<span class="loot-gear loot-missing">'+art+'<b>'+label+'</b><small>보관함에 없음</small></span>';
+    const label = ItemDisplay.name(item);
+    if (!owned) return '<span class="loot-gear loot-missing">'+art+'<b>'+label+'</b><small class="item-status">보관함에 없음</small></span>';
 
     const comparison = Game.compareGear(s,item,owned.type);
     const delta = comparison.delta;
@@ -55,7 +55,7 @@ const HuntLootView = (() => {
       ' <em data-tone="'+tone+'">'+change+'</em></small>';
     // A weapon carries its interval and one hit (hand-over §7.5).
     const pace = owned.type === "blade" ? '<small class="loot-pace">'+BladeView.hitLine(item)+'</small>' : '';
-    const text = '<span class="loot-name"><b>'+label+'</b><small aria-hidden="true">'+Game.blades.itemRarity(item).name+'</small>'+pace+score+'</span>';
+    const text = '<span class="loot-name"><b>'+label+'</b><small aria-hidden="true">'+Game.blades.itemRarity(item).name+'</small>'+ItemDisplay.meta(item)+pace+score+'</span>';
     const button = '<button type="button" class="'+GearGradeView.lootClass(item)+'" data-loot-forge="'+escapeHtml(drop.id)+'">'+
       art+text+'<span class="loot-forge-label">'+icon("hammer")+'강화</span></button>';
     if (!detailed) return button;

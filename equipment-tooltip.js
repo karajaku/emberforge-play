@@ -23,18 +23,7 @@ const EquipmentTooltip = (() => {
       return paragraph(row.label, row.format === "interval" ? HuntStrikes.interval(row.value) : number(row.value) + row.unit);
     }).join("");
   }
-  function affixes(item) {
-    const mods = item.mods || [];
-    return ["P","S"].flatMap(side => mods.filter(mod => Game.affixes.sideOf(mod) === side).map(mod => {
-      const def = AffixView.optionDef(mod), special = def.exclusiveSlot;
-      const explanation = AffixView.meanings[mod.key] || (special ? def.description : "");
-      return '<div class="equipment-affix" data-side="' + side + '" data-tier="' + mod.tier + '" data-key="' + escapeHtml(mod.key) + '">' +
-        '<span class="equipment-affix-marker" aria-label="' + (side === "P" ? "접두" : "접미") + ' T' + mod.tier + '">' + side + mod.tier + '</span>' +
-        '<span class="equipment-affix-text">' + escapeHtml(AffixView.modName(mod)) + (mod.ascended ? ' · 초월' : ' <b>+' + escapeHtml(AffixView.value(mod,item)) + '</b>') +
-        (explanation && explanation !== AffixView.modName(mod) ? '<small>' + escapeHtml(explanation) + '</small>' : '') +
-        (!def.live || special ? '<small class="equipment-option-note">' + escapeHtml(AffixView.marker(mod).split(" · ").filter(part => !/^T\d+$/.test(part)).join(" · ")) + '</small>' : '') + '</span></div>';
-    })).join("");
-  }
+  const affixes = item => AffixView.rows(item);
   function effects(item) {
     let body = "";
     if (item.unique) body += '<p class="equipment-unique">' + escapeHtml(AffixView.uniqueEffects[Game.affixes.kinds.indexOf(Game.affixes.kindOf(item))] || "") + '</p>';
@@ -61,8 +50,7 @@ const EquipmentTooltip = (() => {
     const legacy = type.startsWith("legacy");
     const kind = type === "blade" ? Game.blades.weaponProfile(item).name : type === "chest" || type === "legacyArmor" ? "흉갑" :
       type === "legacyWeapon" ? "기록 무기" : Game.outfit.slots.find(slot => slot.kind === item.kind)?.name.replace(/ [12]$/, "") || "장비";
-    const grade = legacy ? Game.grades[item.grade] : Game.blades.baseGradeNames[item.grade];
-    const meta = [kind, grade, item.promotionGrade ? "승급 " + item.promotionGrade + "등급" : "", item.unique ? "유니크" : ""].filter(Boolean).join(" · ");
+    const meta = [kind,ItemDisplay.metadata(item,{legacy,type})].filter(Boolean).join(" · ");
     const warning = (item.corrupted ? '<p class="equipment-warning">잠김 · 타락 · 불씨 사용 불가 · 재련·승급 가능</p>' : "") + (options.warnings || "");
     return '<article class="equipment-tooltip" data-type="' + type + '" data-item-id="' + escapeHtml(item.id || item.recordId || type) + '">' +
       (options.art ? '<div class="bag-detail-art equipment-art" aria-hidden="true">' + options.art + '</div>' : '') +
@@ -74,5 +62,5 @@ const EquipmentTooltip = (() => {
       fold((options.comparisonInActions ? "" : GearCompareView.detail(comparison,type,options.totals || [])) + optionDetails(item) + (options.details || ""),options.comparisonInActions ? "장비 상세" : "비교·상세") +
       '<div class="equipment-actions">' + (options.actions || "") + '</div></article>';
   }
-  return {render,fold};
+  return {render,fold,effects};
 })();
