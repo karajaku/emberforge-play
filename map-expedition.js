@@ -95,10 +95,11 @@ const MapExpedition = (() => {
     }
     next.pickups = (run.pickups || []).concat(pickups);
     s.instantHuntLoot ??= {version:1};
+    const signals = act === "mapStep" ? {mapId:next.id,mapHits:next.hits} : {};
     if (act === "mapRetreat" || next.phase === "won" || next.phase === "lost")
-      return {...finish(s,map,next,act === "mapRetreat",t,random,deps),mapPickups:pickups};
+      return {...finish(s,map,next,act === "mapRetreat",t,random,deps),mapPickups:pickups,...signals};
     map.run = next;
-    return {ok:true,message:"",mapPickups:pickups};
+    return {ok:true,message:"",mapPickups:pickups,...signals};
   }
   return {actions,status,perform};
 })();

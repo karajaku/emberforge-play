@@ -521,6 +521,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     }
     repeatHunting.stage(action, result, beforeHunt, arg);
     save();
+    if(result.ok && result.mapHits?.length) HuntingMapView.receiveHits(result.mapId,result.mapHits);
     if(result.ok && result.mapPickups?.length) HuntingMapView.receiveLoot(result.mapPickups);
     HuntWatch.stageOutcome(beforeHuntHealth, action, result);
     if (repeatGuard) {
