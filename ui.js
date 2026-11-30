@@ -519,6 +519,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     }
     repeatHunting.stage(action, result, beforeHunt, arg);
     save();
+    if(result.ok && result.mapPickups?.length) HuntingMapView.receiveLoot(result.mapPickups);
     HuntWatch.stageOutcome(beforeHuntHealth, action, result);
     if (repeatGuard) {
       if (!result.ok) repeatHunting.stop(action === "openChest" ? "보물 수령 실패" : "입장 불가");

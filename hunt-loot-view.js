@@ -88,7 +88,7 @@ const HuntLootView = (() => {
     return '<div class="watch-receipt"><div class="watch-receipt-head"><b>'+chest.rank+(chest.exploration ? '단계 탐험 완료' : '단계 클리어')+'</b><strong>'+
       icon("coins")+' +'+fmt(chest.gold)+' G</strong>'+
       (chest.exploration?.kind === 'cart' ? '<small class="explore-result-kind">'+(chest.exploration.choice === 'gold' ? '금속 판매' : '장비 수령')+'</small>' : '')+
-      '</div><div class="watch-loot">'+rewards(s,receipt)+'</div>'+
+      '</div>'+
       '<div class="loot-actions">'+openBtn("huntLoot",icon("backpack")+"최근 전리품","action")+
       (receipt.result.firstGearChoice ? openBtn("firstGearCompare","장비 비교","action") : "")+
       (!active && chest.fiber ? openBtn("bladeArmorLining",icon("shield")+"안감 제작","action lining-link") : '')+

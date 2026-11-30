@@ -542,7 +542,7 @@ const HuntWatch=(()=>{
       '<div class="watch-reward" role="status">'+(!powerHeld&&detail&&!standing.length?'<div class="trail-detail">'+detail+'</div>':'')+(received ? HuntLootView.resultView(s,settled,active)
         :defeated?'<b class="watch-defeat">패배</b>'+defeatSummary(result)+go('forge','장비 강화','action')
         :reasonShown?'<b>'+reason+'</b>':'')+'</div>'+
-      (powerHeld ? '' : huntStatus(s, held))+'</div></div>'+controls+'</section>';
+      (powerHeld ? '' : huntStatus(s, held))+'</div></div>'+controls+(typeof HuntingMapView==='undefined'?'':HuntingMapView.pickupSlot())+'</section>';
   };
   function beforeRender() {
     cancelHuntPress();

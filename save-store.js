@@ -124,6 +124,7 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.instantHuntLoot !== undefined) return 22;
     if (state?.mapHunt !== undefined) return 21;
     if (state?.affixWallet?.version === 2) return 20;
     if ([state?.chests, state?.towerRun?.fastLoot].some(boxes =>
@@ -330,6 +331,14 @@ const SaveStore = (() => {
       if (!game.mapRules.validRun(r) || !["combat","event"].includes(r.phase) || data.hunt ||
           entry?.id !== r.id || entry.rank !== r.tier || r.tier > m.highest + 1)
         throw fault("corrupt");
+      if (data.instantHuntLoot || r.pickups !== undefined) {
+        if (!data.instantHuntLoot || !Array.isArray(r.pickups) || r.pickups.length !== r.loot.length ||
+            !r.pickups.every((item,i) => object(item) && ["ore",r.loot[i].type].includes(item.type) &&
+              typeof item.name === "string" && item.name.length > 0 && item.name.length <= 180 &&
+              item.rarity === (item.type === "ore" ? "normal" : r.loot[i].rarity) &&
+              Number.isSafeInteger(item.count) && item.count > 0 && (item.type === "ore" || item.count === 1)))
+          throw fault("corrupt");
+      }
       const build = r.hero?.bladeCombat;
       if (!build || !validEquipmentStats(build,true) || (build.affix && !validAffixCombat(build.affix)))
         throw fault("corrupt");
@@ -346,6 +355,10 @@ const SaveStore = (() => {
   function decode(raw) {
     let data;
     try { data = JSON.parse(raw); } catch { throw fault("corrupt"); }
+    const instant = data?.instantHuntLoot;
+    if (instant?.version > 1) throw fault("future");
+    if (instant !== undefined && (!object(instant) || instant.version !== 1 ||
+        Object.keys(instant).length !== 1)) throw fault("corrupt");
     if (data?.mapHunt !== undefined) validateMapHunt(data);
     if (data?.heirloom !== undefined) throw fault("future");
     const balanceMarkers = [data?.balanceVersion, data?.hunt?.balanceVersion,
@@ -387,6 +400,10 @@ const SaveStore = (() => {
     if (data?.bladeForge?.equipmentVersion > 1) throw fault("future");
     if (data?.bladeForge?.soul?.version>2) throw fault("future");
     const outfit=data?.bladeForge?.outfit;
+    if (instant && data.hunt?.encounterVersion === 1 && data.hunt.killLoot === undefined) throw fault("corrupt");
+    if (data?.hunt?.killLoot !== undefined && (!instant ||
+        !game.validChallengeKillLoot(data.hunt, row => validGearDrops(row) && validOutfitDrops(row,outfit))))
+      throw fault("corrupt");
     if (outfit?.version>1) throw fault("future");
     if (data?.version > 2 || data?._save?.format > maxFormat || data?.hunting?.version > 1 || data?.bladeForge?.version>1) throw fault("future");
     if (data?.artisanCache?.version > 1) throw fault("future");

@@ -40,49 +40,109 @@ const Game = (() => {
   }
 
   // Keep the admission stage, the item generation level and the reward source separate.
+  function huntDropMeta(h) {
+    return {encounterVersion:1,encounters:h.encounters.map(e=>({...e})),escapedWaves:[...h.escapedWaves],
+      bonusEncounter:h.bonusEncounter,...(h.challenge!==undefined?{challenge:h.challenge}:{}),sourceStage:h.rank,entryId:h.id};
+  }
+  function emptyWave(wave) {
+    return {wave,gearDrops:[],outfitDrops:[],emberDrops:[],materials:[]};
+  }
+  function grantHuntItem(s,h,type,rarity,source,gift,rng,row,pickups) {
+    const forge=blades.state(s), oreBefore=forge.ore;
+    let item, name, icon;
+    if (type==="outfit") {
+      const result=outfit.reward(s,{...h,dropRarity:rarity,dropSource:source},rng,true);
+      item=result.outfitDrop;
+      if (item) { row.outfitDrops.push(item); name=outfit.name(item); icon=item.kind; }
+      else if (result.outfitSalvaged) row.materials.push("착용 장비 보관함 가득 참 · 각인석 +1");
+    } else {
+      [item]=blades.rollGear(s,monsters.itemLevel(h.rank),null,rng,[type],gift,100,true,row.materials,{rarity,source,monsterRules:true});
+      if (item) { row.gearDrops.push(item); name=blades.name(item); icon=type==="armor"?"cuirass":"blade-"+(item.weaponKind||"sword"); }
+    }
+    if (item) pickups.push({type:"gear",rarity:blades.itemRarity(item).key,name,count:1,icon});
+    else if (forge.ore>oreBefore) pickups.push({type:"material",rarity:"normal",name:"자동 분해 · 각인석",count:forge.ore-oreBefore,icon:"ore"});
+  }
+
+  function confirmedWaves(h) {
+    return h.wave+Number(h.ended==="enemy" || h.ended==="escape" || h.enemyHp===0);
+  }
+  function validChallengeKillLoot(h,validReceipt=()=>true) {
+    if (!h?.killLoot) return h?.killLoot===undefined;
+    const {version,rows}=h.killLoot;
+    if (h.encounterVersion!==1 || version!==1 || !Array.isArray(rows) || !Array.isArray(h.encounters) ||
+        !Array.isArray(h.escapedWaves) || rows.length!==confirmedWaves(h) || rows.length>h.encounters.length) return false;
+    const itemIds=new Set();
+    return rows.every((r,i)=>{
+      if (h.escapedWaves.includes(i)) return r===null;
+      if (!r || r.wave!==i || !Array.isArray(r.gearDrops) || !Array.isArray(r.outfitDrops) ||
+          r.gearDrops.length+r.outfitDrops.length>1 || !Array.isArray(r.emberDrops) || r.emberDrops.length>1 ||
+          !Array.isArray(r.materials) || r.materials.length>10 || !r.materials.every(x=>typeof x==="string" && x.length<180)) return false;
+      if (![...r.gearDrops,...r.outfitDrops,...r.emberDrops].every(x=>x && x.sourceWave===i &&
+          x.sourceStage===h.rank && (x.entryId===undefined || x.entryId===h.id))) return false;
+      for (const item of [...r.gearDrops,...r.outfitDrops]) {
+        if (itemIds.has(item.id)) return false;
+        itemIds.add(item.id);
+      }
+      if (r.emberDrops.some(d=>d.source!=="hunt")) return false;
+      return validReceipt({...huntDropMeta(h),gearDrops:r.gearDrops,outfitDrops:r.outfitDrops,
+        materialPrize:r.materials.join(" · "),...(r.emberDrops.length?{emberDrops:r.emberDrops}:{})});
+    });
+  }
+  function payConfirmedHuntKills(s,h,rng,pickups) {
+    if (h.encounterVersion!==1) return;
+    s.instantHuntLoot={version:1};
+    const {rows}=h.killLoot??={version:1,rows:[]};
+    while (rows.length<confirmedWaves(h)) {
+      const wave=rows.length;
+      if (h.escapedWaves.includes(wave)) { rows.push(null); continue; }
+      const enemy=h.encounters[wave], drop=monsters.rollDrops(enemy.grade,rng), forge=blades.state(s);
+      const source={sourceWave:wave,sourceStage:h.rank,entryId:h.id}, row=emptyWave(wave), wallet=af.wallet(s);
+      if (drop.gear && !(h.rank===1 && forge.cleared===0))
+        grantHuntItem(s,h,drop.gear.type,drop.gear.rarity,source,false,rng,row,pickups);
+      if (drop.ember) {
+        wallet.counts[drop.ember-1]++;
+        row.emberDrops.push({n:drop.ember,count:1,source:"hunt",...source});
+        pickups.push({type:"ember",n:drop.ember,rarity:monsters.emberRarity(drop.ember).key,name:affixes.currency[drop.ember-1],count:1});
+      }
+      function material(name,count,icon,rarity) {
+        if (!count) return;
+        row.materials.push(name+" +"+count); pickups.push({type:"material",name,count,icon,rarity});
+      }
+      forge.ore+=drop.ore; material("각인석",drop.ore,"ore","normal");
+      const fiber=Math.min(Number.MAX_SAFE_INTEGER-s.forestFiber,Number(drop.fiber)*forestYield(h.rank));
+      s.forestFiber+=fiber; material("숲결 섬유",fiber,"fiber","normal");
+      s.shards+=drop.shards; material("별의 파편",drop.shards,"shards","rare");
+      drop.charms.forEach((n,j)=>{s.charms[j]+=n;material(blessings[j],n,["spirit","smith","god"][j],"rare");});
+      if (enemy.grade==="boss") {
+        forge.seals++; material("우두머리 인장",1,"seal","rare");
+        if (h.rank>=60) {
+          const proof=endgame.victory(s,{...h,rank:60,territoryRank:45+5*monsters.bossKinds.indexOf(enemy.kind)});
+          if (proof) material(proof.slice(3,-3),1,"ascensionSeal","unique");
+        }
+      }
+      rows.push(row);
+    }
+  }
+
   function monsterLoot(s,h,random,chest,time) {
     const b=blades.state(s), first=h.rank===1 && b.cleared===0;
-    const gearDrops=[],outfitDrops=[],overflow=[],embers=[],materials=[];
-    let ore=0,fiber=0,shards=0,seals=0,goldFactor=0;
-    const charms=[0,0,0], level=monsters.itemLevel(h.rank);
-    function equipment(type,rarity,source,gift=false) {
-      if (type==="outfit") {
-        const result=outfit.reward(s,{...h,dropRarity:rarity,dropSource:source},random,true);
-        if (result.outfitDrop) outfitDrops.push(result.outfitDrop);
-        else if (result.outfitSalvaged) overflow.push("착용 장비 보관함 가득 참 · 각인석 +1");
-      } else gearDrops.push(...blades.rollGear(s,level,null,random,[type],gift,100,true,overflow,{rarity,source,monsterRules:true}));
-    }
-    h.encounters.forEach((enemy,sourceWave)=>{
-      if (h.escapedWaves.includes(sourceWave)) return;
-      const drop=monsters.rollDrops(enemy.grade,random), source={sourceWave,sourceStage:h.rank,entryId:h.id};
-      if (!first && drop.gear) equipment(drop.gear.type,drop.gear.rarity,source);
-      if (drop.ember) embers.push({n:drop.ember,sourceWave});
-      ore+=drop.ore; fiber+=Number(drop.fiber)*forestYield(level); shards+=drop.shards;
-      drop.charms.forEach((n,i)=>charms[i]+=n);
-      if (enemy.kind!=="goblin") goldFactor+=monsters.grades[enemy.grade].gold;
-      if (enemy.grade==="boss") {
-        seals++;
-        if (h.rank>=60) materials.push(endgame.victory(s,{...h,rank:60,territoryRank:45+5*monsters.bossKinds.indexOf(enemy.kind)}));
-      }
-    });
+    const rows=h.killLoot.rows.filter(Boolean);
+    const row={gearDrops:rows.flatMap(r=>r.gearDrops),outfitDrops:rows.flatMap(r=>r.outfitDrops),materials:rows.flatMap(r=>r.materials)};
     if (first) {
       const source={source:"gift",sourceStage:h.rank,entryId:h.id};
-      equipment("weapon",undefined,source,true); equipment("armor",undefined,source,true); equipment("outfit",undefined,source,true);
+      for (const type of ["weapon","armor","outfit"]) grantHuntItem(s,h,type,undefined,source,true,random,row,[]);
     }
     b.equipmentVersion=1;
     if (h.challenge===undefined) b.cleared=Math.max(b.cleared,h.rank);
-    b.ore+=ore; b.seals+=seals;
-    const emberDrops=af.grant(s,h.rank,random,embers);
-    if (ore || seals) materials.unshift((ore?"각인석 +"+ore:"")+(seals?" · 우두머리 인장 +"+seals:""));
+    const emberDrops=[...rows.flatMap(r=>r.emberDrops),...af.grant(s,h.rank,random,[])];
+    const goldFactor=rows.reduce((sum,r)=>sum+(h.encounters[r.wave].kind==="goblin"?0:monsters.grades[h.encounters[r.wave].grade].gold),0);
     const base=bladePrizeGold(h.rank,time);
     const extraRatio=chest.base ? chest.extra/chest.base : 0;
     chest.base=Math.round(base*goldFactor);
     chest.counter=0; chest.extra=Math.round(chest.base*extraRatio); chest.gold=chest.base+chest.extra;
     if (h.goblinCaught) {chest.goblinGold=Math.round(base*.5);chest.gold+=chest.goblinGold;}
-    Object.assign(chest,{fiber,shards,charms,scrolls:0,encounterVersion:1,sourceStage:h.rank});
-    const receipt={encounterVersion:1,encounters:h.encounters.map(e=>({...e})),escapedWaves:[...h.escapedWaves],bonusEncounter:h.bonusEncounter,
-      ...(h.challenge!==undefined?{challenge:h.challenge}:{}),
-      sourceStage:h.rank,entryId:h.id,gearDrops,outfitDrops,materialPrize:[...materials,...overflow].filter(Boolean).join(" · "),
+    Object.assign(chest,{fiber:0,shards:0,charms:[0,0,0],scrolls:0,encounterVersion:1,sourceStage:h.rank});
+    const receipt={...huntDropMeta(h),gearDrops:row.gearDrops,outfitDrops:row.outfitDrops,materialPrize:row.materials.join(" · "),
       ...(emberDrops.length?{emberDrops}:{}),...(first?{firstGearChoice:true}:{})};
     receipt.bladePrize=blades.rewardText(receipt);
     return receipt;
@@ -343,6 +403,7 @@ const Game = (() => {
     if (s.artisanCache !== undefined) next.artisanCache = { ...s.artisanCache };
     if (s.forgeRisk !== undefined) next.forgeRisk = { ...s.forgeRisk };
     if (s.monsterHunt !== undefined) next.monsterHunt={version:1};
+    if (s.instantHuntLoot !== undefined) next.instantHuntLoot={version:1};
     if (!keepFood) {
       next.hunting.free = hunting.initial;
       next.hunting.rechargeAt = null;
@@ -1315,7 +1376,7 @@ const Game = (() => {
       const result = expeditions.perform(s, act, arg, t, random, {
         rules:mapRules, rewards:mapRewards, snapshot:mapSnapshot, routeTask,
         grantEmbers:af.grant, bladePrizeGold, forestYield, foodCap:hunting.cap,
-        exploration: explore, foodAvailable: mapFoodAvailable,
+        exploration: explore, foodAvailable: mapFoodAvailable, ensureWallet:af.wallet,
       });
       if (result.ok && result.message) success(result.message, result.kind);
       return result;
@@ -2078,6 +2139,7 @@ const Game = (() => {
           s.hunt.goblinCaught = false;
           if (monsterRules) {
             const encounters=monsters.create(rank,trail.region(rank).pack,random,challenge);
+            if (challenge!==undefined || s.instantHuntLoot) { s.instantHuntLoot={version:1}; s.hunt.killLoot={version:1,rows:[]}; }
             Object.assign(s.hunt,{encounterVersion:1,encounters,escapedWaves:[],bonusEncounter:encounters.some(e=>e.kind==="goblin"),
               ...(challenge!==undefined?{challenge}:{})});
           }
@@ -2154,13 +2216,15 @@ const Game = (() => {
         if (h?.exploration) return fail("탐험 보상을 먼저 고르세요.");
         if (!trail.awaitingNext(h) || arg?.id !== h.id || arg.wave !== h.wave ||
             h.wave + 1 >= trail.pack(h).length) return fail("이어질 조우가 없습니다.");
+        const mapPickups=[];
+        payConfirmedHuntKills(s,h,random,mapPickups);
         if (onRuleClock(h)) {
           h.elapsed = (h.elapsed || 0) + h.clock;
           asc.advance(h);
           delete h.waveTurn;
         } else trail.enter(h, h.wave + 1);
         holdStrongerOpponent(s);
-        return { ok: true, message: h.last, kind: "info" };
+        return { ok: true, message: h.last, kind: "info", mapPickups };
       }
       case "huntResume": {
         const h = s.hunt;
@@ -2169,19 +2233,23 @@ const Game = (() => {
         const ready = preparedHunt(s);
         const estimate = (onRuleClock(h) ? asc : power).estimate(ready);
         if (estimate.blocked) return fail(estimate.unavailable ? "전투력을 계산할 수 없습니다." : "적의 전투력이 아직 더 높습니다.");
+        const mapPickups=[];
+        payConfirmedHuntKills(s,h,random,mapPickups);
         bindBladeCombat(s, h, af.battleWeapon(s), blades.currentArmor(s), ready.bladeCombat.style, ready.bladeCombat);
         if (onRuleClock(h)) asc.rebind(h);
         Object.assign(h, { fieldKit: ready.fieldKit, hp: ready.hp, maxHp: ready.maxHp });
         delete h.powerHeld;
-        return success("같은 상대에게 도전합니다.");
+        return {...success("같은 상대에게 도전합니다."), mapPickups};
       }
       case "flee": {
         if (!s.hunt) return fail("교전 중인 적이 없습니다.");
         if (arg?.id !== undefined && (arg.id !== s.hunt.id || arg.wave !== s.hunt.wave))
           return fail("조우가 바뀌었습니다.");
+        const mapPickups=[];
+        payConfirmedHuntKills(s,s.hunt,random,mapPickups);
         const spent = s.hunt.ticketSource === "free" || s.hunt.ticketSource === "purchased";
         s.hunt = null;
-        return success("숲길에서 안전하게 퇴각했습니다." + (spent ? " 사용한 식량은 돌려받을 수 없습니다." : ""));
+        return {...success("숲길에서 안전하게 퇴각했습니다." + (spent ? " 사용한 식량은 돌려받을 수 없습니다." : "")), mapPickups};
       }
       case "strike":
       case "heavyStrike":
@@ -2191,7 +2259,9 @@ const Game = (() => {
         if (h.exploration) return fail("탐험 보상을 먼저 고르세요.");
         if (trail.awaitingNext(h)) return fail("다음 적을 기다리고 있습니다.");
         if (h.powerHeld) return fail("대장간에서 준비하거나 조우를 넘기세요.");
-        if (holdStrongerOpponent(s)) return success("적의 전투력이 더 높아 사냥을 멈췄습니다.");
+        const mapPickups=[];
+        payConfirmedHuntKills(s,h,random,mapPickups);
+        if (holdStrongerOpponent(s)) return {...success("적의 전투력이 더 높아 사냥을 멈췄습니다."), mapPickups};
         if (onRuleClock(h)) {
           // One command resolves one event; the resolver commits it to the hunt (hand-over §3).
           const event = asc.step(h, random);
@@ -2201,10 +2271,11 @@ const Game = (() => {
             h.strongestHit = { kind: h.enemyKind, skill: event.move === "attack" ? null : event.move, taken: event.taken };
           if (h.encounterVersion===1 && h.ended==="escape" && !h.escapedWaves.includes(h.wave)) h.escapedWaves.push(h.wave);
           if (h.ended === "enemy" && h.enemyKind==="goblin") h.goblinCaught=true;
+          payConfirmedHuntKills(s,h,random,mapPickups);
           if (h.ended === "enemy" && !asc.hasNext(h)) return victory(null, impact, event);
           if (h.ended === "player") return defeat(null, impact, event);
           h.last = event.actor === "escape" ? "고블린 도주" : "공격속도 전투";
-          return { ok: true, message: "", kind: "info", impact, event };
+          return { ok: true, message: "", kind: "info", impact, event, mapPickups };
         }
         // Existing dice saves acquire optional skill state on their next committed turn.
         if(h.diceVersion===1){
@@ -2303,7 +2374,7 @@ const Game = (() => {
               "win",
             ),
             ...(chest.huntLoot?.emberDrops ? { receiptId: chest.id, emberDrops: chest.huntLoot.emberDrops } : {}),
-            impact, ...(event ? { event } : {}),
+            impact, mapPickups, ...(event ? { event } : {}),
           };
         }
         impact.taken = Math.min(taken, h.hp);
@@ -2333,7 +2404,7 @@ const Game = (() => {
             bonus: 0,
           };
           s.hunt = null;
-          return { ...success("사냥 실패 · 장비를 챙겨 야영지로 돌아왔습니다.", "loss"), impact, ...(event ? { event } : {}) };
+          return { ...success("사냥 실패 · 장비를 챙겨 야영지로 돌아왔습니다.", "loss"), impact, mapPickups, ...(event ? { event } : {}) };
         }
         h.turn++;
         if (h.trailVersion) h.waveTurn++;
@@ -2712,7 +2783,7 @@ const Game = (() => {
     return 1 - Math.abs((elapsed % 1800) / 900 - 1);
   }
   return {
-    mapRules, mapSnapshot, mapFoodAvailable, mapStatus:expeditions.status,
+    validChallengeKillLoot, mapRules, mapSnapshot, mapFoodAvailable, mapStatus:expeditions.status,
     monsters,affixes,validEmberOffer:af.validPending,affixQuote:af.quote,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,
     startSwordRecord, freshJourney, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold,
     journeyProcessOptions: i => journey.processOptions[i],

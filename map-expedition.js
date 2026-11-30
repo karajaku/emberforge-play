@@ -1,6 +1,6 @@
 "use strict";
-// Each command runs under the UI's save lock. The active run owns its seed,
-// equipment and pending drops until a single terminal command settles them.
+// Each command runs under the UI's save lock. A kill and its inventory receipt
+// commit together; the immutable equipment snapshot still governs this fight.
 const MapExpedition = (() => {
   const actions = ["mapStart","mapStep","mapEvent","mapRetreat"];
   const positive = n => Number.isSafeInteger(n) && n > 0;
@@ -38,6 +38,8 @@ const MapExpedition = (() => {
     if (s.weapon.route?.trait === "edge" && task?.open && tier >= task.needed)
       s.weapon.route.hunt = s.huntNumber;
     s.monsterHunt = {version:1};
+    s.instantHuntLoot = {version:1};
+    run.pickups = [];
     if (paid) map.tickets--;
     map.run = run;
     s.mapHunt = map;
@@ -46,7 +48,7 @@ const MapExpedition = (() => {
   function finish(s, map, run, retreat, t, random, deps) {
     const won = run.phase === "won" && !retreat;
     const previousBest = map.best[run.tier] ?? null;
-    let reward = {gold:0,gear:[]};
+    let reward = {gold:0,...deps.rewards.summary(run.pickups)};
     if (won) {
       reward = deps.rewards.credit(s,run,random,t,deps);
       if (run.tier > map.highest) {
@@ -65,9 +67,10 @@ const MapExpedition = (() => {
     if (act === "mapStart") return start(s,arg,random,deps);
     const map = s.mapHunt, run = map?.run;
     if (!run || arg?.id !== run.id) return fail("종료된 지도입니다.");
-    if (act === "mapRetreat") return finish(s,map,run,true,t,random,deps);
     let next;
-    if (act === "mapEvent") {
+    if (act === "mapRetreat") {
+      next = run;
+    } else if (act === "mapEvent") {
       if (run.phase !== "event" || arg.event !== run.event || !["take","pass"].includes(arg.choice))
         return fail("이미 지나온 발견입니다.");
       next = deps.rules.choose(run,arg.choice);
@@ -81,9 +84,21 @@ const MapExpedition = (() => {
       if (arg.elapsed !== run.elapsed || !positive(arg.ms) || arg.ms > 1000) return fail("지도 시간이 갱신되었습니다.");
       next = deps.rules.step(run,arg.ms);
     }
-    if (next.phase === "won" || next.phase === "lost") return finish(s,map,next,false,t,random,deps);
+    // A running v3.0 save has deterministic rolls but no inventory receipts yet.
+    // Catch it up only after validating the command, including immediate retreat.
+    const first = run.pickups?.length ?? 0;
+    const drops = next.loot.slice(first);
+    let pickups = [];
+    if (drops.length) {
+      deps.ensureWallet(s);
+      pickups = drops.map(drop => deps.rewards.pickup(s,next,drop,random));
+    }
+    next.pickups = (run.pickups || []).concat(pickups);
+    s.instantHuntLoot ??= {version:1};
+    if (act === "mapRetreat" || next.phase === "won" || next.phase === "lost")
+      return {...finish(s,map,next,act === "mapRetreat",t,random,deps),mapPickups:pickups};
     map.run = next;
-    return {ok:true,message:""};
+    return {ok:true,message:"",mapPickups:pickups};
   }
   return {actions,status,perform};
 })();
