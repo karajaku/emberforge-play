@@ -14,6 +14,8 @@ function createAffixForge({
   const milestone = [1, 2, 3, 5];
   const materials = [1, 2, 3, 5];
   const craftOutcomes = { 6: "replaced", 7: "rerolled", 8: "removed", 9: "unique", 10: "corrupted" };
+  const cardEmbers = [1, 2, 3, 5, 6];
+  const fourthCardChance = 0.05;
   function wallet(s) {
     return (s.affixWallet ??= { version: 1, counts: Array(10).fill(0), claimed: [], revision: 0 });
   }
@@ -120,12 +122,77 @@ function createAffixForge({
       hunt?.powerHeld === true,
       s._save?.generation,
     ]);
-    return { id, item, n, count, reason, token };
+    return { id, item, n, count, reason, token, cardChoice:cardEmbers.includes(n) };
+  }
+  function cardBase(item, removedIndex) {
+    const mods = [...(item.mods || [])];
+    const removed = removedIndex === null ? null : mods.splice(removedIndex, 1)[0];
+    return { base: { ...item, mods }, excluded: removed && rules.familyOf(removed) };
+  }
+  function rollCard(item, offer, rng) {
+    const { base, excluded } = cardBase(item, offer.removedIndex);
+    const available = rules.candidates(base, excluded)
+      .filter(key => !offer.cards.some(card => card.mod.key === key));
+    if (!available.length) throw new RangeError("No alternate ember card");
+    const key = available[Math.floor(rng() * available.length)];
+    return rules.rollMod(base, key, rng);
+  }
+  function openCards(s, q, rng) {
+    const w = wallet(s);
+    const removedIndex = q.n === 6 ? Math.floor(rng() * q.item.mods.length) : null;
+    const operationId = [s._save?.generation || s.created, q.id, w.revision + 1].join(":");
+    const pending = { id:q.id, n:q.n, operationId, removedIndex, cards:[] };
+    const size = rng() < fourthCardChance ? 4 : 3;
+    while (pending.cards.length < size) {
+      pending.cards.push({ mod:rollCard(q.item, pending, rng), used:false });
+    }
+    w.counts[q.n - 1]--;
+    w.version = 2;
+    w.revision++;
+    w.pending = pending;
+    return { ok:true, pending:true, consumed:1, operationId, id:q.id, n:q.n, message:"새길 카드를 고르세요." };
+  }
+  function validPending(s) {
+    const w = s.affixWallet, offer = w.pending;
+    if (!offer || !cardEmbers.includes(offer.n) || typeof offer.operationId !== "string" ||
+        !Array.isArray(offer.cards) || ![3,4].includes(offer.cards.length)) return false;
+    const item = list(s).find(e => e.id === offer.id)?.item;
+    if (!item || !rules.eligible(item, offer.n, blades.modDefs)) return false;
+    const index = offer.removedIndex;
+    if (offer.n === 6 ? !Number.isInteger(index) || index < 0 || index >= item.mods.length : index !== null) return false;
+    const {base, excluded} = cardBase(item, index);
+    const keys = new Set(rules.candidates(base, excluded));
+    return offer.cards.every(card => card && typeof card.used === "boolean" &&
+      card.mod && Object.keys(card.mod).length === 3 && keys.delete(card.mod.key) && rules.validLines({...base, mods:[...base.mods, card.mod]}, blades.modDefs));
+  }
+  function cardAction(s, action, arg, rng) {
+    const w = s.affixWallet, offer = w?.pending;
+    if (!offer || arg?.operationId !== offer.operationId || arg.revision !== w.revision ||
+        !Number.isInteger(arg.index) || !offer.cards[arg.index])
+      return {ok:false, message:"현재 카드를 다시 확인하세요."};
+    const entry = list(s).find(e => e.id === offer.id);
+    const card = offer.cards[arg.index];
+    if (action === "affixReroll") {
+      if (card.used) return {ok:false, message:"이미 다시 뽑은 카드입니다."};
+      card.mod = rollCard(entry.item, offer, rng);
+      card.used = true;
+      w.revision++;
+      return {ok:true, pending:true, message:"카드 한 장을 다시 뽑았습니다."};
+    }
+    const before = structuredClone(entry.item);
+    const {base:item} = cardBase(before, offer.removedIndex);
+    item.mods.push({...card.mod});
+    if (!item.mods.some(m => m.ascended)) delete item.ascended;
+    writeItem(entry.source, offer.id, item);
+    w.revision++;
+    delete w.pending;
+    return {ok:true, id:offer.id, n:offer.n, operationId:offer.operationId, consumed:0, before, item,
+      outcome:craftOutcomes[offer.n] || "added", kind:"win", message:"선택한 옵션을 새겼습니다."};
   }
   function use(s, arg, rng) {
-    const { id, n, token } = arg || {},
-      q = quote(s, id, n);
-    if (q.reason || token !== q.token) return { ok: false, message: q.reason || "장비가 바뀌었습니다." };
+    const { id, n, token } = arg || {}, q = quote(s, id, n);
+    if (q.reason || token !== q.token) return { ok:false, message:q.reason || "장비가 바뀌었습니다." };
+    if (cardEmbers.includes(n)) return openCards(s, q, rng);
     const before = structuredClone(q.item),
       result = rules.apply(before, n, rng, blades.modDefs);
     if (!result.ok) return { ok: false, message: "재료를 사용할 수 없습니다." };
@@ -139,13 +206,7 @@ function createAffixForge({
       if (!inventory) return { ok: false, message: "착용 장비를 확인하세요." };
       inventory.splice(inventory.indexOf(entry.source), 1);
     } else {
-      const target = entry.source;
-      target.affixVersion = 1;
-      target.mods = item.mods;
-      if (id.startsWith("j:")) target.affixRank = item.rank;
-      for (const k of ["unique", "uniqueStats", "corrupted", "sockets"])
-        if (item[k] !== undefined) target[k] = item[k];
-      if (!target.mods.some((m) => m.ascended)) delete target.ascended;
+      writeItem(entry.source, id, item);
     }
     const w = wallet(s);
     w.counts[n - 1]--;
@@ -162,6 +223,14 @@ function createAffixForge({
       item,
       message: rules.currency[n - 1] + (item ? " 사용 · 옵션 " + item.mods.length + "개" : " 사용 · 장비 파괴"),
     };
+  }
+  function writeItem(target, id, item) {
+    target.affixVersion = 1;
+    target.mods = item.mods;
+    if (id.startsWith("j:")) target.affixRank = item.rank;
+    for (const k of ["unique", "uniqueStats", "corrupted", "sockets"])
+      if (item[k] !== undefined) target[k] = item[k];
+    if (!target.mods.some((m) => m.ascended)) delete target.ascended;
   }
   function growth(s, id) {
     const entry = list(s).find((e) => e.id === id);
@@ -246,7 +315,7 @@ function createAffixForge({
     if (j && s.affixWallet?.journeyId === j.id) return { ...j.item, boundAttack: weaponAttack(s.weapon) };
     return blades.current(s);
   }
-  return { list, quote, use, growth, grow, grant, battleWeapon, wallet };
+  return { list, quote, use, cardAction, validPending, growth, grow, grant, battleWeapon, wallet };
 }
 
 if (typeof module !== "undefined") module.exports = createAffixForge;

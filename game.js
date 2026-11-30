@@ -1295,6 +1295,8 @@ const Game = (() => {
       if (result.from !== undefined) done.from = result.from;
       return done;
     };
+    if (act === "affixReroll" || act === "affixChoose") return af.cardAction(s, act, arg, random);
+    if (s.affixWallet?.pending) return fail("대장간에서 새길 카드를 먼저 선택하세요.");
     if (act === "affixUse") {
       const result=af.use(s,arg,random);
       if (result.ok) success(result.message,result.kind);
@@ -2686,7 +2688,7 @@ const Game = (() => {
     return 1 - Math.abs((elapsed % 1800) / 900 - 1);
   }
   return {
-    monsters,affixes,affixQuote:af.quote,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,
+    monsters,affixes,validEmberOffer:af.validPending,affixQuote:af.quote,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,
     startSwordRecord, freshJourney, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold,
     journeyProcessOptions: i => journey.processOptions[i],
     huntArea: journey.area, journeyTraits: journey.bladeTraits,

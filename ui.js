@@ -485,6 +485,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     const beforeHuntHealth = state.hunt && {...state.hunt};
     if (action === "huntStart" && arg && typeof arg === "object") arg = { ...arg, combat:arg.combat || Game.exploration.combat, affixRules:1 };
     const destroyBefore = action === "forgeItemEnhance" ? Game.forgeItems.quote(state,arg.id)?.destroy : 0;
+    const priorOffer = state.affixWallet?.pending;
     const affixDisplayLabel=action==="affixUse" ? Game.affixList(state).find(x=>x.id===arg.id)?.label : "";
     const result = Game.perform(state, action, arg, undefined, undefined, pressedAt);
     if(action==="affixUse" && result.ok){result.displayLabel=affixDisplayLabel;dismissToast();}
@@ -494,7 +495,13 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
       if(!result.ok) { render(); return; }
     }
     EmberView.observe(state,result);
-    if (action === "affixUse" && result.ok) { AffixView.result(result,arg); modal = "affix:result"; }
+    if (result.ok && (action === "affixUse" || action === "affixChoose")) {
+      if (result.pending) modal = "affix:cards";
+      else {
+        AffixView.result(result, action === "affixChoose" ? priorOffer : arg);
+        modal = "affix:result";
+      }
+    }
     // The rules refuse an unannounced hit that could reset the item. Nothing changed, so show the notice.
     if (!result.ok && result.code === "riskNotice") {
       if (forgeItemAction) modal = "";
@@ -523,7 +530,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     if (result.impact) huntStart = performance.now();
     // A reset to +0 is named by the rules. `state.breaks` stays the older forge's own record.
     const destroyed = result.ok && result.outcome === "destroy";
-    if (action !== "affixUse" && result.ok && result.outcome) ForgeItemView.hold(result.outcome, destroyBefore,
+    if (action !== "affixUse" && action !== "affixChoose" && result.ok && result.outcome) ForgeItemView.hold(result.outcome, destroyBefore,
       action === "forgeItemEnhance" ? Game.forgeItems.quote(state,arg.id)?.destroy : 0);
     const forgeAction = destroyed || action === "forgeItemEnhance" || forgeWornItem || [
       "enhance",
@@ -597,6 +604,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
       if (modal) {
         // Keep the receipt, keyboard focus and expanded comparisons stable between automatic turns.
         if (!(automaticGuard || repeatGuard) || !HuntLootView.isReader(modal)) displayModal();
+        if (result.ok && ["affixUse","affixReroll","affixChoose"].includes(action)) EmberScene.focus();
         if (action === "guard" && (modal === "forgeGuards" || modal === "guards")) {
           el("modalBody").querySelector('[data-act="guard"][data-arg="' + arg + '"]')?.focus({preventScroll:true});
         }
@@ -629,7 +637,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     }
     // A settled cart choice is shown as the receipt in the forest itself, not as a second toast.
     const sceneReceipt = result.ok && ((["huntChoose","artisanChoose"].includes(action) && current() === "forest" && phonePage("forest") === "hunt") || (["startTower","towerMode","pauseTower","resumeTower","stopTower","openTowerBatch"].includes(action) && current() === "tower"));
-    if (!repeatGuard && (action !== "affixUse" || !result.ok) && action !== "temperStart" && !sceneReceipt && !(result.ok && ["openChest", "openTowerChests"].includes(action)) && !result.battle && !result.impact && result.message)
+    if (!repeatGuard && (!["affixUse","affixChoose","affixReroll"].includes(action) || !result.ok) && action !== "temperStart" && !sceneReceipt && !(result.ok && ["openChest", "openTowerChests"].includes(action)) && !result.battle && !result.impact && result.message)
     {
       // The rule's log line ends with the result's name; the notice titles it and says what the item keeps.
       const kept = destroyed && ForgeItemView.keepTag(forgeItemAction ? Game.forgeItems.quote(state,arg.id)?.type : action.startsWith("outfit") ? "outfit" : "blade");
@@ -684,6 +692,7 @@ function renderHuntMode() {
   }
 }
 function nav(id) {
+  if (state?.affixWallet?.pending) return;
   cancelForgePress();
   Impacts.clear();
   Feedback.clear();
@@ -1396,6 +1405,7 @@ function modalDataContent() {
   }
 }
 function displayModal() {
+  if (state?.affixWallet?.pending) modal = "affix:cards";
   if (EmberScene.isRoute(modal)) {
     el("shade").hidden=true;
     EmberScene.display(state,modal);
@@ -1496,6 +1506,12 @@ function showModal(key, trigger = document.activeElement) {
   focus.focus({ preventScroll: true });
 }
 function closeModal(focus = true) {
+  if (state?.affixWallet?.pending && ready && !storageError) {
+    modal = "affix:cards";
+    displayModal();
+    EmberScene.focus();
+    return;
+  }
   EmberScene.hide();
   ForgeItemView.invalidate();
   const provisionDialog = modal === "huntWallet" || modal === "daily";
@@ -1564,7 +1580,7 @@ document.addEventListener("keydown", (e) => {
     dismissModal();
     e.preventDefault();
   }
-  if (e.key === "Tab" && modal && (!EmberScene.visible || EmberScene.host.querySelector(".ember-game-detail"))) {
+  if (e.key === "Tab" && modal && (!EmberScene.visible || modal === "affix:cards" || EmberScene.host.querySelector(".ember-game-detail"))) {
     const focusScope = EmberScene.visible
       ? EmberScene.host.querySelector(".ember-game-detail") || EmberScene.host
       : el("shade");
@@ -2046,7 +2062,7 @@ function animate(now) {
       let index = 0;
       if (motionEnabled()) {
         if(canvas.closest('#emberStage[data-timing]') ||
-          (canvas.closest('#emberStage[data-ember-result="true"]') &&
+          (canvas.closest('#emberStage[data-ember-result="true"], #emberStage[data-ember-cards]') &&
             now-Number(canvas.dataset.emberStrikeAt ?? -1e6)>=0 &&
             now-Number(canvas.dataset.emberStrikeAt ?? -1e6)<480)) {
           const strikeDelta=now-Number(canvas.dataset.emberStrikeAt ?? -1e6);

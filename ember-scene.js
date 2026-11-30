@@ -7,6 +7,8 @@ const EmberScene = (() => {
     selectedN = 0,
     detail = "",
     receipt = null,
+    cardOperation = "",
+    cardIndex = -1,
     timing = null,
     timingFrame = 0,
     sending = false,
@@ -19,6 +21,7 @@ const EmberScene = (() => {
     return key.startsWith("affix:") || (active && related(key));
   }
   function route(s, key) {
+    if (s.affixWallet?.pending) return "affix:cards";
     if (/^inventory-affix-\d+$/.test(key)) return "affix:list|" + Number(key.split("-").at(-1));
     if (key === "bladeCraft" || key === "bladeArmorCraft")
       return (
@@ -201,6 +204,51 @@ const EmberScene = (() => {
         : "")
     );
   }
+  function displayCards(s, offer) {
+    const item = Game.affixList(s).find(entry => entry.id === offer.id)?.item;
+    selectedId = offer.id;
+    selectedN = offer.n;
+    currentKey = "affix:cards";
+    detail = "";
+    if (cardOperation !== offer.operationId) {
+      cardOperation = offer.operationId;
+      cardIndex = -1;
+    }
+    const chosen = offer.cards[cardIndex];
+    const removed = item?.mods?.[offer.removedIndex];
+    const request = { operationId: offer.operationId, revision: s.affixWallet.revision, index: cardIndex };
+    const cards = offer.cards.map(({mod, used}, index) => {
+      const side = Game.affixes.sideOf(mod) === "P" ? "접두" : "접미";
+      return button('data-ember-card="' + index + '" aria-pressed="' + (index === cardIndex) + '"',
+        '<small>' + side + ' · T' + mod.tier + (used ? ' · 리롤 완료' : '') + '</small><b>' +
+        escapeHtml(AffixView.modName(mod)) + '</b><strong>+' + escapeHtml(AffixView.value(mod,item)) + '</strong>',
+        "ember-option-card");
+    }).join("");
+    host.dataset.emberCards = "on";
+    host.dataset.emberResult = "false";
+    host.dataset.emberRisk = "false";
+    host.classList.remove("ember-result-destroyed");
+    host.innerHTML = '<div class="ember-scene-message"></div><header class="ember-scene-header"><span>' +
+      EmberView.art(offer.n,24) + escapeHtml(Game.affixes.currency[offer.n-1]) + '</span><b>' +
+      (offer.cards.length === 4 ? "보너스 카드 등장" : "새길 카드 선택") +
+      '</b></header><div class="ember-scene-name"><strong>' + (item ? ItemDisplay.name(item) : "") +
+      '</strong><span>' + (removed ? "교체할 옵션 · " + escapeHtml(AffixView.summary(removed,item)) : "불씨 1개 사용 · 옵션 한 줄 추가") +
+      '</span></div><div class="ember-scene-centre"><div class="ember-scene-gear">' +
+      (item ? equipment(item,true) : "") + '</div></div><div class="ember-option-grid">' + cards +
+      '</div><div class="ember-scene-info" role="status">' +
+      (chosen ? escapeHtml(AffixView.modName(chosen.mod)) + ' +' + escapeHtml(AffixView.value(chosen.mod,item)) +
+        '<small>' + escapeHtml(AffixView.optionDef(chosen.mod).description || "이 옵션을 장비에 새깁니다.") + '</small>'
+        : '새길 옵션 한 장을 고르세요') +
+      '</div><footer class="ember-scene-footer">' +
+      action("affixReroll",request,icon("refresh-cw") + '<b>' + (chosen?.used ? "리롤 완료" : "다시 뽑기") +
+        '</b><small>' + (chosen?.used ? "남은 횟수 0" : "이 카드만 · 1회") + '</small>',!chosen || chosen.used) +
+      action("affixChoose",request,controlArt("hammer") + "<b>새기기</b>",!chosen) + '</footer>';
+    const canvas = host.querySelector(".ember-scene-gear canvas");
+    if (canvas && Number.isFinite(finalStrikeAt) && performance.now()-finalStrikeAt < 480)
+      canvas.dataset.emberStrikeAt = String(finalStrikeAt);
+    EmberView.afterRender();
+    placeToast();
+  }
   function display(s, key) {
     ensure();
     if (timing && key !== currentKey) cancelTiming();
@@ -210,6 +258,8 @@ const EmberScene = (() => {
     el("screen").inert = true;
     document.body.dataset.emberScene = "on";
     document.body.append(el("noticeSlot"));
+    if (s.affixWallet?.pending) return displayCards(s,s.affixWallet.pending);
+    delete host.dataset.emberCards;
     const p = parse(s, key),
       item = p.result ? receipt?.item || receipt?.before : p.entry?.item;
     const name = item ? ItemDisplay.label(item) + (p.result && !receipt?.item ? " · 영구 소실" : "") :
@@ -462,6 +512,8 @@ const EmberScene = (() => {
   }
   function focus() {
     (
+      host?.querySelector('[data-ember-card][aria-pressed="true"]') ||
+      host?.querySelector("[data-ember-card]") ||
       host?.querySelector(".ember-game-detail button:not(:disabled)") ||
       host?.querySelector(".ember-main-action:not(:disabled)") ||
       host?.querySelector("button")
@@ -572,7 +624,9 @@ const EmberScene = (() => {
     host.querySelector(".ember-scene-info").innerHTML =
       "<b>" +
       escapeHtml(Game.affixes.currency[selectedN - 1]) +
-      "</b> · 중앙에서 세 번 멈추세요<small>타이밍은 타격 연출에만 반영 · 결과 확률은 동일</small>";
+      "</b> · 중앙에서 세 번 멈추세요<small>" +
+      (Game.affixQuote(state,selectedId,selectedN).cardChoice ? "3타에 불씨 1개 사용 · 카드 1장 확정<br>그전 취소는 무료 · 타이밍은 연출만" :
+        "타이밍은 타격 연출에만 반영 · 결과 확률은 동일") + "</small>";
     host.querySelector(".ember-scene-tray").innerHTML =
       '<div class="ember-timing"><strong data-ember-round aria-live="polite">' +
       timing.round +
@@ -707,7 +761,11 @@ const EmberScene = (() => {
     const b = e.target.closest("#emberStage button");
     if (!b || b.disabled) return;
     const d = b.dataset;
-    if (d.emberEquipmentId) {
+    if ("emberCard" in d && state.affixWallet?.pending) {
+      cardIndex = Number(d.emberCard);
+      display(state, modal);
+      focus();
+    } else if (d.emberEquipmentId) {
       selectedId = d.emberEquipmentId;
       if (!selectedId.startsWith("j:")) ForgeItemView.selectItem(state, selectedId);
       display(state, modal);

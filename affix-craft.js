@@ -151,6 +151,9 @@ const AffixCraft = (() => {
     const available = candidates(item, excluded);
     if (!available.length) throw new RangeError("No affix available");
     const key = available[integer(rng, 0, available.length - 1)];
+    item.mods.push(rollMod(item, key, rng));
+  }
+  function rollMod(item, key, rng) {
     const max = Math.ceil(item.rank / 6);
     const tier =
       1 +
@@ -159,7 +162,7 @@ const AffixCraft = (() => {
         rng,
       );
     const [lo, hi, scale] = bounds(key, tier);
-    item.mods.push({ key, tier, value: integer(rng, lo, hi) / scale });
+    return { key, tier, value: integer(rng, lo, hi) / scale };
   }
   function range(mod, legacyDefs) {
     if (defs[mod.key]) return bounds(mod.key, mod.tier);
@@ -391,6 +394,7 @@ const AffixCraft = (() => {
     apply,
     add,
     weighted,
+    rollMod,
     candidates,
     effectiveValue,
     generateDrop,

@@ -124,6 +124,7 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.affixWallet?.version === 2) return 20;
     if ([state?.chests, state?.towerRun?.fastLoot].some(boxes =>
       Array.isArray(boxes) && boxes.some(chest => chest?.towerLootVersion === 3))) return 19;
     if (state?.balanceVersion === 1) return 18;
@@ -335,8 +336,8 @@ const SaveStore = (() => {
         value?.outfitDrops !== undefined || value?.exploration?.monsters !== undefined || value?.huntLoot?.encounterVersion !== undefined)))
       throw fault("corrupt");
     const wallet=data?.affixWallet;
-    if (wallet?.version>1) throw fault("future");
-    if (wallet!==undefined && (!object(wallet) || wallet.version!==1 ||
+    if (wallet?.version>2) throw fault("future");
+    if (wallet!==undefined && (!object(wallet) || ![1,2].includes(wallet.version) ||
         !Array.isArray(wallet.counts) || wallet.counts.length!==10 || wallet.counts.some(v=>!Number.isSafeInteger(v)||v<0) ||
         !Array.isArray(wallet.claimed) || wallet.claimed.some(i=>![1,2,3,5].includes(i)) ||
         new Set(wallet.claimed).size!==wallet.claimed.length || !Number.isSafeInteger(wallet.revision) || wallet.revision<0 ||
@@ -660,6 +661,7 @@ const SaveStore = (() => {
     game.enableJourney(restored);
     game.restoreHuntWeapon(restored);
     game.migrateJourneyOpponent(restored);
+    if (wallet?.pending !== undefined && (wallet.version !== 2 || !game.validEmberOffer(restored))) throw fault("corrupt");
     return restored;
   }
   function storageFault(error, writing = false) {
