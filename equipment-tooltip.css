@@ -108,3 +108,9 @@
   #shade.equipment-sheet .equipment-stat { font-size:13px; }
   #shade.equipment-sheet .gear-comparison table { font-size:10px; }
 }
+
+.equipment-map-area {display:flex;align-items:center;justify-content:center;gap:8px;margin:1px 0 7px;color:#cdc2a7;text-align:left;font-size:12px;line-height:1.4}
+.equipment-map-area b {color:#ffdb87;font-size:13px}
+.equipment-area-diagram {display:grid;grid-template-columns:repeat(3,7px);gap:2px;flex:none}
+.equipment-area-diagram i {height:7px;background:#413f38}
+.equipment-area-diagram .covered {background:#dfb967}

@@ -32,10 +32,12 @@ const Game = (() => {
     const item = af.battleWeapon(s);
     const st = blades.skills(s, item, undefined, undefined, undefined, false, true);
     const kind = item.weaponKind || "sword";
+    const haste = st.mods.haste || 0, lowHaste = st.affix?.applied.SN105 || 0;
     return { kind, skill: st.style, bladeId:item.id, armorId:blades.currentArmor(s).id,
       hp: st.hp, attack: st.attack, minDamage: st.minDamage,
-      maxDamage: st.maxDamage, defense: st.defense, critChance: st.critChance, haste: st.mods.haste || 0,
-      intervalMs: asc.bound({bladeCombat: st, blade: {weaponKind: kind}}).interval,
+      maxDamage: st.maxDamage, defense: st.defense, critChance: st.critChance, haste,
+      intervalMs: asc.mapTiming(kind, haste).interval,
+      ...(lowHaste ? {lowHpIntervalMs:asc.mapTiming(kind, haste + lowHaste).interval} : {}),
       bladeCombat: st, fieldKit: outfit.build(s) };
   }
 

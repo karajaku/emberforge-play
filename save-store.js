@@ -124,6 +124,7 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.mapHunt?.version === 2) return 23;
     if (state?.instantHuntLoot !== undefined) return 22;
     if (state?.mapHunt !== undefined) return 21;
     if (state?.affixWallet?.version === 2) return 20;
@@ -317,8 +318,9 @@ const SaveStore = (() => {
   function validateMapHunt(data) {
     const m = data.mapHunt;
     const count = n => Number.isSafeInteger(n) && n >= 0;
-    if (m?.version > 1) throw fault("future");
-    if (!object(m) || m.version !== 1 || !count(m.highest) || !count(m.tickets) ||
+    if (m?.version > 2 || m?.run?.version > 2) throw fault("future");
+    if (!object(m) || ![1,2].includes(m.version) || !count(m.highest) || !count(m.tickets) ||
+        (m.version === 2 && !data.instantHuntLoot) ||
         (!m.highest && m.tickets) || !object(m.best) || !data.hunting || !data.monsterHunt)
       throw fault("corrupt");
     for (const [tier, ms] of Object.entries(m.best)) {
@@ -328,7 +330,7 @@ const SaveStore = (() => {
     }
     if (m.run !== null) {
       const r = m.run, entry = data.hunting.lastStart;
-      if (!game.mapRules.validRun(r) || !["combat","event"].includes(r.phase) || data.hunt ||
+      if (!game.mapRules.validRun(r) || r.version !== m.version || !["combat","event"].includes(r.phase) || data.hunt ||
           entry?.id !== r.id || entry.rank !== r.tier || r.tier > m.highest + 1)
         throw fault("corrupt");
       if (data.instantHuntLoot || r.pickups !== undefined) {

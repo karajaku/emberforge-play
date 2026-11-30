@@ -41,6 +41,7 @@ const MapExpedition = (() => {
     s.instantHuntLoot = {version:1};
     run.pickups = [];
     if (paid) map.tickets--;
+    map.version = run.version;
     map.run = run;
     s.mapHunt = map;
     return {ok:true,message:""};

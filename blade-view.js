@@ -18,18 +18,19 @@ const BladeView = (() => {
   function damageRange(stats) {
     return stats.minDamage === stats.maxDamage ? fmt(stats.minDamage) : fmt(stats.minDamage) + "–" + fmt(stats.maxDamage);
   }
-  // Interval and one hit as one phrase (hand-over §7.5): "1.5초마다 59–72". The hit is the item's two-second
-  // numbers times the kind's hit scale; an attack-speed suffix shortens the interval and leaves the hit.
-  function timing(item) {
-    return AttackSpeedCombat.timing(item.weaponKind ?? "sword", item.mods.find(m => m.key === "haste")?.value || 0);
+  // Preview the selected weapon with the rest of the worn equipment, as at entry.
+  // Map difficulty and effects that only trigger during a fight are excluded.
+  function timing(s,item,place) {
+    const haste=rules().skills(s,item).mods.haste || 0;
+    const calc=place==="boss" ? AttackSpeedCombat.timing : AttackSpeedCombat.mapTiming;
+    return calc(item.weaponKind ?? "sword",haste);
   }
-  function hitLine(item) {
-    const stats = rules().weaponStats(item), pace = timing(item);
-    const [low, high] = HuntStrikes.hitRange(stats.minDamage, stats.maxDamage, pace.hitScale);
-    return HuntStrikes.interval(pace.interval) + "마다 " + (low === high ? fmt(low) : fmt(low) + "–" + fmt(high));
+  function hitLine(s,item,place="map") {
+    const stats=rules().weaponStats(item), pace=timing(s,item,place);
+    const [low,high]=HuntStrikes.hitRange(stats.minDamage,stats.maxDamage,pace.hitScale);
+    return (place==="boss"?"지정 보스 기본 ":"지도 기본 ")+HuntStrikes.interval(pace.interval)+"마다 "+(low===high?fmt(low):fmt(low)+"–"+fmt(high));
   }
-  // The phrase stays on one line wherever a list or a summary wraps.
-  const hitMark = item => '<span class="gear-pace">' + hitLine(item) + '</span>';
+  const hitMark=(s,item,place)=>'<span class="gear-pace">'+hitLine(s,item,place)+'</span>';
   const artwork = item => '<span class="gear-portrait" aria-hidden="true" style="background-image:url(assets/' + sprite(item) + '-sheet.png)"></span>';
   function switches(type) {
     const quick = [["weapon","hunt","무기"],["armor","equip","흉갑"]].map(([id,ic,label]) =>
@@ -99,7 +100,7 @@ const BladeView = (() => {
   function collection(s) {
     const b = rules(), rack = b.state(s);
     return line("무기",rack.items.length+" / 120자루") + (Game.endgame.info(s).gift ? SoulView.open("lessons","첫 +20 선물 선택","primary") : "") + rack.items.slice().reverse().map(item => row(GearGradeView.colored(item,label(item)),
-      ItemDisplay.meta(item) + " · " + GearCompareView.score(Game.compareGear(s,item,"blade")) + " · " + hitMark(item) + " · 명중 시 치명타 " + pct(b.weaponStats(item).critChance) + (item.id === rack.equipped ? " · 장착 중" : [rack.deployed,rack.extraDeployed].includes(item.id) ? " · 배치 중" : ""),
+      ItemDisplay.meta(item) + " · " + GearCompareView.score(Game.compareGear(s,item,"blade")) + " · " + hitMark(s,item) + " · 명중 시 치명타 " + pct(b.weaponStats(item).critChance) + (item.id === rack.equipped ? " · 장착 중" : [rack.deployed,rack.extraDeployed].includes(item.id) ? " · 배치 중" : ""),
       openBtn("bladeItem-"+item.id,"살펴보기","mini"),"",artwork(item))).join("") +
       '<button class="action" data-archive-blade>기록 검 대장간</button>';
   }
@@ -124,7 +125,7 @@ const BladeView = (() => {
     const firstProcess = item.level===7 && Swordcraft.stageIndex(item)===0;
     const choice = firstProcess ? line("일반 강화 → +8",fmt(Game.forgeItems.quote(s,item.id).cost)+" G · 성공 "+pct(b.rate(item))) +
       line((armor ? armorStageNames[0] : Swordcraft.stages[0].title)+" → +"+Swordcraft.stages[0].target,"연마 3회 후 마감") : "";
-    return line(armor ? "장착 방어구" : "장착 무기", GearGradeView.colored(item,label(item))) + (armor ? "" : line("한 방", hitLine(item))) + line("베이스 등급",b.baseGradeNames[item.grade]) + line("각인석 / 우두머리 인장",fmt(rack.ore)+"개 / "+fmt(rack.seals || 0)+"개") + choice + processes(s,item) +
+    return line(armor ? "장착 방어구" : "장착 무기", GearGradeView.colored(item,label(item))) + (armor ? "" : line("한 방", hitLine(s,item))) + line("베이스 등급",b.baseGradeNames[item.grade]) + line("각인석 / 우두머리 인장",fmt(rack.ore)+"개 / "+fmt(rack.seals || 0)+"개") + choice + processes(s,item) +
       slots(item,true,rack.ore) + (available.length ? btn(prefix(item)+"Etch",icon("sparkles")+"무작위 각인 · 2석","","primary",rack.ore<2) +
         '<label for="bladeTarget">지정 각인</label><select id="bladeTarget">' + available.map(([key,def]) =>
           '<option value="'+key+'">'+sideLabel[def.side]+" · "+escapeHtml(def.name)+'</option>').join("") +
@@ -187,7 +188,8 @@ const BladeView = (() => {
       const special = st.ascension === key && Game.endgame.transform[key];
       return row(special ? name+" · "+special.name : name,special ? special.detail : hints[key],btn("bladeStyle",chosen===key?"선택됨":"선택",key,"mini",chosen===key));
     }).join("") +
-      line("공격 간격", HuntStrikes.interval(timing(b.current(s)).interval) + "마다 한 번") +
+      line("지도 기본 간격", HuntStrikes.interval(timing(s,b.current(s),"map").interval)) +
+      line("지정 보스 기본 간격", HuntStrikes.interval(timing(s,b.current(s),"boss").interval)) +
       line("일반 타격 / 기세 일격", each(hit.strike)+" / "+each(hit.heavy)) +
       line("반격 / 파열", each(hit.counter)+" / "+each(hit.rupture)) + line("체력 / 상시 피해 감소",fmt(st.hp)+" / "+pct(st.defense)) +
       line("착용 방어력",fmt(st.armorRating)) +

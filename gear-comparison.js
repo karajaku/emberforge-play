@@ -2,7 +2,7 @@
 
 // Display helpers of the weapon rows (hand-over §7.5): the interval and the one-hit values. The score
 // below and its inputs are the shipped ones.
-const gearTiming = (typeof module !== "undefined" ? require("./attack-speed-combat.js") : AttackSpeedCombat).timing;
+const gearPace = typeof module !== "undefined" ? require("./attack-speed-combat.js") : AttackSpeedCombat;
 const gearHits = typeof module !== "undefined" ? require("./hunt-strikes.js") : HuntStrikes;
 
 function createGearComparison({blades, outfit, endgame, craft, dice, stats, battleWeapon=blades.current}) {
@@ -55,7 +55,9 @@ function createGearComparison({blades, outfit, endgame, craft, dice, stats, batt
         // strike inside it is scaled. `exact` keeps the value before the display rounding (U5).
         const scale = build.hitScale ?? 1, hits = gearHits.hitValues(build, scale);
         const hit = (key, label, value) => stat(key, label, Math.round(value), 0, "", {exact:value});
-        stat("interval", "공격 간격", gearTiming(item.weaponKind ?? "sword", build.mods.haste || 0).interval, 0, "", {format:"interval"});
+        const kind=item.weaponKind ?? "sword", haste=blades.skills(s,item).mods.haste || 0;
+        stat("interval", "지도 기본 간격", gearPace.mapTiming(kind,haste).interval, 0, "", {format:"interval"});
+        stat("bossInterval", "지정 보스 기본 간격", gearPace.timing(kind,haste).interval, 0, "", {format:"interval"});
         stat("attack", "공격력", build.attack, 0);
         const [low, high] = gearHits.hitRange(build.minDamage, build.maxDamage, scale);
         stat("minDamage", "한 방 최소 피해", low, 0);

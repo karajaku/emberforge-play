@@ -34,11 +34,19 @@ const AttackSpeedCombat = (() => {
 
   // Interval and hit scale of a weapon kind with an attack-speed percentage (§6.6).
   // The hit scale follows the kind's base interval only, so the suffix raises ordinary damage per second.
+  function intervalFor(base, haste) {
+    const percent = Math.max(0, Math.min(hasteCap, Number(haste) || 0));
+    return Math.max(minInterval, Math.round(base * 100 / (100 + percent)));
+  }
   function timing(weaponKind = "sword", haste = 0) {
     const base = kinds[weaponKind];
     if (!base) throw Error("Unknown weapon kind");
-    const percent = Math.max(0, Math.min(hasteCap, Number(haste) || 0));
-    return { interval: Math.max(minInterval, Math.round(base * 100 / (100 + percent))), hitScale: base / baseInterval };
+    return { interval: intervalFor(base, haste), hitScale: base / baseInterval };
+  }
+  // Only map admission binds this pace. Damage per hit still belongs to the weapon kind.
+  function mapTiming(weaponKind = "sword", haste = 0) {
+    const weapon = timing(weaponKind);
+    return { interval:intervalFor(weapon.interval * .90, haste), hitScale:weapon.hitScale };
   }
   // The game binds the kind's hit scale with the other combat numbers (blade-rules), and the base interval
   // is that scale's: a running encounter keeps the kind values it started with even when the kind table of
@@ -46,8 +54,7 @@ const AttackSpeedCombat = (() => {
   const bound = h => {
     const scale = h.bladeCombat.hitScale;
     if (scale === undefined) return timing(h.blade?.weaponKind, h.bladeCombat.mods?.haste);
-    const percent = Math.max(0, Math.min(hasteCap, Number(h.bladeCombat.mods?.haste) || 0));
-    return { interval: Math.max(minInterval, Math.round(scale * baseInterval * 100 / (100 + percent))), hitScale: scale };
+    return { interval: intervalFor(scale * baseInterval, h.bladeCombat.mods?.haste), hitScale: scale };
   };
 
   // Restart the encounter clock. The first own attack lands half an interval in (§6.1).
@@ -65,6 +72,7 @@ const AttackSpeedCombat = (() => {
     const st = h.bladeCombat;
     const lowHaste = st.affix?.applied.SN105;
     if (!lowHaste || hp > h.maxHp / 2) return h.interval;
+    if (h.lowHpIntervalMs !== undefined) return h.lowHpIntervalMs;
     const percent = Math.min(hasteCap, (st.mods.haste || 0) + lowHaste);
     return Math.max(minInterval, Math.round((st.hitScale || 1) * baseInterval / (1 + percent / 100)));
   }
@@ -132,6 +140,17 @@ const AttackSpeedCombat = (() => {
   // Element resistance of the opponent against the worn kit: fixed for the whole encounter.
   const elementalOf = h => outfit.damageProfile(h);
 
+  // Skill activation is decided against the lead opponent before a map weapon
+  // can select a different primary target for its ordinary physical swing.
+  function nextSkill(h, at, rules = defaults) {
+    const st=h.bladeCombat;
+    const ready = key => rules.beatCorrection==="nearer"
+      ? h.skillReady[key]-at<h.interval/2 : h.skillReady[key]<=at;
+    if(st.style==="counter" && h.counter && ready("counter")) return "counter";
+    if(st.style==="wound" && (h.wounds||0)>=(st.ruptureAt??3)) return "rupture";
+    if(st.style==="heavy" && (h.momentum??1)>=2 && ready("heavyStrike")) return "heavyStrike";
+    return null;
+  }
   // The first half of the shipped d20 turn, in the same order and with the same random draws.
   function playerAttack(h, at, rng, rules, elemental = elementalOf(h)) {
     const st = h.bladeCombat, mods = st.mods, ascended = st.ascension === st.style;
@@ -139,7 +158,8 @@ const AttackSpeedCombat = (() => {
     const roll = face20(rng);
     const ready = { ...h.skillReady };
     let wounds = h.wounds || 0, momentum = h.momentum ?? 1, counter = !!h.counter, ruptured = !!h.ruptured;
-    let skill = null, raw;
+    const skill = h.mapBasicOnly ? null : nextSkill(h,at,rules);
+    let raw;
     const hitScale = st.hitScale ?? 1;
     // The hunt keeps wound marks as an integer. A mark weighs `woundGain` layers (the dagger's 0.75) and a
     // rupture needs `ruptureAt` marks (the dagger's 4, three layers): design §6.3, hand-over §2.7.
@@ -150,24 +170,20 @@ const AttackSpeedCombat = (() => {
     // "remainder" (revision 1, also `true`): time lost to the beat comes off the next cooldown. false: none.
     const beat = rules.beatCorrection === true ? "remainder" : rules.beatCorrection;
     const prev = h.lastAttackAt == null ? at - h.interval : h.lastAttackAt;
-    const usable = key => (beat === "nearer" ? ready[key] - at < h.interval / 2 : ready[key] <= at);
     const rearm = (key, wait) => (beat === "nearer"
       ? (ready[key] - prev >= h.interval / 2 ? ready[key] : at) + wait
       : at + wait - (beat === "remainder" ? remainder(at - ready[key], h.interval) : 0));
     // A kind's own "deep wounds" chance joins the suffix chance in one roll (revision 2, §6.2).
     const woundChance = (mods.wounds || 0) + (st.deepWounds || 0);
     const extraWound = () => woundChance > 0 && rng() * 100 < woundChance;
-    if (st.style === "counter" && counter && usable("counter")) {
-      skill = "counter";
+    if (skill === "counter") {
       raw = st.counter;
       ready.counter = rearm("counter", cooldown.counter);
       counter = false;
-    } else if (st.style === "wound" && wounds >= ruptureAt) {
-      skill = "rupture";
+    } else if (skill === "rupture") {
       raw = st.attack * (1+Math.min(120,st.affix?.live?.PN12||0)/100) + st.rupture * layers(wounds);
       if (ascended && !ruptured) raw *= .75;
-    } else if (st.style === "heavy" && momentum >= 2 && usable("heavyStrike")) {
-      skill = "heavyStrike";
+    } else if (skill === "heavyStrike") {
       raw = st.heavy;
       ready.heavyStrike = rearm("heavyStrike", (proc("cooldown") ? cooldown.heavyStrikeShort : cooldown.heavyStrike) +
         (ascended ? cooldown.ascended : 0));
@@ -215,7 +231,23 @@ const AttackSpeedCombat = (() => {
     const mode = rules.skillHitScale;
     const scale = !skill || mode === true || hitScale === 1 ? hitScale :
       mode === "strike" && skillBase > 0 ? (skillBase - st.strike + st.strike * hitScale) / skillBase : 1;
-    const hit = af.directHit(raw,blocked*scale,landed,elemental,h.enemyHp);
+    // A formation swing shares only the ordinary weapon's physical roll before
+    // the primary target's HP clamp. Flat additions, elemental damage, wounds
+    // and skill effects stay on the primary target.
+    let mapPhysical;
+    if (h.mapWeaponArea && !skill && landed) {
+      const converted = Object.values(h.fieldKit?.conversion || {}).reduce((sum,n)=>sum+n,0);
+      const physical = typeof elemental === "number" ? 1-converted/100 : elemental.physical;
+      mapPhysical = Math.max(0,raw*scale*physical);
+    }
+    let directProfile=elemental;
+    if (mapPhysical !== undefined && h.mapWeaponArea.singlePercent!==100) {
+      const extra=mapPhysical*(h.mapWeaponArea.singlePercent/100-1);
+      directProfile=typeof elemental==="number"
+        ? {physical:elemental,element:0,flatPhysical:extra,flatElement:0}
+        : {...elemental,flatPhysical:elemental.flatPhysical+extra};
+    }
+    const hit = af.directHit(raw,blocked*scale,landed,directProfile,h.enemyHp);
     const damage = Math.min(h.enemyHp, hit.damage + bleed);
     const defeated = damage >= h.enemyHp;
     let recovery = af.hitRecovery(h,hit,landed);
@@ -229,6 +261,7 @@ const AttackSpeedCombat = (() => {
     const nextInterval = scheduledInterval(h, h.hp + healed);
     const fortified = !!h.fortified || (skill === "counter" && (!!mods.fortify || (ascended && st.style === "counter")));
     return {
+      ...(mapPhysical===undefined ? {} : {mapPhysical}),
       event: { actor: "player", at, move: skill || "strike", check, damage, bleed, partial, critical, taken: 0, healed,
         guarded: false, defeated: defeated ? "enemy" : null },
       patch: { enemyHp: h.enemyHp - damage, hp: h.hp + healed, wounds, ruptured, momentum, counter,
@@ -374,7 +407,7 @@ const AttackSpeedCombat = (() => {
   }
 
   return { id, diceVersion, baseInterval, kinds, enemyInterval, hasteCap, minInterval, encounterLimit, goblinEscape,
-    cooldown, rootBind, defaults, timing, bound, begin, rebind, hasNext, advance, upcoming, fireAt, step, playerAttack, enemyAttack,
+    cooldown, rootBind, defaults, timing, mapTiming, bound, begin, rebind, hasNext, advance, upcoming, fireAt, step, playerAttack, enemyAttack, nextSkill,
     powerVersion, samples, estimate };
 })();
 if (typeof module !== "undefined") module.exports = AttackSpeedCombat;

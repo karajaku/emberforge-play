@@ -9,6 +9,59 @@ const HuntingMap = (() => {
   const grades = ["normal","magic","rare","unique","boss"];
   const rarities = ["normal","magic","rare","unique"];
   const types = ["weapon","armor","outfit"];
+  const weaponAreas = {
+    sword:{name:"횡베기",limit:3,secondaryPercent:20,singlePercent:100},
+    mace:{name:"내려찍기",limit:4,secondaryPercent:40,singlePercent:100},
+    axe:{name:"십자 베기",limit:5,secondaryPercent:30,singlePercent:100},
+    dagger:{name:"찌르기",limit:1,secondaryPercent:0,singlePercent:115},
+  };
+  Object.values(weaponAreas).forEach(Object.freeze);
+  const weaponArea = kind => weaponAreas[kind];
+  const row = cell => Math.floor(cell/3), col = cell => cell%3;
+  const order = [1,0,2,4,3,5,7,6,8];
+  const byThreat = (a,b) => order.indexOf(a.cell)-order.indexOf(b.cell);
+  function formation(run) {
+    if(!run.enemies.length) return {targetId:null,centerCell:null,cells:[],targets:[]};
+    if(run.version===1){
+      const id=run.enemies[0].id;
+      return {targetId:id,centerCell:null,cells:[],targets:[id]};
+    }
+    const line=run.enemies.filter(e=>(e.readyAt??0)<=(run.elapsed??0)).sort(byThreat);
+    const lead=line.find(e=>row(e.cell)===0), k=run.hero.kind;
+    if(!lead) return {targetId:null,centerCell:null,cells:[],targets:[]};
+    let cells=[lead.cell], center=lead.cell;
+    if(k==="sword") cells=[0,1,2].map(c=>row(lead.cell)*3+c);
+    if(k==="axe" || k==="mace"){
+      const occupied=new Set(line.map(e=>e.cell));
+      // Only an occupied cell can center a cross. Each candidate must cover the
+      // primary target. Equal coverage favors the target, then the forward row.
+      const centers=k==="axe" ? line.map(e=>e.cell) : [0,1,3,4];
+      let coverage=0;
+      for(const c of centers){
+        const shape=k==="mace" ? [c,c+1,c+3,c+4]
+          : order.filter(p=>Math.abs(row(p)-row(c))+Math.abs(col(p)-col(c))<=1);
+        if(!shape.includes(lead.cell)) continue;
+        const n=shape.filter(p=>occupied.has(p)).length;
+        if(n>coverage || (k==="axe" && n===coverage && c===lead.cell)){
+          coverage=n;center=c;cells=shape;
+        }
+      }
+    }
+    const primary=k==="axe"?line.find(e=>e.cell===center):lead;
+    return {targetId:primary.id,centerCell:center,cells,
+      targets:[primary.id,...line.filter(e=>e!==primary && cells.includes(e.cell)).map(e=>e.id)]};
+  }
+  function arrange(run) {
+    // Vacancies pull the same lane forward, preserving the previous depth order.
+    for(const c of [0,1,2]) run.enemies.filter(e=>e.cell!==undefined && col(e.cell)===c)
+      .sort((a,b)=>a.cell-b.cell).forEach((e,i)=>{e.cell=i*3+c;});
+    const used=new Set(run.enemies.filter(e=>e.cell!==undefined).map(e=>e.cell));
+    for(const e of run.enemies) if(e.cell===undefined){
+      e.cell=order.find(cell=>!used.has(cell));
+      used.add(e.cell);
+    }
+    run.enemies.sort(byThreat);
+  }
   const packs = ["boar","golem","tree","boar","tree","moth"];
   const bosses = [
     ["tusk","뿌리엄니 돌격대장"], ["golem","균열바위 수문장"], ["elder","이끼숲의 고목왕"],
@@ -67,7 +120,7 @@ const HuntingMap = (() => {
     const kind=boss?bosses[bossIndex][0]:packs[Math.floor(roll(2)*packs.length)];
     const def=trail.enemy(1,kind);
     const grade=boss?"boss":gradeFor(roll(1)), g=grades.indexOf(grade);
-    const base=boss?[445,540,670][bossIndex]:52;
+    const base=boss?[445,540,670][bossIndex]:52 * (run.version===2?1.20:1);
     const factor=boss?1:[1,1.18,1.4,2.2][g];
     const maxHp=Math.max(1,Math.round(base*depth(run.tier)*factor*(has(run,"vitality")?1.08:1)*
       (g&&has(run,"elite")?1.12:1)*(boss&&has(run,"champion")?1.12:1)));
@@ -93,18 +146,22 @@ const HuntingMap = (() => {
     return Math.round((e.grade==="boss"?4200:6400)*(has(run,"fury")?.92:1));
   }
   function advanceFront(run) {
-    for (const e of run.enemies.slice(0,2)) if (!e.front) {
+    if(run.version===2){
+      arrange(run);
+      for(const e of run.enemies.slice(2)) if(e.front){e.front=false;e.nextAttack=null;}
+    }
+    for (const e of run.enemies.slice(0,2)) if (!e.front && (run.version===1 || row(e.cell)===0)) {
       e.front=true;
       e.readyAt=Math.max(e.readyAt,run.elapsed+180);
       e.nextAttack=e.readyAt+Math.round((1850+randomAt(run.seed,e.id,9)*950)*(has(run,"ambush")?.75:1));
     }
   }
-  function create(tier,snapshot,seed,id) {
-    if (!validTier(tier)||!int(seed,0,uintMax)||!id||typeof id!=="string"||!obj(snapshot?.bladeCombat)||
+  function create(tier,snapshot,seed,id,version=2) {
+    if (![1,2].includes(version)||!validTier(tier)||!int(seed,0,uintMax)||!id||typeof id!=="string"||!obj(snapshot?.bladeCombat)||
         !int(snapshot.hp,1)||!int(snapshot.intervalMs,100)) throw TypeError("Invalid map input");
     const hero=JSON.parse(JSON.stringify(snapshot));
     const maxHp=Math.max(1,Math.round(hero.hp*(count(tier)>=4?.94:1)));
-    const run={version:1,id,tier,seed,rng:seed,hero,hp:maxHp,maxHp,phase:"combat",elapsed:0,kills:0,bossWins:0,
+    const run={version,...(version===2?{defeatedIds:[]}:{}),id,tier,seed,rng:seed,hero,hp:maxHp,maxHp,phase:"combat",elapsed:0,kills:0,bossWins:0,
       nextPlayerAt:Math.round(hero.intervalMs/2),lastAttackAt:null,lastMove:null,momentum:1,counter:false,fortified:false,
       skillReady:{heavyStrike:0,counter:0},enemies:[],loot:[],supplies:0,chests:0,event:null,lastHit:null,hits:[]};
     fill(run);advanceFront(run);
@@ -118,17 +175,29 @@ const HuntingMap = (() => {
     const def=trail.enemy(1,e.kind);
     return {rank:run.tier,territoryRank:1,enemyKind:e.kind,enemyHp:e.hp,enemyMax:e.maxHp,enemyAttack:e.attack,
       enemySkillState:{key:e.skill,cooldown:e.skillIn-1,interval:def.interval,power:def.power*(has(run,"ritual")?1.2:1)},
-      enemyInterval:attackInterval(run,e),interval:run.hero.intervalMs,bladeCombat:run.hero.bladeCombat,fieldKit:run.hero.fieldKit,
+      enemyInterval:attackInterval(run,e),interval:run.hero.intervalMs,lowHpIntervalMs:run.hero.lowHpIntervalMs,
+      bladeCombat:run.hero.bladeCombat,fieldKit:run.hero.fieldKit,
       hp:run.hp,maxHp:run.maxHp,skillReady:run.skillReady,momentum:run.momentum,counter:run.counter,fortified:run.fortified,
       lastMove:run.lastMove,lastAttackAt:run.lastAttackAt,firstHit:e.firstHit,wounds:e.wounds,ruptured:e.ruptured,usedAffixSkill:e.usedAffixSkill};
   }
   function strike(run,e,player) {
-    const h=battle(run,e), r=()=>rng(run);
-    const {patch,event}=player?combat.playerAttack(h,run.elapsed,r,combat.defaults):combat.enemyAttack(h,run.elapsed,r);
+    let h=battle(run,e);
+    const r=()=>rng(run);
+    const shape=player && run.version===2 ? formation(run) : null;
+    if(shape){
+      if(shape.targetId!==e.id && !combat.nextSkill(h,run.elapsed)){
+        e=run.enemies.find(unit=>unit.id===shape.targetId);
+        h=battle(run,e);
+        h.mapBasicOnly=true;
+      }
+      h.mapWeaponArea=weaponArea(run.hero.kind);
+    }
+    const {patch,event,mapPhysical}=player?combat.playerAttack(h,run.elapsed,r,combat.defaults):combat.enemyAttack(h,run.elapsed,r);
     for (const key of ["skillReady","momentum","counter","fortified","lastMove","lastAttackAt"]) if(key in patch) run[key]=patch[key];
     run.hp=Math.max(0,Math.min(run.maxHp,patch.hp-(has(run,"wither")?Math.ceil((event.healed||0)*.18):0)));
     const hit={at:run.elapsed,side:player?"player":"enemy",enemyId:e.id,damage:player?event.damage:event.taken,
-      critical:event.critical,skill:event.move,enemyName:e.name,defeated:!!event.defeated,result:event.check.outcome};
+      critical:event.critical,skill:event.move,enemyName:e.name,defeated:!!event.defeated,result:event.check.outcome,
+      ...(run.version===2?{cell:e.cell,centerCell:shape && event.move==="strike"?shape.centerCell:e.cell,secondary:false}:{})};
     run.hits.push(hit);run.lastHit=hit;
     if (!player) {
       e.lastAttackAt=run.elapsed;e.nextAttack=patch.enemyAt;e.skillIn=patch.enemySkillState.cooldown+1;e.attacks++;
@@ -138,27 +207,47 @@ const HuntingMap = (() => {
     run.nextPlayerAt=run.elapsed+Math.round((patch.playerAt-run.elapsed)*(has(run,"fatigue")?1.05:1));
     for(const key of ["wounds","ruptured","firstHit","usedAffixSkill"]) if(key in patch) e[key]=patch[key];
     e.hp=patch.enemyHp;
-    if(e.hp) return;
-    const gear=rollGear(run.tier,e.grade,randomAt(run.seed,e.id,11),randomAt(run.seed,e.id,12));
-    if(gear) run.loot.push(gear);
-    run.enemies.shift();
-    if(e.grade==="boss") {
-      run.bossWins++;
-      if(run.bossWins===3) run.phase="won";
-      else {run.phase="event";run.event=run.bossWins===1?"food":"chest";}
-    } else run.kills++;
+    const dead=e.hp?[]:[e];
+    if(shape && mapPhysical>0 && h.mapWeaponArea.secondaryPercent){
+      const splash=Math.round(mapPhysical*h.mapWeaponArea.secondaryPercent/100);
+      for(const id of shape.targets.slice(1)){
+        const enemy=run.enemies.find(unit=>unit.id===id);
+        const damage=Math.min(enemy.hp,splash);
+        enemy.hp-=damage;
+        const secondary={...hit,enemyId:id,enemyName:enemy.name,cell:enemy.cell,secondary:true,damage,defeated:!enemy.hp};
+        run.hits.push(secondary);run.lastHit=secondary;
+        if(!enemy.hp) dead.push(enemy);
+      }
+    }
+    if(!dead.length) return;
+    // Settle the entire captured formation before advancing or spawning replacements.
+    for(const unit of dead) {
+      const gear=rollGear(run.tier,unit.grade,randomAt(run.seed,unit.id,11),randomAt(run.seed,unit.id,12));
+      if(gear) run.loot.push(gear);
+      if(run.version===2) run.defeatedIds.push(unit.id);
+      if(unit.grade==="boss") {
+        run.bossWins++;
+        if(run.bossWins===3) run.phase="won";
+        else {run.phase="event";run.event=run.bossWins===1?"food":"chest";}
+      } else run.kills++;
+    }
+    run.enemies=run.enemies.filter(unit=>unit.hp>0);
     if(run.phase==="combat"){fill(run);advanceFront(run);}
   }
   function copy(origin) {
-    return {...origin,skillReady:{...origin.skillReady},enemies:origin.enemies.map(e=>({...e})),loot:[...origin.loot],hits:[]};
+    return {...origin,...(origin.version===2?{defeatedIds:[...origin.defeatedIds]}:{}),
+      skillReady:{...origin.skillReady},enemies:origin.enemies.map(e=>({...e})),loot:[...origin.loot],hits:[]};
   }
   function step(origin,ms) {
     if (!int(ms,0,1000)) throw RangeError("Invalid map clock step");
     if (!["combat","event"].includes(origin.phase) || !ms) return origin;
     const run=copy(origin), end=run.elapsed+ms;
     while(run.phase==="combat") {
-      const target=run.enemies[0], ownAt=Math.max(run.nextPlayerAt,target.readyAt);
-      const incoming=run.enemies.slice(0,2).reduce((a,b)=>a.nextAttack<=b.nextAttack?a:b);
+      const front=run.enemies.filter(e=>e.front);
+      const firstReady=run.version===1 ? run.enemies[0].readyAt : Math.min(...run.enemies.filter(e=>row(e.cell)===0).map(e=>e.readyAt));
+      const ownAt=Math.max(run.nextPlayerAt,firstReady);
+      const target=run.version===1 ? run.enemies[0] : run.enemies.find(e=>row(e.cell)===0&&e.readyAt<=ownAt);
+      const incoming=front.reduce((a,b)=>a.nextAttack<=b.nextAttack?a:b);
       const next=Math.min(ownAt,incoming.nextAttack);
       if(next>end) break;
       run.elapsed=next;
@@ -181,7 +270,7 @@ const HuntingMap = (() => {
     return run;
   }
   function validRun(r) {
-    if (!obj(r)||r.version!==1||typeof r.id!=="string"||!r.id||r.id.length>200||!validTier(r.tier)||
+    if (!obj(r)||![1,2].includes(r.version)||typeof r.id!=="string"||!r.id||r.id.length>200||!validTier(r.tier)||
         !int(r.seed,0,uintMax)||!int(r.rng,0,uintMax)||!int(r.elapsed,0,1e13)||
         !["combat","event","won","lost"].includes(r.phase)||!obj(r.hero?.bladeCombat)||!int(r.hero.intervalMs,100,60000)||
         !int(r.hero.hp,1)||!int(r.maxHp,1)||!int(r.hp,0,r.maxHp)||!int(r.kills,0,60)||!int(r.bossWins,0,3)||
@@ -191,6 +280,8 @@ const HuntingMap = (() => {
         !r.loot.every(l=>obj(l)&&types.includes(l.type)&&rarities.includes(l.rarity))||
         !Array.isArray(r.enemies)||r.enemies.length>8||!Array.isArray(r.hits)||r.hits.length>20) return false;
     const st=r.hero.bladeCombat, kit=r.hero.fieldKit;
+    if (r.hero.lowHpIntervalMs !== undefined && (!st.affix?.applied?.SN105 ||
+        !int(r.hero.lowHpIntervalMs,combat.minInterval,r.hero.intervalMs))) return false;
     if (!["sword","dagger","mace","axe"].includes(r.hero.kind) ||
         !["heavy","counter","wound"].includes(r.hero.skill) || r.hero.skill!==st.style ||
         !obj(st.mods) || !obj(kit) || !["conversion","exposure"].every(k=>obj(kit[k])&&
@@ -201,7 +292,9 @@ const HuntingMap = (() => {
         !(r.lastAttackAt===null||int(r.lastAttackAt,0,r.elapsed)) || !(r.lastMove===null||typeof r.lastMove==="string")) return false;
     const hitOK=h=>obj(h)&&int(h.at,0,r.elapsed)&&["player","enemy"].includes(h.side)&&int(h.enemyId,1,63)&&
       int(h.damage,0)&&typeof h.critical==="boolean"&&typeof h.skill==="string"&&typeof h.enemyName==="string"&&
-      typeof h.defeated==="boolean"&&["hit","critical","blocked","miss"].includes(h.result);
+      typeof h.defeated==="boolean"&&["hit","critical","blocked","miss"].includes(h.result) &&
+      (r.version===1 || (int(h.cell,0,8)&&int(h.centerCell,0,8)&&typeof h.secondary==="boolean"&&
+        (!h.secondary || (h.side==="player"&&h.skill==="strike"&&["hit","critical"].includes(h.result)))));
     if (!(r.lastHit===null||hitOK(r.lastHit)) || !r.hits.every(hitOK)) return false;
     if(r.kills<20*r.bossWins || r.kills>20*(r.bossWins+1) || (r.hp===0)!==(r.phase==="lost") ||
         (r.phase==="won")!==(r.bossWins===3) || (["combat","lost"].includes(r.phase))!==(r.enemies.length>0) ||
@@ -209,14 +302,31 @@ const HuntingMap = (() => {
     if(r.phase==="event"){
       if(![1,2].includes(r.bossWins)||r.kills!==20*r.bossWins||r.event!==(r.bossWins===1?"food":"chest"))return false;
     }else if(r.event!==null)return false;
+    const formationRun=r.version===2;
+    const ids=new Set(), occupied=new Set();
+    const isBoss=r.kills===(r.bossWins+1)*20;
+    if (formationRun){
+      if(!Array.isArray(r.defeatedIds)||r.defeatedIds.length!==r.kills+r.bossWins) return false;
+      for(const [i,id] of r.defeatedIds.entries()){
+        const segment=Math.floor(i/21);
+        // Each group of twenty regulars (in any order) must precede its boss.
+        if(ids.has(id)||(i%21===20 ? id!==61+segment : !int(id,segment*20+1,Math.min((segment+1)*20,r.kills+(isBoss?0:r.enemies.length))))) return false;
+        ids.add(id);
+      }
+    } else if(r.defeatedIds!==undefined) return false;
     for(const [i,e] of r.enemies.entries()){
       if(!obj(e)||!int(e.id,1,63)||!grades.includes(e.grade)||e.level!==r.tier||!int(e.hp,1)||!int(e.maxHp,e.hp)||
-         !Number.isFinite(e.attack)||e.attack<=0||e.front!==(i<2)||!int(e.readyAt,0)||
+         !Number.isFinite(e.attack)||e.attack<=0||e.front!==(i<2 && (!formationRun || row(e.cell)===0))||!int(e.readyAt,0)||
          (e.front?!int(e.nextAttack,r.elapsed):e.nextAttack!==null)||!int(e.attacks,0)||!int(e.skillIn,1,8) ||
          !(e.lastAttackAt===null||int(e.lastAttackAt,0,r.elapsed))||!int(e.wounds,0,6)||
          !["firstHit","ruptured","usedAffixSkill"].every(k=>typeof e[k]==="boolean"))return false;
-      const isBoss=r.kills===(r.bossWins+1)*20;
-      if(e.id!==(isBoss?61+r.bossWins:r.kills+i+1)||(isBoss && r.enemies.length!==1))return false;
+      if(isBoss && (e.id!==61+r.bossWins || r.enemies.length!==1)) return false;
+      if(formationRun){
+        if(!int(e.cell,0,8)||occupied.has(e.cell)||ids.has(e.id)||
+            (row(e.cell)>0&&!occupied.has(e.cell-3))||(i>0 && byThreat(r.enemies[i-1],e)>=0)||
+            (!isBoss&&!int(e.id,r.bossWins*20+1,Math.min(r.kills+r.enemies.length,(r.bossWins+1)*20))))return false;
+        ids.add(e.id);occupied.add(e.cell);
+      } else if(!isBoss && e.id!==r.kills+i+1) return false;
       const expected=monster(r,e.id,isBoss?r.bossWins:-1);
       if(["name","grade","kind","attack","maxHp","skill","element"].some(k=>e[k]!==expected[k]))return false;
     }
@@ -229,12 +339,14 @@ const HuntingMap = (() => {
       const saved=r.loot[cursor++];
       return saved?.type===item.type && saved.rarity===item.rarity;
     }
-    for(let id=1;id<=r.kills;id++){
-      if(!checkDrop(id,gradeFor(randomAt(r.seed,id,1))))return false;
-      if(id%20===0 && id/20<=r.bossWins && !checkDrop(60+id/20,"boss")) return false;
-    }
+    if(formationRun){
+      for(const id of r.defeatedIds) if(!checkDrop(id,id>60?"boss":gradeFor(randomAt(r.seed,id,1)))) return false;
+    } else for(let id=1;id<=r.kills;id++){
+        if(!checkDrop(id,gradeFor(randomAt(r.seed,id,1))))return false;
+        if(id%20===0 && id/20<=r.bossWins && !checkDrop(60+id/20,"boss")) return false;
+      }
     return r.loot.length===cursor;
   }
-  return {create,preview,step,choose,validRun,rollGear};
+  return {create,preview,step,choose,validRun,rollGear,formation,weaponArea};
 })();
 if(typeof module!=="undefined")module.exports=HuntingMap;

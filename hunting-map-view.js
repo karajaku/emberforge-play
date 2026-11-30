@@ -106,14 +106,20 @@ const HuntingMapView = (() => {
       const skill=DiceCombat.enemySkills[h.skill]?.name || '공격';
       if(!c.sounded){
         c.sounded=true;
-        if(prefs.sound)GameSound.play(h.result==='blocked'?'block':'slash',0,true);
+        if(prefs.sound && !h.secondary)GameSound.play(h.result==='blocked'?'block':'slash',0,true);
       }
       if(motionEnabled()){
         if(enemy){
           restartPhase(unit?.querySelector('img,canvas'),'hm-lunge',c,age);
           if(h.damage)restartPhase(scene.querySelector('.hm-player'),'hm-foe-hit',c,age);
         }else{
-          restartPhase(scene.querySelector('.hm-weapon'),'hm-swing',c,age);
+          if(!h.secondary){
+            const weapon=scene.querySelector('.hm-weapon');
+            if(weapon && age<lungeFor){
+              weapon.dataset.strike=Number.isInteger(h.cell)&&h.skill==='strike'?weapon.dataset.kind:'';
+              restartPhase(weapon,'hm-swing',c,age);
+            }
+          }
           if(h.damage)restartPhase(unit,'hm-foe-hit',c,age);
         }
       }
@@ -121,7 +127,12 @@ const HuntingMapView = (() => {
       if(enemy){
         if(unit)badges.set(unit.dataset.unit,skill);
         incoming.push('<span data-attack-from="'+html(h.enemyId)+'" data-hit-at="'+h.at+'">'+html(h.enemyName)+' · '+html(skill)+' <b>'+html(label)+'</b></span>');
-      }else if(scene.querySelector('.hm-pack'))outgoing.push('<b data-hit-at="'+h.at+'">'+html(label)+'</b>');
+      }else if(scene.querySelector('.hm-pack')){
+        if(Number.isInteger(h.cell)){
+          const [x,y,,height]=cellPose(h.cell,unit?.dataset.boss==='true');
+          outgoing.push('<b data-hit-at="'+h.at+'" data-hit-cell="'+h.cell+'" data-hit-unit="'+html(h.enemyId)+'" data-secondary="'+!!h.secondary+'" style="left:'+x+'%;bottom:'+(y+height*.42)+'%" aria-label="'+html(h.enemyName+' '+label)+'">'+html(label)+(h.defeated?'<small>격파</small>':'')+'</b>');
+        }else outgoing.push('<b data-hit-at="'+h.at+'">'+html(label)+'</b>');
+      }
       boundary.push(visibleFor-age);
     }
     scene.querySelectorAll('.hm-attacker-cue').forEach(el=>{el.textContent=badges.get(el.parentElement.dataset.unit)||'';});
@@ -145,16 +156,18 @@ const HuntingMapView = (() => {
     return tier;
   }
   const meter=(cur,max)=>'<span class="hm-meter"><i style="width:'+Math.min(100,Math.max(0,100*cur/Math.max(1,max)))+'%"></i></span>';
-  function preview(m, selected) {
+  function preview(s, m, selected) {
     const p=Game.mapRules.preview(selected),base=Game.mapRules.preview(1);
+    const hero=m.run?.hero || Game.mapSnapshot(s);
     const f=n=>Number(n.toFixed(3))+'%';
     return '<p>'+selected+'단계 · '+(selected===1 || selected<=m.highest?'지도 없이 입장':'도전 지도 1장 사용')+' · 식량 1</p><p>최고 완주 '+m.highest+'단계 · '+(m.highest+1)+'단계 지도 '+m.tickets+'장</p>'+
+      '<p>출발 장비 기본 평타 '+HuntStrikes.interval(hero.intervalMs)+'</p>'+
       '<p>지도 효과 '+p.effects.length+'개</p><ul>'+p.effects.map(e=>'<li>'+html(e.label)+'</li>').join('')+'</ul>'+
       '<p>처치당 장비 획득 확률</p><ul>'+Object.entries(p.odds).map(([id,o])=>'<li>'+html(grades[id] || id)+' · 희귀 이상 '+(p.effects.length?f(base.odds[id].rarePlus)+' → ':'')+f(o.rarePlus)+' · 유니크 '+(p.effects.length?f(base.odds[id].unique)+' → ':'')+f(o.unique)+'</li>').join('')+'</ul>';
   }
-  function details(m) {
+  function details(s,m) {
     const n=selection(m), max=limits(m);
-    return '<section class="hm-details"><h2>사냥 지도 선택</h2><label>이끼숲 단계 <input type="number" data-map-tier min="1" max="'+max+'" value="'+n+'"></label><div class="hm-actions">'+btn('down','이전',false,n<=1)+btn('up','다음',false,n>=max)+'</div>'+preview(m,n)+btn('close','선택 완료',true)+ '</section>';
+    return '<section class="hm-details"><h2>사냥 지도 선택</h2><label>이끼숲 단계 <input type="number" data-map-tier min="1" max="'+max+'" value="'+n+'"></label><div class="hm-actions">'+btn('down','이전',false,n<=1)+btn('up','다음',false,n>=max)+'</div>'+preview(s,m,n)+btn('close','선택 완료',true)+ '</section>';
   }
   function picture(e) {
     const kind=e.kind;
@@ -164,18 +177,30 @@ const HuntingMapView = (() => {
     return '<img alt="" src="assets/hunt/'+file+'.webp">';
   }
   const slots=[[49,15,48,60],[20,27,34,51],[77,25,36,52],[34,42,27,39],[63,45,27,38],[11,48,22,31],[88,48,22,31],[51,55,22,31]];
+  // From front to back the lanes converge toward the clearing's vanishing point.
+  function cellPose(cell,boss=false){
+    if(boss)return [50,12,73,67];
+    const row=Math.floor(cell/3),column=cell%3-1;
+    return [50+column*[32,28,23][row],[3,30,52][row],[39,30,23][row],[44,34,25][row]];
+  }
   function combat(s,r) {
-    const target=r.enemies[0], near=r.enemies.find(e=>e.id!==target?.id&&e.front);
+    const formed=r.version===2;
+    const targetId=Game.mapRules.formation(r).targetId;
+    const target=r.enemies.find(e=>e.id===targetId) || r.enemies.find(e=>e.front);
+    const threats=r.enemies.filter(e=>e.id!==target?.id&&e.front);
     const scene=document.querySelector('.hm-scene');
     oldBoxes=scene?new Map([...scene.querySelectorAll('[data-unit]')].map(el=>[el.dataset.unit,el.getBoundingClientRect()])):new Map();
     const mobs=r.enemies.map((e,i)=>{
-      const [x,y,w,h]=slots[i],advance=e.front?0:Math.min(6,Math.max(0,(e.readyAt-r.elapsed)/650));
-      return '<div class="hm-mob" data-unit="'+html(e.id)+'" data-front="'+(!!e.front)+'" style="--x:'+x+'%;--y:'+(y+advance)+'%;--w:'+(w-advance)+'%;--h:'+(h-advance)+'%;z-index:'+(12-i)+'">'+picture(e)+'<small class="hm-attacker-cue"></small></div>';
+      const [x,y,w,h]=formed?cellPose(e.cell,e.grade==='boss'):slots[i];
+      const advance=formed||e.front?0:Math.min(6,Math.max(0,(e.readyAt-r.elapsed)/650));
+      const depth=formed?12-Math.floor(e.cell/3)*3:12-i;
+      const cell=formed?' data-cell="'+e.cell+'" data-boss="'+(e.grade==='boss')+'" data-primary="'+(e.id===targetId)+'"':'';
+      return '<div class="hm-mob" data-unit="'+html(e.id)+'"'+cell+' data-front="'+(!!e.front)+'" style="--x:'+x+'%;--y:'+(y+advance)+'%;--w:'+(w-advance)+'%;--h:'+(h-advance)+'%;z-index:'+depth+'">'+picture(e)+'<small class="hm-attacker-cue"></small></div>';
     }).join('');
     const original=Game.blades.state(s).items.find(item=>item.id===r.hero.bladeId) || Game.blades.current(s);
     const art=BladeView.sprite({...original,weaponKind:r.hero.kind});
-    return '<div class="hm-pack">'+mobs+'</div>'+(target?'<div class="hm-target"><b>'+html(target.name)+'</b> · '+html(grades[target.grade])+' Lv.'+r.tier+meter(target.hp,target.maxHp)+'<small>'+Math.ceil(target.hp)+' / '+Math.ceil(target.maxHp)+' · '+html(DiceCombat.enemySkills[target.skill]?.name || '기술')+' '+target.skillIn+'번 뒤'+(near?'<br>'+html(near.name)+' · '+Math.max(0,Math.ceil((near.nextAttack-r.elapsed)/1000))+'초 뒤 공격':'')+'</small></div>':'')+
-      '<img class="hm-weapon" alt="" src="'+HuntFP.art(art)+'"><div class="hm-outgoing" data-map-signals="enemy"></div>';
+    return '<div class="hm-pack"'+(formed?' data-formation="2"':'')+'>'+mobs+'</div>'+(target?'<div class="hm-target"><b>'+html(target.name)+'</b> · '+html(grades[target.grade])+' Lv.'+r.tier+meter(target.hp,target.maxHp)+'<small>'+Math.ceil(target.hp)+' / '+Math.ceil(target.maxHp)+(!targetId?' · 접근 중':target.front?' · '+html(DiceCombat.enemySkills[target.skill]?.name || '기술')+' '+target.skillIn+'번 뒤':'')+threats.map(e=>'<br>'+html(e.name)+' · '+Math.max(0,Math.ceil((e.nextAttack-r.elapsed)/1000))+'초 뒤 공격').join('')+'</small></div>':'')+
+      '<img class="hm-weapon" data-kind="'+html(r.hero.kind)+'" alt="" src="'+HuntFP.art(art)+'"><div class="hm-outgoing'+(formed?' hm-cell-hits':'')+'" data-map-signals="enemy"></div>';
   }
   function receipt(last,m) {
     if(!last)return '';
@@ -198,7 +223,7 @@ const HuntingMapView = (() => {
     const supply=event==='food'?Math.min(r.maxHp-r.hp,Math.round(r.maxHp*.18*(Game.mapRules.preview(n).effects.some(e=>e.key==='wither')?.82:1))):0;
     const scene=r ? event?'<div class="hm-stage"><img alt="" src="assets/hunt/exploration-'+(event==='food'?'supply':'chest-closed')+'.png"><h3>'+(event==='food'?'보급 발견':'상자 발견')+'</h3><p>'+(event==='food'?'체력 +'+supply+(Game.mapFoodAvailable(s)?' · 식량 +1':''):fmt(Math.max(1,Math.round(Game.bladePrizeGold(n)*.25)))+' G')+'</p></div>':combat(s,r)
       : m.last?receipt(m.last,m):'<div class="hm-stage"><img alt="" src="assets/hunt/boss-elder.webp"><h3>이끼숲 초입</h3><p>중간보스 둘 · 최종보스 하나</p></div>';
-    const overlay=panel==='select'?details(m):panel==='loot'&&m.last?loot(m.last):panel==='effects'?'<div class="hm-details"><h2>지도 효과</h2>'+preview(m,n)+btn('close','돌아가기')+'</div>':panel==='boss'?'<div class="hm-details"><h2>재도전할 우두머리</h2><p>일반 둘과 선택한 보스 · 식량 1</p>'+[45,50,55,60].map((rank,i)=>btn('boss-'+i,html(Game.trail.enemy(rank,Game.trail.region(rank).boss).name))).join('')+btn('close','닫기')+'</div>':panel==='retreat'?'<div class="hm-details"><h2>지도를 포기할까요?</h2><p>이번 지도와 완주 보상을 포기합니다. 이미 주운 전리품은 보관합니다.</p>'+btn('close','계속 도전',true)+btn('confirm-retreat','지도 포기')+'</div>':'';
+    const overlay=panel==='select'?details(s,m):panel==='loot'&&m.last?loot(m.last):panel==='effects'?'<div class="hm-details"><h2>지도 효과</h2>'+preview(s,m,n)+btn('close','돌아가기')+'</div>':panel==='boss'?'<div class="hm-details"><h2>재도전할 우두머리</h2><p>일반 둘과 선택한 보스 · 식량 1</p>'+[45,50,55,60].map((rank,i)=>btn('boss-'+i,html(Game.trail.enemy(rank,Game.trail.region(rank).boss).name))).join('')+btn('close','닫기')+'</div>':panel==='retreat'?'<div class="hm-details"><h2>지도를 포기할까요?</h2><p>이번 지도와 완주 보상을 포기합니다. 이미 주운 전리품은 보관합니다.</p>'+btn('close','계속 도전',true)+btn('confirm-retreat','지도 포기')+'</div>':'';
     const active=r && playing && liveId===r.id;
     const entry=n===1||n<=m.highest?'지도 없이':'지도 1장';
     return '<section class="hunt-map"><header class="hm-heading"><h2>'+n+'단계 · 땅의 이끼숲</h2><small>'+(r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+'</small></header>'+

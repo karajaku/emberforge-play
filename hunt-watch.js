@@ -221,7 +221,7 @@ const HuntWatch=(()=>{
           value(fmt(b.armorStats(s,current).hp),fmt(b.armorStats(s,item).hp));
       } else {
         const worn = b.weaponStats(current), stats = b.weaponStats(item);
-        numbers = value(BladeView.hitMark(current),BladeView.hitMark(item))+' · 치명타 '+
+        numbers = value(BladeView.hitMark(s,current,"boss"),BladeView.hitMark(s,item,"boss"))+' · 치명타 '+
           value(pct(worn.critChance),pct(stats.critChance));
       }
       const mods = item.mods.map(m => escapeHtml(AffixView.summary(m,item)));
