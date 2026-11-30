@@ -124,6 +124,7 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.mapHunt !== undefined) return 21;
     if (state?.affixWallet?.version === 2) return 20;
     if ([state?.chests, state?.towerRun?.fastLoot].some(boxes =>
       Array.isArray(boxes) && boxes.some(chest => chest?.towerLootVersion === 3))) return 19;
@@ -312,9 +313,40 @@ const SaveStore = (() => {
       }
     }
   }
+  function validateMapHunt(data) {
+    const m = data.mapHunt;
+    const count = n => Number.isSafeInteger(n) && n >= 0;
+    if (m?.version > 1) throw fault("future");
+    if (!object(m) || m.version !== 1 || !count(m.highest) || !count(m.tickets) ||
+        (!m.highest && m.tickets) || !object(m.best) || !data.hunting || !data.monsterHunt)
+      throw fault("corrupt");
+    for (const [tier, ms] of Object.entries(m.best)) {
+      const n = Number(tier);
+      if (!Number.isSafeInteger(n) || n < 1 || n > m.highest || String(n) !== tier || !count(ms) || !ms)
+        throw fault("corrupt");
+    }
+    if (m.run !== null) {
+      const r = m.run, entry = data.hunting.lastStart;
+      if (!game.mapRules.validRun(r) || !["combat","event"].includes(r.phase) || data.hunt ||
+          entry?.id !== r.id || entry.rank !== r.tier || r.tier > m.highest + 1)
+        throw fault("corrupt");
+      const build = r.hero?.bladeCombat;
+      if (!build || !validEquipmentStats(build,true) || (build.affix && !validAffixCombat(build.affix)))
+        throw fault("corrupt");
+    }
+    const l = m.last;
+    if (l !== null && (!object(l) || typeof l.id !== "string" || !count(l.tier) || !l.tier ||
+        typeof l.won !== "boolean" || typeof l.retreated !== "boolean" || !count(l.elapsed) ||
+        !count(l.gold) || !count(l.kills) || l.kills > 60 || !count(l.bossWins) || l.bossWins > 3 ||
+        !Array.isArray(l.gear) || !l.gear.every(name => typeof name === "string") ||
+        (l.won && (l.retreated || l.kills !== 60 || l.bossWins !== 3 || !m.best[l.tier])) ||
+        !(l.previousBest === null || (count(l.previousBest) && l.previousBest > 0))))
+      throw fault("corrupt");
+  }
   function decode(raw) {
     let data;
     try { data = JSON.parse(raw); } catch { throw fault("corrupt"); }
+    if (data?.mapHunt !== undefined) validateMapHunt(data);
     if (data?.heirloom !== undefined) throw fault("future");
     const balanceMarkers = [data?.balanceVersion, data?.hunt?.balanceVersion,
       data?.towerRun?.attributes?.balanceVersion, data?.lastTowerRun?.attributes?.balanceVersion];

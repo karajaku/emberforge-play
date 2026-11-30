@@ -1,0 +1,55 @@
+/* The clearing is continuous from the map stone to the pack and its last reward. */
+body.ui-game:has(.hunt-map)::before {
+  background-image:linear-gradient(180deg,#091d1d44,transparent 35%,#07130e45),url("assets/hunt/moss.webp");
+  background-size:cover;background-position:center;image-rendering:pixelated;
+}
+body:has(.hunt-map) #pageNav {display:none}
+.hunt-map {position:relative;isolation:isolate;flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;color:#fff0ca;text-shadow:0 2px 2px #152319,1px 0 2px #152319,-1px 0 2px #152319;font-weight:700;text-align:center;}
+.hunt-map h2,.hunt-map p {margin:0}
+.hm-heading {display:grid;justify-items:center;gap:2px}
+.hm-heading h2 {font-size:clamp(19px,5vw,26px);color:#ffe3a1}
+.hm-heading small,.hm-footer small,.hm-trophy small,.hm-details small {display:block;font-size:12px;color:#ebd6aa}
+.hm-tools,.hm-actions {display:flex;align-items:center;justify-content:center;gap:8px}
+.hm-tools {justify-content:space-between}
+.hunt-map button,.hunt-map select {min-width:44px;min-height:44px;cursor:pointer;font:inherit;color:#fff1ce}
+.hunt-map button {padding:5px 9px;border:2px ridge #ad8753;border-radius:9px;background:linear-gradient(#414a38ed,#242c23f2);box-shadow:0 3px 0 #182219}
+.hunt-map button:focus-visible,.hunt-map select:focus-visible {outline:3px solid #ffe594;outline-offset:2px}
+.hunt-map button:disabled {opacity:.55;cursor:default}
+.hunt-map button.hm-primary {font-size:17px;min-width:min(142px,46%);min-height:55px;border:4px ridge #ce9f63;background:linear-gradient(#694c30,#3e3224)}
+.hm-scene {position:relative;min-height:80px;flex:1;isolation:isolate}
+.hm-pack {position:absolute;inset:0;overflow:hidden}
+.hm-mob {position:absolute;left:var(--x);bottom:var(--y);width:var(--w);height:var(--h);display:grid;place-items:end center;transform:translateX(-50%);pointer-events:none}
+.hm-mob img,.hm-mob canvas {width:100%;height:100%;object-fit:contain;image-rendering:pixelated;transform:scaleX(-1);filter:drop-shadow(1px 3px 1px #17281f99)}
+.hm-target {position:absolute;z-index:22;top:0;left:50%;transform:translateX(-50%);width:min(75%,250px);line-height:1.15}
+.hm-meter {display:block;width:100%;height:6px;background:#35201b;box-shadow:0 1px 2px #101914;margin:3px 0}
+.hm-meter i {display:block;height:100%;background:#e46852}
+.hm-player {position:relative;z-index:23;width:min(42%,170px);align-self:flex-start;text-align:left;line-height:1.18;font-size:13px}
+.hm-player .hm-meter i {background:#82cf78}
+.hm-weapon {position:absolute;z-index:20;right:-8%;bottom:-14%;height:74%;width:47%;object-fit:contain;image-rendering:pixelated;pointer-events:none;transform:rotate(14deg);transform-origin:63% 84%}
+.hm-marker {position:absolute;z-index:25;bottom:39%;left:56%;font-size:24px;color:#ffe592;pointer-events:none}
+.hm-hit-me {left:6%;bottom:5%;color:#ffada1}
+.hm-foe-hit {animation:hm-impact .24s ease-out}
+.hm-swing {animation:hm-cut .27s ease-out}
+@keyframes hm-cut {35% {transform:rotate(-41deg) translate(-15%,-10%)}}
+@keyframes hm-impact {35% {filter:brightness(1.7);translate:3px -2px}}
+body[data-motion=off] .hunt-map * {animation:none}
+.hm-stage {display:grid;place-content:center;justify-items:center;gap:6px;position:absolute;inset:0}
+.hm-stage img {display:block;width:min(155px,38vw);height:min(140px,20vh);object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 4px 2px #16271faa)}
+.hm-stage h3 {margin:0;color:#ffe6a7;font-size:clamp(20px,6vw,28px)}
+.hm-details {z-index:27;position:absolute;inset:0;display:flex;flex-direction:column;gap:6px;padding:6px;overflow:auto;background:#16261bf2;color:#fff2cb}
+.hm-details select {color:#efe2b8;background:#2a382a;padding:4px}
+.hm-details ul {list-style:none;margin:0;padding:0;font-size:14px}
+.hm-footer {position:relative;z-index:24;display:grid;justify-items:stretch;gap:6px;padding:6px 0}
+.hm-footer small {line-height:1.1}
+.hm-rarity {color:#b7dfff}
+@media(max-height:640px){.hm-tools button{padding:1px 5px}.hm-footer{gap:3px;padding:2px 0}.hm-heading h2{font-size:18px}.hm-stage img{max-height:70px}.hm-heading small{font-size:11px}.hm-tools{margin-top:-5px}.hm-target{font-size:12px}.hm-player{font-size:11px}.hm-stage{gap:2px}}
+.ui-game #screen>.hunt-map {flex:1 0 auto;width:100%;min-height:0}
+.hunt-map .hm-side {font-size:11px;line-height:1.1;display:grid;justify-items:center;align-content:center;min-width:55px;min-height:50px}
+.hunt-map .hm-primary,.hunt-map .hm-side {border-image:var(--leather) 48 fill / 8px}
+.hm-side svg,.hm-side img,.hm-primary img {display:block;width:24px;height:24px;object-fit:contain;image-rendering:pixelated;margin:auto}
+.hm-weapon {right:-3%;bottom:-2%;width:55%;height:77%}
+.hm-player small {display:block}
+.hunt-map .hm-details input {font:inherit;max-width:110px;min-height:44px;color:#fff2cf;background:#26362e}
+body:has(.watch-ground) #screen>[data-map-action="maps"] {position:absolute;inset:auto auto 15% 3%;min-width:44px;min-height:44px;z-index:8}
+.hm-target {top:5%}
+@media(min-height:700px){.hm-target{top:12%}}

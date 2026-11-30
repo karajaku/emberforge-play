@@ -461,7 +461,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
       action = next.action; arg = next.arg;
     }
     // A strike of the forest scene is one event among others still playing: its command ends no sound or motion (M1-d).
-    if (!(automaticGuard && HuntWatch.active)) {
+    if (!(automaticGuard && (HuntWatch.active || HuntingMapView.active))) {
       Feedback.clear(true); // the forge hammer may stay raised and strike again (FP1 §9.3)
       // The third timing input is already sounding; committing its result must not cut it off.
       if (!(action === "affixUse" && EmberScene.host?.dataset.timing === "sending")) GameSound.stop();
@@ -636,7 +636,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
       } else if (action === "huntStart" || action === "flee") Impacts.clear();
     }
     // A settled cart choice is shown as the receipt in the forest itself, not as a second toast.
-    const sceneReceipt = result.ok && ((["huntChoose","artisanChoose"].includes(action) && current() === "forest" && phonePage("forest") === "hunt") || (["startTower","towerMode","pauseTower","resumeTower","stopTower","openTowerBatch"].includes(action) && current() === "tower"));
+    const sceneReceipt = result.ok && (action.startsWith("map") || (["huntChoose","artisanChoose"].includes(action) && current() === "forest" && phonePage("forest") === "hunt") || (["startTower","towerMode","pauseTower","resumeTower","stopTower","openTowerBatch"].includes(action) && current() === "tower"));
     if (!repeatGuard && (!["affixUse","affixChoose","affixReroll"].includes(action) || !result.ok) && action !== "temperStart" && !sceneReceipt && !(result.ok && ["openChest", "openTowerChests"].includes(action)) && !result.battle && !result.impact && result.message)
     {
       // The rule's log line ends with the result's name; the notice titles it and says what the item keeps.
@@ -773,7 +773,11 @@ function render() {
   if (id === "forge") view = GameUI.forge(state, forgeView(state));
   else if (id === "bag") view = InventoryView.view(state);
   else if (id === "growth") view = growthView(state);
-  else if (id === "forest" && phonePage(id) === "hunt") view = HuntWatch.view(state);
+  else if (id === "forest" && phonePage(id) === "hunt") {
+    view = HuntingMapView.usesLegacy(state)
+      ? HuntWatch.view(state) + HuntingMapView.legacyLink(state)
+      : HuntingMapView.view(state);
+  }
   else if (zones[id]) view = zoneView(state, id);
   else if (phonePage(id) === "board")
     view = card("대장간 게시판",
@@ -803,6 +807,7 @@ function render() {
       orderView(state));
   const screen = el("screen");
   const huntButtonFocused = document.activeElement?.matches(".watch-start");
+  const mapActionFocus = document.activeElement?.dataset.mapAction;
   document.body.append(el("noticeSlot"));
   screen.innerHTML = view;
   const towerTray=screen.querySelector(".tower-chest-tray"); if(towerTray) towerTray.scrollLeft=towerTrayScroll;
@@ -812,7 +817,9 @@ function render() {
     screen.querySelector('[data-'+attr+'="'+CSS.escape(towerFocusValue)+'"]:not(:disabled)')?.focus({preventScroll:true});
   }
   if (huntButtonFocused) screen.querySelector(".watch-start")?.focus({ preventScroll: true });
+  if(mapActionFocus) screen.querySelector('[data-map-action="'+CSS.escape(mapActionFocus)+'"]')?.focus({preventScroll:true});
   HuntWatch.afterRender();
+  HuntingMapView.afterRender();
   EmberView.afterRender();
   bindOutfitQuotes(screen);
   renderLesson();
@@ -827,7 +834,7 @@ function render() {
 // Automatic next-goal prompt: one button naming the next action. Pressing it locates
 // the control; it never performs the action. Hidden while anything else owns the screen.
 function lessonBusy() {
-  return HuntWatch.active || repeatHunting.active || autoCombat.active || !!repeatHunting.summary?.unconfirmed;
+  return HuntingMapView.active || HuntWatch.active || repeatHunting.active || autoCombat.active || !!repeatHunting.summary?.unconfirmed;
 }
 function lessonHidden() {
   // AT2-R1: visible in normal play, including the idle/result/paused forest hunt page; hidden only
@@ -963,7 +970,7 @@ function lessonMenu() {
   const automatic = state.apprentice.auto !== false;
   const notes = [
     "대장간에서 검을 벼려 공격력을 올리세요.",
-    "짧게 누르면 이번 단계 자동사냥, 1초 꾹 누르면 연속 사냥이 시작됩니다. 다시 누르면 멈춥니다.",
+    "지도에 입장해 적 무리를 처치하세요. 중간보스 둘과 최종보스를 잡으면 다음 단계 지도를 얻습니다.",
     "모루를 초록 구간에서 두드려 골드를 받으세요. 일반 강화에는 확률 보너스도 붙습니다.",
     "대장간 의뢰에서 목표 강화 단계를 확인하고 골드와 별의 파편을 받으세요.",
     "+13 이상 여분 무기를 다른 무기로 교체한 뒤 무기함에서 배치하세요.",
@@ -1349,7 +1356,9 @@ function modalDataContent() {
     case "huntWallet":
       return ["비축 식량", '<section id="huntingWallet">' + huntingWalletContent(s) + '</section>'];
     case "huntPlan":
-      return ["사냥 구역", HuntWatch.planView(s)];
+      return ["사냥 구역", typeof HuntingMapView !== "undefined" && HuntingMapView.usesLegacy(s)
+        ? desc("이전 사냥을 정산한 후 지도 사냥을 이어갈 수 있습니다.")
+        : HuntWatch.planView(s)];
     case "huntRules":
       // A waiting cart is not a battle; it reads the current forest rules and exploration odds.
       // A new hunt runs on the rule clock (AS1-1). A d20 hunt that was under way at the update keeps its turns.

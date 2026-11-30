@@ -734,7 +734,7 @@ const HuntWatch=(()=>{
     saveGeneration = state._save?.generation;
     repeatHunting.stop('관전 사냥');
     autoCombat.stop();
-    run = {continuous, advance:false};
+    run = {continuous: typeof HuntingMapView === 'undefined' && continuous, advance:false};
     active = true;
     reason = '';
     reward = null;

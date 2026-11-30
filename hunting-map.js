@@ -1,0 +1,240 @@
+"use strict";
+
+// A map has one rule clock. Pack composition and loot use the monster's sequence number;
+// combat RNG is independent so a faster weapon does not reroll the route.
+const HuntingMap = (() => {
+  const node = typeof module !== "undefined";
+  const combat = node ? require("./attack-speed-combat.js") : AttackSpeedCombat;
+  const trail = node ? require("./hunt-trail.js") : HuntTrail;
+  const grades = ["normal","magic","rare","unique","boss"];
+  const rarities = ["normal","magic","rare","unique"];
+  const types = ["weapon","armor","outfit"];
+  const packs = ["boar","golem","tree","boar","tree","moth"];
+  const bosses = [
+    ["tusk","뿌리엄니 돌격대장"], ["golem","균열바위 수문장"], ["elder","이끼숲의 고목왕"],
+  ];
+  const mods = [
+    ["vitality","몬스터 체력 +8%",8,1], ["fatigue","내 공격 간격 +5%",5,2],
+    ["might","몬스터 공격력 +12%",12,2], ["frailty","내 최대 체력 −6%",6,2],
+    ["fury","몬스터 공격 간격 −8%",8,2], ["elite","매직 이상 몬스터 체력 +12%",12,2],
+    ["wither","전투·보급 회복량 −18%",18,1], ["champion","보스 체력 +12%",12,2],
+    ["ambush","몬스터 첫 공격 준비시간 −25%",25,2], ["ritual","몬스터 기술 피해 +20%",20,3],
+  ].map(([key,label,value,risk])=>Object.freeze({key,label,value,risk}));
+  const uintMax = 0xffffffff;
+  const int = (v,min,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
+  const obj = v=>v!==null && typeof v==="object" && !Array.isArray(v);
+  const validTier=t=>int(t,1);
+  const count = t=>Math.min(10,Math.max(0,t-9));
+  const startsAt = Object.fromEntries(mods.map((effect,i)=>[effect.key,10+i]));
+  const has = (run,key)=>run.tier>=startsAt[key];
+  const gearRate = [3,6,15,40,60], rareRate=[6,15,38,65,60], uniqueRate=[.12,.3,1,3,4];
+
+  // The eleven sets of modifiers are shared by admission previews, loot and save checks.
+  const plans=Array.from({length:11},(_,size)=>{
+    const effects=Object.freeze(mods.slice(0,size)), risk=effects.reduce((sum,e)=>sum+e.risk,0), odds={};
+    for (const [i,grade] of grades.entries()) {
+      const gear=gearRate[i], rarePlus=gear*(rareRate[i]+risk*.85)/100;
+      const unique=gear*uniqueRate[i]*(1+risk*.08)/100;
+      odds[grade]=Object.freeze({gear,rarePlus,unique});
+    }
+    return Object.freeze({name:"이끼숲",element:"땅",effects,risk,odds:Object.freeze(odds)});
+  });
+  function preview(tier) {
+    if (!validTier(tier)) throw RangeError("Invalid map tier");
+    return plans[count(tier)];
+  }
+  function randomAt(seed,index,salt) {
+    let n=(seed ^ Math.imul(index+1,0x9e3779b9) ^ Math.imul(salt,0x27d4eb2d))>>>0;
+    n=Math.imul(n^(n>>>16),0x85ebca6b);
+    n=Math.imul(n^(n>>>13),0xc2b2ae35);
+    return ((n^(n>>>16))>>>0)/4294967296;
+  }
+  function rollGear(tier,grade,probability,typeRoll) {
+    const odds=preview(tier).odds[grade], p=probability*100;
+    if (p>=odds.gear) return null;
+    const rarity=p<odds.unique?"unique":p<odds.rarePlus?"rare":p<odds.rarePlus+(odds.gear-odds.rarePlus)*.45?"magic":"normal";
+    return {rarity,type:types[Math.floor(typeRoll*3)]};
+  }
+  function gradeFor(roll) {
+    return roll<.70?"normal":roll<.90?"magic":roll<.98?"rare":"unique";
+  }
+  function depth(tier) {
+    return 1 + .038 * Math.min(tier-1,59) + .6 * Math.log2(1+Math.max(0,tier-60)/20);
+  }
+  function monster(run,sequence,bossIndex=-1) {
+    const boss=bossIndex>=0, id=boss ? 61+bossIndex : sequence;
+    const roll=salt=>randomAt(run.seed,id,salt);
+    const kind=boss?bosses[bossIndex][0]:packs[Math.floor(roll(2)*packs.length)];
+    const def=trail.enemy(1,kind);
+    const grade=boss?"boss":gradeFor(roll(1)), g=grades.indexOf(grade);
+    const base=boss?[445,540,670][bossIndex]:52;
+    const factor=boss?1:[1,1.18,1.4,2.2][g];
+    const maxHp=Math.max(1,Math.round(base*depth(run.tier)*factor*(has(run,"vitality")?1.08:1)*
+      (g&&has(run,"elite")?1.12:1)*(boss&&has(run,"champion")?1.12:1)));
+    const attack=(boss?2.45:1.15)*depth(run.tier)*(1+g*.08)*(has(run,"might")?1.12:1);
+    return {id,kind,grade,level:run.tier,element:kind==="moth"?"바람":"땅",name:boss?bosses[bossIndex][1]:def.name,
+      hp:maxHp,maxHp,attack,front:false,readyAt:run.elapsed+300+Math.floor(roll(3)*650),
+      nextAttack:null,lastAttackAt:null,attacks:0,skill:def.skill,skillIn:def.first+1,
+      wounds:0,ruptured:false,firstHit:true,usedAffixSkill:false};
+  }
+  function fill(run) {
+    const threshold=(run.bossWins+1)*20;
+    if (run.kills===threshold && !run.enemies.length) {
+      run.enemies.push(monster(run,0,run.bossWins));
+      return;
+    }
+    // Gaps left in the pack fill in bursts as the road opens.
+    if (run.enemies.length>2) return;
+    const next=run.kills+run.enemies.length+1;
+    const size=2+Math.floor(randomAt(run.seed,next,5)*7);
+    for (let id=next;id<=threshold && run.enemies.length<size;id++) run.enemies.push(monster(run,id));
+  }
+  function attackInterval(run,e) {
+    return Math.round((e.grade==="boss"?4200:6400)*(has(run,"fury")?.92:1));
+  }
+  function advanceFront(run) {
+    for (const e of run.enemies.slice(0,2)) if (!e.front) {
+      e.front=true;
+      e.readyAt=Math.max(e.readyAt,run.elapsed+180);
+      e.nextAttack=e.readyAt+Math.round((1850+randomAt(run.seed,e.id,9)*950)*(has(run,"ambush")?.75:1));
+    }
+  }
+  function create(tier,snapshot,seed,id) {
+    if (!validTier(tier)||!int(seed,0,uintMax)||!id||typeof id!=="string"||!obj(snapshot?.bladeCombat)||
+        !int(snapshot.hp,1)||!int(snapshot.intervalMs,100)) throw TypeError("Invalid map input");
+    const hero=JSON.parse(JSON.stringify(snapshot));
+    const maxHp=Math.max(1,Math.round(hero.hp*(count(tier)>=4?.94:1)));
+    const run={version:1,id,tier,seed,rng:seed,hero,hp:maxHp,maxHp,phase:"combat",elapsed:0,kills:0,bossWins:0,
+      nextPlayerAt:Math.round(hero.intervalMs/2),lastAttackAt:null,lastMove:null,momentum:1,counter:false,fortified:false,
+      skillReady:{heavyStrike:0,counter:0},enemies:[],loot:[],supplies:0,chests:0,event:null,lastHit:null,hits:[]};
+    fill(run);advanceFront(run);
+    return run;
+  }
+  function rng(run) {
+    run.rng=(Math.imul(1664525,run.rng)+1013904223)>>>0;
+    return run.rng/4294967296;
+  }
+  function battle(run,e) {
+    const def=trail.enemy(1,e.kind);
+    return {rank:run.tier,territoryRank:1,enemyKind:e.kind,enemyHp:e.hp,enemyMax:e.maxHp,enemyAttack:e.attack,
+      enemySkillState:{key:e.skill,cooldown:e.skillIn-1,interval:def.interval,power:def.power*(has(run,"ritual")?1.2:1)},
+      enemyInterval:attackInterval(run,e),interval:run.hero.intervalMs,bladeCombat:run.hero.bladeCombat,fieldKit:run.hero.fieldKit,
+      hp:run.hp,maxHp:run.maxHp,skillReady:run.skillReady,momentum:run.momentum,counter:run.counter,fortified:run.fortified,
+      lastMove:run.lastMove,lastAttackAt:run.lastAttackAt,firstHit:e.firstHit,wounds:e.wounds,ruptured:e.ruptured,usedAffixSkill:e.usedAffixSkill};
+  }
+  function strike(run,e,player) {
+    const h=battle(run,e), r=()=>rng(run);
+    const {patch,event}=player?combat.playerAttack(h,run.elapsed,r,combat.defaults):combat.enemyAttack(h,run.elapsed,r);
+    for (const key of ["skillReady","momentum","counter","fortified","lastMove","lastAttackAt"]) if(key in patch) run[key]=patch[key];
+    run.hp=Math.max(0,Math.min(run.maxHp,patch.hp-(has(run,"wither")?Math.ceil((event.healed||0)*.18):0)));
+    const hit={at:run.elapsed,side:player?"player":"enemy",enemyId:e.id,damage:player?event.damage:event.taken,
+      critical:event.critical,skill:event.move,enemyName:e.name,defeated:!!event.defeated,result:event.check.outcome};
+    run.hits.push(hit);run.lastHit=hit;
+    if (!player) {
+      e.lastAttackAt=run.elapsed;e.nextAttack=patch.enemyAt;e.skillIn=patch.enemySkillState.cooldown+1;e.attacks++;
+      if (!run.hp) run.phase="lost";
+      return;
+    }
+    run.nextPlayerAt=run.elapsed+Math.round((patch.playerAt-run.elapsed)*(has(run,"fatigue")?1.05:1));
+    for(const key of ["wounds","ruptured","firstHit","usedAffixSkill"]) if(key in patch) e[key]=patch[key];
+    e.hp=patch.enemyHp;
+    if(e.hp) return;
+    const gear=rollGear(run.tier,e.grade,randomAt(run.seed,e.id,11),randomAt(run.seed,e.id,12));
+    if(gear) run.loot.push(gear);
+    run.enemies.shift();
+    if(e.grade==="boss") {
+      run.bossWins++;
+      if(run.bossWins===3) run.phase="won";
+      else {run.phase="event";run.event=run.bossWins===1?"food":"chest";}
+    } else run.kills++;
+    if(run.phase==="combat"){fill(run);advanceFront(run);}
+  }
+  function copy(origin) {
+    return {...origin,skillReady:{...origin.skillReady},enemies:origin.enemies.map(e=>({...e})),loot:[...origin.loot],hits:[]};
+  }
+  function step(origin,ms) {
+    if (!int(ms,0,1000)) throw RangeError("Invalid map clock step");
+    if (!["combat","event"].includes(origin.phase) || !ms) return origin;
+    const run=copy(origin), end=run.elapsed+ms;
+    while(run.phase==="combat") {
+      const target=run.enemies[0], ownAt=Math.max(run.nextPlayerAt,target.readyAt);
+      const incoming=run.enemies.slice(0,2).reduce((a,b)=>a.nextAttack<=b.nextAttack?a:b);
+      const next=Math.min(ownAt,incoming.nextAttack);
+      if(next>end) break;
+      run.elapsed=next;
+      strike(run,ownAt<=incoming.nextAttack?target:incoming,ownAt<=incoming.nextAttack);
+    }
+    if(run.phase==="combat"||run.phase==="event") run.elapsed=end;
+    return run;
+  }
+  function choose(origin,choice) {
+    if(origin.phase!=="event"||!["take","pass"].includes(choice)) return origin;
+    const run=copy(origin);
+    if(choice==="take" && run.event==="food"){
+      run.supplies++;
+      run.hp=Math.min(run.maxHp,run.hp+Math.round(run.maxHp*.18*(has(run,"wither")?.82:1)));
+    }
+    if(choice==="take" && run.event==="chest") run.chests++;
+    run.phase="combat";run.event=null;
+    run.nextPlayerAt=Math.max(run.elapsed+150,run.nextPlayerAt);
+    fill(run);advanceFront(run);
+    return run;
+  }
+  function validRun(r) {
+    if (!obj(r)||r.version!==1||typeof r.id!=="string"||!r.id||r.id.length>200||!validTier(r.tier)||
+        !int(r.seed,0,uintMax)||!int(r.rng,0,uintMax)||!int(r.elapsed,0,1e13)||
+        !["combat","event","won","lost"].includes(r.phase)||!obj(r.hero?.bladeCombat)||!int(r.hero.intervalMs,100,60000)||
+        !int(r.hero.hp,1)||!int(r.maxHp,1)||!int(r.hp,0,r.maxHp)||!int(r.kills,0,60)||!int(r.bossWins,0,3)||
+        !int(r.nextPlayerAt,0)||!obj(r.skillReady)||!int(r.skillReady.heavyStrike,0)||!int(r.skillReady.counter,0)||
+        !int(r.momentum,0,2)||typeof r.counter!=="boolean"||typeof r.fortified!=="boolean"||
+        !int(r.supplies,0,1)||!int(r.chests,0,1)||!Array.isArray(r.loot)||r.loot.length>r.kills+r.bossWins||
+        !r.loot.every(l=>obj(l)&&types.includes(l.type)&&rarities.includes(l.rarity))||
+        !Array.isArray(r.enemies)||r.enemies.length>8||!Array.isArray(r.hits)||r.hits.length>20) return false;
+    const st=r.hero.bladeCombat, kit=r.hero.fieldKit;
+    if (!["sword","dagger","mace","axe"].includes(r.hero.kind) ||
+        !["heavy","counter","wound"].includes(r.hero.skill) || r.hero.skill!==st.style ||
+        !obj(st.mods) || !obj(kit) || !["conversion","exposure"].every(k=>obj(kit[k])&&
+          ["fire","cold","lightning"].every(element=>Number.isFinite(kit[k][element]) && kit[k][element]>=0 && kit[k][element]<=100)) ||
+        !["attack","strike","heavy","counter","rupture","hp","minDamage","maxDamage"].every(k=>int(st[k],1)) ||
+        !["opening","finish","guardBonus","defense","armorRating","critChance"].every(k=>Number.isFinite(st[k])&&st[k]>=0) ||
+        st.hp!==r.hero.hp || r.maxHp!==Math.max(1,Math.round(r.hero.hp*(has(r,"frailty")?.94:1))) ||
+        !(r.lastAttackAt===null||int(r.lastAttackAt,0,r.elapsed)) || !(r.lastMove===null||typeof r.lastMove==="string")) return false;
+    const hitOK=h=>obj(h)&&int(h.at,0,r.elapsed)&&["player","enemy"].includes(h.side)&&int(h.enemyId,1,63)&&
+      int(h.damage,0)&&typeof h.critical==="boolean"&&typeof h.skill==="string"&&typeof h.enemyName==="string"&&
+      typeof h.defeated==="boolean"&&["hit","critical","blocked","miss"].includes(h.result);
+    if (!(r.lastHit===null||hitOK(r.lastHit)) || !r.hits.every(hitOK)) return false;
+    if(r.kills<20*r.bossWins || r.kills>20*(r.bossWins+1) || (r.hp===0)!==(r.phase==="lost") ||
+        (r.phase==="won")!==(r.bossWins===3) || (["combat","lost"].includes(r.phase))!==(r.enemies.length>0) ||
+        (r.bossWins===0 && r.supplies!==0)||(r.bossWins<2 && r.chests!==0)) return false;
+    if(r.phase==="event"){
+      if(![1,2].includes(r.bossWins)||r.kills!==20*r.bossWins||r.event!==(r.bossWins===1?"food":"chest"))return false;
+    }else if(r.event!==null)return false;
+    for(const [i,e] of r.enemies.entries()){
+      if(!obj(e)||!int(e.id,1,63)||!grades.includes(e.grade)||e.level!==r.tier||!int(e.hp,1)||!int(e.maxHp,e.hp)||
+         !Number.isFinite(e.attack)||e.attack<=0||e.front!==(i<2)||!int(e.readyAt,0)||
+         (e.front?!int(e.nextAttack,r.elapsed):e.nextAttack!==null)||!int(e.attacks,0)||!int(e.skillIn,1,8) ||
+         !(e.lastAttackAt===null||int(e.lastAttackAt,0,r.elapsed))||!int(e.wounds,0,6)||
+         !["firstHit","ruptured","usedAffixSkill"].every(k=>typeof e[k]==="boolean"))return false;
+      const isBoss=r.kills===(r.bossWins+1)*20;
+      if(e.id!==(isBoss?61+r.bossWins:r.kills+i+1)||(isBoss && r.enemies.length!==1))return false;
+      const expected=monster(r,e.id,isBoss?r.bossWins:-1);
+      if(["name","grade","kind","attack","maxHp","skill","element"].some(k=>e[k]!==expected[k]))return false;
+    }
+    // Only credited kills can have pending equipment. Rebuild these few rolls from the
+    // saved seed so a truncated or mixed-up receipt cannot be committed as map loot.
+    let cursor=0;
+    function checkDrop(id,grade) {
+      const item=rollGear(r.tier,grade,randomAt(r.seed,id,11),randomAt(r.seed,id,12));
+      if(!item) return true;
+      const saved=r.loot[cursor++];
+      return saved?.type===item.type && saved.rarity===item.rarity;
+    }
+    for(let id=1;id<=r.kills;id++){
+      if(!checkDrop(id,gradeFor(randomAt(r.seed,id,1))))return false;
+      if(id%20===0 && id/20<=r.bossWins && !checkDrop(60+id/20,"boss")) return false;
+    }
+    return r.loot.length===cursor;
+  }
+  return {create,preview,step,choose,validRun,rollGear};
+})();
+if(typeof module!=="undefined")module.exports=HuntingMap;

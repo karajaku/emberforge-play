@@ -24,7 +24,7 @@ const Apprentice = (() => {
   function completed(s) {
     return [
       s.best > 0,
-      s.huntBest > 0,
+      s.huntBest > 0 || !!s.mapHunt?.highest,
       s.apprentice.tempered,
       s.order > 0,
       s.apprentice.deployed || s.apprentice.collected || s.field.length > 0 ||
@@ -38,6 +38,7 @@ const Apprentice = (() => {
   }
 
   const cartTip = () => ({ text: "수레 보상을 하나 고르세요. 장비와 골드 중 지금 필요한 것을 선택합니다.", route: "forest", selector: "[data-explore-choice]", button: "보상 선택지 찾기" });
+  const huntAction = s => s.hunt ? ".watch-start" : '[data-map-action="start"],[data-map-action="resume"],.watch-start';
   function guidance(s, step) {
     if (s.hunt?.exploration?.kind === "cart") return cartTip();
     const target = (text, route, selector, button) => ({ text, route, selector, button });
@@ -47,7 +48,7 @@ const Apprentice = (() => {
     const forge = (text) =>
       target(text, "forge", plan ? '.forge-strike' : '[data-act="enhance"][data-arg="weapon"]', "망치 찾기");
     const forest = (text, action, button) =>
-      target(text, "forest", action === "collect" ? '[data-act="collect"]' : '.watch-start', button);
+      target(text, "forest", action === "collect" ? '[data-act="collect"]' : huntAction(s), button);
     const needsWeapon =
       step === 0 ||
       (step === 3 && s.best < 3) ||
@@ -97,7 +98,7 @@ const Apprentice = (() => {
       );
     }
     if (step === 1) {
-      return forest("짧게 누르면 이번 단계, 1초 꾹 누르면 연속 사냥을 시작합니다.", "huntStart", s.hunt ? "사냥 재개" : "사냥 시작");
+      return forest("지도에 입장해 무리를 처치하고 마지막 보스까지 쓰러뜨리세요.", "huntStart", s.hunt ? "사냥 재개" : "사냥 시작");
     }
     if (step === 2)
       return target(
@@ -169,10 +170,10 @@ const Apprentice = (() => {
   function currentGuidance(s, step, target) {
     const b = s.bladeForge;
     const forge = text => target(text, "forge", ".forge-strike", "망치 찾기");
-    const hunt = text => target(text, "forest", ".watch-start", "사냥 버튼 찾기");
+    const hunt = text => target(text, "forest", huntAction(s), "사냥 버튼 찾기");
     const temper = text => ({ ...target(text, "forge", '[data-open="temper"]', "담금질 찾기"), open: "temperGuide" });
     if (s.hunt) return hunt("진행 중인 사냥을 먼저 확인하세요. 찾기는 전투를 시작하거나 정산하지 않습니다.");
-    if (step === 1) return hunt("짧게 누르면 이번 단계, 1초 꾹 누르면 연속 사냥을 시작합니다.");
+    if (step === 1) return hunt("지도에 입장해 무리를 처치하고 마지막 보스까지 쓰러뜨리세요.");
     if (step === 2) return temper("흰 바늘이 초록 구간에 닿을 때 모루를 두드리세요. 빗나가도 골드를 얻습니다.");
     if (step === 3 && s.best >= 3) return target("달성한 첫 의뢰의 보상을 받으세요.", "forge", '[data-act="order"]', "의뢰 찾기");
     if (step === 5 && (b.deployed || b.extraDeployed || s.unclaimed >= 1))
@@ -181,7 +182,7 @@ const Apprentice = (() => {
       const spare = b.items.find(g => g.id !== b.equipped && g.id !== s.hunt?.bladeId && !g.soulChoice && g.level >= 13);
       if (spare) return { ...target("보관한 +13 이상 무기의 상세에서 사냥터 배치를 고르세요.", "forge", '[data-act="bladeDeploy"]', "배치 찾기"), open: "bladeItem-" + spare.id };
       const growing = b.items.find(g => g.id !== b.equipped && !g.soulChoice);
-      return target(growing ? "여분 무기를 장착해 +13까지 강화한 뒤 다른 무기로 바꾸면 배치할 수 있습니다." : "숲에서 여분 무기를 얻으세요. +13까지 강화한 여분 무기를 배치할 수 있습니다.", growing ? "forge" : "forest", growing ? '[data-open="bladeCollection"]' : '.watch-start', growing ? "무기함 찾기" : "사냥 버튼 찾기");
+      return target(growing ? "여분 무기를 장착해 +13까지 강화한 뒤 다른 무기로 바꾸면 배치할 수 있습니다." : "숲에서 여분 무기를 얻으세요. +13까지 강화한 여분 무기를 배치할 수 있습니다.", growing ? "forge" : "forest", growing ? '[data-open="bladeCollection"]' : huntAction(s), growing ? "무기함 찾기" : "사냥 버튼 찾기");
     }
     const item = Game.blades.current(s);
     if (s.gold < Game.blades.cost(item))

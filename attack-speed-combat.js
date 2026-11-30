@@ -374,7 +374,7 @@ const AttackSpeedCombat = (() => {
   }
 
   return { id, diceVersion, baseInterval, kinds, enemyInterval, hasteCap, minInterval, encounterLimit, goblinEscape,
-    cooldown, rootBind, defaults, timing, bound, begin, rebind, hasNext, advance, upcoming, fireAt, step,
+    cooldown, rootBind, defaults, timing, bound, begin, rebind, hasNext, advance, upcoming, fireAt, step, playerAttack, enemyAttack,
     powerVersion, samples, estimate };
 })();
 if (typeof module !== "undefined") module.exports = AttackSpeedCombat;

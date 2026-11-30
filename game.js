@@ -24,6 +24,20 @@ const Game = (() => {
   const compareGear = compare({blades, outfit, endgame, craft, dice, stats, battleWeapon:af.battleWeapon});
   const grades = blades.baseGradeNames;
   const live = typeof module !== "undefined" ? require("./live-data.js") : LiveData;
+  const mapRules = typeof module !== "undefined" ? require("./hunting-map.js") : HuntingMap;
+  const mapRewards = typeof module !== "undefined" ? require("./map-rewards.js") : MapRewards;
+  const expeditions = typeof module !== "undefined" ? require("./map-expedition.js") : MapExpedition;
+  const mapFoodAvailable = s => explore.foodPossible(s.hunting?.exploration,s.hunting?.free,hunting.cap);
+  function mapSnapshot(s) {
+    const item = af.battleWeapon(s);
+    const st = blades.skills(s, item, undefined, undefined, undefined, false, true);
+    const kind = item.weaponKind || "sword";
+    return { kind, skill: st.style, bladeId:item.id, armorId:blades.currentArmor(s).id,
+      hp: st.hp, attack: st.attack, minDamage: st.minDamage,
+      maxDamage: st.maxDamage, defense: st.defense, critChance: st.critChance, haste: st.mods.haste || 0,
+      intervalMs: asc.bound({bladeCombat: st, blade: {weaponKind: kind}}).interval,
+      bladeCombat: st, fieldKit: outfit.build(s) };
+  }
 
   // Keep the admission stage, the item generation level and the reward source separate.
   function monsterLoot(s,h,random,chest,time) {
@@ -1297,6 +1311,16 @@ const Game = (() => {
     };
     if (act === "affixReroll" || act === "affixChoose") return af.cardAction(s, act, arg, random);
     if (s.affixWallet?.pending) return fail("대장간에서 새길 카드를 먼저 선택하세요.");
+    if (expeditions.actions.includes(act)) {
+      const result = expeditions.perform(s, act, arg, t, random, {
+        rules:mapRules, rewards:mapRewards, snapshot:mapSnapshot, routeTask,
+        grantEmbers:af.grant, bladePrizeGold, forestYield, foodCap:hunting.cap,
+        exploration: explore, foodAvailable: mapFoodAvailable,
+      });
+      if (result.ok && result.message) success(result.message, result.kind);
+      return result;
+    }
+    if (act === "huntStart" && s.mapHunt?.run) return fail("진행 중인 지도를 먼저 마치세요.");
     if (act === "affixUse") {
       const result=af.use(s,arg,random);
       if (result.ok) success(result.message,result.kind);
@@ -2688,6 +2712,7 @@ const Game = (() => {
     return 1 - Math.abs((elapsed % 1800) / 900 - 1);
   }
   return {
+    mapRules, mapSnapshot, mapFoodAvailable, mapStatus:expeditions.status,
     monsters,affixes,validEmberOffer:af.validPending,affixQuote:af.quote,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,
     startSwordRecord, freshJourney, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold,
     journeyProcessOptions: i => journey.processOptions[i],
