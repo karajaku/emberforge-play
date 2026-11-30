@@ -139,6 +139,10 @@ const AffixCraft = (() => {
       (key) => !used.has(familyOf({key})) && familyOf({key}) !== excluded && (defs[key].side === "P" ? p : s) < 3,
     );
   }
+  function cardCandidates(item, excluded) {
+    const keys = candidates(item, excluded);
+    return kindOf(item) === "weapon" ? keys.filter(key => key !== "PN101" && key !== "SN101") : keys;
+  }
   function weighted(weights, rng) {
     let r = integer(
       rng,
@@ -396,6 +400,7 @@ const AffixCraft = (() => {
     weighted,
     rollMod,
     candidates,
+    cardCandidates,
     effectiveValue,
     generateDrop,
     validLines,

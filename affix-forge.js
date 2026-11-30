@@ -131,7 +131,7 @@ function createAffixForge({
   }
   function rollCard(item, offer, rng) {
     const { base, excluded } = cardBase(item, offer.removedIndex);
-    const available = rules.candidates(base, excluded)
+    const available = rules.cardCandidates(base, excluded)
       .filter(key => !offer.cards.some(card => card.mod.key === key));
     if (!available.length) throw new RangeError("No alternate ember card");
     const key = available[Math.floor(rng() * available.length)];
@@ -161,6 +161,7 @@ function createAffixForge({
     const index = offer.removedIndex;
     if (offer.n === 6 ? !Number.isInteger(index) || index < 0 || index >= item.mods.length : index !== null) return false;
     const {base, excluded} = cardBase(item, index);
+    // Offers already paid for may contain options retired from new card draws.
     const keys = new Set(rules.candidates(base, excluded));
     return offer.cards.every(card => card && typeof card.used === "boolean" &&
       card.mod && Object.keys(card.mod).length === 3 && keys.delete(card.mod.key) && rules.validLines({...base, mods:[...base.mods, card.mod]}, blades.modDefs));
