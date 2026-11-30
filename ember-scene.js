@@ -171,7 +171,7 @@ const EmberScene = (() => {
       );
     }
     if (detail === "currency") {
-      const keys = [...Game.affixes.pool(item)].sort(
+      const keys = [...Game.affixes.pool(item, true)].sort(
         (a, b) => Number(!!Game.affixes.defs[b].exclusiveSlot) - Number(!!Game.affixes.defs[a].exclusiveSlot),
       );
       return (
@@ -197,7 +197,7 @@ const EmberScene = (() => {
               escapeHtml(
                 Game.affixes.defs[k].name +
                   (Game.affixes.defs[k].kind ? " · " + Game.affixes.defs[k].kind : "") +
-                  (Game.affixes.defs[k].exclusiveSlot ? " · 이 부위 전용" : ""),
+                  (k === "PN19" ? " · 상처 검술 카드" : ["PN101","SN101"].includes(k) ? " · 새 카드 제외" : Game.affixes.defs[k].exclusiveSlot ? " · 이 부위 전용" : ""),
               ) +
               "</summary>" +
               desc(Game.affixes.defs[k].description || "") + '<div class="item-readout">' +

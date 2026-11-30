@@ -41,6 +41,7 @@ const AffixCombat = (() => {
     const scale = (k, n) => Math.round(stats[k] * n);
     const atk = attackMultiplier * (v("PN01") ? 1 + v("PN01") / stats.attack : 1),
       mods = { ...stats.mods };
+    const bleedBonus = stats.style === "wound" ? v("PN19") : 0;
     const effects = {
       unique,
       critBonus: v("S2"),
@@ -48,7 +49,7 @@ const AffixCombat = (() => {
       baseMomentum: mods.momentum || 0,
       guardHeal: v("S6"),
       killHeal: v("S7") + (has("cloak") ? 8 : 0),
-      bleedPower: scale("rupture", atk),
+      bleedPower: scale("rupture", atk) * (1 + bleedBonus / 100),
       exposure: [v("S10"), v("S11"), v("S12")],
       ...(active ? { live } : {}),
       baseDefense: stats.defense,
@@ -98,6 +99,7 @@ const AffixCombat = (() => {
     const applied = effects.applied;
     if (active) {
       Object.assign(applied, live, { PN02: attackPercent });
+      if (live.PN19) applied.PN19 = bleedBonus;
       for (const [key, old] of Object.entries(common)) if (old in applied) applied[key] = applied[old];
       for (const [i, key] of ["SN04", "SN05", "SN06"].entries()) {
         applied[key] = Math.min(75, v(key) + v("SN07"));

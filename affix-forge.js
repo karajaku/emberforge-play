@@ -129,9 +129,9 @@ function createAffixForge({
     const removed = removedIndex === null ? null : mods.splice(removedIndex, 1)[0];
     return { base: { ...item, mods }, excluded: removed && rules.familyOf(removed) };
   }
-  function rollCard(item, offer, rng) {
+  function rollCard(item, offer, rng, style) {
     const { base, excluded } = cardBase(item, offer.removedIndex);
-    const available = rules.cardCandidates(base, excluded)
+    const available = rules.cardCandidates(base, excluded, style)
       .filter(key => !offer.cards.some(card => card.mod.key === key));
     if (!available.length) throw new RangeError("No alternate ember card");
     const key = available[Math.floor(rng() * available.length)];
@@ -144,7 +144,7 @@ function createAffixForge({
     const pending = { id:q.id, n:q.n, operationId, removedIndex, cards:[] };
     const size = rng() < fourthCardChance ? 4 : 3;
     while (pending.cards.length < size) {
-      pending.cards.push({ mod:rollCard(q.item, pending, rng), used:false });
+      pending.cards.push({ mod:rollCard(q.item, pending, rng, s.bladeForge.style), used:false });
     }
     w.counts[q.n - 1]--;
     w.version = 2;
@@ -162,7 +162,7 @@ function createAffixForge({
     if (offer.n === 6 ? !Number.isInteger(index) || index < 0 || index >= item.mods.length : index !== null) return false;
     const {base, excluded} = cardBase(item, index);
     // Offers already paid for may contain options retired from new card draws.
-    const keys = new Set(rules.candidates(base, excluded));
+    const keys = new Set(rules.candidates(base, excluded, true));
     return offer.cards.every(card => card && typeof card.used === "boolean" &&
       card.mod && Object.keys(card.mod).length === 3 && keys.delete(card.mod.key) && rules.validLines({...base, mods:[...base.mods, card.mod]}, blades.modDefs));
   }
@@ -175,7 +175,7 @@ function createAffixForge({
     const card = offer.cards[arg.index];
     if (action === "affixReroll") {
       if (card.used) return {ok:false, message:"이미 다시 뽑은 카드입니다."};
-      card.mod = rollCard(entry.item, offer, rng);
+      card.mod = rollCard(entry.item, offer, rng, s.bladeForge.style);
       card.used = true;
       w.revision++;
       return {ok:true, pending:true, message:"카드 한 장을 다시 뽑았습니다."};

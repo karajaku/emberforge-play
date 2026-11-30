@@ -115,8 +115,9 @@ const AffixCraft = (() => {
     if (!(r >= 0 && r < 1)) throw new RangeError("Invalid random draw");
     return min + Math.floor(r * (max - min + 1));
   }
-  function pool(item) {
-    return live.pools[kindOf(item)] || [];
+  function pool(item, includeCardOnly = false) {
+    const kind = kindOf(item), keys = live.pools[kind] || [];
+    return includeCardOnly && kind === "weapon" ? [...keys, "PN19"] : keys;
   }
   function bounds(key, t) {
     const def = defs[key];
@@ -131,16 +132,16 @@ const AffixCraft = (() => {
     if (g === "D") return [10 * t - 5, 10 * t, 10];
     return [2 * t - 1, 2 * t, g === "C" ? 10 : 1];
   }
-  function candidates(item, excluded) {
+  function candidates(item, excluded, includeBleed = false) {
     const used = new Set(lines(item).map(familyOf));
     const p = lines(item).filter((m) => sideOf(m) === "P").length;
     const s = lines(item).length - p;
-    return pool(item).filter(
+    return pool(item, includeBleed).filter(
       (key) => !used.has(familyOf({key})) && familyOf({key}) !== excluded && (defs[key].side === "P" ? p : s) < 3,
     );
   }
-  function cardCandidates(item, excluded) {
-    const keys = candidates(item, excluded);
+  function cardCandidates(item, excluded, style) {
+    const keys = candidates(item, excluded, style === "wound");
     return kindOf(item) === "weapon" ? keys.filter(key => key !== "PN101" && key !== "SN101") : keys;
   }
   function weighted(weights, rng) {
@@ -287,8 +288,9 @@ const AffixCraft = (() => {
       if (!mod || !Number.isInteger(mod.tier) || mod.tier < 1) return false;
       const def = defs[mod.key];
       if (def) {
+        const allowed = def.live ? pool(item, true) : pools[kinds.indexOf(kindOf(item))];
         if (
-          !(def.live ? pool(item) : pools[kinds.indexOf(kindOf(item))]).includes(mod.key) ||
+          !allowed.includes(mod.key) ||
           mod.tier > Math.ceil(item.rank / 6) ||
           mod.ascended !== undefined ||
           mod.migrationGrade !== undefined
