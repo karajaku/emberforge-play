@@ -55,6 +55,20 @@ const EmberScene = (() => {
   function button(attr, label, cls = "") {
     return '<button type="button" class="ember-game-button ' + cls + '" ' + attr + ">" + label + "</button>";
   }
+  function emberButtons(s, id, selected, homeTray) {
+    return Game.affixes.currency.map((name, i) => {
+      const n = i + 1;
+      const owned = s.affixWallet?.counts?.[i] || 0;
+      const count = fmt(owned);
+      const usable = owned > 0 && !Game.affixQuote(s, id, n).reason;
+      const attr = (homeTray ? 'data-home-ember' : 'data-ember-currency') + '="' + n +
+        '" aria-pressed="' + (selected === n) + '" aria-label="' + escapeHtml(name) + ' · 보유 ' +
+        count + '개 · ' + (usable ? '세공 가능' : '세공 불가') + '"';
+      const body = EmberView.art(n, homeTray ? 32 : 48) + (homeTray ? '<small>' :
+        '<b>' + escapeHtml(name) + '</b><small class="item-quantity">×') + count + '</small>';
+      return button(attr, body, (homeTray ? 'ember-home-item' : 'ember-tray-item') + (usable ? ' ember-usable' : ''));
+    }).join("");
+  }
   function action(name, arg, label, disabled = false, cls = "ember-main-action") {
     return button(
       'data-affix-act="' +
@@ -316,7 +330,7 @@ const EmberScene = (() => {
             "개 · 소모 1개" +
             (q.reason ? " · " + escapeHtml(q.reason) : "") +
             "</small>"
-          : "불씨 그림을 눌러 효과와 수량을 확인하세요";
+          : "✓ 표시된 불씨로 세공할 수 있습니다";
     const tray = risk
       ? '<div class="ember-risk-copy"><strong>' +
         (selectedN === 9 ? "실패 90% · 장비 영구 소실" : "영구 타락 · 이후 불씨 사용 불가") +
@@ -350,28 +364,7 @@ const EmberScene = (() => {
                 ),
               )
               .join("")
-          : Game.affixes.currency
-              .map((label, i) =>
-                button(
-                  'data-ember-currency="' +
-                    (i + 1) +
-                    '" aria-pressed="' +
-                    (selectedN === i + 1) +
-                    '" aria-label="' +
-                    escapeHtml(label) +
-                    " " +
-                    fmt(s.affixWallet?.counts?.[i] || 0) +
-                    '개"',
-                  EmberView.art(i + 1, 48) +
-                    "<b>" +
-                    escapeHtml(label) +
-                    '</b><small class="item-quantity">×' +
-                    fmt(s.affixWallet?.counts?.[i] || 0) +
-                    "</small>",
-                  "ember-tray-item",
-                ),
-              )
-              .join("");
+          : emberButtons(s, selectedId, selectedN, false);
     let primary;
     if (p.result)
       primary = button(
@@ -532,25 +525,9 @@ const EmberScene = (() => {
     strip.setAttribute("aria-label", "불씨 세공대");
     strip.innerHTML =
       "<b>불씨 세공대 " +
-      "<small>불씨를 눌러 설명 보기</small>" +
+      "<small>✓ 세공 가능 · 눌러서 설명 보기</small>" +
       '</b><div class="ember-home-tray">' +
-      Game.affixes.currency
-        .map((name, i) =>
-          button(
-            'data-home-ember="' +
-              (i + 1) +
-              '" aria-pressed="' +
-              (homeN === i + 1) +
-              '" aria-label="' +
-              escapeHtml(name) +
-              " · 보유 " +
-              fmt(s.affixWallet?.counts?.[i] || 0) +
-              '개"',
-            EmberView.art(i + 1, 32) + "<small>" + fmt(s.affixWallet?.counts?.[i] || 0) + "</small>",
-            "ember-home-item",
-          ),
-        )
-        .join("") +
+      emberButtons(s, q.id, homeN, true) +
       "</div>";
     layout.querySelector(".forge-console").before(strip);
     const quote = homeN ? Game.affixQuote(s, q.id, homeN) : null,
