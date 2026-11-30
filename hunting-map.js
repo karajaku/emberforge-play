@@ -114,17 +114,21 @@ const HuntingMap = (() => {
   function depth(tier) {
     return 1 + .038 * Math.min(tier-1,59) + .6 * Math.log2(1+Math.max(0,tier-60)/20);
   }
+  // Map v3 brings the front line into contact earlier and more often.
+  // Pin the pace and strike strength at entry for the entire expedition.
+  const enemyBeat = run => run.version >= 3 ? 0.88 : 1;
   function monster(run,sequence,bossIndex=-1) {
     const boss=bossIndex>=0, id=boss ? 61+bossIndex : sequence;
     const roll=salt=>randomAt(run.seed,id,salt);
     const kind=boss?bosses[bossIndex][0]:packs[Math.floor(roll(2)*packs.length)];
     const def=trail.enemy(1,kind);
     const grade=boss?"boss":gradeFor(roll(1)), g=grades.indexOf(grade);
-    const base=boss?[445,540,670][bossIndex]:52 * (run.version===2?1.20:1);
+    const base=boss?[445,540,670][bossIndex]:52 * (run.version>=2?1.20:1);
     const factor=boss?1:[1,1.18,1.4,2.2][g];
     const maxHp=Math.max(1,Math.round(base*depth(run.tier)*factor*(has(run,"vitality")?1.08:1)*
       (g&&has(run,"elite")?1.12:1)*(boss&&has(run,"champion")?1.12:1)));
-    const attack=(boss?2.45:1.15)*depth(run.tier)*(1+g*.08)*(has(run,"might")?1.12:1);
+    const strikePower = run.version >= 3 ? 0.88 : 1;
+    const attack=strikePower*(boss?2.45:1.15)*depth(run.tier)*(1+g*.08)*(has(run,"might")?1.12:1);
     return {id,kind,grade,level:run.tier,element:kind==="moth"?"바람":"땅",name:boss?bosses[bossIndex][1]:def.name,
       hp:maxHp,maxHp,attack,front:false,readyAt:run.elapsed+300+Math.floor(roll(3)*650),
       nextAttack:null,lastAttackAt:null,attacks:0,skill:def.skill,skillIn:def.first+1,
@@ -143,25 +147,25 @@ const HuntingMap = (() => {
     for (let id=next;id<=threshold && run.enemies.length<size;id++) run.enemies.push(monster(run,id));
   }
   function attackInterval(run,e) {
-    return Math.round((e.grade==="boss"?4200:6400)*(has(run,"fury")?.92:1));
+    return Math.round(enemyBeat(run)*(e.grade==="boss"?4200:6400)*(has(run,"fury")?.92:1));
   }
   function advanceFront(run) {
-    if(run.version===2){
+    if(run.version>=2){
       arrange(run);
       for(const e of run.enemies.slice(2)) if(e.front){e.front=false;e.nextAttack=null;}
     }
     for (const e of run.enemies.slice(0,2)) if (!e.front && (run.version===1 || row(e.cell)===0)) {
       e.front=true;
       e.readyAt=Math.max(e.readyAt,run.elapsed+180);
-      e.nextAttack=e.readyAt+Math.round((1850+randomAt(run.seed,e.id,9)*950)*(has(run,"ambush")?.75:1));
+      e.nextAttack=e.readyAt+Math.round(enemyBeat(run)*(1850+randomAt(run.seed,e.id,9)*950)*(has(run,"ambush")?.75:1));
     }
   }
-  function create(tier,snapshot,seed,id,version=2) {
-    if (![1,2].includes(version)||!validTier(tier)||!int(seed,0,uintMax)||!id||typeof id!=="string"||!obj(snapshot?.bladeCombat)||
+  function create(tier,snapshot,seed,id,version=3) {
+    if (![1,2,3].includes(version)||!validTier(tier)||!int(seed,0,uintMax)||!id||typeof id!=="string"||!obj(snapshot?.bladeCombat)||
         !int(snapshot.hp,1)||!int(snapshot.intervalMs,100)) throw TypeError("Invalid map input");
     const hero=JSON.parse(JSON.stringify(snapshot));
     const maxHp=Math.max(1,Math.round(hero.hp*(count(tier)>=4?.94:1)));
-    const run={version,...(version===2?{defeatedIds:[]}:{}),id,tier,seed,rng:seed,hero,hp:maxHp,maxHp,phase:"combat",elapsed:0,kills:0,bossWins:0,
+    const run={version,...(version>=2?{defeatedIds:[]}:{}),id,tier,seed,rng:seed,hero,hp:maxHp,maxHp,phase:"combat",elapsed:0,kills:0,bossWins:0,
       nextPlayerAt:Math.round(hero.intervalMs/2),lastAttackAt:null,lastMove:null,momentum:1,counter:false,fortified:false,
       skillReady:{heavyStrike:0,counter:0},enemies:[],loot:[],supplies:0,chests:0,event:null,lastHit:null,hits:[]};
     fill(run);advanceFront(run);
@@ -183,7 +187,7 @@ const HuntingMap = (() => {
   function strike(run,e,player) {
     let h=battle(run,e);
     const r=()=>rng(run);
-    const shape=player && run.version===2 ? formation(run) : null;
+    const shape=player && run.version>=2 ? formation(run) : null;
     if(shape){
       if(shape.targetId!==e.id && !combat.nextSkill(h,run.elapsed)){
         e=run.enemies.find(unit=>unit.id===shape.targetId);
@@ -197,7 +201,7 @@ const HuntingMap = (() => {
     run.hp=Math.max(0,Math.min(run.maxHp,patch.hp-(has(run,"wither")?Math.ceil((event.healed||0)*.18):0)));
     const hit={at:run.elapsed,side:player?"player":"enemy",enemyId:e.id,damage:player?event.damage:event.taken,
       critical:event.critical,skill:event.move,enemyName:e.name,defeated:!!event.defeated,result:event.check.outcome,
-      ...(run.version===2?{cell:e.cell,centerCell:shape && event.move==="strike"?shape.centerCell:e.cell,secondary:false}:{})};
+      ...(run.version>=2?{cell:e.cell,centerCell:shape && event.move==="strike"?shape.centerCell:e.cell,secondary:false}:{})};
     run.hits.push(hit);run.lastHit=hit;
     if (!player) {
       e.lastAttackAt=run.elapsed;e.nextAttack=patch.enemyAt;e.skillIn=patch.enemySkillState.cooldown+1;e.attacks++;
@@ -224,7 +228,7 @@ const HuntingMap = (() => {
     for(const unit of dead) {
       const gear=rollGear(run.tier,unit.grade,randomAt(run.seed,unit.id,11),randomAt(run.seed,unit.id,12));
       if(gear) run.loot.push(gear);
-      if(run.version===2) run.defeatedIds.push(unit.id);
+      if(run.version>=2) run.defeatedIds.push(unit.id);
       if(unit.grade==="boss") {
         run.bossWins++;
         if(run.bossWins===3) run.phase="won";
@@ -235,7 +239,7 @@ const HuntingMap = (() => {
     if(run.phase==="combat"){fill(run);advanceFront(run);}
   }
   function copy(origin) {
-    return {...origin,...(origin.version===2?{defeatedIds:[...origin.defeatedIds]}:{}),
+    return {...origin,...(origin.version>=2?{defeatedIds:[...origin.defeatedIds]}:{}),
       skillReady:{...origin.skillReady},enemies:origin.enemies.map(e=>({...e})),loot:[...origin.loot],hits:[]};
   }
   function step(origin,ms) {
@@ -270,7 +274,7 @@ const HuntingMap = (() => {
     return run;
   }
   function validRun(r) {
-    if (!obj(r)||![1,2].includes(r.version)||typeof r.id!=="string"||!r.id||r.id.length>200||!validTier(r.tier)||
+    if (!obj(r)||![1,2,3].includes(r.version)||typeof r.id!=="string"||!r.id||r.id.length>200||!validTier(r.tier)||
         !int(r.seed,0,uintMax)||!int(r.rng,0,uintMax)||!int(r.elapsed,0,1e13)||
         !["combat","event","won","lost"].includes(r.phase)||!obj(r.hero?.bladeCombat)||!int(r.hero.intervalMs,100,60000)||
         !int(r.hero.hp,1)||!int(r.maxHp,1)||!int(r.hp,0,r.maxHp)||!int(r.kills,0,60)||!int(r.bossWins,0,3)||
@@ -302,7 +306,7 @@ const HuntingMap = (() => {
     if(r.phase==="event"){
       if(![1,2].includes(r.bossWins)||r.kills!==20*r.bossWins||r.event!==(r.bossWins===1?"food":"chest"))return false;
     }else if(r.event!==null)return false;
-    const formationRun=r.version===2;
+    const formationRun=r.version>=2;
     const ids=new Set(), occupied=new Set();
     const isBoss=r.kills===(r.bossWins+1)*20;
     if (formationRun){

@@ -32,7 +32,8 @@ const HuntingMapView = (() => {
     const slot=document.querySelector('[data-hunt-pickups]');
     if(slot) {
       const grouped=new Map();
-      for(const {item} of pickups){
+      for(const {item,at} of pickups){
+        if(at>now)continue;
         const key=[item.type,item.icon,item.n,item.name,item.rarity].join('/');
         const prior=grouped.get(key);
         if(prior)prior.count+=item.count||1;else grouped.set(key,{...item,count:item.count||1});
@@ -49,34 +50,68 @@ const HuntingMapView = (() => {
           (overflow?'<small>+'+overflow+'</small>':'');
       }
     }
-    if(pickups.length) pickupTimer=setTimeout(paintPickups,Math.max(1,pickups[0].until-now+1));
+    if(pickups.length){
+      const next=Math.min(...pickups.map(p=>p.at>now?p.at:p.until));
+      pickupTimer=setTimeout(paintPickups,Math.max(1,next-now+1));
+    }
   }
   function receiveLoot(items) {
     if(!items?.length || document.hidden || current()!=='forest' || phonePage()!=='hunt') return;
-    const until=performance.now()+lifetime;
-    for(const item of items)if(item.count>0)pickups.push({item,until});
+    const at=Math.max(performance.now(),signals.at(-1)?.contact || 0),until=at+lifetime;
+    for(const item of items)if(item.count>0)pickups.push({item,at,until});
     paintPickups();
   }
   function clearPickups(){pickups.length=0;paintPickups();}
   // Signals live only in this tab. The save commits the entire batch first; a repaint
   // can then restore the remainder of a lunge without replaying its sound or starting a new hit.
   const signals = [];
-  let signalTimer, signalMapId;
-  const visibleFor = 900, lungeFor = 300;
+  let signalTimer, signalMapId, shownRun;
+  const frames = [];
+  const visibleFor = 900, lungeFor = 300, windupFor = 135;
   function clearHits(){
+    frames.length=0;shownRun=null;
     signals.length=0;signalMapId=null;clearTimeout(signalTimer);
-    document.querySelectorAll('[data-map-signals],.hm-attacker-cue').forEach(el=>el.replaceChildren());
+    document.querySelectorAll('[data-map-signals],.hm-attacker-cue,.hm-fx').forEach(el=>el.replaceChildren());
   }
-  function receiveHits(id,hits){
-    if(!allowed() || (Game.mapStatus(state).run?.id ?? Game.mapStatus(state).last?.id)!==id)return;
+  function receiveHits(id,hits,beforeRun){
+    const map=Game.mapStatus(state);
+    if(!allowed() || (map.run?.id ?? map.last?.id)!==id)return;
     if(signalMapId!==id)clearHits();
     signalMapId=id;
-    // If a delayed save made two ticks return close together, the later tick follows
-    // the earlier batch's last scheduled strike (including simultaneous hits).
-    const start=Math.max(performance.now(),signals.at(-1)?.start || 0),first=hits[0].at;
-    for(const h of hits){
-      const key=[id,h.at,h.side,h.enemyId].join(':');
-      if(!signals.some(c=>c.key===key))signals.push({key,hit:h,start:start+h.at-first,sounded:false});
+    const start=Math.max(performance.now(),frames.at(-1)?.time || 0,signals.at(-1)?.start || 0);
+    const windup=motionEnabled()?windupFor:0, first=hits[0].at;
+    let before=beforeRun?.id===id?beforeRun:null;
+    if(!frames.length)shownRun=before;
+    // Rules and saves settle immediately. Hold the previous formation on screen through contact:
+    // a fallen unit receives its own blow before the next one can take its place.
+    for(let i=0;i<hits.length;){
+      const at=hits[i].at, contact=start+at-first+windup;
+      const enemies=before?.enemies.map(e=>({...e}));
+      let lostUnit=false;
+      do {
+        const h=hits[i++], key=[id,h.at,h.side,h.enemyId].join(':');
+        if(signals.some(c=>c.key===key))continue;
+        const e=enemies?.find(e=>e.id===h.enemyId);
+        const index=before?.enemies.findIndex(e=>e.id===h.enemyId) ?? -1;
+        const pose=Number.isInteger(h.cell)?cellPose(h.cell,e?.grade==='boss'):slots[Math.max(0,index)] || slots[0];
+        signals.push({key,hit:h,start:contact-windup,contact,pose,kind:e?.kind,grade:e?.grade,sounded:false});
+        if(e && h.side==='player'){e.hp=Math.max(0,e.hp-h.damage);lostUnit ||= h.defeated;}
+      } while(i<hits.length && hits[i].at===at);
+      if(before){
+        // A long tick can include several distinct exchanges, healing and reinforcements.
+        // Read the exact intermediate formation from the same deterministic rules; the last
+        // normal group already has that state in the committed result.
+        const ending=i===hits.length;
+        const settled=ending && map.run?map.run:Game.mapRules.step(before,at-before.elapsed);
+        if(windup || lostUnit){
+          const frozen={...before,elapsed:at,hp:settled.hp,kills:settled.kills,bossWins:settled.bossWins,enemies};
+          frames.push({time:contact,run:frozen});
+          const hold=windup?160:300;
+          const linger=ending?hold:Math.min(hold,(hits[i].at-at)/2);
+          frames.push({time:contact+linger,run:ending?map.run:settled});
+        }
+        before=settled;
+      }
     }
   }
   function resultLabel(h){
@@ -91,54 +126,159 @@ const HuntingMapView = (() => {
     element.dataset.mapMotion=cue.key;
     element.style.animationDelay='-'+Math.floor(age)+'ms';element.classList.add(klass);
   }
+  // Rendered artwork has transparent margins. Aim with the tip within the original
+  // 384×512 forge image and the body in the old formation, using scene-local coordinates.
+  const tips={blade:[141,153],blade1:[141,144],blade2:[162,138],blade3:[141,147],
+    'blade-axe':[162,145],'blade-dagger':[124,189],'blade-mace':[91,150]};
+  const strikeAngles={sword:-56,dagger:-26,axe:-48,mace:-35};
+  function aim(weapon,c){
+    const scene=weapon.offsetParent, W=scene.clientWidth,H=scene.clientHeight;
+    if(!W || !H)return;
+    const point=bodyPoint(c.pose,c.kind,W,H), width=weapon.offsetWidth,height=weapon.offsetHeight;
+    const grip=[width*238/384,height*430/512],tip=tips[weapon.dataset.art] || tips.blade;
+    const angle=strikeAngles[weapon.dataset.kind] || -45, rad=angle*Math.PI/180;
+    const x=width*tip[0]/384-grip[0],y=height*tip[1]/512-grip[1];
+    let dx=point[0]-weapon.offsetLeft-grip[0]-(x*Math.cos(rad)-y*Math.sin(rad));
+    let dy=point[1]-weapon.offsetTop-grip[1]-(x*Math.sin(rad)+y*Math.cos(rad));
+    if(c.hit.result==='miss'){dx*=.72;dy*=.72;}
+    weapon.style.setProperty('--strike-dx',dx+'px');weapon.style.setProperty('--strike-dy',dy+'px');
+    weapon.style.setProperty('--strike-angle',angle+'deg');
+  }
+  function effect(x,y,row,frame,attributes,angle=0){
+    return '<i aria-hidden="true" '+attributes+' style="left:'+x.toFixed(1)+'px;top:'+y.toFixed(1)+'px;--fx-angle:'+angle+'deg;background-position:'+(frame*100/7)+'% '+row*20+'%"></i>';
+  }
+  // The four approved foreground impact frames have a solid pixel core. Use
+  // them for the projectile and its burst; the atlas adds the thinner trails.
+  function chip(x,y,size,frame,palette,angle=0){
+    return '<i aria-hidden="true" data-fx-chip="'+palette+'" style="left:'+x.toFixed(1)+'px;top:'+y.toFixed(1)+'px;width:'+size.toFixed(1)+'px;--fx-angle:'+angle+'deg;background-position-x:'+frame*100/3+'%"></i>';
+  }
+  function strikeTrail(c,weapon,impactAge,W,H,point){
+    const enemy=c.hit.side==='enemy', t=Math.max(0,Math.min(1,(impactAge+windupFor)/windupFor));
+    const kind=weapon?.dataset.kind,origin=enemy?point:[W*.96,H*.92],end=enemy?[W*.24,H*.93]:point;
+    const travel=Math.min(1,t*t*1.1)*(c.hit.result==='miss'?.76:1);
+    const dx=end[0]-origin[0],dy=end[1]-origin[1],length=Math.hypot(dx,dy) || 1;
+    const x=origin[0]+dx*travel,y=origin[1]+dy*travel,angle=Math.atan2(dy,dx)*180/Math.PI+43;
+    const attrs='data-fx-travel="'+c.hit.side+'" data-fx-kind="'+html(enemy?c.kind:kind)+'"';
+    const frame=2+Math.min(3,Math.floor(t*4));
+    if(!enemy)return effect(x,y,kind==='axe'?1:kind==='mace'?4:0,frame,attrs,angle);
+    const magic=c.kind==='moth' || c.kind==='tree' || c.kind==='elder';
+    const crystal=c.kind==='golem', violet=c.kind==='moth';
+    const light=magic?(violet?'violet':'moss'):crystal?'stone':'fire';
+    let trail=effect(x,y,magic?0:1,frame,attrs,angle);
+    // Coloured motes spread on both sides of a spell. A charge leaves shorter,
+    // heavier parallel scratches and a burst of dust at the attacker's feet.
+    const scale=W/364,nx=-dy/length,ny=dx/length;
+    for(let i=0;i<4;i++){
+      const progress=Math.max(0,travel-i*.105);
+      const side=(i%2?-1:1)*(magic?10+i*3:6+i*2)*scale;
+      const px=origin[0]+dx*progress+nx*side,py=origin[1]+dy*progress+ny*side;
+      trail+=chip(px,py,(magic?43-i*4:36-i*3)*scale,i%2,magic && i%2?'teal':light,angle+i*24);
+      if(!magic && i<2)trail+=effect(px,py,0,frame,'data-fx-travel="enemy" data-fx-scratch',angle-12+i*26);
+    }
+    return trail;
+  }
+  function receivedImpact(c,W,H,age){
+    const t=Math.min(1,age/280),x=W*.24,y=H*.92;
+    const moth=c.kind==='moth',root=c.kind==='tree'||c.kind==='elder';
+    const color=moth?'violet':root?'moss':c.kind==='golem'?'stone':'fire', size=Math.min(W*.35,144);
+    const frame=Math.min(3,Math.floor(t*4));
+    let fx=chip(x,y,size,frame,color,moth?-12:5);
+    for(let i=0;i<4;i++){
+      const angle=(195+i*49)*Math.PI/180;
+      const radius=size*(.16+.50*t);
+      fx+=chip(x+Math.cos(angle)*radius,y+Math.sin(angle)*radius,size*(.33-.12*t),Math.min(3,frame+1),moth && i%2?'teal':color,i*28);
+    }
+    return fx;
+  }
+  function hitText(label){
+    const pieces=/^(.*?) (−?\d+)$/.exec(label);
+    if(!pieces)return html(label);
+    return '<em>'+html(pieces[1])+' </em><span>'+html(pieces[2])+'</span>';
+  }
   function paintHits(){
     clearTimeout(signalTimer);
     const now=performance.now(), scene=document.querySelector('.hunt-map');
-    for(let i=signals.length-1;i>=0;i--)if(now-signals[i].start>=visibleFor)signals.splice(i,1);
     if(!scene || modal || panel || document.hidden){clearHits();return;}
+    if(frames.length && frames[0].time<=now){
+      while(frames.length && frames[0].time<=now)shownRun=frames.shift().run;
+      render();return;
+    }
+    for(let i=signals.length-1;i>=0;i--)if(now-signals[i].contact>=visibleFor)signals.splice(i,1);
     const m=Game.mapStatus(state);
     if(signalMapId && signalMapId!==(m.run?.id ?? m.last?.id)){clearHits();return;}
-    const incoming=[],outgoing=[],badges=new Map(),boundary=[];
+    const incoming=[],outgoing=[],badges=new Map(),effects=[],boundary=frames.length?[frames[0].time-now]:[];
+    const arena=scene.querySelector('.hm-scene'),W=arena?.clientWidth,H=arena?.clientHeight, motion=motionEnabled();
     for(const c of signals){
-      const age=now-c.start;
+      const age=now-c.start, impactAge=now-c.contact;
       if(age<0){boundary.push(-age);continue;}
-      const h=c.hit,enemy=h.side==='enemy',unit=scene.querySelector('[data-unit="'+CSS.escape(String(h.enemyId))+'"]');
+      const h=c.hit,enemy=h.side==='enemy',point=bodyPoint(c.pose,c.kind,W,H),unit=scene.querySelector('[data-unit="'+CSS.escape(String(h.enemyId))+'"]');
       const skill=DiceCombat.enemySkills[h.skill]?.name || '공격';
+      if(!enemy && impactAge>=0){
+        // Once the pack advances, the previous occupant's numbers and particles
+        // must not linger over its replacement, even when motion is reduced.
+        const cell=Number.isInteger(h.cell)?scene.querySelector('.hm-mob[data-cell="'+h.cell+'"]'):null;
+        if((h.defeated && !unit) || (cell && cell!==unit) || (unit?.hasAttribute('data-cell') && Number(unit.dataset.cell)!==h.cell))continue;
+      }
+      if(motion && age<lungeFor){
+        if(enemy)restartPhase(unit?.querySelector('.hm-action-pose'),'hm-lunge',c,age);
+        else if(!h.secondary){
+          const weapon=scene.querySelector('.hm-weapon');
+          if(weapon && weapon.dataset.mapMotion!==c.key){
+            weapon.dataset.strike=Number.isInteger(h.cell)&&h.skill==='strike'?weapon.dataset.kind:'';
+            aim(weapon,c);restartPhase(weapon,'hm-swing',c,age);
+          }
+        }
+      }
+      if(enemy && unit)badges.set(unit.dataset.unit,skill);
+      if(impactAge<0){
+        if(motion && !h.secondary){
+          effects.push(strikeTrail(c,scene.querySelector('.hm-weapon'),impactAge,W,H,point));
+          boundary.push(17);
+        }
+        boundary.push(-impactAge);continue;
+      }
       if(!c.sounded){
         c.sounded=true;
         if(prefs.sound && !h.secondary)GameSound.play(h.result==='blocked'?'block':'slash',0,true);
       }
-      if(motionEnabled()){
-        if(enemy){
-          restartPhase(unit?.querySelector('img,canvas'),'hm-lunge',c,age);
-          if(h.damage)restartPhase(scene.querySelector('.hm-player'),'hm-foe-hit',c,age);
-        }else{
-          if(!h.secondary){
-            const weapon=scene.querySelector('.hm-weapon');
-            if(weapon && age<lungeFor){
-              weapon.dataset.strike=Number.isInteger(h.cell)&&h.skill==='strike'?weapon.dataset.kind:'';
-              restartPhase(weapon,'hm-swing',c,age);
+      if(motion && h.damage)restartPhase(enemy?scene.querySelector('.hm-player'):unit,'hm-foe-hit',c,impactAge);
+      const label=resultLabel(h),critical=h.critical || h.result==='critical';
+      if(enemy){
+        incoming.push('<span data-attack-from="'+html(h.enemyId)+'" data-hit-at="'+h.at+'">'+html(h.enemyName)+' · '+html(skill)+' <b data-critical="'+critical+'">'+hitText(label)+'</b></span>');
+      }else if(scene.querySelector('.hm-pack')){
+        const pos='left:'+point[0]+'px;top:'+point[1]+'px';
+        outgoing.push('<b data-hit-at="'+h.at+'"'+(Number.isInteger(h.cell)?' data-hit-cell="'+h.cell+'"':'')+' data-hit-unit="'+html(h.enemyId)+'" data-secondary="'+!!h.secondary+'" data-critical="'+critical+'" style="'+pos+'" aria-label="'+html(h.enemyName+' '+label)+'">'+hitText(label)+(h.defeated?'<small>격파</small>':'')+'</b>');
+      }
+      if(motion && impactAge<300 && h.result!=='miss' && (h.damage || h.result==='blocked')){
+        const kind=scene.querySelector('.hm-weapon')?.dataset.kind;
+        const row=h.result==='blocked'?2:enemy?5:kind==='mace'?4:kind==='axe'?1:0;
+        const x=enemy?W*.24:point[0],y=enemy?H*.93:point[1], frame=Math.min(7,2+Math.floor(impactAge/47));
+        const attrs='data-fx-from="'+h.side+'" data-fx-unit="'+html(h.enemyId)+'" data-fx-kind="'+html(kind || '')+'" data-fx-small="'+!!h.secondary+'"';
+        effects.push(effect(x,y,row,frame,attrs,enemy?-18:kind==='dagger'?-22:kind==='sword'?24:0));
+        if(enemy && h.result!=='blocked')effects.push(receivedImpact(c,W,H,impactAge));
+        if(!enemy && !h.secondary && h.result!=='blocked' && impactAge<205){
+          effects.push(effect(x,y,critical?4:enemy?1:4,Math.min(7,2+Math.floor(impactAge/36)), 'data-fx-core="'+(critical?'critical':h.side)+'"'));
+        }
+        boundary.push(Math.min(24,300-impactAge));
+      }
+      boundary.push(visibleFor-impactAge);
+    }
+    scene.querySelectorAll('.hm-attacker-cue').forEach(el=>{el.textContent=badges.get(el.closest('[data-unit]').dataset.unit)||'';});
+    for(const [selector,rows] of [['[data-map-signals="player"]',incoming],['[data-map-signals="enemy"]',outgoing],['.hm-fx',effects]]){
+      const host=scene.querySelector(selector);
+      if(host){
+        const markup=rows.join('');
+        if(host.dataset.content!==markup){
+          host.innerHTML=markup;host.dataset.content=markup;
+          if(motion && host.matches('[data-map-signals]')){
+            for(const tag of host.querySelectorAll('[data-hit-at]')){
+              const cue=signals.find(c=>c.hit.at===Number(tag.dataset.hitAt));
+              const number=tag.matches('b')?tag:tag.querySelector('b');
+              if(cue && number)number.style.animationDelay=-Math.max(0,now-cue.contact)+'ms';
             }
           }
-          if(h.damage)restartPhase(unit,'hm-foe-hit',c,age);
         }
       }
-      const label=resultLabel(h);
-      if(enemy){
-        if(unit)badges.set(unit.dataset.unit,skill);
-        incoming.push('<span data-attack-from="'+html(h.enemyId)+'" data-hit-at="'+h.at+'">'+html(h.enemyName)+' · '+html(skill)+' <b>'+html(label)+'</b></span>');
-      }else if(scene.querySelector('.hm-pack')){
-        if(Number.isInteger(h.cell)){
-          const [x,y,,height]=cellPose(h.cell,unit?.dataset.boss==='true');
-          outgoing.push('<b data-hit-at="'+h.at+'" data-hit-cell="'+h.cell+'" data-hit-unit="'+html(h.enemyId)+'" data-secondary="'+!!h.secondary+'" style="left:'+x+'%;bottom:'+(y+height*.42)+'%" aria-label="'+html(h.enemyName+' '+label)+'">'+html(label)+(h.defeated?'<small>격파</small>':'')+'</b>');
-        }else outgoing.push('<b data-hit-at="'+h.at+'">'+html(label)+'</b>');
-      }
-      boundary.push(visibleFor-age);
-    }
-    scene.querySelectorAll('.hm-attacker-cue').forEach(el=>{el.textContent=badges.get(el.parentElement.dataset.unit)||'';});
-    for(const [name,rows] of [['player',incoming],['enemy',outgoing]]){
-      const host=scene.querySelector('[data-map-signals="'+name+'"]');
-      if(host){const markup=rows.join('');if(host.innerHTML!==markup)host.innerHTML=markup;}
     }
     if(boundary.length)signalTimer=setTimeout(paintHits,Math.max(1,Math.ceil(Math.min(...boundary))));
   }
@@ -169,12 +309,28 @@ const HuntingMapView = (() => {
     const n=selection(m), max=limits(m);
     return '<section class="hm-details"><h2>사냥 지도 선택</h2><label>이끼숲 단계 <input type="number" data-map-tier min="1" max="'+max+'" value="'+n+'"></label><div class="hm-actions">'+btn('down','이전',false,n<=1)+btn('up','다음',false,n>=max)+'</div>'+preview(s,m,n)+btn('close','선택 완료',true)+ '</section>';
   }
-  function picture(e) {
-    const kind=e.kind;
-    if(['boar','golem'].includes(kind)) return '<canvas aria-hidden="true" width="144" height="144" data-sprite="'+kind+'"></canvas>';
-    const boss=String(kind).replace(/^boss-/,'');
-    const file=['alpha','elder','wyrm','tusk'].includes(boss)?'boss-'+boss:['wolf','tree','goblin','moth'].includes(kind)?kind:e.grade==='boss'?'boss-elder':'tree';
-    return '<img alt="" src="assets/hunt/'+file+'.webp">';
+  // Visible head and centre of each approved image (mirrored), measured inside its
+  // square canvas or native boss image. Bars and contacts follow the ink, not the cell.
+  const bodies={boar:[1,.40,.53,.68],golem:[1,.10,.48,.53],tree:[1,.08,.47,.55],
+    moth:[1,.16,.48,.55],wolf:[1,.30,.55,.65],goblin:[1,.12,.47,.55],
+    tusk:[1.5,0,.50,.54],elder:[285/280,0,.50,.56],alpha:[300/239,0,.49,.54],wyrm:[282/280,0,.49,.55]};
+  const gradeMarks={magic:'◆',rare:'✦',unique:'✧',boss:'♛'};
+  function bodyPoint(pose,kind,W,H){
+    const [x,y,w,h]=pose, [ratio,,cx,cy]=bodies[kind] || bodies.tree;
+    const height=Math.min(W*w/100/ratio,H*h/100),width=height*ratio;
+    return [W*x/100+width*(cx-.5),H*(1-y/100-h/200)+height*(cy-.5)];
+  }
+  function creature(e,elapsed){
+    const kind=bodies[e.kind]?e.kind:'tree', [ratio,head]=bodies[kind];
+    const sheet=kind==='boar' || kind==='golem',boss=['alpha','elder','wyrm','tusk'].includes(kind);
+    const src=sheet?'assets/'+kind+'-sheet.png':'assets/hunt/'+(boss?'boss-':'')+kind+'.webp';
+    const health=e.hp>0 && e.hp<e.maxHp;
+    const phase=Math.round((playing?performance.now():elapsed)+e.id*397);
+    return '<div class="hm-body" style="--body-ratio:'+ratio+';--head:'+head*100+'%;--idle-phase:-'+phase+'ms">'+
+      '<div class="hm-action-pose"><div class="hm-idle-pose"><div class="hm-pixels'+(sheet?' hm-sheet':'')+'"><img alt="" draggable="false" src="'+src+'"></div></div></div>'+
+      (gradeMarks[e.grade]?'<i class="hm-grade-mark" aria-label="'+grades[e.grade]+'">'+gradeMarks[e.grade]+'</i>':'')+
+      (health?'<span class="hm-mob-hp" role="meter" aria-label="'+html(e.name)+' 체력" aria-valuemin="0" aria-valuemax="'+e.maxHp+'" aria-valuenow="'+e.hp+'"><i style="width:'+100*e.hp/e.maxHp+'%"></i></span>':'')+
+      '<small class="hm-attacker-cue"></small></div>';
   }
   const slots=[[49,15,48,60],[20,27,34,51],[77,25,36,52],[34,42,27,39],[63,45,27,38],[11,48,22,31],[88,48,22,31],[51,55,22,31]];
   // From front to back the lanes converge toward the clearing's vanishing point.
@@ -184,7 +340,7 @@ const HuntingMapView = (() => {
     return [50+column*[32,28,23][row],[3,30,52][row],[39,30,23][row],[44,34,25][row]];
   }
   function combat(s,r) {
-    const formed=r.version===2;
+    const formed=r.version>=2;
     const targetId=Game.mapRules.formation(r).targetId;
     const target=r.enemies.find(e=>e.id===targetId) || r.enemies.find(e=>e.front);
     const threats=r.enemies.filter(e=>e.id!==target?.id&&e.front);
@@ -195,12 +351,12 @@ const HuntingMapView = (() => {
       const advance=formed||e.front?0:Math.min(6,Math.max(0,(e.readyAt-r.elapsed)/650));
       const depth=formed?12-Math.floor(e.cell/3)*3:12-i;
       const cell=formed?' data-cell="'+e.cell+'" data-boss="'+(e.grade==='boss')+'" data-primary="'+(e.id===targetId)+'"':'';
-      return '<div class="hm-mob" data-unit="'+html(e.id)+'"'+cell+' data-front="'+(!!e.front)+'" style="--x:'+x+'%;--y:'+(y+advance)+'%;--w:'+(w-advance)+'%;--h:'+(h-advance)+'%;z-index:'+depth+'">'+picture(e)+'<small class="hm-attacker-cue"></small></div>';
+      return '<div class="hm-mob" data-unit="'+html(e.id)+'" data-kind="'+html(e.kind)+'" data-grade="'+e.grade+'" data-fallen="'+(!e.hp)+'"'+cell+' data-front="'+(!!e.front)+'" style="--x:'+x+'%;--y:'+(y+advance)+'%;--w:'+(w-advance)+'%;--h:'+(h-advance)+'%;z-index:'+depth+'">'+creature(e,r.elapsed)+'</div>';
     }).join('');
     const original=Game.blades.state(s).items.find(item=>item.id===r.hero.bladeId) || Game.blades.current(s);
     const art=BladeView.sprite({...original,weaponKind:r.hero.kind});
-    return '<div class="hm-pack"'+(formed?' data-formation="2"':'')+'>'+mobs+'</div>'+(target?'<div class="hm-target"><b>'+html(target.name)+'</b> · '+html(grades[target.grade])+' Lv.'+r.tier+meter(target.hp,target.maxHp)+'<small>'+Math.ceil(target.hp)+' / '+Math.ceil(target.maxHp)+(!targetId?' · 접근 중':target.front?' · '+html(DiceCombat.enemySkills[target.skill]?.name || '기술')+' '+target.skillIn+'번 뒤':'')+threats.map(e=>'<br>'+html(e.name)+' · '+Math.max(0,Math.ceil((e.nextAttack-r.elapsed)/1000))+'초 뒤 공격').join('')+'</small></div>':'')+
-      '<img class="hm-weapon" data-kind="'+html(r.hero.kind)+'" alt="" src="'+HuntFP.art(art)+'"><div class="hm-outgoing'+(formed?' hm-cell-hits':'')+'" data-map-signals="enemy"></div>';
+    return '<div class="hm-pack"'+(formed?' data-formation="'+r.version+'"':'')+'>'+mobs+'</div>'+(target?'<div class="hm-target"><b>'+html(target.name)+'</b> · '+html(grades[target.grade])+' Lv.'+r.tier+'<small>'+(!targetId?'접근 중':target.front?html(DiceCombat.enemySkills[target.skill]?.name || '기술')+' '+target.skillIn+'번 뒤':'')+threats.map(e=>'<br>'+html(e.name)+' · '+Math.max(0,Math.ceil((e.nextAttack-r.elapsed)/1000))+'초 뒤 공격').join('')+'</small></div>':'')+
+      '<img class="hm-weapon" data-art="'+html(art)+'" data-kind="'+html(r.hero.kind)+'" alt="" src="'+HuntFP.art(art)+'"><div class="hm-fx" aria-hidden="true"></div><div class="hm-outgoing'+(formed?' hm-cell-hits':'')+'" data-map-signals="enemy"></div>';
   }
   function receipt(last,m) {
     if(!last)return '';
@@ -216,7 +372,8 @@ const HuntingMapView = (() => {
     ].map(t=>'<li>'+html(t)+'</li>').join('')+'</ul>'+btn('close','돌아가기')+'</div>';
   }
   function view(s) {
-    const m=Game.mapStatus(s),r=m.run,n=r?r.tier:selection(m);
+    const m=Game.mapStatus(s);
+    const r=frames.length && shownRun?.id===(m.run?.id ?? m.last?.id)?shownRun:m.run,n=r?r.tier:selection(m);
     if(playing && (!r||r.id!==liveId))pause(!r);
     const bossCount=r?.bossWins || 0;
     const event=r?.event;
@@ -226,7 +383,7 @@ const HuntingMapView = (() => {
     const overlay=panel==='select'?details(s,m):panel==='loot'&&m.last?loot(m.last):panel==='effects'?'<div class="hm-details"><h2>지도 효과</h2>'+preview(s,m,n)+btn('close','돌아가기')+'</div>':panel==='boss'?'<div class="hm-details"><h2>재도전할 우두머리</h2><p>일반 둘과 선택한 보스 · 식량 1</p>'+[45,50,55,60].map((rank,i)=>btn('boss-'+i,html(Game.trail.enemy(rank,Game.trail.region(rank).boss).name))).join('')+btn('close','닫기')+'</div>':panel==='retreat'?'<div class="hm-details"><h2>지도를 포기할까요?</h2><p>이번 지도와 완주 보상을 포기합니다. 이미 주운 전리품은 보관합니다.</p>'+btn('close','계속 도전',true)+btn('confirm-retreat','지도 포기')+'</div>':'';
     const active=r && playing && liveId===r.id;
     const entry=n===1||n<=m.highest?'지도 없이':'지도 1장';
-    return '<section class="hunt-map"><header class="hm-heading"><h2>'+n+'단계 · 땅의 이끼숲</h2><small>'+(r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+'</small></header>'+
+    return '<section class="hunt-map" data-playing="'+!!active+'"><header class="hm-heading"><h2>'+n+'단계 · 땅의 이끼숲</h2><small>'+(r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+'</small></header>'+
       '<div class="hm-tools">'+btn(r?'effects':'select',r?'지도 효과':'지도 선택')+(r?btn('retreat','지도 포기'):Game.blades.state(s).cleared>=60?btn('legacy','우두머리 재도전'):'')+'</div>'+
       '<div class="hm-scene">'+scene+'</div><div class="hm-status-line"><div class="hm-incoming" data-map-signals="player"></div>'+(r?'<div class="hm-player">내 체력 '+Math.ceil(r.hp)+' / '+Math.ceil(r.maxHp)+meter(r.hp,r.maxHp)+'<small>'+html(({heavy:'일격',counter:'반격',wound:'파열'})[r.hero.skill] || '공격')+' · '+Math.max(0,Math.ceil(((r.skillReady[r.hero.skill==='counter'?'counter':'heavyStrike']||r.nextPlayerAt)-r.elapsed)/1000))+'초 뒤</small></div>':'')+
       pickupSlot()+'</div><footer class="hm-footer">'+(!r?'<small>'+entry+' · 식량 1 · 효과 '+Game.mapRules.preview(n).effects.length+'개</small>':'')+

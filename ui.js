@@ -484,6 +484,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     const finalKey = ["finalMove","bladeFinalMove"].includes(equivalent) && workWeapon.finalTrial?.key;
     const strong = sparring && Swordcraft.heavy(workWeapon.work);
     const beforeHunt = state.hunt;
+    const beforeMap = action === "mapStep" ? state.mapHunt?.run : null;
     const beforeHuntHealth = state.hunt && {...state.hunt};
     if (action === "huntStart" && arg && typeof arg === "object") arg = { ...arg, combat:arg.combat || Game.exploration.combat, affixRules:1 };
     const destroyBefore = action === "forgeItemEnhance" ? Game.forgeItems.quote(state,arg.id)?.destroy : 0;
@@ -521,7 +522,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     }
     repeatHunting.stage(action, result, beforeHunt, arg);
     save();
-    if(result.ok && result.mapHits?.length) HuntingMapView.receiveHits(result.mapId,result.mapHits);
+    if(result.ok && result.mapHits?.length) HuntingMapView.receiveHits(result.mapId,result.mapHits,beforeMap);
     if(result.ok && result.mapPickups?.length) HuntingMapView.receiveLoot(result.mapPickups);
     HuntWatch.stageOutcome(beforeHuntHealth, action, result);
     if (repeatGuard) {

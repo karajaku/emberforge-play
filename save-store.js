@@ -124,6 +124,7 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.mapHunt?.version === 3) return 24;
     if (state?.mapHunt?.version === 2) return 23;
     if (state?.instantHuntLoot !== undefined) return 22;
     if (state?.mapHunt !== undefined) return 21;
@@ -318,9 +319,9 @@ const SaveStore = (() => {
   function validateMapHunt(data) {
     const m = data.mapHunt;
     const count = n => Number.isSafeInteger(n) && n >= 0;
-    if (m?.version > 2 || m?.run?.version > 2) throw fault("future");
-    if (!object(m) || ![1,2].includes(m.version) || !count(m.highest) || !count(m.tickets) ||
-        (m.version === 2 && !data.instantHuntLoot) ||
+    if (m?.version > 3 || m?.run?.version > 3) throw fault("future");
+    if (!object(m) || ![1,2,3].includes(m.version) || !count(m.highest) || !count(m.tickets) ||
+        (m.version >= 2 && !data.instantHuntLoot) ||
         (!m.highest && m.tickets) || !object(m.best) || !data.hunting || !data.monsterHunt)
       throw fault("corrupt");
     for (const [tier, ms] of Object.entries(m.best)) {
