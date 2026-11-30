@@ -1372,6 +1372,14 @@ const Game = (() => {
     };
     if (act === "affixReroll" || act === "affixChoose") return af.cardAction(s, act, arg, random);
     if (s.affixWallet?.pending) return fail("대장간에서 새길 카드를 먼저 선택하세요.");
+    if (act === "testGrantEmbers") {
+      const wallet = af.wallet(s);
+      if (wallet.counts.some(count => !Number.isSafeInteger(count + 10)) ||
+          !Number.isSafeInteger(wallet.revision + 1)) return fail("불씨 보유 한도에 도달했습니다.");
+      wallet.counts = wallet.counts.map(count => count + 10);
+      wallet.revision++;
+      return success("불씨 10종을 각각 10개 받았습니다.");
+    }
     if (expeditions.actions.includes(act)) {
       const result = expeditions.perform(s, act, arg, t, random, {
         rules:mapRules, rewards:mapRewards, snapshot:mapSnapshot, routeTask,

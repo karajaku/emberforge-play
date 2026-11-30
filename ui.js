@@ -368,7 +368,9 @@ function bindOutfitQuotes(container) {
   for (const button of container.querySelectorAll('[data-act^="outfit"]'))
     button.outfitQuote = outfitQuote(state, button.dataset.act, button.dataset.arg);
 }
+const emberTestMode = new URLSearchParams(location.search).get("test") === "embers";
 function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedSoul, expectedOutfit) {
+  if (action === "testGrantEmbers" && !emberTestMode) return;
   const emberLegacyId=EmberScene.visible && (["craftStart","craftMove","craftFinish","craftInherit"].includes(action) || action?.startsWith("final")) ? EmberScene.selectedId : "";
   const forgeItemAction = action?.startsWith("forgeItem");
   const forgeVersion = forgeItemAction && ForgeItemView.version;
@@ -1167,7 +1169,8 @@ function modalDataContent() {
     case "settings":
       return [
         "환경 설정",
-        row(
+        (emberTestMode ? row("불씨 테스트", "누를 때마다 현재 저장에 10종을 각각 지급합니다.",
+          btn("testGrantEmbers", "모든 불씨 +10")) : "") + row(
           "배경음",
           "장소와 상황에 따라 바뀌는 12곡",
           preferenceSwitch("music", "배경음"),
