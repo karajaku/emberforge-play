@@ -24,9 +24,10 @@ const MapExpedition = (() => {
     if (paid && !map.tickets) return fail("최고 단계를 완주해 다음 지도를 획득하세요.");
     if (w.free + w.purchased < 1) return fail("입장하려면 식량 1개가 필요합니다.");
     const id = w.id + "-" + arg.serial;
-    if (arg.finds !== undefined && arg.finds !== 1) return fail("발견 규칙을 확인하세요.");
+    if (arg.finds !== undefined && ![1,2].includes(arg.finds)) return fail("발견 규칙을 확인하세요.");
     if (arg.itemLevelRules !== undefined && arg.itemLevelRules !== 1) return fail("장비 획득 규칙을 확인하세요.");
-    const version = arg.finds === 1 ? deps.rules.discoveryVersion : deps.rules.currentVersion;
+    const version = arg.finds === 2 ? deps.rules.discoveryRewardVersion :
+      arg.finds === 1 ? deps.rules.discoveryVersion : deps.rules.currentVersion;
     const run = deps.rules.create(tier, deps.snapshot(s), Math.floor(random()*4294967296) >>> 0, id, version);
     const source = w.free ? "free" : "purchased";
     const ledger = w.exploration ?? deps.exploration.freshLedger();
@@ -94,12 +95,14 @@ const MapExpedition = (() => {
       const foodAvailable = run.event === "food" && deps.foodAvailable(s);
       next = deps.rules.choose(run,arg.choice,foodAvailable);
       if (next === run) return fail("이미 처리했거나 선택할 수 없는 발견입니다.");
-      if (run.version !== deps.rules.discoveryVersion && arg.choice === "take" && run.event === "food")
+      if (run.version < deps.rules.discoveryVersion && arg.choice === "take" && run.event === "food")
         next.foodPaid=foodAvailable;
-      if (run.version !== deps.rules.discoveryVersion && arg.choice === "take" && run.event === "chest")
+      if (run.version < deps.rules.discoveryVersion && arg.choice === "take" && run.event === "chest")
         next.chestGold=Math.max(1,Math.round(deps.bladePrizeGold(run.tier,t)*0.25));
       const gold = (next.chestGold ?? 0) - (run.chestGold ?? 0) + (next.supplyGold ?? 0) - (run.supplyGold ?? 0);
-      if (gold && !Number.isSafeInteger(s.gold+gold)) return fail("골드 보관 한도를 확인하세요.");
+      const mapGold = (next.delivery?.budget ?? 0) + (next.chestGold ?? 0) + (next.supplyGold ?? 0);
+      if (gold && (!Number.isSafeInteger(s.gold+gold) || !Number.isSafeInteger(mapGold)))
+        return fail("골드 보관 한도를 확인하세요.");
       if (next.foodPaid && !run.foodPaid) {
         s.hunting.exploration.found++;
         s.hunting.free++;

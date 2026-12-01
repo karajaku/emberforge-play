@@ -4,9 +4,9 @@ const HuntingMapView = (() => {
   let selectedResultId = '';
   let discoveryBusy = false;
   let openingDiscovery = null;
-  let discoveryClock = null, discoveryAnnouncement = null;
+  let discoveryClock = null, discoveryAnnouncement = null, discoveryTitleFocused = false;
   const discoveryWait = 7000;
-  const discoveryRead = 2000;
+  const discoveryRead = 6000;
   let oldBoxes = new Map();
   const grades = {normal:'일반',magic:'매직',rare:'희귀',unique:'유니크',boss:'보스'};
   const units = {ore:'광석',fiber:'섬유',shards:'파편',seals:'인장'};
@@ -89,6 +89,7 @@ const HuntingMapView = (() => {
     if(list)fieldBagScroll={top:list.scrollTop,left:list.scrollLeft};
     const focus=document.activeElement;
     fieldBagFocus=focus&&(dock?.contains(focus)||reader?.contains(focus))?focus:null;
+    discoveryTitleFocused=focus?.id==='hm-discovery-title';
   }
   function closeFieldBag(focus=false){
     fieldBagOpen=false;
@@ -1142,14 +1143,18 @@ const HuntingMapView = (() => {
   function discoveryScene(find,run,active) {
     const supply=find.kind==='food',results=find.selected!==null;
     const title=supply?'보급 발견':'상자 발견';
-    const titleNote=results?'하나를 획득했습니다':'하나 고르기';
-    const clock=active&&!results
-      ? '<label class="hm-discovery-clock"><span>자동 선택까지</span><progress data-discovery-progress aria-label="자동 선택까지 7초 진행" max="'+discoveryWait+'" value="0"></progress></label>'
-      : '<span class="hm-discovery-clock" aria-hidden="true"></span>';
+    const restricted=supply && results && find.options.every(option=>!option.food);
+    const clockLabel=results?'자동 재개까지':'자동 선택까지';
+    const duration=results?discoveryRead:discoveryWait;
+    const clock=active
+      ? '<label class="hm-discovery-clock"><span>'+clockLabel+'</span><progress data-discovery-progress aria-label="'+clockLabel+' '+(duration/1000)+'초 진행" max="'+duration+'" value="0"></progress></label>'
+      : '<span class="hm-discovery-clock">'+(results?'결과 확인 중':'')+'</span>';
     const opening=results && openingDiscovery?.id===run.id && openingDiscovery.kind===find.kind &&
       performance.now()<openingDiscovery.until && motionEnabled();
     const art=supply?'supply':results?'chest-open':'chest-closed';
     const object='<img class="hm-discovery-art" alt="" draggable="false" src="assets/hunt/exploration-'+art+'.png">';
+    const mostGold=results?Math.max(...find.options.map(option=>option.gold)):null;
+    const hasClearBest=results && find.options.filter(option=>option.gold===mostGold).length===1;
     const slots=discoveryPlaces.map((place,index)=>{
       if(!results){
         const label=place+' '+(supply?'보급':'상자')+' 고르기';
@@ -1157,18 +1162,19 @@ const HuntingMapView = (() => {
           '" aria-label="'+label+'"><span class="hm-discovery-object">'+object+'</span></button>';
       }
       const option=find.options[index],chosen=index===find.selected;
+      const best=hasClearBest && option.gold===mostGold;
       const gold=fmt(option.gold).split(',').map(html).join(',<wbr>');
       const details=supply?'<span>체력 +'+fmt(option.healed)+' <small>('+option.healPercent+'%)</small></span>'+
         (option.food?'<span>식량 +1</span>':''):'';
-      return '<div class="hm-discovery-slot" data-discovery-slot="'+index+'" data-selected="'+chosen+'">'+
+      return '<div class="hm-discovery-slot" data-discovery-slot="'+index+'" data-selected="'+chosen+'"'+(best?' data-best-reward':'')+'>'+
         '<span class="hm-discovery-object">'+object+(opening&&!supply?'<img class="hm-discovery-shutter" alt="" src="assets/hunt/exploration-chest-closed.png">':'')+'</span>'+
-        '<div class="hm-discovery-reward"'+(chosen?' id="hm-picked-reward"':'')+'><b>'+ (chosen?'획득':'미선택')+
-        '</b><span class="hm-discovery-tier">'+option.tier+'등급</span><strong>+'+gold+'&nbsp;G</strong>'+details+'</div></div>';
+        '<div class="hm-discovery-reward"'+(chosen?' id="hm-picked-reward"':'')+'><div class="hm-discovery-rank"><b>'+
+        (chosen?'획득':'미선택')+'</b><span class="hm-discovery-tier">'+
+        (best?'<i aria-hidden="true">◆</i>':'')+option.tier+'등급</span></div><strong>+'+gold+'&nbsp;G</strong>'+details+'</div></div>';
     }).join('');
-    const restricted=supply && results && find.options.every(option=>!option.food);
     return '<div class="hm-discovery" data-map-discovery="'+find.kind+'" data-revealed="'+results+'">'+
       '<header class="hm-discovery-heading"><h3 id="hm-discovery-title"'+(results?' tabindex="-1" aria-describedby="hm-picked-reward"':'')+'>'+title+'</h3>'+
-      '<p>'+titleNote+(restricted?' · 식량 한도':'')+'</p>'+clock+'</header>'+
+      '<p>'+(!results?'하나 고르기':restricted?'식량 한도':'')+'</p>'+clock+'</header>'+
       '<div class="hm-discovery-row" role="group" aria-labelledby="hm-discovery-title">'+slots+'</div></div>';
   }
   function view(s) {
@@ -1183,7 +1189,7 @@ const HuntingMapView = (() => {
     const scene=r ? find?discoveryScene(find,r,active):event?'<div class="hm-stage"><img alt="" src="assets/hunt/exploration-'+(event==='food'?'supply':'chest-closed')+'.png"><h3>'+(event==='food'?'보급 발견':'상자 발견')+'</h3><p>'+(event==='food'?'체력 +'+supply+(Game.mapFoodAvailable(s)?' · 식량 +1':''):fmt(Math.max(1,Math.round(Game.bladePrizeGold(n)*.25)))+' G')+'</p></div>':combat(s,r)
       : m.last?receipt(m.last,m):'<div class="hm-stage"><img alt="" src="assets/hunt/boss-elder.webp"><h3>이끼숲 초입</h3><p>중간보스 둘 · 최종보스 하나</p></div>';
     const overlay=panel==='select'?details(s,m):panel==='effects'?'<div class="hm-details"><h2>지도 효과</h2>'+preview(s,m,n)+btn('close','돌아가기')+'</div>':panel==='boss'?'<div class="hm-details"><h2>재도전할 우두머리</h2><p>일반 둘과 선택한 보스 · 식량 1</p>'+[45,50,55,60].map((rank,i)=>btn('boss-'+i,html(Game.trail.enemy(rank,Game.trail.region(rank).boss).name))).join('')+btn('close','닫기')+'</div>':panel==='retreat'?'<div class="hm-details"><h2>지도를 포기할까요?</h2><p>이번 지도와 완주 보상을 포기합니다. 이미 주운 전리품은 보관합니다.</p>'+btn('close','계속 도전',true)+btn('confirm-retreat','지도 포기')+'</div>':'';
-    const discoveryAction=find && (find.selected!==null?btn('continue','사냥 계속',true):
+    const discoveryAction=find && (find.selected!==null?(active?btn('pause','잠시 멈춤'):'')+btn('continue','사냥 계속',true):
       btn('pass','지나가기')+btn(active?'pause':'resume',active?'잠시 멈춤':'사냥 재개',true));
     const player=r||(receiptPlayer?.id===m.last?.id?receiptPlayer:null);
     const entry=n===1||n<=m.highest?'지도 없이':'지도 1장';
@@ -1200,6 +1206,7 @@ const HuntingMapView = (() => {
   function afterRender() {
     updateFieldBag();
     const scene=document.querySelector('.hunt-map');
+    if(discoveryTitleFocused)scene?.querySelector('#hm-discovery-title[tabindex]')?.focus({preventScroll:true});
     if(scene?.hasAttribute('data-discovery-mode') && !discoveryAnnouncement){
       discoveryAnnouncement=document.createElement('div');
       discoveryAnnouncement.className='hunt-pickup-slot';
@@ -1313,11 +1320,16 @@ const HuntingMapView = (() => {
         if(r)return;
         if(prefs.sound)GameSound.unlock();
         GameMusic.unlock();
-        await act('mapStart',{tier:selection(m),serial:state.hunting.serial+1,finds:1,itemLevelRules:1});
+        await act('mapStart',{tier:selection(m),serial:state.hunting.serial+1,finds:2,itemLevelRules:1});
         {const started=Game.mapStatus(state).run;if(started&&allowed()){play(started.id);render();}}
         return;
       case 'resume':if(r){if(prefs.sound)GameSound.unlock();play(r.id);render();}return;
-      case 'pause':pause();render();return;
+      case 'pause':{
+        const showingResult=Game.mapRules.discovery(r)?.selected != null;
+        pause();render();
+        if(showingResult && e.detail===0)document.querySelector('#hm-discovery-title')?.focus({preventScroll:true});
+        return;
+      }
       case 'confirm-retreat':if(r){panel='';pause();await act('mapRetreat',{id:r.id});}return;
       case 'discover':await settleDiscovery(r,Number(button.dataset.discoverySlot),e.detail===0);return;
       case 'continue':await settleDiscovery(r,'continue');return;
