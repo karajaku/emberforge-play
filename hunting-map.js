@@ -103,6 +103,47 @@ const HuntingMap = (() => {
     n=Math.imul(n^(n>>>13),0xc2b2ae35);
     return ((n^(n>>>16))>>>0)/4294967296;
   }
+  const discoveryVersion = 5;
+  const discoveryTable = Object.freeze([
+    [3000,12,  50, 1200], [2400,15, 100, 1600], [1700,18, 150, 2100],
+    [1100,21, 200, 2600], [ 700,25, 300, 3400], [ 500,30, 400, 4500],
+    [ 300,36, 500, 6000], [ 170,44, 700, 8000], [  90,55,1000,11000],
+    [  40,70,1500,16000],
+  ].map(([chance,healPercent,supplyBps,chestBps]) =>
+    Object.freeze({chance,healPercent,supplyBps,chestBps})));
+
+  function discoveryTiersAt(offset) {
+    // Each interval is shorter than the distance between the three points.
+    return [0,10000,20000].map(stride => {
+      let point = offset + stride;
+      return 1 + discoveryTable.findIndex(row => (point -= 3*row.chance) < 0);
+    });
+  }
+  function discoveryTiers(seed, kind) {
+    const encounter = kind === "food" ? 61 : 62;
+    const offset = Math.floor(randomAt(seed,encounter,31)*10000);
+    const tiers = discoveryTiersAt(offset);
+    // The shuffle gives each slot the same odds as picking any one of the points.
+    for (let i=2; i>0; i--) {
+      const j = Math.floor(randomAt(seed,encounter,32+i)*(i+1));
+      [tiers[i],tiers[j]] = [tiers[j],tiers[i]];
+    }
+    return tiers;
+  }
+  function discoveryPrize(run, kind, tier, hpBefore, foodPaid) {
+    const {healPercent,supplyBps,chestBps} = discoveryTable[tier-1];
+    const gold = Math.max(1,Math.round(run.delivery.budget*(kind==="food" ? supplyBps : chestBps)/10000));
+    if (kind==="chest") return {tier,gold};
+    const heal = Math.round(run.maxHp*healPercent/100*(has(run,"wither") ? .82 : 1));
+    return {tier,gold,healPercent,healed:Math.min(run.maxHp-hpBefore,heal),food:Number(foodPaid)};
+  }
+  function discovery(run) {
+    if (run?.version !== discoveryVersion || run.phase !== "event") return null;
+    const kind = run.event, selected = run.findChoices[kind];
+    if (!selected) return {kind,selected:null};
+    const options = discoveryTiers(run.seed,kind).map(tier => discoveryPrize(run,kind,tier,selected.hpBefore,run.foodPaid));
+    return {kind,selected:selected.index,options};
+  }
   function rollGear(tier,grade,probability,typeRoll) {
     const odds=preview(tier).odds[grade], p=probability*100;
     if (p>=odds.gear) return null;
@@ -163,7 +204,7 @@ const HuntingMap = (() => {
   }
   const currentVersion = 4;
   function create(tier,snapshot,seed,id,version=currentVersion) {
-    if (!int(version,1,currentVersion)||!validTier(tier)||!int(seed,0,uintMax)||!id||typeof id!=="string"||!obj(snapshot?.bladeCombat)||
+    if (!int(version,1,discoveryVersion)||!validTier(tier)||!int(seed,0,uintMax)||!id||typeof id!=="string"||!obj(snapshot?.bladeCombat)||
         !int(snapshot.hp,1)||!int(snapshot.intervalMs,100)) throw TypeError("Invalid map input");
     const hero=JSON.parse(JSON.stringify(snapshot));
     const maxHp=Math.max(1,Math.round(hero.hp*(count(tier)>=4?.94:1)));
@@ -171,6 +212,7 @@ const HuntingMap = (() => {
       nextPlayerAt:Math.round(hero.intervalMs/2),lastAttackAt:null,lastMove:null,momentum:1,counter:false,fortified:false,
       skillReady:{heavyStrike:0,counter:0},enemies:[],loot:[],supplies:0,chests:0,event:null,lastHit:null,hits:[]};
     if (version >= 4) run.pressure = balance.mapPressure(tier);
+    if (version === discoveryVersion) run.findChoices = {food:null,chest:null};
     fill(run);advanceFront(run);
     return run;
   }
@@ -249,6 +291,7 @@ const HuntingMap = (() => {
   function step(origin,ms) {
     if (!int(ms,0,1000)) throw RangeError("Invalid map clock step");
     if (!["combat","event"].includes(origin.phase) || !ms) return origin;
+    if (origin.version === discoveryVersion && origin.phase === "event") return origin;
     const run=copy(origin), end=run.elapsed+ms;
     while(run.phase==="combat") {
       const front=run.enemies.filter(e=>e.front);
@@ -261,24 +304,70 @@ const HuntingMap = (() => {
       run.elapsed=next;
       strike(run,ownAt<=incoming.nextAttack?target:incoming,ownAt<=incoming.nextAttack);
     }
-    if(run.phase==="combat"||run.phase==="event") run.elapsed=end;
+    if(run.phase==="combat"||(run.phase==="event" && run.version!==discoveryVersion)) run.elapsed=end;
     return run;
   }
-  function choose(origin,choice) {
-    if(origin.phase!=="event"||!["take","pass"].includes(choice)) return origin;
+  function continueFromEvent(run) {
+    run.phase="combat";run.event=null;
+    run.nextPlayerAt=Math.max(run.elapsed+150,run.nextPlayerAt);
+    fill(run);advanceFront(run);
+    return run;
+  }
+  function chooseDiscovery(origin, choice, foodPaid) {
+    const kind = origin.event, selected = origin.findChoices[kind];
+    if ((choice === "pass" && !selected) || (choice === "continue" && selected)) return continueFromEvent(copy(origin));
+    if (selected || !int(choice,0,2)) return origin;
+    const run = copy(origin);
+    const tier = discoveryTiers(run.seed,kind)[choice];
+    const reward = discoveryPrize(run,kind,tier,run.hp,foodPaid);
+    const receipt = {index:choice};
+    if (kind==="food") {
+      receipt.hpBefore=run.hp;
+      run.hp+=reward.healed;
+      run.foodPaid=foodPaid;
+      run.supplyGold=reward.gold;
+      run.supplies++;
+    } else {
+      run.chestGold=reward.gold;
+      run.chests++;
+    }
+    run.findChoices={...run.findChoices,[kind]:receipt};
+    return run;
+  }
+  function choose(origin,choice,foodPaid=false) {
+    if (origin.phase!=="event") return origin;
+    if (origin.version===discoveryVersion) return chooseDiscovery(origin,choice,foodPaid);
+    if (!["take","pass"].includes(choice)) return origin;
     const run=copy(origin);
     if(choice==="take" && run.event==="food"){
       run.supplies++;
       run.hp=Math.min(run.maxHp,run.hp+Math.round(run.maxHp*.18*(has(run,"wither")?.82:1)));
     }
     if(choice==="take" && run.event==="chest") run.chests++;
-    run.phase="combat";run.event=null;
-    run.nextPlayerAt=Math.max(run.elapsed+150,run.nextPlayerAt);
-    fill(run);advanceFront(run);
-    return run;
+    return continueFromEvent(run);
+  }
+  function validDiscovery(run) {
+    if (run.version!==discoveryVersion) return run.findChoices===undefined && run.supplyGold===undefined;
+    const choices = run.findChoices;
+    if (!obj(choices) || Object.keys(choices).length!==2 || !int(run.delivery?.budget,63)) return false;
+    for (const kind of ["food","chest"]) {
+      const food = kind==="food", selected = choices[kind], claimed = food ? run.supplies : run.chests;
+      const gold = food ? run.supplyGold : run.chestGold;
+      if (selected===null) {
+        if (claimed || gold!==undefined || (food && run.foodPaid!==undefined)) return false;
+        continue;
+      }
+      if (!obj(selected) || Object.keys(selected).length!==(food ? 2 : 1) || !int(selected.index,0,2) ||
+          !claimed || run.bossWins<(food ? 1 : 2) ||
+          (food && (!int(selected.hpBefore,1,run.maxHp) || typeof run.foodPaid!=="boolean"))) return false;
+      const tier = discoveryTiers(run.seed,kind)[selected.index];
+      const reward = discoveryPrize(run,kind,tier,selected.hpBefore,run.foodPaid);
+      if (gold!==reward.gold || (food && run.event==="food" && run.hp!==selected.hpBefore+reward.healed)) return false;
+    }
+    return true;
   }
   function validRun(r) {
-    if (!obj(r)||!int(r.version,1,currentVersion)||typeof r.id!=="string"||!r.id||r.id.length>200||!validTier(r.tier)||
+    if (!obj(r)||!int(r.version,1,discoveryVersion)||typeof r.id!=="string"||!r.id||r.id.length>200||!validTier(r.tier)||
         !int(r.seed,0,uintMax)||!int(r.rng,0,uintMax)||!int(r.elapsed,0,1e13)||
         !["combat","event","won","lost"].includes(r.phase)||!obj(r.hero?.bladeCombat)||!int(r.hero.intervalMs,100,60000)||
         !int(r.hero.hp,1)||!int(r.maxHp,1)||!int(r.hp,0,r.maxHp)||!int(r.kills,0,60)||!int(r.bossWins,0,3)||
@@ -312,6 +401,7 @@ const HuntingMap = (() => {
     if(r.phase==="event"){
       if(![1,2].includes(r.bossWins)||r.kills!==20*r.bossWins||r.event!==(r.bossWins===1?"food":"chest"))return false;
     }else if(r.event!==null)return false;
+    if (!validDiscovery(r)) return false;
     const formationRun=r.version>=2;
     if (r.version >= 4) {
       if (!obj(r.pressure) || ![r.pressure.hp, r.pressure.attack].every(n => Number.isFinite(n) && n >= 1 && n <= 2)) return false;
@@ -360,6 +450,7 @@ const HuntingMap = (() => {
       }
     return r.loot.length===cursor;
   }
-  return {currentVersion,create,preview,step,choose,validRun,rollGear,formation,weaponArea};
+  return {currentVersion,discoveryVersion,create,preview,step,choose,validRun,rollGear,formation,weaponArea,
+    discovery,discoveryTable,discoveryTiers,discoveryTiersAt};
 })();
 if(typeof module!=="undefined")module.exports=HuntingMap;

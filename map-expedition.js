@@ -24,7 +24,9 @@ const MapExpedition = (() => {
     if (paid && !map.tickets) return fail("최고 단계를 완주해 다음 지도를 획득하세요.");
     if (w.free + w.purchased < 1) return fail("입장하려면 식량 1개가 필요합니다.");
     const id = w.id + "-" + arg.serial;
-    const run = deps.rules.create(tier, deps.snapshot(s), Math.floor(random()*4294967296) >>> 0, id);
+    if (arg.finds !== undefined && arg.finds !== 1) return fail("발견 규칙을 확인하세요.");
+    const version = arg.finds === 1 ? deps.rules.discoveryVersion : deps.rules.currentVersion;
+    const run = deps.rules.create(tier, deps.snapshot(s), Math.floor(random()*4294967296) >>> 0, id, version);
     const source = w.free ? "free" : "purchased";
     const ledger = w.exploration ?? deps.exploration.freshLedger();
     if (!deps.exploration.validLedger(ledger) || ledger.consumed >= Number.MAX_SAFE_INTEGER)
@@ -67,6 +69,7 @@ const MapExpedition = (() => {
     const chestGold=run.chestGold ?? (run.chests ? undefined : 0);
     map.last = {id:run.id,tier:run.tier,won,retreated:retreat,elapsed:run.elapsed,kills:run.kills,
       ...(chestGold===undefined?{}:{chestGold}),
+      ...(run.supplyGold===undefined?{}:{supplyGold:run.supplyGold}),
       bossWins:run.bossWins,previousBest,...receipt,bagItems:bag.mapItems(run,clearPickups),
       ...(run.supplies && run.foodPaid===undefined ? {bagPartial:true} : {})};
     map.run = null;
@@ -81,24 +84,27 @@ const MapExpedition = (() => {
     if (act === "mapRetreat") {
       next = run;
     } else if (act === "mapEvent") {
-      if (run.phase !== "event" || arg.event !== run.event || !["take","pass"].includes(arg.choice))
+      if (run.phase !== "event" || arg.event !== run.event)
         return fail("이미 지나온 발견입니다.");
-      next = deps.rules.choose(run,arg.choice);
-      if (arg.choice === "take" && run.event === "food") {
-        next.foodPaid=deps.foodAvailable(s);
-        if (next.foodPaid) {
-          s.hunting.exploration.found++;
-          s.hunting.free++;
-          if (s.hunting.free === deps.foodCap) s.hunting.rechargeAt = null;
-        }
-      }
-      if (arg.choice === "take" && run.event === "chest") {
+      const foodAvailable = run.event === "food" && deps.foodAvailable(s);
+      next = deps.rules.choose(run,arg.choice,foodAvailable);
+      if (next === run) return fail("이미 처리했거나 선택할 수 없는 발견입니다.");
+      if (run.version !== deps.rules.discoveryVersion && arg.choice === "take" && run.event === "food")
+        next.foodPaid=foodAvailable;
+      if (run.version !== deps.rules.discoveryVersion && arg.choice === "take" && run.event === "chest")
         next.chestGold=Math.max(1,Math.round(deps.bladePrizeGold(run.tier,t)*0.25));
-        s.gold+=next.chestGold;
+      const gold = (next.chestGold ?? 0) - (run.chestGold ?? 0) + (next.supplyGold ?? 0) - (run.supplyGold ?? 0);
+      if (gold && !Number.isSafeInteger(s.gold+gold)) return fail("골드 보관 한도를 확인하세요.");
+      if (next.foodPaid && !run.foodPaid) {
+        s.hunting.exploration.found++;
+        s.hunting.free++;
+        if (s.hunting.free === deps.foodCap) s.hunting.rechargeAt = null;
       }
+      s.gold+=gold;
     } else {
       if (arg.elapsed !== run.elapsed || !positive(arg.ms) || arg.ms > 1000) return fail("지도 시간이 갱신되었습니다.");
       next = deps.rules.step(run,arg.ms);
+      if (next === run) return fail("발견을 마친 뒤 사냥을 이어가세요.");
     }
     // A running v3.0 save has deterministic rolls but no inventory receipts yet.
     // Catch it up only after validating the command, including immediate retreat.

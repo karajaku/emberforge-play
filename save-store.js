@@ -125,6 +125,7 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.mapHunt?.version === game.mapRules.discoveryVersion || state?.mapHunt?.last?.supplyGold !== undefined) return 27;
     if (state?.mapHunt?.version === 4) return 26;
     if (state?.lootDelivery !== undefined) return 25;
     if (state?.mapHunt?.version === 3) return 24;
@@ -322,7 +323,7 @@ const SaveStore = (() => {
   function validateMapHunt(data) {
     const m = data.mapHunt;
     const count = n => Number.isSafeInteger(n) && n >= 0;
-    if (m?.version > game.mapRules.currentVersion || m?.run?.version > game.mapRules.currentVersion) throw fault("future");
+    if (m?.version > game.mapRules.discoveryVersion || m?.run?.version > game.mapRules.discoveryVersion) throw fault("future");
     if (!object(m) || !Number.isInteger(m.version) || m.version < 1 || !count(m.highest) || !count(m.tickets) ||
         (m.version >= 2 && !data.instantHuntLoot) ||
         (m.version >= 4 && !data.lootDelivery) ||
@@ -347,9 +348,9 @@ const SaveStore = (() => {
           throw fault("corrupt");
       }
       if((data.lootDelivery || r.delivery !== undefined) && (!data.lootDelivery || !delivery.valid(r)))throw fault("corrupt");
+      if (!count((r.delivery?.paid ?? 0)+(r.supplyGold ?? 0)+(r.chestGold ?? 0))) throw fault("corrupt");
       if(r.foodPaid!==undefined && (typeof r.foodPaid!=="boolean" || r.supplies!==1))throw fault("corrupt");
-      if(r.chestGold!==undefined && (!count(r.chestGold) || Boolean(r.chestGold)!==Boolean(r.chests) ||
-          !count((r.delivery?.paid||0)+r.chestGold)))throw fault("corrupt");
+      if(r.chestGold!==undefined && (!count(r.chestGold) || Boolean(r.chestGold)!==Boolean(r.chests)))throw fault("corrupt");
       const build = r.hero?.bladeCombat;
       if (!build || !validEquipmentStats(build,true) || (build.affix && !validAffixCombat(build.affix)))
         throw fault("corrupt");
@@ -359,7 +360,9 @@ const SaveStore = (() => {
         l?.bagPartial!==undefined && (l.bagPartial!==true || !l.bagItems)) throw fault("corrupt");
     if (l !== null && (!object(l) || typeof l.id !== "string" || !count(l.tier) || !l.tier ||
         typeof l.won !== "boolean" || typeof l.retreated !== "boolean" || !count(l.elapsed) ||
-        !count(l.gold) || (l.chestGold!==undefined && (!count(l.chestGold) || !count(l.gold+l.chestGold) || (l.chestGold>0 && l.bossWins<2))) ||
+        !count(l.gold) || (l.supplyGold!==undefined && (!count(l.supplyGold) || l.supplyGold<1 || l.bossWins<1)) ||
+        (l.chestGold!==undefined && (!count(l.chestGold) || (l.chestGold>0 && l.bossWins<2))) ||
+        !count(l.gold+(l.supplyGold ?? 0)+(l.chestGold ?? 0)) ||
         !count(l.kills) || l.kills > 60 || !count(l.bossWins) || l.bossWins > 3 ||
         !Array.isArray(l.gear) || !l.gear.every(name => typeof name === "string") ||
         (l.won && (l.retreated || l.kills !== 60 || l.bossWins !== 3 || !m.best[l.tier])) ||

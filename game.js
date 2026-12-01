@@ -42,9 +42,9 @@ const Game = (() => {
       return {amount:0,partial:true};
     }
     const {run,last}=expeditions.status(s);
-    if (run) return {amount:(run.delivery?.paid||0)+(run.chestGold||0),partial:!!run.chests && run.chestGold===undefined};
+    if (run) return {amount:(run.delivery?.paid||0)+(run.supplyGold||0)+(run.chestGold||0),partial:!!run.chests && run.chestGold===undefined};
     if (!last) return null;
-    return {amount:last.gold+(last.chestGold||0),partial:last.bossWins>=2 && last.chestGold===undefined};
+    return {amount:last.gold+(last.supplyGold||0)+(last.chestGold||0),partial:last.bossWins>=2 && last.chestGold===undefined};
   }
   function mapSnapshot(s) {
     const item = af.battleWeapon(s);

@@ -842,6 +842,7 @@ function render() {
   const screen = el("screen");
   const huntButtonFocused = document.activeElement?.matches(".watch-start");
   const mapActionFocus = document.activeElement?.dataset.mapAction;
+  const mapDiscoverySlot = document.activeElement?.dataset.discoverySlot;
   document.body.append(el("noticeSlot"));
   screen.innerHTML = view;
   InventoryView.afterRender(state);
@@ -852,7 +853,10 @@ function render() {
     screen.querySelector('[data-'+attr+'="'+CSS.escape(towerFocusValue)+'"]:not(:disabled)')?.focus({preventScroll:true});
   }
   if (huntButtonFocused) screen.querySelector(".watch-start")?.focus({ preventScroll: true });
-  if(mapActionFocus) screen.querySelector('[data-map-action="'+CSS.escape(mapActionFocus)+'"]')?.focus({preventScroll:true});
+  if (mapActionFocus) {
+    const slot = mapDiscoverySlot === undefined ? "" : '[data-discovery-slot="'+CSS.escape(mapDiscoverySlot)+'"]';
+    screen.querySelector('[data-map-action="'+CSS.escape(mapActionFocus)+'"]'+slot)?.focus({preventScroll:true});
+  }
   HuntWatch.afterRender();
   HuntingMapView.afterRender();
   EmberView.afterRender();
@@ -1452,6 +1456,7 @@ function modalDataContent() {
 }
 function displayModal() {
   if (state?.affixWallet?.pending) modal = "affix:cards";
+  if (ready) HuntingMapView.refreshDiscoveryClock();
   if (EmberScene.isRoute(modal)) {
     el("shade").hidden=true;
     EmberScene.display(state,modal);
@@ -1565,6 +1570,7 @@ function closeModal(focus = true) {
   storyScene = null;
   battle = null;
   el("shade").hidden = true;
+  if (ready) HuntingMapView.refreshDiscoveryClock();
   clearLessonTarget(); // a located goal ends when its dialog closes; no leftover outline or description
   placeToast();
   document.body.style.overflow = "";

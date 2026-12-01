@@ -101,6 +101,69 @@ body[data-motion=off] .hunt-map * {animation:none}
 .hm-stage {display:grid;place-content:center;justify-items:center;gap:6px;position:absolute;inset:0}
 .hm-stage img {display:block;width:min(155px,38vw);height:min(140px,20vh);object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 4px 2px #16271faa)}
 .hm-stage h3 {margin:0;color:#ffe6a7;font-size:clamp(20px,6vw,28px)}
+/* The three finds are the controls. The revealed contents stay at their original
+   positions on the clearing, with no input surface behind the result. */
+.hm-discovery {
+  --find-art:112px;position:absolute;z-index:26;inset:clamp(15px,calc(57cqh - 80px),230px) 0 auto;
+  display:grid;justify-items:center;gap:5px;color:#fff3d5;
+  text-shadow:0 2px 2px #102216,1px 0 2px #101910,-1px 0 2px #101910,0 -1px 1px #101910;
+}
+.hm-discovery-heading {display:grid;justify-items:center;gap:2px}
+.hm-discovery-heading h3 {margin:0;color:#ffe6a7;font-size:clamp(19px,5.6vw,25px);line-height:1.13}
+.hm-discovery-heading h3:focus-visible {outline:2px solid #ffe594;outline-offset:3px}
+.hm-discovery-heading p {font-size:13px;line-height:1.2}
+.hm-discovery-clock {display:flex;align-items:center;gap:7px;min-height:14px;font-size:11px}
+.hm-discovery-clock progress {
+  width:83px;height:7px;margin:0;border:0;border-radius:4px;appearance:none;
+  background:#35291c;box-shadow:0 0 0 1px #bba477,0 1px 2px #102216;
+}
+.hm-discovery-clock progress::-webkit-progress-bar {background:#35291c;border-radius:4px}
+.hm-discovery-clock progress::-webkit-progress-value {background:#ffdc89;border-radius:4px}
+.hm-discovery-clock progress::-moz-progress-bar {background:#ffdc89;border-radius:4px}
+.hm-discovery-row {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:min(100%,366px)}
+.hm-discovery-slot {min-width:0;display:grid;align-content:start;justify-items:center}
+.hunt-map button.hm-discovery-pick {
+  width:100%;min-width:44px;min-height:var(--find-art);margin:0;padding:0;border:0;
+  border-radius:4px;background:none;box-shadow:none;touch-action:manipulation;
+}
+.hm-discovery-object {position:relative;isolation:isolate;display:grid;place-items:center;width:min(100%,var(--find-art));aspect-ratio:1}
+.hm-discovery-object::before {
+  content:"";position:absolute;z-index:-1;bottom:8%;left:10%;right:10%;height:13%;
+  background:radial-gradient(ellipse,#102216c9 15%,#1228195e 61%,transparent 72%);
+}
+.hm-discovery-art,.hm-discovery-shutter {display:block;width:100%;height:auto;image-rendering:pixelated;pointer-events:none}
+.hm-discovery-art {filter:drop-shadow(1px 2px 1px #142417) drop-shadow(0 0 3px #ffe58240)}
+.hm-discovery-pick:active .hm-discovery-art {transform:translateY(2px);filter:brightness(1.2) drop-shadow(1px 2px 1px #142417)}
+.hm-discovery-slot[data-selected=true] .hm-discovery-art {filter:drop-shadow(1px 2px 1px #142417) drop-shadow(0 0 6px #ffe88eb5)}
+.hm-discovery-slot[data-selected=false] .hm-discovery-art {filter:saturate(.68) drop-shadow(1px 2px 1px #142417)}
+.hm-discovery-shutter {position:absolute;inset:0;animation:hm-discovery-lid .38s steps(1,end) both}
+.hm-discovery-slot[data-selected=false] .hm-discovery-shutter {animation-delay:.12s}
+@keyframes hm-discovery-lid {0%,57%{opacity:1}58%,100%{opacity:0}}
+.hm-discovery-reward {
+  display:grid;justify-items:center;gap:1px;width:100%;margin-top:-3px;padding-inline:1px;box-sizing:border-box;
+  font-size:12px;line-height:1.14;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;
+}
+.hm-discovery-reward b {font-size:12px;font-weight:900;color:#e8dfca}
+.hm-discovery-reward strong {max-width:100%;color:#fff3d5;font-size:14px;line-height:1.12}
+.hm-discovery-reward small {font-size:10px;color:#fff3d5}
+.hm-discovery-reward .hm-discovery-tier {font-size:11px}
+.hm-discovery-slot[data-selected=true] .hm-discovery-reward :is(b,strong) {color:#ffe59b}
+.hunt-map[data-discovery-mode] .hm-actions {
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(132px,142px) minmax(0,1fr);gap:4px;min-height:55px;
+}
+.hunt-map[data-discovery-mode] .hm-actions .hm-primary {grid-column:2;grid-row:1}
+.hunt-map[data-discovery-mode] .hm-actions [data-map-action=pass] {
+  grid-column:1;grid-row:1;justify-self:end;padding-inline:5px;font-size:13px;
+}
+@media(max-width:350px), (max-height:640px) {
+  .hm-discovery {--find-art:84px}
+  .hm-discovery-row {gap:4px}
+  .hm-discovery-reward {font-size:11px}
+  .hm-discovery-reward strong {font-size:13px}
+}
+@media(max-height:640px) {
+  .hm-discovery {inset-block-start:clamp(12px,calc(57cqh - 115px),125px)}
+}
 .hm-details {z-index:27;position:absolute;inset:0;display:flex;flex-direction:column;gap:6px;padding:6px;overflow:auto;background:#16261bf2;color:#fff2cb}
 .hm-details select {color:#efe2b8;background:#2a382a;padding:4px}
 .hm-details ul {list-style:none;margin:0;padding:0;font-size:14px}
