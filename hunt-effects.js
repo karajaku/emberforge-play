@@ -43,6 +43,7 @@ const HuntEffects=(()=>{
     flights=[];hand=null;foeFlight=null;
     document.querySelectorAll('.fp-hurt[data-play]').forEach(n=>delete n.dataset.play);
     const arena=document.querySelector('.watch-arena');
+    MonsterMotion.reset(arena);
     if(arena)for(const side of sides)delete arena.dataset[side+'Phase'];
     document.querySelectorAll('.watch-actor').forEach(n=>{delete n.dataset.attackAt;delete n.dataset.attacking;});
     if(busy)GameSound.stop();
@@ -160,9 +161,12 @@ const HuntEffects=(()=>{
     if(frames)handDo(arena,'swing',frames,LUNGE,skip,cue);
   }
   function approachStart(arena,cue,skip){
-    const actor=actorOf(arena,'enemy'),ap=HuntFP.approach(arena,cue.event.check?.outcome==='miss');
+    const actor=actorOf(arena,'enemy'),ap=HuntFP.approach(arena);
     actor.style.transformOrigin=ap.origin;
-    const anim=animate(actor,ap.frames,{duration:LUNGE},skip);
+    const kind=arena.querySelector('.watch-fighter.enemy')?.dataset.fpKind || 'boar';
+    const anim=MonsterMotion.attack(actor,kind,{key:'forest-attack-'+cue.event.seq+'-'+cue.at,at:cue.event.at,age:skip,
+      contact:LEAD/LUNGE,boss:arena.fpRest.boss,tight:arena.fpRest.tight,miss:cue.event.check?.outcome==='miss'});
+    if(anim){animations.add(anim);anim.finished.then(()=>animations.delete(anim),()=>animations.delete(anim));}
     foeFlight={actor,anim,start:now()-skip,end:now()-skip+LUNGE};
     setTimeout(()=>{if(foeFlight?.anim===anim)actor.style.transformOrigin='';},LUNGE-skip+20);
     // An own swing already on its way lands on the enemy where the approach brings it at that contact.
@@ -245,7 +249,7 @@ const HuntEffects=(()=>{
     if(kind)sound(kind,0,true);
     trace?.push({seq:cue.event.seq,actor:side,at:cue.event.at,real:now(),task:pumps,frame,sound:kind,meet:!!cue.meet,text:cue.result.text});
     if(!motion||!arena.fpRest)return;
-    const foe=actorOf(arena,'enemy'),approaching=foeFlight&&foeFlight.end>now()&&foeFlight.anim?.playState==='running';
+    const foe=actorOf(arena,'enemy');
     if(target==='player'){
       // The enemy hit the player: the shield ring when guarded, otherwise the hit marker and a short shake of the weapon.
       if(guarded)ring(guardNode(arena),300);
@@ -255,19 +259,48 @@ const HuntEffects=(()=>{
     }
     // The own strike landed on the enemy (or did not): its burst, its shield, and its recoil.
     if(!kind){
-      if(damage)burst(foe,'slash',damage);
-      else if(outcome==='miss'&&!approaching&&!cue.event.defeated)animate(foe,[{transform:'none'},{transform:'translateX(10%)',offset:.3},{transform:'none'}],{duration:170});
+      if(damage && !cue.result.bleedOnly)burst(foe,'slash',damage);
+      const name=MonsterMotion.verdict({result:outcome,damage,bleedOnly:cue.result.bleedOnly});
+      if(name)monsterReact(arena,cue,name);
       return;
     }
     const ward=foe.querySelector('.watch-ward');
     if(guarded)ring(ward,300);
     const type=guarded?'guarded':side==='player'&&cue.event.move==='counter'?'counter':cue.special?'heavy':'slash';
     burst(foe,type+(outcome==='critical'?' d20-critical':''),damage);
-    // M1-c: inside its own approach the enemy only brightens, so the approach is not overwritten.
-    const bright=[1,held?1.25:1.9,1.3,1].map((v,i)=>({offset:[0,.15,.38,1][i],filter:'brightness('+v+')'}));
-    if(approaching||cue.event.defeated)animate(foe,bright,{duration:180});
-    else animate(foe,bright.map((k,i)=>({...k,transform:i===1||i===2?(held?'translateY(-2%) scale(.97)':cue.special?'translateY(-8%) scale(.88)':'translateY(-5%) scale(.92)'):'none'})),{duration:180});
+    // The inner picture receives the blow independently of its attack. A miss
+    // and a zero-damage hit never invent a recoil; old wounds only pulse.
+    if(cue.event.defeated!=='enemy'){
+      const name=MonsterMotion.verdict({result:outcome,damage,critical:cue.result.critical,bleedOnly:cue.result.bleedOnly});
+      if(name)monsterReact(arena,cue,name);
+    }
     if(cue.special&&!held)shake(arena);
+  }
+  function monsterReact(arena,cue,name){
+    const node=actorOf(arena,'enemy')?.querySelector('.fp-monster-reaction');
+    const kind=arena.querySelector('.watch-fighter.enemy')?.dataset.fpKind || 'boar';
+    const animation=MonsterMotion.reaction(node,name,{key:'forest-hit-'+cue.event.seq+'-'+cue.at,at:cue.event.at,
+      kind,boss:arena.fpRest?.boss});
+    if(animation){animations.add(animation);animation.finished.then(()=>animations.delete(animation),()=>animations.delete(animation));}
+  }
+  function monsterDeath(arena,time,eventAt){
+    const actor=actorOf(arena,'enemy'),picture=actor?.querySelector('img,canvas');
+    if(!actor || !picture || actor.dataset.monsterHidden)return;
+    const rect=picture.getBoundingClientRect(),box=arena.getBoundingClientRect();
+    const ghost=document.createElement('div'),art=picture.cloneNode(true);
+    ghost.dataset.monsterGhost='forest-'+time;ghost.dataset.monsterUnit='forest-enemy';ghost.dataset.monsterAt=eventAt;
+    ghost.dataset.monsterRole='reaction';ghost.setAttribute('aria-hidden','true');
+    ghost.style.cssText='left:'+(rect.left-box.left)+'px;top:'+(rect.top-box.top)+'px;width:'+rect.width+'px;height:'+rect.height+'px;transform-origin:50% 94%';
+    // cloneNode does not copy a canvas bitmap; copy only the already displayed
+    // frame. The detached picture cannot roll, attack or acquire a health bar.
+    if(picture.tagName==='CANVAS')art.getContext('2d').drawImage(picture,0,0);
+    for(const attr of ['data-sprite','data-frame','data-monster-key'])art.removeAttribute(attr);
+    ghost.append(art);temp(ghost,arena,MonsterMotion.duration.death);
+    const kind=arena.querySelector('.watch-fighter.enemy')?.dataset.fpKind || 'boar';
+    MonsterMotion.reaction(ghost,'death',{key:'forest-death-'+time,at:eventAt,kind,boss:arena.fpRest?.boss});
+    actor.dataset.monsterHidden='true';
+    actor.getAnimations().forEach(animation=>animation.cancel());
+    actor.querySelector('.fp-monster-reaction')?.getAnimations().forEach(animation=>animation.cancel());
   }
   // One attack event. cue: { event, result, at (real time of the contact), hp:{player,enemy} after it,
   //   meet, special (a skill or heavy move), charge (an enemy skill), flare:{key,name,icon}|null, apply() }.
@@ -280,13 +313,13 @@ const HuntEffects=(()=>{
   }
   // A fighter falls after the hit that ended it; the element stays for the rest of the encounter. A fallen enemy
   // stops its approach and the weapon is lowered out of sight; on a defeat the weapon drops out of the scene.
-  function fall(side,time){
+  function fall(side,time,eventAt=time){
+    if(side==='enemy')at(time,()=>{const arena=arenaNode();if(arena&&motionEnabled())monsterDeath(arena,time,eventAt);});
     at(time+260*SCALE,()=>{
       const arena=arenaNode();if(!arena)return;
       arena.dataset[side+'Phase']='down';
       if(side==='enemy'){
         if(foeFlight?.anim)foeFlight.anim.cancel();
-        animate(actorOf(arena,'enemy'),[{opacity:1,transform:'none'},{opacity:.65,transform:'translateY(8%) rotate(10deg)',offset:.45},{opacity:0,transform:'translateY(22%) rotate(22deg) scale(.8)'}],{duration:430*SCALE,fill:'forwards'});
         // Straight down and turned a little to the left: the head never reaches further right than at rest (H3).
         animate(actorOf(arena,'player'),[{transform:'none'},{transform:'translate(0,72%) rotate(-4deg)'}],{duration:260,easing:'ease-out',fill:'forwards'});
       }else animate(actorOf(arena,'player'),[{opacity:1,transform:'none'},{opacity:0,transform:'translate(0,80%) rotate(-8deg)'}],{duration:430*SCALE,easing:'ease-in',fill:'forwards'});

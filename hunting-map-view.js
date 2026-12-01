@@ -363,7 +363,7 @@ const HuntingMapView = (() => {
     signals.length=0;signalMapId=null;clearTimeout(signalTimer);
     document.querySelectorAll('[data-map-signals],.hm-attacker-cue,.hm-fx').forEach(el=>{el.replaceChildren();delete el.dataset.content;});
     const scene=document.querySelector('.hunt-map');
-    if(scene)showHandReaction(scene,null,0);
+    if(scene){showHandReaction(scene,null,0);MonsterMotion.reset(scene);}
   }
   function receiveHits(id,hits,beforeRun){
     const map=Game.mapStatus(state);
@@ -386,7 +386,10 @@ const HuntingMapView = (() => {
         const e=enemies?.find(e=>e.id===h.enemyId);
         const index=before?.enemies.findIndex(e=>e.id===h.enemyId) ?? -1;
         const pose=Number.isInteger(h.cell)?cellPose(h.cell,e?.grade==='boss'):slots[Math.max(0,index)] || slots[0];
-        signals.push({key,hit:h,start:contact-windup,contact,pose,kind:e?.kind,grade:e?.grade,sounded:false});
+        const combat=before?.hero.bladeCombat;
+        const bleedOnly=h.damage>0 && (h.result==='miss' || h.result==='guard' ||
+          (h.result==='blocked' && !(combat?.passesBlocks ?? combat?.blockedDamagePercent===40)));
+        signals.push({key,hit:h,start:contact-windup,contact,pose,kind:e?.kind,grade:e?.grade,bleedOnly,motionEpoch:MonsterMotion.epoch,sounded:false});
         if(e && h.side==='player'){e.hp=Math.max(0,e.hp-h.damage);lostUnit ||= h.defeated;}
       } while(i<hits.length && hits[i].at===at);
       if(before){
@@ -418,6 +421,23 @@ const HuntingMapView = (() => {
     if(!element || age>=lungeFor || element.dataset.mapMotion===cue.key)return;
     element.dataset.mapMotion=cue.key;
     element.style.animationDelay='-'+Math.floor(age)+'ms';element.classList.add(klass);
+  }
+  function monsterReaction(c){
+    const h=c.hit;
+    // A blocked swing can still tick old wounds. Its defender braces, but the
+    // small pulse must not turn that bleeding into an invented physical hit.
+    return MonsterMotion.verdict({result:h.result,damage:h.damage,critical:h.critical,bleedOnly:c.bleedOnly,defeated:h.defeated});
+  }
+  function monsterGhost(c,unit,age){
+    if(!c.ghost && unit){
+      const picture=unit.querySelector('.hm-pixels'),body=unit.querySelector('.hm-body');
+      if(picture && body)c.ghost={picture:picture.outerHTML,ratio:body.style.getPropertyValue('--body-ratio')};
+    }
+    if(!c.ghost || age<0 || age>=MonsterMotion.duration.death)return '';
+    const [x,y,w,h]=c.pose;
+    const pixels=c.ghost.picture;
+    return '<div class="hm-mob hm-monster-ghost" data-monster-ghost="'+html(c.key)+'" data-monster-unit="'+html(c.hit.enemyId)+'" data-monster-at="'+c.hit.at+'" data-monster-family="'+MonsterMotion.family(c.kind)+'" aria-hidden="true" style="--x:'+x+'%;--y:'+y+'%;--w:'+w+'%;--h:'+h+'%;--monster-age:-'+Math.floor(age)+'ms">'+
+      '<div class="hm-body" style="--body-ratio:'+c.ghost.ratio+'"><div class="hm-death-pose">'+pixels+'</div></div></div>';
   }
   // Tip and grip coordinates in the approved 384×512 foreground artwork.
   const tips={blade:[141,153],blade1:[141,144],blade2:[162,138],blade3:[141,147],
@@ -610,14 +630,23 @@ const HuntingMapView = (() => {
     for(let i=signals.length-1;i>=0;i--)if(now-signals[i].contact>=visibleFor)signals.splice(i,1);
     const m=Game.mapStatus(state);
     if(signalMapId && signalMapId!==(m.run?.id ?? m.last?.id)){clearHits();return;}
-    const incoming=[],outgoing=[],badges=new Map(),effects=[],boundary=frames.length?[frames[0].time-now]:[];
+    const incoming=[],outgoing=[],badges=new Map(),effects=[],ghosts=[],reactions=new Map(),boundary=frames.length?[frames[0].time-now]:[];
     const arena=scene.querySelector('.hm-scene'),W=arena?.clientWidth,H=arena?.clientHeight, motion=motionEnabled();
     let hand=null,ownSwing=false;
     for(const c of signals){
       const age=now-c.start, impactAge=now-c.contact;
       if(age<0){boundary.push(-age);continue;}
       const h=c.hit,enemy=h.side==='enemy',point=bodyPoint(c.pose,c.kind,W,H),unit=scene.querySelector('[data-unit="'+CSS.escape(String(h.enemyId))+'"]');
+      const moving=motion && c.motionEpoch===MonsterMotion.epoch;
       const skill=DiceCombat.enemySkills[h.skill]?.name || '공격';
+      if(moving && !enemy && h.defeated){
+        if(impactAge<0)monsterGhost(c,unit,impactAge);
+        else{
+          const ghost=monsterGhost(c,unit,impactAge);
+          if(ghost){ghosts.push(ghost);boundary.push(Math.min(24,MonsterMotion.duration.death-impactAge));}
+          if(unit)unit.dataset.monsterHidden='true';
+        }
+      }
       if(!enemy && impactAge>=0){
         // Once the pack advances, the previous occupant's numbers and particles
         // must not linger over its replacement, even when motion is reduced.
@@ -625,7 +654,7 @@ const HuntingMapView = (() => {
         if((h.defeated && !unit) || (cell && cell!==unit) || (unit?.hasAttribute('data-cell') && Number(unit.dataset.cell)!==h.cell))continue;
       }
       const pose=receiverPose(h);
-      if(motion && enemy && pose){
+      if(moving && enemy && pose){
         const blocking=h.result==='blocked',from=blocking?c.start:c.contact,duration=blocking?guardFor:hurtFor;
         const elapsed=now-from;
         if(elapsed>=0 && elapsed<duration){
@@ -633,8 +662,23 @@ const HuntingMapView = (() => {
           boundary.push(duration-elapsed);
         }
       }
-      if(motion && age<lungeFor){
-        if(enemy)restartPhase(unit?.querySelector('.hm-action-pose'),'hm-lunge',c,age);
+      if(moving && age<lungeFor){
+        if(enemy){
+          if(unit && !unit.hasAttribute('data-monster-hidden')){
+            const actor=unit.querySelector('.hm-action-pose');
+            actor.classList.add('hm-lunge');
+            MonsterMotion.attack(actor,c.kind,{key:c.key,at:h.at,age,contact:windupFor/lungeFor,boss:c.grade==='boss',miss:h.result==='miss'});
+            actor.dataset.monsterPhase=impactAge<0?'prepare':'recover';
+            const sprite=unit.querySelector('.hm-sheet img');
+            if(sprite && sprite.dataset.monsterKey!==c.key){
+              const animation=sprite.animate([{transform:'translateX(-50%)',offset:0},
+                {transform:'translateX(-62.5%)',offset:.25},{transform:'translateX(-75%)',offset:.5},
+                {transform:'translateX(-87.5%)',offset:.75},{transform:'translateX(-87.5%)',offset:1}],{duration:lungeFor,easing:'steps(1,end)',fill:'none'});
+              animation.currentTime=age;sprite.dataset.monsterKey=c.key;
+            }
+            boundary.push(Math.min(24,lungeFor-age));
+          }
+        }
         else if(!h.secondary){
           ownSwing=true;boundary.push(lungeFor-age);
           const weapon=scene.querySelector('.hm-weapon');
@@ -646,7 +690,7 @@ const HuntingMapView = (() => {
       }
       if(enemy && unit)badges.set(unit.dataset.unit,skill);
       if(impactAge<0){
-        if(motion && !h.secondary){
+        if(moving && !h.secondary){
           effects.push(strikeTrail(c,scene.querySelector('.hm-weapon'),impactAge,W,H,point));
           boundary.push(17);
         }
@@ -656,7 +700,16 @@ const HuntingMapView = (() => {
         c.sounded=true;
         if(prefs.sound && !h.secondary)GameSound.play(h.result==='blocked'?'block':'slash',0,true);
       }
-      if(motion && h.damage)restartPhase(enemy?scene.querySelector('.hm-player'):unit,'hm-foe-hit',c,impactAge);
+      if(moving && h.damage && enemy)restartPhase(scene.querySelector('.hm-player'),'hm-foe-hit',c,impactAge);
+      if(moving && !enemy && unit && !h.defeated){
+        const name=monsterReaction(c),duration=MonsterMotion.duration[name];
+        if(name && impactAge<duration){
+          const prior=reactions.get(unit);
+          if(!prior || c.contact>prior.c.contact || (c.contact===prior.c.contact &&
+            MonsterMotion.priority[name]>MonsterMotion.priority[prior.name]))reactions.set(unit,{c,name,age:impactAge});
+          boundary.push(Math.min(24,duration-impactAge));
+        }
+      }
       const label=resultLabel(h),critical=h.critical || h.result==='critical';
       if(enemy){
         incoming.push('<span data-attack-from="'+html(h.enemyId)+'" data-hit-at="'+h.at+'">'+html(h.enemyName)+' · '+html(skill)+' <b data-critical="'+critical+'">'+hitText(label)+'</b></span>');
@@ -667,9 +720,9 @@ const HuntingMapView = (() => {
       const life=motion?(enemy && h.result==='blocked'?235:markerFor):stillMarkerFor;
       if(pose && impactAge<life && scene.querySelector('.hm-pack')){
         const [x,y]=enemy?receiverPoint(h,W,H):point;
-        effects.push(h.result==='blocked'?ward(c,pose,x,y,impactAge,motion,W):receivedImpact(c,W,H,impactAge,motion,pose));
-        boundary.push(motion?Math.min(24,life-impactAge):life-impactAge);
-      }else if(!pose && motion && !enemy && impactAge<300 && h.result!=='miss' && h.damage){
+        effects.push(h.result==='blocked'?ward(c,pose,x,y,impactAge,moving,W):receivedImpact(c,W,H,impactAge,moving,pose));
+        boundary.push(moving?Math.min(24,life-impactAge):life-impactAge);
+      }else if(!pose && moving && !enemy && impactAge<300 && h.result!=='miss' && h.damage){
         const kind=scene.querySelector('.hm-weapon')?.dataset.kind;
         const row=kind==='mace'?4:kind==='axe'?1:0, frame=Math.min(7,2+Math.floor(impactAge/47));
         const attrs='data-fx-from="player" data-fx-unit="'+html(h.enemyId)+'" data-fx-kind="'+html(kind || '')+'" data-fx-small="'+!!h.secondary+'"';
@@ -678,6 +731,14 @@ const HuntingMapView = (() => {
         boundary.push(Math.min(24,300-impactAge));
       }
       boundary.push(visibleFor-impactAge);
+    }
+    for(const [unit,{c,name,age}] of reactions)MonsterMotion.reaction(unit.querySelector('.hm-react-pose'),name,
+      {key:c.key,at:c.hit.at,age,kind:c.kind,boss:c.grade==='boss',direction:c.pose[0]<50?-1:1});
+    let remains=scene.querySelector('.hm-monster-remains');
+    if(!remains && ghosts.length){remains=document.createElement('div');remains.className='hm-monster-remains';remains.setAttribute('aria-hidden','true');arena?.append(remains);}
+    if(remains){
+      const key=signals.filter(c=>motion && c.motionEpoch===MonsterMotion.epoch && c.hit.side==='player' && c.hit.defeated && now>=c.contact && now<c.contact+MonsterMotion.duration.death).map(c=>c.key).join('|');
+      if(remains.dataset.monsterContent!==key){remains.innerHTML=ghosts.join('');remains.dataset.monsterContent=key;}
     }
     showHandReaction(scene,ownSwing?null:hand,now);
     scene.querySelectorAll('.hm-attacker-cue').forEach(el=>{el.textContent=badges.get(el.closest('[data-unit]').dataset.unit)||'';});
@@ -756,7 +817,7 @@ const HuntingMapView = (() => {
     const health=e.hp>0 && e.hp<e.maxHp;
     const phase=Math.round((playing?performance.now():elapsed)+e.id*397);
     return '<div class="hm-body" style="--body-ratio:'+ratio+';--head:'+head*100+'%;--idle-phase:-'+phase+'ms">'+
-      '<div class="hm-action-pose"><div class="hm-idle-pose"><div class="hm-pixels'+(sheet?' hm-sheet':'')+'"><img alt="" draggable="false" src="'+src+'"></div></div></div>'+
+      '<div class="hm-action-pose" data-monster-role="attack"><div class="hm-react-pose" data-monster-role="reaction"><div class="hm-idle-pose"><div class="hm-pixels'+(sheet?' hm-sheet':'')+'"><img alt="" draggable="false" src="'+src+'"></div></div></div></div>'+
       (gradeMarks[e.grade]?'<i class="hm-grade-mark" aria-label="'+grades[e.grade]+'">'+gradeMarks[e.grade]+'</i>':'')+
       (health?'<span class="hm-mob-hp" role="meter" aria-label="'+html(e.name)+' 체력" aria-valuemin="0" aria-valuemax="'+e.maxHp+'" aria-valuenow="'+e.hp+'"><i style="width:'+100*e.hp/e.maxHp+'%"></i></span>':'')+
       '<small class="hm-attacker-cue"></small></div>';

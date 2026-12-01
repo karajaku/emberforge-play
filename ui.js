@@ -14,6 +14,7 @@ function syncMotion() {
   document.body.dataset.motionOverride = prefs.motionOverride ? "full" : "system";
   if (!motionEnabled()) {
     Impacts.clear(); Feedback.clear();
+    MonsterMotion.stop(document);
     for (const animation of document.getAnimations()) animation.cancel();
   }
 }
@@ -2085,7 +2086,7 @@ function animate(now) {
         } else if (equipment)
           index =
             delta >= 0 && delta < 480 ? 6 + Math.floor(delta / 80) : Math.floor(now / 160) % 6;
-        else if (id === "boar" && (actor ? delta : now - huntStart) < 360)
+        else if ((id === "boar" || id === "golem") && (actor ? delta : now - huntStart) < 360)
           index = 4 + (Math.floor((actor ? delta : now - huntStart) / 90) % 4);
         else if (
           id === "sentinel" &&

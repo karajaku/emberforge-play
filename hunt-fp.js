@@ -297,15 +297,10 @@ const HuntFP = (() => {
     const tx = innerWidth + toGuard * 1.05 - g.x, ty = a.bottom - a.height * .2 - g.y;
     return 'translate(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px) rotate(-66deg) scale(1.05)';
   }
-  // The enemy comes at the player: down and larger (a boss more); on the low scene in place from its feet (§9.2).
-  function approach(arena, miss) {
+  // Attack frames belong to MonsterMotion; only this scene's pivot is local.
+  function approach(arena) {
     const r = arena.fpRest;
-    const scale = r.tight ? 1.15 : r.boss ? 1.4 : 1.3;
-    const near = 'translateY(' + (r.tight ? 0 : 6) + '%) scale(' + scale + ')';
-    const pass = miss ? 'translate(14%,' + (r.tight ? 0 : 4) + '%) scale(' + Math.min(scale, 1.15) + ')' : near;
-    return {origin: r.tight ? '50% 100%' : '25% ' + Math.round(r.head * 100 + 4) + '%', frames: [{transform: 'none', easing: 'ease-in'},
-      {transform: 'translateY(-4%) scale(.94)', offset: .3, easing: 'cubic-bezier(.15,.8,.2,1)'},
-      {transform: pass, offset: .5}, {transform: pass, offset: .6, easing: 'ease-out'}, {transform: 'none'}]};
+    return {origin:r.tight?'50% 100%':'50% 94%'};
   }
   // Where the enemy's result stands: the middle of its picture, at body height (not on the forecast line), the same
   // calculation running, stopped or restored (M2).

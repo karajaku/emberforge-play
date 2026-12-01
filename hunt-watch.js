@@ -497,8 +497,8 @@ const HuntWatch=(()=>{
       // No roll is drawn (M2): the readout is the health meter and the skill or forecast line under it.
       // The enemy faces the weapon: only its picture is mirrored (CSS), never its plate, numbers or shield.
       return '<div class="watch-fighter '+side+'"'+(unknown?' data-unknown':'')+' data-grade="'+(enemy.grade || (elite?'boss':'normal'))+'" data-fp-kind="'+(elite?bossKind:asset)+'"'+(elite?' data-elite="true" data-boss="'+bossKind+'"':'')+'>'+readout+
-        '<div class="watch-actor'+(asset==='moth'?' airborne':'')+'"'+(current<=0?' data-defeated="true"':'')+'>'+
-        actor+'<div class="watch-ward" aria-hidden="true">'+icon('shield')+'</div></div></div>';
+        '<div class="watch-actor'+(asset==='moth'?' airborne':'')+'" data-monster-role="attack"'+(current<=0?' data-defeated="true"':'')+'>'+
+        '<div class="fp-monster-reaction" data-monster-role="reaction">'+actor+'</div><div class="watch-ward" aria-hidden="true">'+icon('shield')+'</div></div></div>';
     }
     const w = Game.huntingStatus(s), held = h || pending();
     const finished = !held && !validRank(nextRank());
@@ -668,7 +668,7 @@ const HuntWatch=(()=>{
         if (meter) updateHealthMeter(meter, 0, Number(meter.getAttribute('aria-valuenow')), motionEnabled());
         paint();
       });
-      if (event.defeated) HuntEffects.fall(event.defeated, target);
+      if (event.defeated) HuntEffects.fall(event.defeated, target,event.at);
       end = target;
     } else {
       const roll = (after || last).lastDice, hit = result.impact;

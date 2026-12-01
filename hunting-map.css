@@ -109,7 +109,7 @@ body:has(.watch-ground) #screen>[data-map-action="maps"] {position:absolute;inse
 .hm-pack {overflow:visible}
 .hm-mob {container-type:size}
 .hm-body {position:absolute;top:50%;left:50%;translate:-50% -50%;width:min(100cqw,calc(100cqh * var(--body-ratio)));aspect-ratio:var(--body-ratio)}
-.hm-action-pose,.hm-idle-pose,.hm-pixels {position:absolute;inset:0;transform-origin:50% 94%}
+.hm-action-pose,.hm-react-pose,.hm-idle-pose,.hm-pixels {position:absolute;inset:0;transform-origin:50% 94%}
 .hm-pixels {transform:scaleX(-1);filter:drop-shadow(1px 3px 1px #17281f99)}
 .hm-pixels img {display:block;width:100%;height:100%;transform:none;filter:none;object-fit:fill}
 .hm-sheet {overflow:hidden}
@@ -223,9 +223,17 @@ body[data-motion=on] .hunt-map[data-playing=true] .hm-weapon:not(.hm-swing):not(
 .hm-pack[data-recoil=critical-hurt] {--jolt:-7px}
 @keyframes hm-hit-view {0%,100%{transform:none} 18%,32%{transform:translateY(var(--jolt)) scale(.988)} 60%{transform:translateY(1px)}}
 
-.hm-mob .hm-lunge {animation:hm-enemy-strike .30s ease-out both}
-@keyframes hm-enemy-strike {
-  0% {transform:none} 23% {transform:translateY(-4%) scale(.94)} 45%,54% {transform:translateY(11%) scale(1.24)} 100% {transform:none}
+/* Attack and reaction own separate transforms; neither can erase the other. */
+.hm-action-pose[data-monster-action] .hm-idle-pose,.hm-react-pose[data-monster-pose] .hm-idle-pose {animation-play-state:paused!important}
+.hm-mob[data-monster-hidden=true] .hm-action-pose {visibility:hidden}
+.hm-monster-remains {position:absolute;inset:0;z-index:18;pointer-events:none;overflow:visible}
+.hm-monster-ghost {pointer-events:none;user-select:none}
+.hm-death-pose {position:absolute;inset:0;transform-origin:50% 94%;animation:hm-monster-fall 220ms linear both;animation-delay:var(--monster-age)}
+.hm-monster-ghost .hm-sheet img {animation:none!important;transform:translateX(-50%)}
+@keyframes hm-monster-fall {
+  0%{opacity:1;transform:none;filter:brightness(1.4)}
+  22%{opacity:.86;transform:translate(-3%,4%) rotate(-10deg) scale(1,.86)}
+  100%{opacity:0;transform:translate(-7%,15%) rotate(-27deg) scale(.93,.6);filter:brightness(.7)}
 }
 .hm-foe-hit {animation:hm-impact .20s ease-out both}
 @keyframes hm-impact {0%,17% {filter:brightness(1.65);translate:-4px -3px} 50% {filter:brightness(1.12);translate:-2px -1px} 100% {translate:0 0}}
@@ -282,7 +290,7 @@ body[data-motion=on] :is(.hm-incoming,.hm-outgoing) b {animation:hm-damage-rise 
 .hm-fx [data-fx-scratch] {scale:.75 1.25}
 .hm-fx [data-fx-small=true] {width:clamp(37px,15cqw,66px)}
 .hm-fx [data-fx-kind=dagger][data-fx-from=player] {scale:.7 1.1}
-body[data-motion=off] .hunt-map :is(.hm-idle-pose,.hm-sheet img,.hm-action-pose,.hm-weapon,.hm-mob) {animation:none}
+body[data-motion=off] .hunt-map :is(.hm-idle-pose,.hm-sheet img,.hm-action-pose,.hm-react-pose,.hm-weapon,.hm-mob) {animation:none}
 
 /* Names sit alongside a boss's fan of equipment, leaving the lower band for
    small materials. No receipt panel or delayed page of names is inserted. */
