@@ -8,153 +8,262 @@ const HuntingMapView = (() => {
   const html = value => escapeHtml(String(value ?? ''));
   const time = ms => { const sec = Math.floor((ms || 0)/1000); return Math.floor(sec/60)+'분 '+String(sec%60).padStart(2,'0')+'초'; };
   const btn = (key, label, primary = false, disabled = false) => '<button data-map-action="'+key+'"'+(primary?' class="hm-primary"':'')+(disabled?' disabled':'')+'>'+label+'</button>';
-  // These receipts exist only in this tab, after the save succeeds. The durable
-  // inventory never depends on reaching an animation's final frame.
-  const pickups = [], drops = [], seenDrops = new Set();
-  let pickupTimer, receiptSerial=0, lootContext=null;
-  const dropFor=180, restFor=350, flyFor=350, lifetime=1600;
-  const pickupSlot = () => '<div class="hunt-pickup-slot" data-hunt-pickups role="status" aria-live="polite" aria-atomic="true"></div>';
-  const outfitKinds = new Set(['helm','shoulder','armor','legs','gloves','neck','ring','cloak']);
-  const materials = {ore:'gem',fiber:'trees',shards:'sparkles',seal:'crown',ascensionSeal:'crown',proof:'crown',spirit:'shield',smith:'hammer',god:'star',charm:'shield'};
+  // Ephemeral scene receipts: inventory has already been committed. Keeping the
+  // source in root coordinates prevents the victory layout moving the ground.
+  const drops=[],seenDrops=new Set();
+  let pickupTimer,receiptSerial=0,lootContext=null,receiptPlayer=null;
+  const dropFor=240,flyAt=520,pickupAt=880,lifetime=2100;
+  const pickupSlot=()=>'<div class="hunt-pickup-slot" data-hunt-pickups role="status" aria-live="polite" aria-atomic="true"></div>';
+  const outfitKinds=new Set(['helm','shoulder','armor','legs','gloves','neck','ring','cloak']);
+  const materialCells={ore:[3,0],fiber:[0,3],shards:[3,0],seal:[1,1],seals:[1,1],ascensionSeal:[3,3],proof:[3,3],spirit:[2,1],smith:[0,2],god:[3,3],charm:[2,1]};
   const lootGrades={normal:'일반',common:'보통',magic:'매직',rare:'희귀',unique:'유니크',exotic:'최희귀'};
-  const itemKey=item=>[item.type,item.icon,item.n,item.name,item.rarity].join('/');
+  const important=item=>['gear','weapon','armor','outfit','ember'].includes(item.type);
+  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   function pickupLabel(item){
     if(item.type==='gold')return '+'+fmt(item.count)+' G';
     const grade=(['gear','weapon','armor','outfit'].includes(item.type)?{normal:'일반',magic:'매직',rare:'레어',unique:'유니크'}[item.rarity]:lootGrades[item.rarity]) || item.rarity || '';
-    return (grade && !item.name.startsWith(grade+' · ')?grade+' · ':'')+item.name+' ×'+fmt(item.count||1);
+    return (grade&&!item.name.startsWith(grade+' · ')?grade+' · ':'')+item.name+' ×'+fmt(item.count||1);
   }
-  function pickupArt(item) {
+  function atlas(x,y,extra=''){
+    return '<i class="hunt-loot-atlas '+extra+'" aria-hidden="true" style="background-position:'+x*100/3+'% '+y*100/3+'%"></i>';
+  }
+  function pickupArt(item){
     const key=item.icon||item.type;
-    if(item.type==='gold')return '<i class="hunt-loot-coin" aria-hidden="true"></i>';
-    if(item.type==='ember') return EmberView.art(item.n,26);
-    if(item.type==='outfit' && outfitKinds.has(item.kind)) return OutfitView.art(item.kind);
-    if(item.type==='gear' && outfitKinds.has(key)) return OutfitView.art(key);
+    if(item.type==='gold')return atlas(0,1,'hunt-loot-coin');
+    if(item.type==='ember')return EmberView.art(item.n,26);
+    if(item.type==='outfit'&&outfitKinds.has(item.kind))return OutfitView.art(item.kind);
+    if(item.type==='gear'&&outfitKinds.has(key))return OutfitView.art(key);
     const weapon=String(key).match(/^(?:assets\/hunt\/fp-)?(blade(?:[123]|-(?:axe|mace|dagger|sword))?|cuirass)(?:\.webp)?$/);
     const sprite=weapon?weapon[1].replace('blade-sword','blade'):item.type==='armor'?'cuirass':item.type==='weapon'?'blade':null;
     if(sprite)return '<span class="gear-portrait" aria-hidden="true" style="background-image:url(assets/'+sprite+'-sheet.png)"></span>';
-    if(materials[key])return icon(materials[key]);
-    return controlArt('bag');
+    const cell=materialCells[key]||materialCells[item.type];
+    return cell?atlas(...cell):atlas(2,0);
   }
   function dropSound(group,phase){
     if(!prefs.sound)return;
     const items=group.flatMap(d=>d.items);
-    const kind=phase==='drop'?'loot-drop':items.some(i=>i.type==='ember')?'loot-ember':
-      items.some(i=>['gear','weapon','armor','outfit'].includes(i.type))?'loot-gear':'loot-gold';
+    const kind=phase==='drop'?'loot-drop':items.some(i=>i.type==='ember')?'loot-ember':items.some(important)?'loot-gear':'loot-gold';
     GameSound.play(kind,0,true);
   }
   function lootPoint(d,arena){
     const W=arena.clientWidth,H=arena.clientHeight;
-    if(d.legacy){
-      return [W*.65,H*.70];
-    }
-    const [x,y,w,h]=d.pose,[ratio]=bodies[d.kind] || bodies.tree;
+    if(d.legacy)return [W*.65,H*.67];
+    const [x,y,w,h]=d.pose,[ratio]=bodies[d.kind]||bodies.tree;
     const height=Math.min(W*w/100/ratio,H*h/100);
     return [W*x/100,Math.min(H-18,H*(1-y/100-h/200)+height*.44)];
+  }
+  function rootPoint(point,arena,root){
+    const a=arena.getBoundingClientRect(),r=root.getBoundingClientRect();
+    return [point[0]+r.left-a.left,point[1]+r.top-a.top];
+  }
+  function prepareDrop(d,arena,root){
+    if(d.layout)return;
+    const a=arena.getBoundingClientRect(),r=root.getBoundingClientRect();
+    const player=root.querySelector('.player>.watch-readout')?.getBoundingClientRect();
+    const W=d.legacy?arena.clientWidth*.72:arena.clientWidth;
+    let H=d.legacy&&player?Math.min(arena.clientHeight,player.top-a.top-88):arena.clientHeight;
+    const source=lootPoint(d,arena),offset=[a.left-r.left,a.top-r.top];
+    const map=Game.mapStatus(state);
+    d.finale=(!d.legacy&&map.last?.id===d.mapId&&map.last.won)||d.legacy&&d.items.length>=6;
+    if(d.finale)H-=22;
+    d.origin=[source[0]+offset[0],source[1]+offset[1]];
+    const majors=d.items.map((item,i)=>important(item)?i:-1).filter(i=>i>=0);
+    const minors=d.items.map((item,i)=>!important(item)?i:-1).filter(i=>i>=0);
+    d.layout=d.items.map((item,i)=>{
+      let x,y,size,noteWidth,caption=null,number=0;
+      if(d.finale){
+        if(important(item)){
+          const n=majors.indexOf(i),rows=Math.ceil(majors.length/2),column=n%2;
+          const captionBack=H-clamp(H*.26,82,100);
+          const back=H<330?H-58:captionBack,front=H-(H<330?36:48);
+          const depth=Math.floor(n/3),columns=Math.min(3,majors.length-depth*3);
+          // Actual bodies lie on the visible clearing. Captions above them are
+          // only text; they no longer double as an airborne inventory rack.
+          size=clamp(H*.115,38,58)*(depth?1.08:.96);
+          x=W*(n%3+.5)/Math.max(1,columns)+(n%2?3:-3);
+          y=(depth?front:back)+(n%3===1?4:0);
+          noteWidth=(W-12)/2-8;
+          const rowHeight=Math.min(52,Math.max(24,(captionBack-size/2-76)/Math.max(1,rows)));
+          caption=[6+column*(W-12)/2+offset[0],65+Math.floor(n/2)*rowHeight+rowHeight/2+offset[1]];
+          number=n+1;
+        }else{
+          const n=minors.indexOf(i),space=(W-28)/Math.max(1,minors.length);
+          x=14+space*(n+.5);y=H-12;size=20;noteWidth=Math.max(32,space-2);
+        }
+      }else{
+        const space=d.items.length>2?46:52,extent=(d.items.length-1)*space/2;
+        const center=clamp(d.legacy?W*.32:source[0],extent+35,W-extent-35);
+        x=center+(i-(d.items.length-1)/2)*space;
+        size=item.type==='ember'?48:important(item)?62:item.type==='gold'?34:30;
+        y=Math.min(H-size/2-9,source[1]+(i%2?-7:0));noteWidth=important(item)?Math.min(150,W*.31):78;
+      }
+      const floor=[x+offset[0],y+offset[1]];
+      const angle=((Number(d.enemyId)||7)*17+i*47)%43-21;
+      return {floor,size,noteWidth,angle,index:i,caption,number};
+    });
+  }
+  function lootReceiverPoint(arena,root){
+    const a=arena.getBoundingClientRect();
+    const player=root.querySelector('.hm-player,.player>.watch-readout');
+    const p=player?.getBoundingClientRect();
+    if(p&&root.matches('.watch-ground'))return [p.left-a.left+p.width*.55,p.top-a.top-62];
+    const x=p?clamp(p.right-a.left+56,42,a.width-36):a.width*.38;
+    const y=p?p.top-a.top+13:a.height-7;
+    return [x,y];
   }
   function paintDrops(now){
     const arena=document.querySelector('.hm-scene,.watch-arena[data-fp]');
     if(!arena)return;
+    const root=arena.closest('.hunt-map,.watch-ground');
     let host=arena.querySelector('[data-loot-drops]');
-    if(!host){host=document.createElement('div');host.className='hunt-loot-drops';host.dataset.lootDrops='';host.setAttribute('aria-hidden','true');arena.append(host);}
-    const motion=motionEnabled(),W=arena.clientWidth,H=arena.clientHeight,rows=[];
-    const audible=new Map();
+    if(!host){host=document.createElement('div');host.className='hunt-loot-drops';host.dataset.lootDrops='';arena.append(host);}
+    const motion=motionEnabled(),W=arena.clientWidth,H=arena.clientHeight;
+    const receiver=lootReceiverPoint(arena,root),objects=[],notes=[],materialCaptions=[],receivedNotes=[],shadows=[],audible=new Map();
+    let receiving=false,visible=false,finale=false,receiveAge=Infinity;
     for(const d of drops){
       const age=now-d.at;
-      if(age<0 || age>dropFor+restFor+flyFor)continue;
-      for(const phase of ['drop','pickup']){
-        const due=phase==='drop'?0:dropFor+restFor+flyFor;
-        if(age>=due && !d[phase+'Sounded']){
-          d[phase+'Sounded']=true;
-          const key=phase+':'+Math.round(d.at/50);
-          if(!audible.has(key))audible.set(key,{phase,group:[]});
-          audible.get(key).group.push(d);
-        }
+      if(age<0||age>=lifetime)continue;
+      prepareDrop(d,arena,root);visible=true;finale||=d.finale;
+      const origin=rootPoint(d.origin,arena,root);
+      receiving||=age>=pickupAt&&age<pickupAt+240;
+      if(age>=pickupAt&&age<pickupAt+240)receiveAge=Math.min(receiveAge,age-pickupAt);
+      if(age<pickupAt&&!d.dropSounded){
+        d.dropSounded=true;
+        const key=Math.round(d.at/50);
+        if(!audible.has(key))audible.set(key,[]);
+        audible.get(key).push(d);
       }
-      const [x,y]=lootPoint(d,arena),phase=age<dropFor?'drop':age<dropFor+restFor?'rest':'fly';
-      const t=Math.max(0,Math.min(1,(age-dropFor-restFor)/flyFor));
-      const collect=t*t,fall=Math.min(1,age/dropFor);
+      const materialNotes=[];
       d.items.forEach((item,i)=>{
-        const spread=(i-(d.items.length-1)/2)*Math.min(28,(W-40)/Math.max(1,d.items.length-1));
-        const sx=Math.max(18,Math.min(W-18,x+spread)),sy=motion?y-Math.sin(fall*Math.PI)*21:y;
-        const px=motion?sx+(W*.28-sx)*collect:sx,py=motion?sy+(H-3-sy)*collect:sy;
-        const scale=motion?1-collect*.65:1,opacity=motion?1-Math.max(0,(t-.72)/.28):1;
-        rows.push('<span class="hunt-loot-piece" data-drop-unit="'+html(d.enemyId)+'" data-drop-item="'+html(item.type)+'" data-drop-at="'+d.at+'" data-phase="'+(motion?phase:'still')+'" data-rarity="'+html(item.rarity)+'" style="left:'+px.toFixed(1)+'px;top:'+py.toFixed(1)+'px;transform:translate(-50%,-50%) scale('+scale.toFixed(3)+');opacity:'+opacity.toFixed(2)+'">'+pickupArt(item)+(item.type==='gold'?'<b>+'+fmt(item.count)+' G</b>':'')+'</span>');
+        const layout=d.layout[i],land=rootPoint(layout.floor,arena,root),major=important(item);
+        const phase=age<dropFor?'scatter':age<flyAt?'rest':age<pickupAt?'fly':'received';
+        if(age<pickupAt){
+          const fall=clamp(age/dropFor,0,1),travel=clamp((age-flyAt)/(pickupAt-flyAt),0,1);
+          const flight=clamp(travel/.94,0,1),approach=1-Math.pow(1-flight,3),arc=(major?49:32)+(i%3)*8;
+          let x=origin[0]+(land[0]-origin[0])*fall;
+          let y=origin[1]-28+(land[1]-origin[1]+28)*fall-4*arc*fall*(1-fall);
+          let scale=.65+.35*fall,angle=layout.angle+(1-fall)*(i%2?100:-95);
+          if(age>=dropFor){x=land[0];y=land[1];scale=1;angle=layout.angle;}
+          if(age>=flyAt){
+            x=land[0]+(receiver[0]-land[0])*approach;
+            y=land[1]+(receiver[1]-land[1])*flight*flight-Math.sin(flight*Math.PI)*(major?55:32);
+            const growing=1+.72*Math.sin(travel*Math.PI/2),tuck=clamp((travel-.84)/.16,0,1);
+            scale=growing+(1.14-growing)*tuck;
+            angle=layout.angle*(1-approach);
+          }
+          if(!motion){x=land[0];y=land[1];scale=1;angle=layout.angle;}
+          const shadow=motion?1-travel:1;
+          shadows.push('<i class="hunt-loot-shadow" style="left:'+land[0]+'px;top:'+(land[1]+layout.size*.30)+'px;width:'+layout.size*.8+'px;opacity:'+shadow*.46+'"></i>');
+          objects.push('<span class="hunt-loot-piece" data-drop-unit="'+html(d.enemyId)+'" data-drop-item="'+html(item.type)+'" data-drop-at="'+d.at+'" data-phase="'+(motion?phase:'still')+'" data-rarity="'+html(item.rarity)+'" data-origin-x="'+origin[0]+'" data-origin-y="'+origin[1]+'" data-land-x="'+land[0]+'" data-land-y="'+land[1]+'" style="--loot-size:'+layout.size+'px;left:'+x.toFixed(2)+'px;top:'+y.toFixed(2)+'px;transform:translate(-50%,-50%) scale('+scale.toFixed(3)+') rotate('+angle.toFixed(2)+'deg)">'+pickupArt(item)+(layout.number?'<b class="hunt-loot-number">'+layout.number+'</b>':'')+'</span>');
+        }
+        if((motion?age>=dropFor:age>=0)||item.type==='gold'){
+          const received=age>=pickupAt;
+          if(d.finale&&!major){
+            materialNotes.push('<span class="hunt-loot-note hunt-loot-material-note" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(d.enemyId)+'" data-received="'+received+'" data-rarity="'+html(item.rarity)+'" aria-label="'+html(pickupLabel(item)+' 획득')+'">'+html(item.type==='gold'?pickupLabel(item):item.name+' ×'+fmt(item.count||1))+'</span>');
+            return;
+          }
+          const inline=d.finale&&major,below=false;
+          const caption=layout.caption?rootPoint(layout.caption,arena,root):null;
+          const x=inline?caption[0]:clamp(land[0],layout.noteWidth/2+3,W-layout.noteWidth/2-3);
+          let y=inline?caption[1]:land[1]-layout.size/2-(d.finale?4:major?24:8);
+          if(received&&!d.finale){receivedNotes.push({item,unit:d.enemyId});return;}
+          notes.push('<span class="hunt-loot-note'+(major?' hunt-loot-important':'')+'" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(d.enemyId)+'" data-received="'+received+'" data-rarity="'+html(item.rarity)+'" data-below="'+below+'" data-inline="'+inline+'" aria-label="'+html(pickupLabel(item)+' 획득')+'" style="left:'+x+'px;top:'+y+'px;width:'+layout.noteWidth+'px">'+(layout.number?'<strong>'+layout.number+' · </strong>':'')+html(!major&&item.type!=='gold'?item.name+' ×'+fmt(item.count||1):pickupLabel(item))+'</span>');
+        }
       });
-    }
-    for(const {group,phase} of audible.values())dropSound(group,phase);
-    host.innerHTML=rows.join('');
-  }
-  function paintPickups() {
-    clearTimeout(pickupTimer);
-    const now=performance.now();
-    if(document.hidden || storageError || current()!=='forest' || phonePage()!=='hunt'){
-      clearPickups();return;
-    }
-    if(lootContext){
-      const map=Game.mapStatus(state),id=lootContext.legacy?(state.hunt?.id || state.lastHunt?.id):(map.run?.id || map.last?.id);
-      if(id!==lootContext.id){clearPickups();return;}
-    }
-    // Trigger collection sounds at the arrival boundary before discarding the visual.
-    const arrivals=drops.filter(d=>!d.pickupSounded && now>=d.at+dropFor+restFor+flyFor);
-    const groups=new Map();
-    for(const d of arrivals){d.pickupSounded=true;const k=Math.round(d.at/50);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(d);}
-    for(const group of groups.values())dropSound(group,'pickup');
-    for(let i=drops.length-1;i>=0;i--)if(now>drops[i].at+dropFor+restFor+flyFor)drops.splice(i,1);
-    for(let i=pickups.length-1;i>=0;i--)if(pickups[i].until<=now)pickups.splice(i,1);
-    const slot=document.querySelector('[data-hunt-pickups]');
-    if(slot){
-      const recent=pickups.filter(p=>p.at<=now).slice(0,2);
-      const key=recent.map(p=>p.id+':'+p.item.count).join('/');
-      if(key!==slot.dataset.sequence){
-        slot.dataset.sequence=key;
-        slot.innerHTML=recent.map(({item})=>'<span class="hunt-pickup" data-pickup="'+html(item.type)+'" data-rarity="'+html(item.rarity)+'" aria-label="'+html(pickupLabel(item)+' 획득')+'"><i aria-hidden="true">'+pickupArt(item)+'</i><span>'+html(pickupLabel(item))+'</span></span>').join('');
-      }
-    }
-    paintDrops(now);
-    const times=[...pickups.flatMap(p=>[p.at,p.until]),...drops.flatMap(d=>[d.at,d.at+dropFor+restFor+flyFor])].filter(t=>t>now);
-    if(drops.some(d=>d.at<=now) && motionEnabled())times.push(now+24);
-    if(times.length)pickupTimer=setTimeout(paintPickups,Math.max(1,Math.min(...times)-now+1));
-  }
-  function receiveLoot(items,receipts) {
-    if(document.hidden || storageError || current()!=='forest' || phonePage()!=='hunt')return;
-    const now=performance.now();
-    const legacyContext=!Array.isArray(receipts),map=Game.mapStatus(state);
-    const id=legacyContext?(state.hunt?.id || state.lastHunt?.id):(map.run?.id || map.last?.id);
-    if(lootContext && (lootContext.id!==id || lootContext.legacy!==legacyContext))clearPickups();
-    lootContext={id,legacy:legacyContext};
-    const incoming=Array.isArray(receipts)?receipts:[{mapId:'legacy-'+ ++receiptSerial,enemyId:'legacy',legacy:true,items:items||[]}];
-    const accepted=[];
-    for(const receipt of incoming){
-      const key=[receipt.mapId,receipt.enemyId,receipt.at].join(':');
-      if(seenDrops.has(key) || !receipt.items?.some(item=>item.count>0))continue;
-      seenDrops.add(key);if(seenDrops.size>4096)seenDrops.delete(seenDrops.values().next().value);
-      const cue=signals.find(c=>c.hit.side==='player' && c.hit.defeated && c.hit.enemyId===receipt.enemyId && c.hit.at===receipt.at);
-      const pose=cue?.pose || (Number.isInteger(receipt.cell)?cellPose(receipt.cell,receipt.grade==='boss'):slots[0]);
-      const at=receipt.legacy?now:Math.max(now,cue?.contact || signals.at(-1)?.contact || now);
-      const d={...receipt,pose,at,items:receipt.items.filter(item=>item.count>0)};
-      drops.push(d);accepted.push(d);
+      if(materialNotes.length)materialCaptions.push('<div class="hunt-loot-material-caption" data-drop-unit="'+html(d.enemyId)+'" style="left:5px;top:80px;width:'+(d.legacy?W*.72-10:W-10)+'px">'+materialNotes.join('')+'</div>');
     }
     const grouped=new Map();
-    for(const d of accepted)for(const item of d.items){
-      const key=itemKey(item),prior=grouped.get(key);
-      if(prior){prior.item.count+=item.count;prior.ready=Math.max(prior.ready,d.at+dropFor);}
-      else grouped.set(key,{item:{...item},ready:d.at+dropFor});
+    for(const row of receivedNotes){
+      const key=[row.item.type,row.item.rarity,row.item.name].join('/'),prior=grouped.get(key);
+      if(prior)prior.item.count+=row.item.count;else grouped.set(key,{...row,item:{...row.item}});
     }
-    const ordered=[...grouped.values()].sort((a,b)=>(a.item.type==='gold')-(b.item.type==='gold'));
-    // Two text rows take turns without a '+more' truncation. Identical pending
-    // resources merge, while every distinct item keeps its full name and grade.
-    for(const row of ordered){
-      const pending=pickups.find(p=>p.at>now && p.at>=row.ready && itemKey(p.item)===itemKey(row.item));
-      if(pending){pending.item.count+=row.item.count;continue;}
-      let at=row.ready;
-      while(pickups.filter(p=>p.at<=at&&p.until>at).length>=2)at=Math.min(...pickups.filter(p=>p.until>at).map(p=>p.until));
-      pickups.push({id:++receiptSerial,item:row.item,at,until:at+lifetime});
+    const recent=[...grouped.values()].sort((a,b)=>Number(important(b.item))-Number(important(a.item)));
+    recent.forEach(({item,unit},i)=>notes.push('<span class="hunt-loot-note hunt-loot-receipt" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(unit)+'" data-received="true" data-rarity="'+html(item.rarity)+'" aria-label="'+html(pickupLabel(item)+' 획득')+'" style="left:'+W*.73+'px;top:'+(H-7-(recent.length-1-i)*32)+'px;width:'+W*.51+'px"><em>획득 </em>'+html(pickupLabel(item))+'</span>'));
+    root.dataset.lootFinale=String(finale);
+    const pulse=receiving&&motion?' hunt-loot-receiving':'';
+    host.innerHTML='<div class="hunt-loot-ground" aria-hidden="true">'+shadows.join('')+'</div><div class="hunt-loot-objects" aria-hidden="true">'+objects.join('')+'</div><div class="hunt-loot-notes" data-loot-notes>'+notes.join('')+materialCaptions.join('')+'</div>'+
+      (visible?'<div class="hunt-loot-receiver'+pulse+'" data-loot-receiver data-received="'+receiving+'" aria-label="내 전리품 가방" style="left:'+receiver[0]+'px;top:'+receiver[1]+'px;--receive-scale:'+(receiving&&motion?1+Math.sin(receiveAge/240*Math.PI)*.2:1)+'">'+atlas(2,0)+'<b>'+(receiving?'획득':'')+'</b></div>':'');
+    settleLootNotes(host,root);
+    for(const group of audible.values())dropSound(group,'drop');
+  }
+  // Caption rows use the actual font metrics, not guessed line counts. Keep
+  // the nearest free place to each object and give combat text priority.
+  function settleLootNotes(host,root){
+    const labels=[...host.querySelectorAll('.hunt-loot-note:not(.hunt-loot-material-note)')];
+    const final=root.dataset.lootFinale==='true';
+    const scene=host.getBoundingClientRect(),placed=[];
+    const obstacles=[...root.querySelectorAll('.hm-target,[data-hit-at],.hm-player,.hm-footer button,.watch-readout,.watch-start,.watch-home-actions>button,.watch-recent-loot,.watch-defeat')].map(el=>el.getBoundingClientRect());
+    const overlaps=(a,b)=>Math.min(a.right,b.right)>Math.max(a.left,b.left)+1&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+1;
+    labels.sort((a,b)=>Number(important({type:b.dataset.pickup}))-Number(important({type:a.dataset.pickup})));
+    for(const label of labels){
+      const initial=parseFloat(label.style.top),offsets=final?[0]:[0,-18,-36,-54,18,36,-72];
+      let best=initial,bestScore=Infinity;
+      for(const offset of offsets){
+        label.style.top=initial+offset+'px';
+        const rect=label.getBoundingClientRect();
+        const score=placed.filter(p=>overlaps(rect,p)).length*100+obstacles.filter(p=>overlaps(rect,p)).length*30+
+          (rect.top<scene.top+8||rect.bottom>scene.bottom?200:0)+Math.abs(offset)/100;
+        if(score<bestScore){bestScore=score;best=initial+offset;}
+        if(score===0)break;
+      }
+      label.style.top=best+'px';placed.push(label.getBoundingClientRect());
+    }
+    for(const caption of host.querySelectorAll('.hunt-loot-material-caption')){
+      const own=labels.filter(label=>label.dataset.dropUnit===caption.dataset.dropUnit&&label.dataset.inline==='true');
+      const bottom=own.length?Math.max(...own.map(label=>label.getBoundingClientRect().bottom))-scene.top:75;
+      caption.style.top=bottom+6+'px';
+    }
+  }
+  function paintPickups(){
+    clearTimeout(pickupTimer);
+    const now=performance.now();
+    if(document.hidden||storageError||current()!=='forest'||phonePage()!=='hunt'){clearPickups();return;}
+    if(lootContext){
+      const map=Game.mapStatus(state),id=lootContext.legacy?(state.hunt?.id||state.lastHunt?.id):(map.run?.id||map.last?.id);
+      if(id!==lootContext.id){clearPickups();return;}
+    }
+    const groups=new Map();
+    for(const d of drops)if(!d.pickupSounded&&now>=d.at+pickupAt){
+      d.pickupSounded=true;const key=Math.round(d.at/50);
+      if(!groups.has(key))groups.set(key,[]);groups.get(key).push(d);
+    }
+    for(const group of groups.values())dropSound(group,'pickup');
+    const hadDrops=drops.length>0;
+    for(let i=drops.length-1;i>=0;i--)if(now>=drops[i].at+lifetime)drops.splice(i,1);
+    if(hadDrops&&!drops.length&&receiptPlayer&&!Game.mapStatus(state).run){receiptPlayer=null;render();return;}
+    const live=drops.filter(d=>now>=d.at);
+    const slot=document.querySelector('[data-hunt-pickups]');
+    if(slot){const text=live.flatMap(d=>d.items.map(pickupLabel)).join(' · ');if(slot.textContent!==text)slot.textContent=text;}
+    paintDrops(now);
+    const times=drops.flatMap(d=>[d.at,d.at+dropFor,d.at+flyAt,d.at+pickupAt-4,d.at+pickupAt,d.at+pickupAt+240,d.at+lifetime]).filter(t=>t>now);
+    if(drops.some(d=>now>=d.at&&now<d.at+pickupAt+240)&&motionEnabled())times.push(now+24);
+    if(times.length)pickupTimer=setTimeout(paintPickups,Math.max(1,Math.min(...times)-now+1));
+  }
+  function receiveLoot(items,receipts){
+    if(document.hidden||storageError||current()!=='forest'||phonePage()!=='hunt')return;
+    const now=performance.now(),legacyContext=!Array.isArray(receipts),map=Game.mapStatus(state);
+    const id=legacyContext?(state.hunt?.id||state.lastHunt?.id):(map.run?.id||map.last?.id);
+    if(lootContext&&(lootContext.id!==id||lootContext.legacy!==legacyContext))clearPickups();
+    lootContext={id,legacy:legacyContext};
+    const incoming=Array.isArray(receipts)?receipts:[{mapId:'legacy-'+ ++receiptSerial,enemyId:'legacy',legacy:true,items:items||[]}];
+    const arena=document.querySelector('.hm-scene,.watch-arena[data-fp]'),root=arena?.closest('.hunt-map,.watch-ground');
+    for(const receipt of incoming){
+      const key=[receipt.mapId,receipt.enemyId,receipt.at].join(':');
+      if(seenDrops.has(key)||!receipt.items?.some(item=>item.count>0))continue;
+      seenDrops.add(key);if(seenDrops.size>4096)seenDrops.delete(seenDrops.values().next().value);
+      const cue=signals.find(c=>c.hit.side==='player'&&c.hit.defeated&&c.hit.enemyId===receipt.enemyId&&c.hit.at===receipt.at);
+      const pose=cue?.pose||(Number.isInteger(receipt.cell)?cellPose(receipt.cell,receipt.grade==='boss'):slots[0]);
+      const at=receipt.legacy?now:Math.max(now,cue?.contact||signals.at(-1)?.contact||now);
+      const drop={...receipt,pose,at,items:receipt.items.filter(item=>item.count>0)};
+      if(arena&&root)prepareDrop(drop,arena,root);
+      drops.push(drop);
     }
     paintPickups();
   }
   function clearPickups(){
-    clearTimeout(pickupTimer);pickups.length=0;drops.length=0;lootContext=null;
-    document.querySelectorAll('[data-hunt-pickups],[data-loot-drops]').forEach(el=>{el.replaceChildren();delete el.dataset.sequence;});
+    clearTimeout(pickupTimer);drops.length=0;lootContext=null;receiptPlayer=null;
+    document.querySelectorAll('[data-hunt-pickups],[data-loot-drops]').forEach(el=>el.replaceChildren());
+    document.querySelectorAll('[data-loot-finale]').forEach(el=>delete el.dataset.lootFinale);
   }
   // Signals live only in this tab. The save commits the entire batch first; a repaint
   // can then restore the remainder of a lunge without replaying its sound or starting a new hit.
@@ -200,6 +309,7 @@ const HuntingMapView = (() => {
         // normal group already has that state in the committed result.
         const ending=i===hits.length;
         const settled=ending && map.run?map.run:Game.mapRules.step(before,at-before.elapsed);
+        receiptPlayer={id,hp:settled.hp,maxHp:settled.maxHp};
         if(windup || lostUnit){
           const frozen={...before,elapsed:at,hp:settled.hp,kills:settled.kills,bossWins:settled.bossWins,enemies};
           frames.push({time:contact,run:frozen});
@@ -609,10 +719,11 @@ const HuntingMapView = (() => {
       : m.last?receipt(m.last,m):'<div class="hm-stage"><img alt="" src="assets/hunt/boss-elder.webp"><h3>이끼숲 초입</h3><p>중간보스 둘 · 최종보스 하나</p></div>';
     const overlay=panel==='select'?details(s,m):panel==='loot'&&m.last?loot(m.last):panel==='effects'?'<div class="hm-details"><h2>지도 효과</h2>'+preview(s,m,n)+btn('close','돌아가기')+'</div>':panel==='boss'?'<div class="hm-details"><h2>재도전할 우두머리</h2><p>일반 둘과 선택한 보스 · 식량 1</p>'+[45,50,55,60].map((rank,i)=>btn('boss-'+i,html(Game.trail.enemy(rank,Game.trail.region(rank).boss).name))).join('')+btn('close','닫기')+'</div>':panel==='retreat'?'<div class="hm-details"><h2>지도를 포기할까요?</h2><p>이번 지도와 완주 보상을 포기합니다. 이미 주운 전리품은 보관합니다.</p>'+btn('close','계속 도전',true)+btn('confirm-retreat','지도 포기')+'</div>':'';
     const active=r && playing && liveId===r.id;
+    const player=r||(receiptPlayer?.id===m.last?.id?receiptPlayer:null);
     const entry=n===1||n<=m.highest?'지도 없이':'지도 1장';
     return '<section class="hunt-map" data-playing="'+!!active+'"><header class="hm-heading"><h2>'+n+'단계 · 땅의 이끼숲</h2><small>'+(r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+'</small></header>'+
       '<div class="hm-tools">'+btn(r?'effects':'select',r?'지도 효과':'지도 선택')+(r?btn('retreat','지도 포기'):Game.blades.state(s).cleared>=60?btn('legacy','우두머리 재도전'):'')+'</div>'+
-      '<div class="hm-scene">'+scene+'</div><div class="hm-status-line"><div class="hm-incoming" data-map-signals="player"></div>'+(r?'<div class="hm-player">내 체력 '+Math.ceil(r.hp)+' / '+Math.ceil(r.maxHp)+meter(r.hp,r.maxHp)+'<small>'+html(({heavy:'일격',counter:'반격',wound:'파열'})[r.hero.skill] || '공격')+' · '+Math.max(0,Math.ceil(((r.skillReady[r.hero.skill==='counter'?'counter':'heavyStrike']||r.nextPlayerAt)-r.elapsed)/1000))+'초 뒤</small></div>':'')+
+      '<div class="hm-scene">'+scene+'</div><div class="hm-status-line"><div class="hm-incoming" data-map-signals="player"></div>'+(player?'<div class="hm-player">내 체력 '+Math.ceil(player.hp)+' / '+Math.ceil(player.maxHp)+meter(player.hp,player.maxHp)+'<small>'+(r?html(({heavy:'일격',counter:'반격',wound:'파열'})[r.hero.skill]||'공격')+' · '+Math.max(0,Math.ceil(((r.skillReady[r.hero.skill==='counter'?'counter':'heavyStrike']||r.nextPlayerAt)-r.elapsed)/1000))+'초 뒤':'전리품 획득')+'</small></div>':'')+
       pickupSlot()+'</div><footer class="hm-footer">'+(!r?'<small>'+entry+' · 식량 1 · 효과 '+Game.mapRules.preview(n).effects.length+'개</small>':'')+
       '<div class="hm-actions">'+(!event?go('forest/field',icon('hand-coins')+'배치 수익','hm-side'):'')+(r?(event&&active?btn('pass','지나가기')+btn('take',event==='food'?'보급 받기':'상자 열기',true):btn(active?'pause':'resume',active?'잠시 멈춤':'사냥 재개',true)):
         btn('start',controlArt('hunt')+n+'단계 입장',true))+(!event?go('world/map',controlArt('compass')+'모험 지도','hm-side'):'')+'</div></footer>'+overlay+'</section>';
