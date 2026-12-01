@@ -53,25 +53,48 @@ body:has(.watch-ground) #screen>[data-map-action="maps"] {position:absolute;inse
 .hm-status-line .hm-player {flex:0 0 min(42%,170px)}
 .hunt-pickup-slot {position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
 .hunt-loot-drops {position:absolute;inset:0;z-index:25;pointer-events:none;user-select:none;overflow:visible}
-.hunt-loot-ground,.hunt-loot-objects,.hunt-loot-notes {position:absolute;inset:0;pointer-events:none}
+.hunt-loot-ground,.hunt-loot-effects,.hunt-loot-objects,.hunt-loot-notes {position:absolute;inset:0;pointer-events:none}
 .hunt-loot-ground {z-index:0}
-.hunt-loot-objects {z-index:1}
-.hunt-loot-notes {z-index:2}
+.hunt-loot-effects {z-index:1}
+.hunt-loot-objects {z-index:2}
+.hunt-loot-notes {z-index:3}
 .hunt-loot-shadow {position:absolute;height:8px;border-radius:50%;background:radial-gradient(ellipse,#0b1714c9,transparent 72%);translate:-50% -50%;pointer-events:none}
 .hunt-loot-piece {position:absolute;display:grid;place-items:center;width:var(--loot-size);height:var(--loot-size);transform-origin:center;filter:drop-shadow(1px 3px 1px #122016);will-change:transform,left,top;pointer-events:none}
 .hunt-loot-piece :is(.gear-portrait,.outfit-art,.ember-art,.control-art,.hunt-loot-atlas,img) {display:block;width:100%!important;height:100%!important;--ember-size:100%!important;object-fit:contain;image-rendering:pixelated;scale:1}
 .hunt-loot-atlas {display:block;width:100%;height:100%;background-image:url("assets/hud/items.webp");background-size:400% 400%;background-repeat:no-repeat;image-rendering:pixelated}
-.hunt-loot-piece[data-rarity=magic] {filter:drop-shadow(1px 2px 1px #142019) drop-shadow(0 0 3px #488fd4)}
-.hunt-loot-piece[data-rarity=rare] {filter:drop-shadow(1px 2px 1px #142019) drop-shadow(0 0 3px #d99823)}
+.hunt-loot-piece[data-loot-family=gear][data-loot-rank="1"] {filter:drop-shadow(1px 2px 1px #142019) drop-shadow(0 0 2px #488fd4)}
+.hunt-loot-piece[data-loot-family=gear][data-loot-rank="2"] {filter:drop-shadow(1px 2px 1px #142019) drop-shadow(0 0 4px #d99823)}
+.hunt-loot-piece[data-loot-family=gear][data-loot-rank="3"] {filter:drop-shadow(1px 2px 1px #142019) drop-shadow(0 0 5px #ffb784) drop-shadow(0 0 1px #fff3d2)}
+.hunt-loot-metal-sheen {position:absolute;inset:0;filter:brightness(2.8) saturate(.3);mask-image:linear-gradient(115deg,transparent 35%,#fff 44%,#fff 49%,transparent 57%);mask-size:230% 100%;mask-position:var(--sheen-position) 0;pointer-events:none}
+/* The authored item remains the material. These bounded optical accents have
+   their own silhouette and timing, rather than repainting every item a rarity color. */
+.hunt-loot-fx {position:absolute;translate:-50% -50%;color:var(--loot-light);pointer-events:none;isolation:isolate}
+.hunt-loot-fx>i {position:absolute;left:50%;top:50%;pointer-events:none}
+.hunt-loot-metal-ring {width:100%;height:100%;border:2px solid currentColor;border-radius:50%;box-shadow:0 0 7px currentColor,inset 0 0 3px currentColor}
+.hunt-loot-fx[data-loot-effect=metal-crown] .hunt-loot-metal-ring {border:3px double currentColor;box-shadow:0 0 9px currentColor,inset 0 0 5px #fff1bf}
+.hunt-loot-metal-facet {width:5px;height:var(--facet-length);background:linear-gradient(90deg,var(--loot-light),#fff7de 45%,var(--loot-light));clip-path:polygon(50% 0,100% 42%,70% 65%,50% 100%,25% 65%,0 42%);transform:translate(-50%,-50%) rotate(var(--facet-angle)) translateY(calc(-1 * var(--facet-distance)));filter:drop-shadow(0 0 2px currentColor)}
+.hunt-loot-fx[data-loot-effect=metal-crown] .hunt-loot-metal-facet {width:8px}
+.hunt-loot-metal-spark {width:100%;height:100%;background:url("assets/impacts.png") no-repeat;background-size:800% 600%;image-rendering:pixelated;filter:drop-shadow(0 0 2px var(--loot-light))}
+.hunt-loot-fx[data-loot-effect=metal-glint] .hunt-loot-metal-spark {filter:brightness(1.4) saturate(.2) drop-shadow(0 0 2px #b9eaff)}
+.hunt-loot-ember-heart {width:90%;height:90%;border-radius:50%;background:radial-gradient(ellipse,#fff4c9 0 4%,var(--loot-light) 12%,transparent 65%);filter:blur(1px)}
+.hunt-loot-ember-petal {width:var(--petal-size);height:calc(var(--petal-size) * 1.6);background:radial-gradient(ellipse at 50% 72%,#fff1c1 0 6%,var(--loot-light) 16%,transparent 68%);clip-path:polygon(50% 0,72% 26%,68% 45%,100% 64%,80% 89%,50% 100%,15% 85%,0 60%,34% 45%);transform:translate(-50%,-50%) rotate(var(--petal-angle)) translateY(calc(-1 * var(--petal-distance)));filter:drop-shadow(0 0 2px currentColor)}
+.hunt-loot-fx[data-loot-effect=ember-core] .hunt-loot-ember-petal {background:var(--loot-light);width:3px;height:5px;filter:none}
+.hunt-loot-ember-tail {width:38%;height:110%;transform-origin:50% 30%;background:linear-gradient(180deg,var(--loot-light),transparent 80%);clip-path:polygon(35% 0,100% 8%,65% 40%,75% 60%,30% 100%,38% 58%,0 38%);filter:blur(1px)}
+.hunt-loot-fx[data-loot-stage=receipt] {z-index:5}
+.hunt-loot-fx[data-loot-stage=receipt][data-loot-effect=metal-crown] .hunt-loot-metal-facet {height:14px}
+.hunt-loot-fx[data-loot-reduced=true] {filter:none}
 .hunt-loot-note {position:absolute;translate:-50% -100%;margin:0;text-align:center;font:800 12px/1.17 system-ui,sans-serif;overflow-wrap:anywhere;color:#fff0ce;text-shadow:0 1px 2px #09160b,1px 1px 2px #09160b,-1px -1px 2px #09160b;pointer-events:none}
 .hunt-loot-note[data-below=true] {translate:-50% 0}
 .hunt-loot-note[data-pickup=gold] {font-weight:900;color:#ffe18b;white-space:nowrap}
 .hunt-loot-note[data-pickup=material],.hunt-loot-note[data-pickup=ore] {font-size:10px}
-.hunt-loot-note[data-rarity=magic] {color:#b8e3ff}
-.hunt-loot-note[data-rarity=rare] {color:#ffe17a}
+.hunt-loot-note[data-loot-family=gear][data-rarity=magic] {color:#b8e3ff}
+.hunt-loot-note[data-loot-family=gear][data-rarity=rare] {color:#ffe17a}
+.hunt-loot-note[data-loot-family=gear][data-rarity=unique] {color:#ffd0a9}
+.hunt-loot-note[data-loot-family=ember][data-rarity=rare] {color:#e4d2ff}
+.hunt-loot-note[data-loot-family=ember][data-rarity=exotic] {color:#fff0b2;text-shadow:0 1px 2px #09160b,1px 1px 2px #09160b,-1px -1px 2px #09160b,0 0 4px #d98951}
 .hunt-loot-note em {font-style:normal;font-size:10px;color:#b4edbc}
 .hunt-loot-receipt {text-align:left}
-.hunt-loot-receiver {position:absolute;z-index:3;width:44px;height:44px;transform:translate(-50%,-50%) scale(var(--receive-scale,1));filter:drop-shadow(1px 3px 1px #102016);pointer-events:none}
+.hunt-loot-receiver {position:absolute;z-index:4;width:44px;height:44px;transform:translate(-50%,-50%) scale(var(--receive-scale,1));filter:drop-shadow(1px 3px 1px #102016);pointer-events:none}
 .hunt-loot-receiver[data-received=true] {filter:drop-shadow(0 0 5px #ffd879) brightness(1.15)}
 .hunt-loot-receiver b {position:absolute;left:calc(100% + 2px);top:50%;translate:0 -50%;white-space:nowrap;font:900 12px/1 system-ui;color:#fff1ac;text-shadow:0 1px 2px #152114}
 .hunt-map[data-loot-finale=true] .hm-trophy {display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:1px;inset:0;padding-top:1px;pointer-events:none;text-align:left}

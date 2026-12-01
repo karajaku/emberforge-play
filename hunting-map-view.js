@@ -19,6 +19,31 @@ const HuntingMapView = (() => {
   const lootGrades={normal:'일반',common:'보통',magic:'매직',rare:'희귀',unique:'유니크',exotic:'최희귀'};
   const important=item=>['gear','weapon','armor','outfit','ember'].includes(item.type);
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+  // Rarity belongs to the committed item, never to the enemy or its materials.
+  const emberLights=['#ffac43','#7ee7e2','#ffd269','#ff9d72','#ffe68d','#cf9fff','#b5f1ff','#d6c9ff','#ffdc8b','#ff90cf'];
+  function lootIdentity(item){
+    const family=item.type==='ember'?'ember':important(item)?'gear':'material';
+    const rank=family==='gear'?({normal:0,magic:1,rare:2,unique:3}[item.rarity]||0):family==='ember'?({common:0,rare:2,exotic:3}[item.rarity]||0):0;
+    const light=family==='ember'?(emberLights[item.n-1]||'#ffc281'):['#e9e3cc','#b9eaff','#ffe09a','#ffc395'][rank];
+    return {family,rank,light};
+  }
+  function selectLoot(group){
+    let selected=null,fallback=null;
+    for(const drop of group)for(let index=0;index<drop.items.length;index++){
+      const item=drop.items[index],identity=lootIdentity(item),row={drop,index,item,...identity};
+      if(identity.family!=='material'){
+        // Strictly greater preserves the receipt's payout order on every tie.
+        if(!selected||identity.rank>selected.rank)selected=row;
+      }else if(!fallback||item.type==='gold'&&fallback.item.type!=='gold')fallback=row;
+    }
+    return selected||fallback;
+  }
+  const lootGroupKey=drop=>drop.eventKey;
+  const lootTail=selected=>selected?.rank===3?600:selected?.rank===2?380:240;
+  function lootData(item,focus,motion){
+    const {family,rank}=lootIdentity(item);
+    return ' data-loot-family="'+family+'" data-loot-rank="'+rank+'" data-loot-focus="'+focus+'" data-loot-reduced="'+!motion+'"';
+  }
   function pickupLabel(item){
     if(item.type==='gold')return '+'+fmt(item.count)+' G';
     const grade=(['gear','weapon','armor','outfit'].includes(item.type)?{normal:'일반',magic:'매직',rare:'레어',unique:'유니크'}[item.rarity]:lootGrades[item.rarity]) || item.rarity || '';
@@ -41,9 +66,49 @@ const HuntingMapView = (() => {
   }
   function dropSound(group,phase){
     if(!prefs.sound)return;
-    const items=group.flatMap(d=>d.items);
-    const kind=phase==='drop'?'loot-drop':items.some(i=>i.type==='ember')?'loot-ember':items.some(important)?'loot-gear':'loot-gold';
-    GameSound.play(kind,0,true);
+    if(phase==='drop'){GameSound.play('loot-drop',0,true);return;}
+    const selected=selectLoot(group);
+    const kind=selected?.family==='ember'?'loot-ember':selected?.family==='gear'?'loot-gear':'loot-gold';
+    GameSound.play(kind,0,true,selected?.item.rarity);
+  }
+  function rarityFx(item,layout,age,point,focus,motion,unit,protectedHealth){
+    const identity=lootIdentity(item),{family,rank,light}=identity;
+    if(family==='material'||family==='gear'&&!rank)return '';
+    const received=age>=pickupAt;
+    if(received&&!focus)return '';
+    if(received&&age>=pickupAt+(rank===3?600:rank===2?380:240))return '';
+    const stage=!motion?(received?'receipt':'rest'):received?'receipt':age<dropFor?'anticipation':age<dropFor+140?'landing':age<flyAt?'rest':'flight';
+    const effect=family==='ember'?(rank===3?'ember-bloom':rank===2?'ember-flare':'ember-core'):rank===3?'metal-crown':rank===2?'metal-burst':'metal-glint';
+    // An ordinary ember keeps its own bright core, without a large outer bloom.
+    // Only the one winning item in a simultaneous batch gets the full accent.
+    const emphasis=focus?1:.36;
+    let energy=motion?(stage==='anticipation'?(rank===3?Math.sin(clamp(age/dropFor,0,1)*Math.PI)*.85:.15):stage==='landing'?1-clamp((age-dropFor)/220,0,1)*.3:stage==='rest'?(rank===3?.64:rank===2?.48:.34):stage==='flight'?.70:Math.pow(1-clamp((age-pickupAt)/(rank===3?600:rank===2?380:240),0,1),1.3)):.64;
+    energy*=emphasis;
+    const size=received?(rank===3?76:rank===2?64:50):Math.min(144,layout.size*(rank===3?2.3:rank===2?1.9:1.16));
+    const expansion=motion&&stage==='landing'?clamp((age-dropFor)/150,0,1):received&&motion?clamp((age-pickupAt)/300,0,1):.55;
+    const rotate=motion?(age-(received?pickupAt:dropFor))*(family==='ember'?.08:.025):0;
+    const pieces=[];
+    if(family==='gear'){
+      if(rank>=2)pieces.push('<i class="hunt-loot-metal-ring" style="transform:translate(-50%,-50%) scale('+(.38+expansion*.62)+',.32);opacity:'+energy.toFixed(3)+'"></i>');
+      const count=rank===3?6:rank===2?4:2;
+      for(let n=0;n<count;n++){
+        const angle=n*360/count+(rank===3?30:45),radius=(rank===3?size*.42:rank===2?size*.37:size*.32)*(received?.76:1);
+        const flare=stage==='anticipation'&&rank===3?1-expansion:expansion;
+        pieces.push('<i class="hunt-loot-metal-facet" style="--facet-angle:'+(angle+rotate)+'deg;--facet-distance:'+(radius*(.72+flare*.28))+'px;--facet-length:'+(rank===3?25:rank===2?17:9)+'px;opacity:'+energy.toFixed(3)+'"></i>');
+      }
+      const frame=stage==='landing'?Math.min(6,Math.floor((age-dropFor)/25)):stage==='receipt'?Math.min(6,Math.floor((age-pickupAt)/45)):2;
+      pieces.push('<i class="hunt-loot-metal-spark" style="background-position:'+clamp(frame,0,6)*100/7+'% 80%;opacity:'+energy.toFixed(3)+';transform:translate(-50%,-50%) scale('+(rank===3?1:.72)+')"></i>');
+    }else{
+      pieces.push('<i class="hunt-loot-ember-heart" style="opacity:'+(energy*(rank?1:.26)).toFixed(3)+';transform:translate(-50%,-50%) scale('+(motion?.86+.14*Math.sin(age/(rank===3?42:75)):1)+')"></i>');
+      const count=rank===3?6:rank===2?3:2;
+      for(let n=0;n<count;n++){
+        const angle=n*360/count+rotate,reach=rank===3?size*.42:rank===2?size*.36:size*.15;
+        pieces.push('<i class="hunt-loot-ember-petal" style="--petal-angle:'+angle+'deg;--petal-distance:'+(reach*(.72+expansion*.28))+'px;--petal-size:'+(rank===3?30:rank===2?21:7)+'px;opacity:'+(energy*(rank?1:.32)).toFixed(3)+'"></i>');
+      }
+      if(rank>=2&&stage==='flight')pieces.push('<i class="hunt-loot-ember-tail" style="opacity:'+energy.toFixed(3)+';transform:translate(-50%,-50%) rotate('+(rotate*.5-30)+'deg)"></i>');
+    }
+    const clipped=protectedHealth&&point[0]-size/2<protectedHealth.right&&point[0]+size/2>protectedHealth.left?Math.max(0,point[1]+size/2-protectedHealth.top+5):0;
+    return '<span class="hunt-loot-fx" data-loot-effect="'+effect+'" data-loot-stage="'+stage+'" data-drop-unit="'+html(unit)+'" data-loot-item-index="'+layout.index+'" data-rarity="'+html(item.rarity)+'"'+lootData(item,focus,motion)+' style="left:'+point[0].toFixed(2)+'px;top:'+point[1].toFixed(2)+'px;width:'+size+'px;height:'+size+'px;clip-path:inset(0 0 '+clipped+'px 0);--loot-light:'+light+';--loot-energy:'+energy.toFixed(3)+'">'+pieces.join('')+'</span>';
   }
   function lootPoint(d,arena){
     const W=arena.clientWidth,H=arena.clientHeight;
@@ -118,7 +183,16 @@ const HuntingMapView = (() => {
     let host=arena.querySelector('[data-loot-drops]');
     if(!host){host=document.createElement('div');host.className='hunt-loot-drops';host.dataset.lootDrops='';arena.append(host);}
     const motion=motionEnabled(),W=arena.clientWidth,H=arena.clientHeight;
-    const receiver=lootReceiverPoint(arena,root),objects=[],notes=[],materialCaptions=[],receivedNotes=[],shadows=[],audible=new Map();
+    const health=root.querySelector('.hm-player,.player>.watch-readout')?.getBoundingClientRect(),bounds=arena.getBoundingClientRect();
+    const protectedHealth=health?{left:health.left-bounds.left,right:health.right-bounds.left,top:health.top-bounds.top}:null;
+    const receiver=lootReceiverPoint(arena,root),objects=[],notes=[],materialCaptions=[],receivedNotes=[],shadows=[],effects=[],audible=new Map(),focusGroups=new Map();
+    for(const d of drops){
+      if(now>=d.at+lifetime)continue;
+      const key=lootGroupKey(d);
+      if(!focusGroups.has(key))focusGroups.set(key,[]);
+      focusGroups.get(key).push(d);
+    }
+    const focused=new Map([...focusGroups].map(([key,group])=>[key,selectLoot(group)]));
     let receiving=false,visible=false,finale=false,receiveAge=Infinity;
     for(const d of drops){
       const age=now-d.at;
@@ -128,14 +202,15 @@ const HuntingMapView = (() => {
       receiving||=age>=pickupAt&&age<pickupAt+240;
       if(age>=pickupAt&&age<pickupAt+240)receiveAge=Math.min(receiveAge,age-pickupAt);
       if(age<pickupAt&&!d.dropSounded){
-        d.dropSounded=true;
-        const key=Math.round(d.at/50);
-        if(!audible.has(key))audible.set(key,[]);
-        audible.get(key).push(d);
+        const key=lootGroupKey(d),group=focusGroups.get(key);
+        group.forEach(drop=>{drop.dropSounded=true;});
+        audible.set(key,group);
       }
       const materialNotes=[];
       d.items.forEach((item,i)=>{
         const layout=d.layout[i],land=rootPoint(layout.floor,arena,root),major=important(item);
+        const selected=focused.get(lootGroupKey(d)),focus=major&&selected?.drop===d&&selected.index===i;
+        const identity=lootIdentity(item),data=lootData(item,focus,motion);
         const phase=age<dropFor?'scatter':age<flyAt?'rest':age<pickupAt?'fly':'received';
         if(age<pickupAt){
           const fall=clamp(age/dropFor,0,1),travel=clamp((age-flyAt)/(pickupAt-flyAt),0,1);
@@ -154,20 +229,23 @@ const HuntingMapView = (() => {
           if(!motion){x=land[0];y=land[1];scale=1;angle=layout.angle;}
           const shadow=motion?1-travel:1;
           shadows.push('<i class="hunt-loot-shadow" style="left:'+land[0]+'px;top:'+(land[1]+layout.size*.30)+'px;width:'+layout.size*.8+'px;opacity:'+shadow*.46+'"></i>');
-          objects.push('<span class="hunt-loot-piece" data-drop-unit="'+html(d.enemyId)+'" data-drop-item="'+html(item.type)+'" data-drop-at="'+d.at+'" data-phase="'+(motion?phase:'still')+'" data-rarity="'+html(item.rarity)+'" data-origin-x="'+origin[0]+'" data-origin-y="'+origin[1]+'" data-land-x="'+land[0]+'" data-land-y="'+land[1]+'" style="--loot-size:'+layout.size+'px;left:'+x.toFixed(2)+'px;top:'+y.toFixed(2)+'px;transform:translate(-50%,-50%) scale('+scale.toFixed(3)+') rotate('+angle.toFixed(2)+'deg)">'+pickupArt(item)+(layout.number?'<b class="hunt-loot-number">'+layout.number+'</b>':'')+'</span>');
+          const sheen=identity.family==='gear'&&identity.rank&&age>=dropFor?'<span class="hunt-loot-metal-sheen" style="--sheen-position:'+((motion?(age-dropFor)%280/280:.5)*160-30)+'%;opacity:'+(focus ? .9 : .35)+'">'+pickupArt(item)+'</span>':'';
+          objects.push('<span class="hunt-loot-piece" data-drop-unit="'+html(d.enemyId)+'" data-drop-item="'+html(item.type)+'" data-drop-at="'+d.at+'" data-phase="'+(motion?phase:'still')+'" data-rarity="'+html(item.rarity)+'"'+data+' data-origin-x="'+origin[0]+'" data-origin-y="'+origin[1]+'" data-land-x="'+land[0]+'" data-land-y="'+land[1]+'" style="--loot-size:'+layout.size+'px;--loot-light:'+identity.light+';left:'+x.toFixed(2)+'px;top:'+y.toFixed(2)+'px;transform:translate(-50%,-50%) scale('+scale.toFixed(3)+') rotate('+angle.toFixed(2)+'deg)">'+pickupArt(item)+sheen+(layout.number?'<b class="hunt-loot-number">'+layout.number+'</b>':'')+'</span>');
+          effects.push(rarityFx(item,layout,age,[x,y],focus,motion,d.enemyId,protectedHealth));
         }
+        else effects.push(rarityFx(item,layout,age,receiver,focus,motion,d.enemyId,protectedHealth));
         if((motion?age>=dropFor:age>=0)||item.type==='gold'){
           const received=age>=pickupAt;
           if(d.finale&&!major){
-            materialNotes.push('<span class="hunt-loot-note hunt-loot-material-note" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(d.enemyId)+'" data-received="'+received+'" data-rarity="'+html(item.rarity)+'" aria-label="'+html(pickupLabel(item)+' 획득')+'">'+html(item.type==='gold'?pickupLabel(item):item.name+' ×'+fmt(item.count||1))+'</span>');
+            materialNotes.push('<span class="hunt-loot-note hunt-loot-material-note" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(d.enemyId)+'" data-received="'+received+'" data-rarity="'+html(item.rarity)+'"'+data+' aria-label="'+html(pickupLabel(item)+' 획득')+'">'+html(item.type==='gold'?pickupLabel(item):item.name+' ×'+fmt(item.count||1))+'</span>');
             return;
           }
           const inline=d.finale&&major,below=false;
           const caption=layout.caption?rootPoint(layout.caption,arena,root):null;
           const x=inline?caption[0]:clamp(land[0],layout.noteWidth/2+3,W-layout.noteWidth/2-3);
           let y=inline?caption[1]:land[1]-layout.size/2-(d.finale?4:major?24:8);
-          if(received&&!d.finale){receivedNotes.push({item,unit:d.enemyId});return;}
-          notes.push('<span class="hunt-loot-note'+(major?' hunt-loot-important':'')+'" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(d.enemyId)+'" data-received="'+received+'" data-rarity="'+html(item.rarity)+'" data-below="'+below+'" data-inline="'+inline+'" aria-label="'+html(pickupLabel(item)+' 획득')+'" style="left:'+x+'px;top:'+y+'px;width:'+layout.noteWidth+'px">'+(layout.number?'<strong>'+layout.number+' · </strong>':'')+html(!major&&item.type!=='gold'?item.name+' ×'+fmt(item.count||1):pickupLabel(item))+'</span>');
+          if(received&&!d.finale){receivedNotes.push({item,unit:d.enemyId,focus});return;}
+          notes.push('<span class="hunt-loot-note'+(major?' hunt-loot-important':'')+'" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(d.enemyId)+'" data-received="'+received+'" data-rarity="'+html(item.rarity)+'"'+data+' data-below="'+below+'" data-inline="'+inline+'" aria-label="'+html(pickupLabel(item)+' 획득')+'" style="left:'+x+'px;top:'+y+'px;width:'+layout.noteWidth+'px">'+(layout.number?'<strong>'+layout.number+' · </strong>':'')+html(!major&&item.type!=='gold'?item.name+' ×'+fmt(item.count||1):pickupLabel(item))+'</span>');
         }
       });
       if(materialNotes.length)materialCaptions.push('<div class="hunt-loot-material-caption" data-drop-unit="'+html(d.enemyId)+'" style="left:5px;top:80px;width:'+(d.legacy?W*.72-10:W-10)+'px">'+materialNotes.join('')+'</div>');
@@ -178,10 +256,10 @@ const HuntingMapView = (() => {
       if(prior)prior.item.count+=row.item.count;else grouped.set(key,{...row,item:{...row.item}});
     }
     const recent=[...grouped.values()].sort((a,b)=>Number(important(b.item))-Number(important(a.item)));
-    recent.forEach(({item,unit},i)=>notes.push('<span class="hunt-loot-note hunt-loot-receipt" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(unit)+'" data-received="true" data-rarity="'+html(item.rarity)+'" aria-label="'+html(pickupLabel(item)+' 획득')+'" style="left:'+W*.73+'px;top:'+(H-7-(recent.length-1-i)*32)+'px;width:'+W*.51+'px"><em>획득 </em>'+html(pickupLabel(item))+'</span>'));
+    recent.forEach(({item,unit,focus},i)=>notes.push('<span class="hunt-loot-note hunt-loot-receipt" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(unit)+'" data-received="true" data-rarity="'+html(item.rarity)+'"'+lootData(item,focus,motion)+' aria-label="'+html(pickupLabel(item)+' 획득')+'" style="left:'+W*.73+'px;top:'+(H-7-(recent.length-1-i)*32)+'px;width:'+W*.51+'px"><em>획득 </em>'+html(pickupLabel(item))+'</span>'));
     root.dataset.lootFinale=String(finale);
     const pulse=receiving&&motion?' hunt-loot-receiving':'';
-    host.innerHTML='<div class="hunt-loot-ground" aria-hidden="true">'+shadows.join('')+'</div><div class="hunt-loot-objects" aria-hidden="true">'+objects.join('')+'</div><div class="hunt-loot-notes" data-loot-notes>'+notes.join('')+materialCaptions.join('')+'</div>'+
+    host.innerHTML='<div class="hunt-loot-ground" aria-hidden="true">'+shadows.join('')+'</div><div class="hunt-loot-effects" aria-hidden="true">'+effects.join('')+'</div><div class="hunt-loot-objects" aria-hidden="true">'+objects.join('')+'</div><div class="hunt-loot-notes" data-loot-notes>'+notes.join('')+materialCaptions.join('')+'</div>'+
       (visible?'<div class="hunt-loot-receiver'+pulse+'" data-loot-receiver data-received="'+receiving+'" aria-label="내 전리품 가방" style="left:'+receiver[0]+'px;top:'+receiver[1]+'px;--receive-scale:'+(receiving&&motion?1+Math.sin(receiveAge/240*Math.PI)*.2:1)+'">'+atlas(2,0)+'<b>'+(receiving?'획득':'')+'</b></div>':'');
     settleLootNotes(host,root);
     for(const group of audible.values())dropSound(group,'drop');
@@ -196,7 +274,8 @@ const HuntingMapView = (() => {
     const overlaps=(a,b)=>Math.min(a.right,b.right)>Math.max(a.left,b.left)+1&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+1;
     labels.sort((a,b)=>Number(important({type:b.dataset.pickup}))-Number(important({type:a.dataset.pickup})));
     for(const label of labels){
-      const initial=parseFloat(label.style.top),offsets=final?[0]:[0,-18,-36,-54,18,36,-72];
+      const initial=Number(label.dataset.lootNoteTop??parseFloat(label.style.top)),offsets=final?[0]:[0,-18,-36,-54,18,36,-72];
+      label.dataset.lootNoteTop=initial;
       let best=initial,bestScore=Infinity;
       for(const offset of offsets){
         label.style.top=initial+offset+'px';
@@ -222,10 +301,15 @@ const HuntingMapView = (() => {
       const map=Game.mapStatus(state),id=lootContext.legacy?(state.hunt?.id||state.lastHunt?.id):(map.run?.id||map.last?.id);
       if(id!==lootContext.id){clearPickups();return;}
     }
-    const groups=new Map();
+    const groups=new Map(),eventGroups=new Map();
+    for(const d of drops){
+      const key=lootGroupKey(d);
+      if(!eventGroups.has(key))eventGroups.set(key,[]);
+      eventGroups.get(key).push(d);
+    }
     for(const d of drops)if(!d.pickupSounded&&now>=d.at+pickupAt){
-      d.pickupSounded=true;const key=Math.round(d.at/50);
-      if(!groups.has(key))groups.set(key,[]);groups.get(key).push(d);
+      const key=lootGroupKey(d),group=eventGroups.get(key);
+      group.forEach(drop=>{drop.pickupSounded=true;});groups.set(key,group);
     }
     for(const group of groups.values())dropSound(group,'pickup');
     const hadDrops=drops.length>0;
@@ -235,8 +319,9 @@ const HuntingMapView = (() => {
     const slot=document.querySelector('[data-hunt-pickups]');
     if(slot){const text=live.flatMap(d=>d.items.map(pickupLabel)).join(' · ');if(slot.textContent!==text)slot.textContent=text;}
     paintDrops(now);
-    const times=drops.flatMap(d=>[d.at,d.at+dropFor,d.at+flyAt,d.at+pickupAt-4,d.at+pickupAt,d.at+pickupAt+240,d.at+lifetime]).filter(t=>t>now);
-    if(drops.some(d=>now>=d.at&&now<d.at+pickupAt+240)&&motionEnabled())times.push(now+24);
+    const tails=new Map([...eventGroups].map(([key,group])=>[key,lootTail(selectLoot(group))]));
+    const times=drops.flatMap(d=>[d.at,d.at+dropFor,d.at+dropFor+140,d.at+flyAt,d.at+pickupAt-4,d.at+pickupAt,d.at+pickupAt+240,d.at+pickupAt+tails.get(lootGroupKey(d)),d.at+lifetime]).filter(t=>t>now);
+    if(drops.some(d=>now>=d.at&&now<d.at+pickupAt+tails.get(lootGroupKey(d)))&&motionEnabled())times.push(now+24);
     if(times.length)pickupTimer=setTimeout(paintPickups,Math.max(1,Math.min(...times)-now+1));
   }
   function receiveLoot(items,receipts){
@@ -254,7 +339,8 @@ const HuntingMapView = (() => {
       const cue=signals.find(c=>c.hit.side==='player'&&c.hit.defeated&&c.hit.enemyId===receipt.enemyId&&c.hit.at===receipt.at);
       const pose=cue?.pose||(Number.isInteger(receipt.cell)?cellPose(receipt.cell,receipt.grade==='boss'):slots[0]);
       const at=receipt.legacy?now:Math.max(now,cue?.contact||signals.at(-1)?.contact||now);
-      const drop={...receipt,pose,at,items:receipt.items.filter(item=>item.count>0)};
+      const eventKey=[receipt.mapId,receipt.at??'legacy-'+receiptSerial].join(':');
+      const drop={...receipt,pose,at,eventKey,sourceAt:receipt.at,items:receipt.items.filter(item=>item.count>0)};
       if(arena&&root)prepareDrop(drop,arena,root);
       drops.push(drop);
     }
@@ -595,12 +681,14 @@ const HuntingMapView = (() => {
     }
     showHandReaction(scene,ownSwing?null:hand,now);
     scene.querySelectorAll('.hm-attacker-cue').forEach(el=>{el.textContent=badges.get(el.closest('[data-unit]').dataset.unit)||'';});
+    let changedText=false;
     for(const [selector,rows] of [['[data-map-signals="player"]',incoming],['[data-map-signals="enemy"]',outgoing],['.hm-fx',effects]]){
       const host=scene.querySelector(selector);
       if(host){
         const markup=rows.join('');
         if(host.dataset.content!==markup){
           host.innerHTML=markup;host.dataset.content=markup;
+          changedText||=host.matches('[data-map-signals]');
           if(motion && host.matches('[data-map-signals]')){
             for(const tag of host.querySelectorAll('[data-hit-at]')){
               const cue=signals.find(c=>c.hit.at===Number(tag.dataset.hitAt));
@@ -610,6 +698,10 @@ const HuntingMapView = (() => {
           }
         }
       }
+    }
+    if(changedText){
+      const loot=scene.querySelector('[data-loot-drops]');
+      if(loot)settleLootNotes(loot,scene);
     }
     if(boundary.length)signalTimer=setTimeout(paintHits,Math.max(1,Math.ceil(Math.min(...boundary))));
   }
@@ -729,7 +821,6 @@ const HuntingMapView = (() => {
         btn('start',controlArt('hunt')+n+'단계 입장',true))+(!event?go('world/map',controlArt('compass')+'모험 지도','hm-side'):'')+'</div></footer>'+overlay+'</section>';
   }
   function afterRender() {
-    paintPickups();
     const scene=document.querySelector('.hunt-map');
     const foreground=scene?.querySelector('.hm-foreground'),side=scene?.querySelector('.hm-actions .hm-side:last-child');
     if(foreground && side){
@@ -745,6 +836,7 @@ const HuntingMapView = (() => {
     }
     oldBoxes.clear();
     paintHits();
+    paintPickups();
   }
   async function tick() {
     if(!playing ||busy)return;

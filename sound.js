@@ -60,8 +60,22 @@ const GameSound = (() => {
       tone(hz * 1.47, time, 0.09, 0.025);
     }
   }
+  // Offsets, pitch, decay and gain for a single pickup. Higher grades add a
+  // second gesture without raising the peak of the combat mix.
+  const gearAccents = {
+    magic:  [[0,1245,.15,.037],[.006,2317,.11,.017],[.042,1860,.12,.015]],
+    rare:   [[0,740,.15,.032],[.008,1531,.14,.018],[.072,1109,.18,.029],[.076,2303,.13,.013]],
+    unique: [[0,659,.18,.031],[.004,1379,.12,.018],[.072,988,.13,.027],[.152,1319,.24,.032],[.157,2731,.16,.015]]
+  };
+  const emberAccents = {
+    rare:   [[0,392,.20,.043],[.006,794,.10,.012],[.050,587,.19,.033],[.104,784,.22,.040]],
+    exotic: [[0,330,.21,.047],[.055,495,.19,.034],[.108,660,.20,.041],[.173,990,.23,.041],[.180,1320,.18,.022]]
+  };
+  function accent(notes, at, wave) {
+    for (const [offset,hz,decay,gain] of notes) tone(hz,at+offset,decay,gain,wave);
+  }
   // `layered` keeps the voices that are still sounding: forest strikes can land in the same instant.
-  function play(kind, delay = 0, layered = false) {
+  function play(kind, delay = 0, layered = false, rarity = "") {
     unlock();
     if (!context) return;
     if (!layered) stop();
@@ -90,9 +104,11 @@ const GameSound = (() => {
         tone(260,at,.07,.045,"triangle");tone(780,at+.018,.09,.025);
       } else if (kind === "loot-gold") coins(at,2);
       else if (kind === "loot-gear") {
-        [660,990,1320].forEach((hz,i)=>tone(hz,at+i*.035,.16,.035));
+        if (Object.hasOwn(gearAccents,rarity)) accent(gearAccents[rarity],at,"sine");
+        else [660,990,1320].forEach((hz,i)=>tone(hz,at+i*.035,.16,.035));
       } else if (kind === "loot-ember") {
-        [784,1175,1568].forEach((hz,i)=>tone(hz,at+i*.045,.24,.04));
+        if (Object.hasOwn(emberAccents,rarity)) accent(emberAccents[rarity],at,"triangle");
+        else [784,1175,1568].forEach((hz,i)=>tone(hz,at+i*.045,.24,.04));
       } else if (kind === "chest") { hit(at, 0.55, 0.35); coins(at + .035, 17); }
       else if (kind === "coins") coins(at, 8);
       else if (kind === "dice") { [0,.09,.21,.36].forEach(dt=>hit(at+dt,.22,.18)); tone(680,at+.56,.07,.025); }
