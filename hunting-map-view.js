@@ -1,6 +1,7 @@
 /* A single first-person forest route. Its clock runs only while this scene is visible. */
 const HuntingMapView = (() => {
   let tier = 0, legacy = false, panel = '', playing = false, liveId = '', busy = false, stamp = 0, generation = 0;
+  let selectedResultId = '';
   let oldBoxes = new Map();
   const grades = {normal:'일반',magic:'매직',rare:'희귀',unique:'유니크',boss:'보스'};
   const units = {ore:'광석',fiber:'섬유',shards:'파편',seals:'인장'};
@@ -292,7 +293,13 @@ const HuntingMapView = (() => {
   const allowed = () => ready && !storageError && !restarting && !document.hidden && current()==='forest' && phonePage()==='hunt' && !modal && !panel;
   function limits(m) {return Math.max(1,m.highest+(m.tickets>0?1:0));}
   function selection(m) {
-    tier = Math.min(limits(m),Math.max(1,tier || m.last?.tier || m.highest || 1));
+    const resultId=m.last?.id || '';
+    // Apply the result's default once, so later renders preserve manual replay choices.
+    if(selectedResultId!==resultId){
+      selectedResultId=resultId;
+      tier=m.last?m.last.tier+(m.last.won?1:0):0;
+    }
+    tier = Math.min(limits(m),Math.max(1,tier || m.highest || 1));
     return tier;
   }
   const meter=(cur,max)=>'<span class="hm-meter"><i style="width:'+Math.min(100,Math.max(0,100*cur/Math.max(1,max)))+'%"></i></span>';
