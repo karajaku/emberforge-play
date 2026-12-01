@@ -1,5 +1,31 @@
 /* Approved visual layout; ui.js owns rendering and durable actions. */
 const GameUI = (() => {
+  function guideFirstWeapon(s, layout) {
+    if (archiveBlade) return;
+    const weapon = Apprentice.firstWeapon(s);
+    const shown = ForgeItemView.shown;
+    if (!weapon || shown?.id !== weapon.id || shown.wornSlot !== 'weapon') return;
+
+    const target = weapon.level === 0
+      ? layout.querySelector('.forge-strike[data-forge-action="forgeItemEnhance"]')
+      : layout.querySelector('.forge-actions [data-go="forest"]');
+    if (!target?.matches('button:not(:disabled):not([inert])')) return;
+
+    if (weapon.level === 0) {
+      target.dataset.firstWeaponGuide = 'hammer';
+    } else {
+      const nextHunt = Game.mapSnapshot(s);
+      if (nextHunt.bladeId !== weapon.id) return;
+      const attack = document.createElement('small');
+      attack.id = 'first-weapon-attack';
+      attack.textContent = '공격력 ' + fmt(nextHunt.attack);
+      target.dataset.firstWeaponGuide = 'forest';
+      target.setAttribute('aria-label', '숲 사냥');
+      target.setAttribute('aria-describedby', attack.id);
+      target.append(attack);
+    }
+  }
+
   function forge(s, html) {
     if (phonePage('forge') !== 'work') return html;
     const template = document.createElement('template');
@@ -40,6 +66,7 @@ const GameUI = (() => {
     } else support.classList.add('forge-actions--secondary');
     ForgeItemView.decorate(s,layout);
     EmberScene.home(s,layout);
+    guideFirstWeapon(s,layout);
     return template.innerHTML;
   };
   function shell() {

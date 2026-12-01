@@ -37,6 +37,18 @@ const Apprentice = (() => {
     return completed(s).findIndex((done) => !done);
   }
 
+  function firstWeapon(s) {
+    const a = s.apprentice, b = s.bladeForge, map = s.mapHunt;
+    if (a.auto === false || !b || b.equipped !== "b1" || (s.best !== 0 && s.best !== 1)) return null;
+    if (s.rebirths || s.order || s.day || s.attempts || s.affixWallet?.journeyId || a.tempered || a.deployed || a.collected ||
+        b.deployed || b.extraDeployed || s.field.length || s.unclaimed) return null;
+    if (s.hunt || s.lastHunt || s.huntBest || s.huntNumber || s.hunting?.serial ||
+        b.cleared || map?.highest || map?.run || map?.last) return null;
+    const item = Game.blades.current(s);
+    if (item?.base !== 0 || item.level !== s.best) return null;
+    return item.level === 1 || s.gold >= Game.blades.cost(item) ? item : null;
+  }
+
   const cartTip = () => ({ text: "수레 보상을 하나 고르세요. 장비와 골드 중 지금 필요한 것을 선택합니다.", route: "forest", selector: "[data-explore-choice]", button: "보상 선택지 찾기" });
   const huntAction = s => s.hunt ? ".watch-start" : '[data-map-action="start"],[data-map-action="resume"],.watch-start';
   function guidance(s, step) {
@@ -205,6 +217,6 @@ const Apprentice = (() => {
     const tip = target(s, step);
     return { step, title: lessons[step][1], ...tip };
   }
-  return { lessons, restore, completed, next, guidance, target, prompt };
+  return { lessons, restore, completed, next, guidance, target, prompt, firstWeapon };
 })();
 if (typeof module !== "undefined") module.exports = Apprentice;

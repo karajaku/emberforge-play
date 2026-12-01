@@ -37,7 +37,8 @@ const CharcoalStory = (() => {
     const a = s.apprentice || {};
     const untouched = !s.best && !s.attempts && !s.huntBest && !s.rebirths && !s.order && !s.day &&
       !a.tempered && !a.deployed && !a.collected;
-    if (untouched && !s.story.introPresented && open("intro")) return "intro";
+    // The first hammer is available on arrival. Only an introduction already being read resumes automatically.
+    if (untouched && s.story.intro > 0 && !s.story.introPresented && open("intro")) return "intro";
     if (!s.rebirths) {
       const done = lessonsDone(s);
       if (s.huntBest > 0 && !done[4] && open("bridge")) return "bridge";

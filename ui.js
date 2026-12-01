@@ -882,7 +882,13 @@ function lessonHidden() {
   // CSS anchor otherwise puts that prompt over the loss notice (REF2 320px regression).
   const forgeLoss = current() === "forge" && phonePage("forge") === "work" &&
     toast.matches(".on.forge-drop,.on.forge-destroy");
-  return !ready || !!storageError || !!modal || InventoryView.cleanupActive || lessonBusy() || forgeLoss;
+  if (!ready || !!storageError || !!modal || InventoryView.cleanupActive || lessonBusy() || forgeLoss) return true;
+  const screen = el("screen");
+  if (screen.querySelector("[data-first-weapon-guide]")) return true;
+  // The first map entrance has its own target and food cost in the scene.
+  return current() === "forest" && phonePage() === "hunt" &&
+    !!screen.querySelector('.hunt-map:not(:has(.hm-details)) [data-map-action="start"]') &&
+    Apprentice.firstWeapon(state)?.level === 1;
 }
 function syncLesson() {
   const host = el("apprentice");
