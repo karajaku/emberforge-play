@@ -4,6 +4,7 @@
 // combat RNG is independent so a faster weapon does not reroll the route.
 const HuntingMap = (() => {
   const node = typeof module !== "undefined";
+  const balance = node ? require("./equipment-balance.js") : EquipmentBalance;
   const combat = node ? require("./attack-speed-combat.js") : AttackSpeedCombat;
   const trail = node ? require("./hunt-trail.js") : HuntTrail;
   const grades = ["normal","magic","rare","unique","boss"];
@@ -125,10 +126,10 @@ const HuntingMap = (() => {
     const grade=boss?"boss":gradeFor(roll(1)), g=grades.indexOf(grade);
     const base=boss?[445,540,670][bossIndex]:52 * (run.version>=2?1.20:1);
     const factor=boss?1:[1,1.18,1.4,2.2][g];
-    const maxHp=Math.max(1,Math.round(base*depth(run.tier)*factor*(has(run,"vitality")?1.08:1)*
+    const maxHp=Math.max(1,Math.round(base*depth(run.tier)*factor*(run.pressure?.hp ?? 1)*(has(run,"vitality")?1.08:1)*
       (g&&has(run,"elite")?1.12:1)*(boss&&has(run,"champion")?1.12:1)));
     const strikePower = run.version >= 3 ? 0.88 : 1;
-    const attack=strikePower*(boss?2.45:1.15)*depth(run.tier)*(1+g*.08)*(has(run,"might")?1.12:1);
+    const attack=strikePower*(boss?2.45:1.15)*depth(run.tier)*(1+g*.08)*(run.pressure?.attack ?? 1)*(has(run,"might")?1.12:1);
     return {id,kind,grade,level:run.tier,element:kind==="moth"?"바람":"땅",name:boss?bosses[bossIndex][1]:def.name,
       hp:maxHp,maxHp,attack,front:false,readyAt:run.elapsed+300+Math.floor(roll(3)*650),
       nextAttack:null,lastAttackAt:null,attacks:0,skill:def.skill,skillIn:def.first+1,
@@ -160,14 +161,16 @@ const HuntingMap = (() => {
       e.nextAttack=e.readyAt+Math.round(enemyBeat(run)*(1850+randomAt(run.seed,e.id,9)*950)*(has(run,"ambush")?.75:1));
     }
   }
-  function create(tier,snapshot,seed,id,version=3) {
-    if (![1,2,3].includes(version)||!validTier(tier)||!int(seed,0,uintMax)||!id||typeof id!=="string"||!obj(snapshot?.bladeCombat)||
+  const currentVersion = 4;
+  function create(tier,snapshot,seed,id,version=currentVersion) {
+    if (!int(version,1,currentVersion)||!validTier(tier)||!int(seed,0,uintMax)||!id||typeof id!=="string"||!obj(snapshot?.bladeCombat)||
         !int(snapshot.hp,1)||!int(snapshot.intervalMs,100)) throw TypeError("Invalid map input");
     const hero=JSON.parse(JSON.stringify(snapshot));
     const maxHp=Math.max(1,Math.round(hero.hp*(count(tier)>=4?.94:1)));
     const run={version,...(version>=2?{defeatedIds:[]}:{}),id,tier,seed,rng:seed,hero,hp:maxHp,maxHp,phase:"combat",elapsed:0,kills:0,bossWins:0,
       nextPlayerAt:Math.round(hero.intervalMs/2),lastAttackAt:null,lastMove:null,momentum:1,counter:false,fortified:false,
       skillReady:{heavyStrike:0,counter:0},enemies:[],loot:[],supplies:0,chests:0,event:null,lastHit:null,hits:[]};
+    if (version >= 4) run.pressure = balance.mapPressure(tier);
     fill(run);advanceFront(run);
     return run;
   }
@@ -275,7 +278,7 @@ const HuntingMap = (() => {
     return run;
   }
   function validRun(r) {
-    if (!obj(r)||![1,2,3].includes(r.version)||typeof r.id!=="string"||!r.id||r.id.length>200||!validTier(r.tier)||
+    if (!obj(r)||!int(r.version,1,currentVersion)||typeof r.id!=="string"||!r.id||r.id.length>200||!validTier(r.tier)||
         !int(r.seed,0,uintMax)||!int(r.rng,0,uintMax)||!int(r.elapsed,0,1e13)||
         !["combat","event","won","lost"].includes(r.phase)||!obj(r.hero?.bladeCombat)||!int(r.hero.intervalMs,100,60000)||
         !int(r.hero.hp,1)||!int(r.maxHp,1)||!int(r.hp,0,r.maxHp)||!int(r.kills,0,60)||!int(r.bossWins,0,3)||
@@ -310,6 +313,9 @@ const HuntingMap = (() => {
       if(![1,2].includes(r.bossWins)||r.kills!==20*r.bossWins||r.event!==(r.bossWins===1?"food":"chest"))return false;
     }else if(r.event!==null)return false;
     const formationRun=r.version>=2;
+    if (r.version >= 4) {
+      if (!obj(r.pressure) || ![r.pressure.hp, r.pressure.attack].every(n => Number.isFinite(n) && n >= 1 && n <= 2)) return false;
+    } else if (r.pressure !== undefined) return false;
     const ids=new Set(), occupied=new Set();
     const isBoss=r.kills===(r.bossWins+1)*20;
     if (formationRun){
@@ -354,6 +360,6 @@ const HuntingMap = (() => {
       }
     return r.loot.length===cursor;
   }
-  return {create,preview,step,choose,validRun,rollGear,formation,weaponArea};
+  return {currentVersion,create,preview,step,choose,validRun,rollGear,formation,weaponArea};
 })();
 if(typeof module!=="undefined")module.exports=HuntingMap;

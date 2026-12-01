@@ -1,5 +1,6 @@
 "use strict";
 const BladeRules = (() => {
+  const balance = typeof module !== "undefined" ? require("./equipment-balance.js") : EquipmentBalance;
   const economy = typeof module !== "undefined" ? require("./enhancement-economy.js") : EnhancementEconomy;
   const affixes = typeof module !== "undefined" ? require("./affix-craft.js") : AffixCraft;
   const combat = typeof module !== "undefined" ? require("./affix-combat.js") : AffixCombat;
@@ -112,10 +113,9 @@ const BladeRules = (() => {
   const name = item => item.unique ? affixes.uniqueNames[affixes.kinds.indexOf(affixes.kindOf(item))] : item.type === "armor" ? armorNames[item.base] :
     (item.base ? names[item.base - 1] : "순철") + " " + weaponProfile(item).name;
   // Keep the older powers for deployment income and for fights already in progress.
-  const combatPowers = [30, 35, 37, 40, 43, 50, 58, 66, 75, 78, 80, 82, 85];
   const attack = (item, level = item.level, legacy = false, balanced = true) =>
     item.boundAttack ?? Math.round(
-      (balanced ? combatPowers[item.base] : bases[item.base].power) * weaponProfile(item, legacy).power *
+      (balanced ? balance.weaponPower(item.base) : bases[item.base].power) * weaponProfile(item, legacy).power *
         (1 + (balanced ? 0.065 : 0.08) * level) *
         (1 + value(item, "power") / 100) *
         (1 + 0.02 * marks(item, "edge")) *
@@ -128,16 +128,17 @@ const BladeRules = (() => {
     return {attack:power, minDamage:power-spread, maxDamage:power+spread, critChance:profile.critChance};
   }
   const armorWeights = {armor:8, helm:4, shoulder:3, legs:5, gloves:2, cloak:2};
-  function armorRating(item, level=item.level ?? 0) {
+  function armorRating(item, level=item.level ?? 0, balanced=true) {
     const weight = armorWeights[item.type || item.kind];
     if (!weight) return 0;
-    return Math.round(weight * (1 + .18*item.base + .12*item.grade) * (1 + .08*level)) + level;
+    const lift = balanced ? 1 + balance.tuning.ratingLift * balance.baseWeight(item.base) : 1;
+    return Math.round(weight * lift * (1 + .18*item.base + .12*item.grade) * (1 + .08*level)) + level;
   }
-  function outfitArmorRating(s) {
+  function outfitArmorRating(s, balanced=true) {
     const kit = s.bladeForge?.outfit;
     if (!kit) return 0;
     const worn = new Set(Object.values(kit.equipped));
-    return kit.items.reduce((sum,item) => sum + (worn.has(item.id) ? armorRating(item) : 0), 0);
+    return kit.items.reduce((sum,item) => sum + (worn.has(item.id) ? armorRating(item, item.level, balanced) : 0), 0);
   }
   const caps = (r) => (r <= 10 ? [1, 1] : r <= 20 ? [2, 1] : r <= 40 ? [2, 2] : r <= 50 ? [3, 2] : [3, 3]);
   const itemCaps = item => item.affixVersion===1 ? [3,3] : item.lootVersion === 1 ? loot.baseGradeRules[item.grade].caps : caps(item.rank);
@@ -165,7 +166,7 @@ const BladeRules = (() => {
   function state(s) {
     if (!s.bladeForge) {
       const rank = Math.max(1, Math.min(60, s.huntBest || 0));
-      const base = s.huntBest ? 1 + Math.floor((rank - 1) / 5) : 0;
+      const base = s.huntBest ? balance.dropBase(rank) : 0;
       // Keep prior weapons and their progress intact. Give returning smiths a playable equivalent.
       const item = blade("b1", base, rank, Math.min(20, s.weapon?.level || 0));
       s.bladeForge = {
@@ -204,16 +205,19 @@ const BladeRules = (() => {
     return armors(s).find(i=>i.id===s.bladeForge.armorEquipped);
   }
   function armorHealth(armor, level, balanced) {
-    return balanced ? 170 + 5 * armor.base + (4 + 0.25 * armor.base) * level : 170 + 6 * level + 2 * armor.base;
+    if (!balanced) return 170 + 6 * level + 2 * armor.base;
+    const health = 170 + 5 * armor.base + (4 + 0.25 * armor.base) * level;
+    return health * (1 + balance.tuning.healthLift * balance.baseWeight(armor.base));
   }
-  function armorStats(s, armor=currentArmor(s), level=armor.level, weapon=current(s), outfitRating=outfitArmorRating(s), balanced=true) {
+  function armorStats(s, armor=currentArmor(s), level=armor.level, weapon=current(s), outfitRating, balanced=true) {
+    outfitRating ??= outfitArmorRating(s, balanced);
     const baseHealth=armorHealth(armor, level, balanced);
     const healthBonus= value(armor,"vitality")+2*marks(armor,"edge")+craft.grindBonus(armor.grind,2);
     const hp=Math.round(baseHealth*(1+healthBonus/100)*(1+.04*(s.huntLining||0)));
     const enhancedDefense=Math.round(level*1.3)+armor.grade*2+3*marks(weapon,"ward");
     const baseDefense=armor.lootVersion===1 ? enhancedDefense : Math.min(32,enhancedDefense);
     const defense=Math.min(45,baseDefense+Math.ceil(armor.base/3)+value(armor,"plating")+3*marks(armor,"ward"));
-    return {hp,defense,armorRating:armorRating(armor,level)+outfitRating, outfitArmorRating:outfitRating};
+    return {hp,defense,armorRating:armorRating(armor,level,balanced)+outfitRating, outfitArmorRating:outfitRating};
   }
   // `legacy`: the kind numbers shipped before AS1-1 and none of the bound kind traits.
   function skills(s, item=current(s), armor=currentArmor(s), style=state(s).style, outfitRating, legacy=false, balanced=true) {
@@ -344,7 +348,7 @@ const BladeRules = (() => {
   // Forest victories and exploration share one roll. Overflow converts only the incoming item.
   function rollGear(s, rank, territoryRank, rng, types, firstWeaponChoice, itemPercent = 100, newAffixes = false, overflow = [], options = {}) {
     const b = state(s);
-    const base = 1 + Math.floor(((territoryRank || rank) - 1) / 5);
+    const base = balance.dropBase(territoryRank || rank);
     const rolled=[];
     const armorRack=armors(s);
     for (const type of types) {

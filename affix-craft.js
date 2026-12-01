@@ -1,6 +1,7 @@
 "use strict";
 
 const AffixCraft = (() => {
+  const balance = typeof module !== "undefined" ? require("./equipment-balance.js") : EquipmentBalance;
   const live = typeof module !== "undefined" ? require("./live-affixes.js") : LiveAffixes;
   const kinds = ["weapon", "armor", "helm", "shoulder", "legs", "gloves", "neck", "ring", "cloak"];
   const prefixes = [
@@ -259,8 +260,8 @@ const AffixCraft = (() => {
     return { ok: true, item };
   }
   function effectiveValue(item, mod, balanced = true) {
-    // Keep the rolled tier and value intact. Only the two flat stats scale with the equipment base.
-    let value = mod.value;
+    // Stored rolls stay in the original range for crafting, inheritance and save validation.
+    let value = balanced ? balance.optionValue(item.base, mod, defs[mod.key]) : mod.value;
     if (balanced && Number.isInteger(item.base) && (mod.key === "PN01" || mod.key === "PN05")) {
       value *= 0.4 + 0.0375 * Math.min(12, Math.max(0, item.base));
     }

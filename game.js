@@ -1089,7 +1089,7 @@ const Game = (() => {
     const h = s.hunt, timed = onRuleClock(h);
     const bladeCombat = blades.skills(s, af.battleWeapon(s), undefined, undefined, undefined, !timed, h.balanceVersion === 1);
     const maxHp = bladeCombat.hp;
-    const ready = { ...h, bladeCombat, fieldKit: outfit.build(s), maxHp,
+    const ready = { ...h, bladeCombat, fieldKit: outfit.build(s, undefined, undefined, h.balanceVersion === 1), maxHp,
       hp: h.turn === 1 ? maxHp : Math.min(h.hp, maxHp) };
     if (timed) {
       // The weapon worn now may be of another kind: its interval, hit scale and first attack apply.
@@ -1139,7 +1139,7 @@ const Game = (() => {
       build.attack = Math.round((build.attack + Math.sqrt(relic.extraAttack || 0)) * (1 + relic.power / 100));
     for (const key of ["heavy", "counter", "rupture", "strike", "minDamage", "maxDamage"])
       build[key] = Math.round((build[key] * build.attack) / original);
-    const elementKit=build.affix?.exposure.some(n=>n>0) ? outfit.build(s) : undefined;
+    const elementKit=build.affix?.exposure.some(n=>n>0) ? outfit.build(s, undefined, undefined, !trial && !raid) : undefined;
     return { attack: build.attack, hp: build.hp, bladeCombat: build,
       ...(!trial && !raid ? {balanceVersion:1} : {}),
       ...(elementKit ? {fieldKit:elementKit,rank:Math.max(1,s.bladeForge.cleared)}:{}) };
@@ -2154,7 +2154,7 @@ const Game = (() => {
             if (arg.affixRules===1) { s.hunt.affixRules=1; af.wallet(s); }
             bindBladeCombat(s,s.hunt);
             outfit.state(s);
-            s.hunt.fieldKit=outfit.build(s);
+            s.hunt.fieldKit=outfit.build(s, undefined, undefined, monsterRules);
             const b=blades.state(s);
             if(!monsterRules && rank===60 && b.cleared===60) s.hunt.territoryRank=45+5*b.master;
           }

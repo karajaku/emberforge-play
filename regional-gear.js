@@ -1,5 +1,6 @@
 "use strict";
 const RegionalGear = (() => {
+  const balance = typeof module !== "undefined" ? require("./equipment-balance.js") : EquipmentBalance;
   const blades = typeof module !== "undefined" ? require("./blade-rules.js") : BladeRules;
   const affixes = typeof module !== "undefined" ? require("./affix-craft.js") : AffixCraft;
   const trail = typeof module !== "undefined" ? require("./hunt-trail.js") : HuntTrail;
@@ -47,7 +48,7 @@ const RegionalGear = (() => {
     return {cost:blades.cost(i),success:blades.rate(i),drop:blades.dropRate(i),destroy:blades.destroyRate(i)};
   }
   const salvageOre = item => 1 + item.grade;
-  function build(s, override, mainEquipment) {
+  function build(s, override, mainEquipment, balanced=true) {
     const kit = s.bladeForge?.outfit;
     const conversion = blank(), exposure = blank();
     const equipped = {...kit?.equipped};
@@ -65,7 +66,7 @@ const RegionalGear = (() => {
     const parts=[...(mainEquipment||[blade,armor]),...(kit?.items||[]).filter(i=>Object.values(equipped).includes(i.id))];
     for (const item of parts.filter(Boolean)) for (const mod of item.mods||[]) {
       const k={S10:"fire",SN13:"fire",S11:"cold",SN14:"cold",S12:"lightning",SN15:"lightning"}[mod.key];
-      const value = affixes.effectiveValue(item,mod);
+      const value = affixes.effectiveValue(item,mod,balanced);
       if (k) exposure[k]=Math.min(45,exposure[k]+value);
       if (mod.key==="SN108") for (const element of elementKeys) exposure[element]=Math.min(45,exposure[element]+value);
     }
@@ -144,7 +145,7 @@ const RegionalGear = (() => {
     const pick = keys => keys[blades.integer(0,keys.length-1,rng)];
     const element = first || rng()<.35 ? weak : pick(elementKeys);
     const item = {id:"g"+(++kit.serial),kind:first ? "ring" : pick(Object.keys(kinds)),element,
-      mode:first || rng()<.6 ? "infuse" : "expose",rank:level,base:1+Math.floor((Math.min(60,rank)-1)/5),
+      mode:first || rng()<.6 ? "infuse" : "expose",rank:level,base:balance.dropBase(Math.min(60,rank)),
       grade:blades.rollGrade(level,rng,!(h.encounterVersion===1 || h.monsters===1)),level:0};
     if (h.affixRules===1) affixes.generateDrop(item,rng,h.dropRarity);
     kit.items.push(item);

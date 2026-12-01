@@ -62,7 +62,7 @@ function createGearComparison({blades, outfit, endgame, craft, dice, stats, batt
         const [low, high] = gearHits.hitRange(build.minDamage, build.maxDamage, scale);
         stat("minDamage", "한 방 최소 피해", low, 0);
         stat("maxDamage", "한 방 최대 피해", high, 0);
-        stat("critChance", "치명타 확률", build.critChance, 0, "%");
+        stat("critChance", "평타 보통 적중 시 치명 확률", build.affix?.applied.S2 ?? build.critChance, 0, "%");
         // Kind traits appear on the kinds that have them: the mace passes blocked hits, axe and mace wound deeper.
         if (build.passesBlocks) stat("blockedDamagePercent", "막힌 타격 전달", build.blockedDamagePercent, 0, "%");
         stat("deepWounds", "깊은 상처 확률", build.deepWounds || 0, 0, "%");
