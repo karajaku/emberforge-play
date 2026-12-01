@@ -172,13 +172,17 @@ const AffixCombat = (() => {
   }
   // Direct components keep their own resistance, while flat additions bypass weapon, crit and skill multipliers.
   function directHit(raw, passed, landed, profile, enemyHp) {
-    if (typeof profile === "number")
-      return { damage: Math.min(enemyHp, Math.round(raw * profile * passed)), elemental: 0 };
-    const physical = raw * profile.physical * passed + (landed ? profile.flatPhysical : 0);
-    const element = raw * profile.element * passed + (landed ? profile.flatElement : 0);
-    const total = physical + element;
-    const damage = Math.min(enemyHp, Math.round(total));
-    return { damage, elemental: total > 0 ? (damage * element) / total : 0 };
+    let total, element = 0;
+    if (typeof profile === "number") {
+      total = raw * profile * passed;
+    } else {
+      const physical = raw * profile.physical * passed + (landed ? profile.flatPhysical : 0);
+      element = raw * profile.element * passed + (landed ? profile.flatElement : 0);
+      total = physical + element;
+    }
+    const uncappedDamage = Math.round(total);
+    const damage = Math.min(enemyHp, uncappedDamage);
+    return { damage, uncappedDamage, elemental: total > 0 ? (damage * element) / total : 0 };
   }
   function heal(h, hp, amount) {
     if (hp <= 0 || !amount) return 0;

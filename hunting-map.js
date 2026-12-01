@@ -10,7 +10,7 @@ const HuntingMap = (() => {
   const rarities = ["normal","magic","rare","unique"];
   const types = ["weapon","armor","outfit"];
   const weaponAreas = {
-    sword:{name:"횡베기",limit:3,secondaryPercent:20,singlePercent:100},
+    sword:{name:"횡베기",limit:3,secondaryPercent:100,singlePercent:100,equalRowHit:true},
     mace:{name:"내려찍기",limit:4,secondaryPercent:40,singlePercent:100},
     axe:{name:"십자 베기",limit:5,secondaryPercent:30,singlePercent:100},
     dagger:{name:"찌르기",limit:1,secondaryPercent:0,singlePercent:115},
@@ -196,7 +196,7 @@ const HuntingMap = (() => {
       }
       h.mapWeaponArea=weaponArea(run.hero.kind);
     }
-    const {patch,event,mapPhysical}=player?combat.playerAttack(h,run.elapsed,r,combat.defaults):combat.enemyAttack(h,run.elapsed,r);
+    const {patch,event,secondaryDamage}=player?combat.playerAttack(h,run.elapsed,r,combat.defaults):combat.enemyAttack(h,run.elapsed,r);
     for (const key of ["skillReady","momentum","counter","fortified","lastMove","lastAttackAt"]) if(key in patch) run[key]=patch[key];
     run.hp=Math.max(0,Math.min(run.maxHp,patch.hp-(has(run,"wither")?Math.ceil((event.healed||0)*.18):0)));
     const hit={at:run.elapsed,side:player?"player":"enemy",enemyId:e.id,damage:player?event.damage:event.taken,
@@ -212,11 +212,10 @@ const HuntingMap = (() => {
     for(const key of ["wounds","ruptured","firstHit","usedAffixSkill"]) if(key in patch) e[key]=patch[key];
     e.hp=patch.enemyHp;
     const dead=e.hp?[]:[e];
-    if(shape && mapPhysical>0 && h.mapWeaponArea.secondaryPercent){
-      const splash=Math.round(mapPhysical*h.mapWeaponArea.secondaryPercent/100);
+    if(shape && secondaryDamage!==undefined){
       for(const id of shape.targets.slice(1)){
         const enemy=run.enemies.find(unit=>unit.id===id);
-        const damage=Math.min(enemy.hp,splash);
+        const damage=Math.min(enemy.hp,secondaryDamage);
         enemy.hp-=damage;
         const secondary={...hit,enemyId:id,enemyName:enemy.name,cell:enemy.cell,secondary:true,damage,defeated:!enemy.hp};
         run.hits.push(secondary);run.lastHit=secondary;
@@ -294,11 +293,13 @@ const HuntingMap = (() => {
         !["opening","finish","guardBonus","defense","armorRating","critChance"].every(k=>Number.isFinite(st[k])&&st[k]>=0) ||
         st.hp!==r.hero.hp || r.maxHp!==Math.max(1,Math.round(r.hero.hp*(has(r,"frailty")?.94:1))) ||
         !(r.lastAttackAt===null||int(r.lastAttackAt,0,r.elapsed)) || !(r.lastMove===null||typeof r.lastMove==="string")) return false;
+    const sharedResult=h=>["hit","critical"].includes(h.result) ||
+      (r.hero.kind==="sword" && (st.passesBlocks ?? st.blockedDamagePercent===40) && h.result==="blocked" && h.damage>0);
     const hitOK=h=>obj(h)&&int(h.at,0,r.elapsed)&&["player","enemy"].includes(h.side)&&int(h.enemyId,1,63)&&
       int(h.damage,0)&&typeof h.critical==="boolean"&&typeof h.skill==="string"&&typeof h.enemyName==="string"&&
       typeof h.defeated==="boolean"&&["hit","critical","blocked","miss"].includes(h.result) &&
       (r.version===1 || (int(h.cell,0,8)&&int(h.centerCell,0,8)&&typeof h.secondary==="boolean"&&
-        (!h.secondary || (h.side==="player"&&h.skill==="strike"&&["hit","critical"].includes(h.result)))));
+        (!h.secondary || (h.side==="player"&&h.skill==="strike"&&sharedResult(h)))));
     if (!(r.lastHit===null||hitOK(r.lastHit)) || !r.hits.every(hitOK)) return false;
     if(r.kills<20*r.bossWins || r.kills>20*(r.bossWins+1) || (r.hp===0)!==(r.phase==="lost") ||
         (r.phase==="won")!==(r.bossWins===3) || (["combat","lost"].includes(r.phase))!==(r.enemies.length>0) ||

@@ -231,9 +231,8 @@ const AttackSpeedCombat = (() => {
     const mode = rules.skillHitScale;
     const scale = !skill || mode === true || hitScale === 1 ? hitScale :
       mode === "strike" && skillBase > 0 ? (skillBase - st.strike + st.strike * hitScale) / skillBase : 1;
-    // A formation swing shares only the ordinary weapon's physical roll before
-    // the primary target's HP clamp. Flat additions, elemental damage, wounds
-    // and skill effects stay on the primary target.
+    // Cleaves and slams use a fraction of the physical roll. The sword shares
+    // the complete direct hit across its row, before each target's HP cap.
     let mapPhysical;
     if (h.mapWeaponArea && !skill && landed) {
       const converted = Object.values(h.fieldKit?.conversion || {}).reduce((sum,n)=>sum+n,0);
@@ -248,6 +247,9 @@ const AttackSpeedCombat = (() => {
         : {...elemental,flatPhysical:elemental.flatPhysical+extra};
     }
     const hit = af.directHit(raw,blocked*scale,landed,directProfile,h.enemyHp);
+    let secondaryDamage;
+    if (h.mapWeaponArea?.equalRowHit && !skill && (landed || (partial && hit.uncappedDamage>0))) secondaryDamage = hit.uncappedDamage;
+    else if (mapPhysical > 0 && h.mapWeaponArea.secondaryPercent) secondaryDamage = Math.round(mapPhysical * h.mapWeaponArea.secondaryPercent / 100);
     const damage = Math.min(h.enemyHp, hit.damage + bleed);
     const defeated = damage >= h.enemyHp;
     let recovery = af.hitRecovery(h,hit,landed);
@@ -262,6 +264,7 @@ const AttackSpeedCombat = (() => {
     const fortified = !!h.fortified || (skill === "counter" && (!!mods.fortify || (ascended && st.style === "counter")));
     return {
       ...(mapPhysical===undefined ? {} : {mapPhysical}),
+      ...(secondaryDamage === undefined ? {} : {secondaryDamage}),
       event: { actor: "player", at, move: skill || "strike", check, damage, bleed, partial, critical, taken: 0, healed,
         guarded: false, defeated: defeated ? "enemy" : null },
       patch: { enemyHp: h.enemyHp - damage, hp: h.hp + healed, wounds, ruptured, momentum, counter,
