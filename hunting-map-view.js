@@ -172,14 +172,14 @@ const HuntingMapView = (() => {
       y=status?status.bottom-bounds.top-22:bounds.height-105;
     }
     if(controls)y=Math.min(y,controls.top-bounds.top-36);
-    let left=clamp(x-22,4,bounds.width-137),top=y-16;
+    let left=clamp(x-22,4,bounds.width-141),top=y-16;
     fieldBagDock.dataset.legacy=String(isLegacy);
     if(isLegacy&&player){
-      left=clamp(player.right-bounds.left+6,4,bounds.width-120);
-      fieldBagDock.style.width='120px';
+      left=clamp(player.right-bounds.left+6,4,bounds.width-112);
+      fieldBagDock.style.width='112px';
       top=player.top-bounds.top-4;
-      if(controls)top=Math.min(top,controls.top-bounds.top-fieldBagDock.offsetHeight-5);
     }else fieldBagDock.style.width=Math.max(133,Math.min(184,bounds.width-left))+'px';
+    if(controls)top=Math.min(top,controls.top-bounds.top-fieldBagDock.offsetHeight-5);
     fieldBagDock.style.left=left+'px';fieldBagDock.style.top=top+'px';
     const heading=root.querySelector(isLegacy?'.watch-stage':'.hm-heading'),tools=root.querySelector('.hm-tools');
     if(heading){
