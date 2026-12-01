@@ -2,6 +2,7 @@
 const HuntingMapView = (() => {
   let tier = 0, legacy = false, panel = '', playing = false, liveId = '', busy = false, stamp = 0, generation = 0;
   let selectedResultId = '';
+  let startPending = false, depthEntry = null;
   let discoveryBusy = false;
   let openingDiscovery = null;
   let discoveryClock = null, discoveryAnnouncement = null, discoveryTitleFocused = false;
@@ -968,7 +969,32 @@ const HuntingMapView = (() => {
     }
     if(boundary.length)signalTimer=setTimeout(paintHits,Math.max(1,Math.ceil(Math.min(...boundary))));
   }
+  function stopDepthEntry() {
+    if (!depthEntry) return;
+    const { scenery, animations } = depthEntry;
+    depthEntry = null;
+    scenery.removeAttribute('data-entering');
+    for (const animation of animations) animation.cancel();
+  }
+  function enterDepth() {
+    if (!motionEnabled()) return;
+    const scenery = document.querySelector('.hm-depth');
+    if (!scenery) return;
+    const back = scenery.querySelector('.hm-depth-back');
+    const near = scenery.querySelector('.hm-depth-near');
+    const timing = { duration: 360, easing: 'cubic-bezier(.2,.7,.3,1)' };
+    const animations = [
+      back.animate({ transform: ['translateY(-4px)', 'none'] }, timing),
+      near.animate({ transform: ['translateY(-15px) scaleX(.955)', 'none'] }, timing),
+    ];
+    const entry = { scenery, animations };
+    depthEntry = entry;
+    scenery.setAttribute('data-entering', '');
+    const finish = () => { if (depthEntry === entry) stopDepthEntry(); };
+    Promise.all(animations.map(animation => animation.finished)).then(finish, finish);
+  }
   function pause(keepHits=false) {
+    stopDepthEntry();
     playing=false;liveId='';generation++;
     stopDiscoveryClock(true);
     if(!keepHits)clearHits();
@@ -1206,6 +1232,7 @@ const HuntingMapView = (() => {
   function afterRender() {
     updateFieldBag();
     const scene=document.querySelector('.hunt-map');
+    if (scene?.dataset.playing !== 'true' || !motionEnabled()) stopDepthEntry();
     if(discoveryTitleFocused)scene?.querySelector('#hm-discovery-title[tabindex]')?.focus({preventScroll:true});
     if(scene?.hasAttribute('data-discovery-mode') && !discoveryAnnouncement){
       discoveryAnnouncement=document.createElement('div');
@@ -1316,13 +1343,25 @@ const HuntingMapView = (() => {
       case 'select':case 'retreat':pause();panel=action;render();return;
       case 'close':panel='';render();return;
       case 'up':case 'down':tier=Math.min(limits(m),Math.max(1,tier+(action==='up'?1:-1)));render();return;
-      case 'start':
-        if(r)return;
-        if(prefs.sound)GameSound.unlock();
-        GameMusic.unlock();
-        await act('mapStart',{tier:selection(m),serial:state.hunting.serial+1,finds:2,itemLevelRules:1});
-        {const started=Game.mapStatus(state).run;if(started&&allowed()){play(started.id);render();}}
+      case 'start': {
+        if (r || startPending) return;
+        startPending = true;
+        try {
+          if (prefs.sound) GameSound.unlock();
+          GameMusic.unlock();
+          const serial = state.hunting.serial + 1;
+          await act('mapStart',{tier:selection(m),serial,finds:2,itemLevelRules:1});
+          const started = Game.mapStatus(state).run;
+          if (started && state.hunting.lastStart?.request === serial && allowed()) {
+            play(started.id);
+            render();
+            if (!started.event) enterDepth();
+          }
+        } finally {
+          startPending = false;
+        }
         return;
+      }
       case 'resume':if(r){if(prefs.sound)GameSound.unlock();play(r.id);render();}return;
       case 'pause':{
         const showingResult=Game.mapRules.discovery(r)?.selected != null;

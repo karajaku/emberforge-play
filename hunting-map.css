@@ -1,7 +1,45 @@
 /* The clearing is continuous from the map stone to the pack and its last reward. */
 body.ui-game:has(.hunt-map)::before {
-  background-image:linear-gradient(180deg,#091d1d44,transparent 35%,#07130e45),url("assets/hunt/moss.webp");
-  background-size:cover;background-position:center;image-rendering:pixelated;
+  background:#182d27;
+}
+.hm-depth {
+  display:none;
+  position:fixed;
+  inset:0;
+  z-index:-1;
+  overflow:hidden;
+  pointer-events:none;
+  image-rendering:pixelated;
+}
+body.ui-game:has(.hunt-map) .hm-depth {display:block}
+.hm-depth-back,.hm-depth-near {
+  position:absolute;
+  inset:0;
+}
+.hm-depth-back {
+  /* The lower bleed covers the window during the short entry movement. */
+  bottom:-4px;
+  background:linear-gradient(180deg,#091d1d44,transparent 35%,#07130e45),url("assets/hunt/moss.webp") center/cover;
+}
+.hm-depth-near::before,.hm-depth-near::after {
+  content:"";
+  position:absolute;
+  bottom:calc(128px + env(safe-area-inset-bottom));
+  width:clamp(126px,35vw,160px);
+  background:no-repeat center/contain;
+  mask-image:linear-gradient(#000 76%,transparent);
+}
+.hm-depth-near::before {
+  left:clamp(-65px,-14vw,-44px);
+  aspect-ratio:218/157;
+  background-image:url("assets/hunt/moss-near-rock.png");
+  filter:brightness(.75) saturate(.86);
+}
+.hm-depth-near::after {
+  right:-3px;
+  aspect-ratio:237/162;
+  background-image:url("assets/hunt/moss-near-fern.png");
+  filter:brightness(.76) saturate(.86);
 }
 body:has(.hunt-map) #pageNav {display:none}
 .hunt-map {position:relative;isolation:isolate;flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;color:#fff0ca;text-shadow:0 2px 2px #152319,1px 0 2px #152319,-1px 0 2px #152319;font-weight:700;text-align:center;}
