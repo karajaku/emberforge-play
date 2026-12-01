@@ -58,7 +58,7 @@ const EquipmentTooltip = (() => {
     const comparison = options.comparison || Game.compareGear(s,item,type);
     const kind = type === "blade" ? Game.blades.weaponProfile(item).name : type === "chest" || type === "legacyArmor" ? "흉갑" :
       type === "legacyWeapon" ? "기록 무기" : Game.outfit.slots.find(slot => slot.kind === item.kind)?.name.replace(/ [12]$/, "") || "장비";
-    const meta = [kind,ItemDisplay.metadata(item)].filter(Boolean).join(" · ");
+    const meta = [kind,ItemDisplay.metadata(item,{detail:true})].filter(Boolean).join(" · ");
     const warning = (item.corrupted ? '<p class="equipment-warning">잠김 · 타락 · 불씨 사용 불가 · 재련·승급 가능</p>' : "") + (options.warnings || "");
     return '<article class="equipment-tooltip" data-type="' + type + '" data-item-id="' + escapeHtml(item.id || item.recordId || type) + '">' +
       (options.art ? '<div class="bag-detail-art equipment-art" aria-hidden="true">' + options.art + '</div>' : '') +

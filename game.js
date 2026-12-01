@@ -62,7 +62,8 @@ const Game = (() => {
   // Keep the admission stage, the item generation level and the reward source separate.
   function huntDropMeta(h) {
     return {encounterVersion:1,encounters:h.encounters.map(e=>({...e})),escapedWaves:[...h.escapedWaves],
-      bonusEncounter:h.bonusEncounter,...(h.challenge!==undefined?{challenge:h.challenge}:{}),sourceStage:h.rank,entryId:h.id};
+      bonusEncounter:h.bonusEncounter,...(h.challenge!==undefined?{challenge:h.challenge}:{}),sourceStage:h.rank,entryId:h.id,
+      ...(h.itemLevelRules===1?{itemLevelRules:1}:{})};
   }
   function emptyWave(wave) {
     return {wave,gearDrops:[],outfitDrops:[],emberDrops:[],materials:[]};
@@ -76,10 +77,12 @@ const Game = (() => {
       if (item) { row.outfitDrops.push(item); name=outfit.name(item); icon=item.kind; }
       else if (result.outfitSalvaged) row.materials.push("착용 장비 보관함 가득 참 · 각인석 +1");
     } else {
-      [item]=blades.rollGear(s,monsters.itemLevel(h.rank),null,rng,[type],gift,100,true,row.materials,{rarity,source,monsterRules:true});
+      [item]=blades.rollGear(s,monsters.itemLevel(h.rank),null,rng,[type],gift,100,true,row.materials,{rarity,source,monsterRules:true,
+        itemLevel:h.itemLevelRules === 1 ? h.rank : undefined});
       if (item) { row.gearDrops.push(item); name=blades.name(item); icon=type==="armor"?"cuirass":"blade-"+(item.weaponKind||"sword"); }
     }
-    if (item) pickups.push({type:"gear",grade:item.grade,rarity:blades.itemRarity(item).key,name,count:1,icon});
+    if (item) pickups.push({type:"gear",grade:item.grade,rarity:blades.itemRarity(item).key,name,count:1,icon,
+      ...(item.itemLevel!==undefined?{itemLevel:item.itemLevel}:{})});
     else if (forge.ore>oreBefore) pickups.push({type:"material",rarity:"normal",name:"자동 분해 · 각인석",count:forge.ore-oreBefore,icon:"ore"});
   }
 
@@ -1297,15 +1300,16 @@ const Game = (() => {
     return { stage: gradeForLevel(item.level), level: item.level, name: blades.name(item), weaponKind: item.weaponKind ?? "sword" };
   }
   // Treasure and the cart's gear bundle: the victory's gear plan and ore, without boss or progress effects.
-  function explorationLoot(s, rank, plan, random, affixRules, monsterRules) {
+  function explorationLoot(s, rank, plan, random, affixRules, monsterRules, itemLevelRules) {
     const b = blades.state(s);
     b.equipmentVersion = 1;
     const overflow=[];
-    const gearDrops = blades.rollGear(s, monsterRules===1 ? monsters.itemLevel(rank) : rank, null, random, plan.gear, false,100,affixRules===1,overflow,{monsterRules:monsterRules===1});
+    const gearDrops = blades.rollGear(s, monsterRules===1 ? monsters.itemLevel(rank) : rank, null, random,
+      plan.gear, false,100,affixRules===1,overflow,{monsterRules:monsterRules===1,itemLevel:itemLevelRules===1 ? rank : undefined});
     b.ore += 1;
     const loot = { gearDrops, materialPrize: ["각인석 +1",...overflow].join(" · ") };
     loot.bladePrize = blades.rewardText(loot);
-    if (plan.outfit) Object.assign(loot, outfit.reward(s, { rank,affixRules,monsters:monsterRules }, random, true));
+    if (plan.outfit) Object.assign(loot, outfit.reward(s, { rank,affixRules,monsters:monsterRules,itemLevelRules }, random, true));
     return loot;
   }
   // Completing the next stage by exploration is progress; repeats change nothing.
@@ -1552,7 +1556,7 @@ const Game = (() => {
         const from = s.weapon.grade, to = from + 1;
         if (to === 2) s.weapon.journeyTrait = Number(arg);
         s.weapon.grade = to;
-        return { ...success(blades.equipmentLevelName(to) + " 승급 · " + name(s.weapon), "win"), promotion:{from,to} };
+        return { ...success(grades[to] + " 승급 · " + name(s.weapon), "win"), promotion:{from,to} };
       }
       case "craftHuntLining": {
         if (!s._save || arg?.generation !== s._save.generation || arg.revision !== s._save.revision ||
@@ -2029,6 +2033,9 @@ const Game = (() => {
         const monsterRules=arg?.monsters===1, challenge=arg?.challenge;
         if ((arg?.monsters!==undefined && !monsterRules) || (monsterRules && (arg.combat!==asc.id || arg.affixRules!==1)))
           return fail("사냥 규칙을 확인하세요.");
+        const itemLevelRules=arg?.itemLevelRules;
+        if (itemLevelRules !== undefined && (itemLevelRules !== 1 || !monsterRules))
+          return fail("장비 획득 규칙을 확인하세요.");
         if (challenge!==undefined && (!monsterRules || !Number.isInteger(challenge) || challenge<0 || challenge>3 || rank!==60 || (s.bladeForge?.cleared||0)<60))
           return fail("우두머리 재도전 조건을 확인하세요.");
         if (!Number.isSafeInteger(rank) || rank < 1 || rank > (monsterRules ? s.huntBest+1 : Math.min(60, s.huntBest + 1)))
@@ -2054,6 +2061,8 @@ const Game = (() => {
           return fail("섬유 보관 한도에 도달했습니다. 사냥을 시작할 수 없습니다.");
         if (bladeBattle && arg.affixRules===1) af.wallet(s);
         if (monsterRules) s.monsterHunt={version:1};
+        const dropRules = itemLevelRules === 1 ? {itemLevelRules} : {};
+        if (itemLevelRules === 1) s.itemLevelVersion=1;
         const clearedBefore = bladeBattle ? blades.state(s).cleared : 0;
         const st = bladeBattle ? blades.skills(s, af.battleWeapon(s), undefined, undefined, undefined, !timedBattle, monsterRules) : trailBattle ? huntStats(s) : stats(s),
           enemyHp = 90 + Math.round(36 * (rank - 1) ** 1.65);
@@ -2107,7 +2116,7 @@ const Game = (() => {
           const base = bladePrizeGold(rank, t);
           const plan = pickGearPlan(monsterRules ? huntGearPlans({...s,bladeForge:{...s.bladeForge,cleared:rank}},2,true) : huntGearPlans(s, rank, true), random);
           if (event.kind === "treasure") {
-            const loot = explorationLoot(s, rank, plan, random,arg.affixRules,arg.monsters);
+            const loot = explorationLoot(s, rank, plan, random,arg.affixRules,arg.monsters,itemLevelRules);
             const chest = rollChest(s, "forest", rank, base, 0, int, false);
             Object.assign(chest, { materialRule: 1, entryId: entry.id, fiber: forestYield(rank),
               exploration: { version: 1, kind: "treasure",...(monsterRules?{monsters:1}:{}) }, huntLoot: loot });
@@ -2120,7 +2129,7 @@ const Game = (() => {
           }
           const offer = rollChest(s, "forest", rank, base, 0, int, false);
           Object.assign(offer, { materialRule: 1, entryId: entry.id, fiber: forestYield(rank) });
-          s.hunt = { ...entry,...(arg.affixRules===1?{affixRules:1}:{}), exploration: { ...exploration,
+          s.hunt = { ...entry,...dropRules,...(arg.affixRules===1?{affixRules:1}:{}), exploration: { ...exploration,
             plan: { gear: [...plan.gear], outfit: plan.outfit ?? null }, offer, saleGold: base } };
           return done(place + event.name + " · 보상을 하나 고르세요", "info");
         }
@@ -2129,6 +2138,7 @@ const Game = (() => {
           request,
           ticketSource: source,
           number: s.huntNumber,
+          ...dropRules,
           blade: huntBladeState(s),
           rank,
           enemyKind: enemy.kind,
@@ -2237,7 +2247,7 @@ const Game = (() => {
           return fail("장비 보관함이 가득 찼습니다. 가득 찬 부위의 여분 장비를 분해하거나 금속을 파세요.");
         if (!Number.isSafeInteger(s.forestFiber + e.offer.fiber))
           return fail("섬유 보관 한도에 도달했습니다. 보상은 그대로 남습니다.");
-        const loot = explorationLoot(s, h.rank, choice === "gear" ? e.plan : { gear: [], outfit: null }, random,h.affixRules,e.monsters);
+        const loot = explorationLoot(s, h.rank, choice === "gear" ? e.plan : { gear: [], outfit: null }, random,h.affixRules,e.monsters,h.itemLevelRules);
         const sale = choice === "gold" ? { saleGold: e.saleGold } : {};
         const chest = { ...e.offer, charms: [...e.offer.charms], exploration: { version: 1, kind: "cart", choice, ...sale,...(e.monsters===1?{monsters:1}:{}) }, huntLoot: loot };
         chest.gold += sale.saleGold || 0;
@@ -2471,7 +2481,7 @@ const Game = (() => {
       case "dive": {
         if (s.dive || s.autoMine) return fail("진행 중인 탐사를 먼저 마치세요.");
         if (!canDive(s.weapon))
-          return fail("무기를 +19 이상 강화하거나 " + blades.equipmentLevelName(1) + " 이상 무기를 장착하세요.");
+          return fail("무기를 +19 이상 강화하거나 " + grades[1] + " 이상 무기를 장착하세요.");
         if (!s.tanks) return fail("산소통이 필요합니다.");
         s.tanks--;
         const oxygen = 100 + 10 * s.imprints.lung;
@@ -2503,7 +2513,7 @@ const Game = (() => {
       }
       case "autoMine": {
         if (s.dive || s.autoMine) return fail("진행 중인 탐사를 먼저 마치세요.");
-        if (!canDive(s.weapon)) return fail("무기를 +19 이상 강화하거나 " + blades.equipmentLevelName(1) + " 이상 무기를 장착하세요.");
+        if (!canDive(s.weapon)) return fail("무기를 +19 이상 강화하거나 " + grades[1] + " 이상 무기를 장착하세요.");
         const count = Number(arg);
         if (!Number.isInteger(count) || count < 1 || count > mining.maxTanks || count > s.tanks)
           return fail("보유 산소통 안에서 1~500개를 선택하세요.");
@@ -2785,7 +2795,7 @@ const Game = (() => {
           i = s.bag.findIndex((b) => !isJourneyGear(s, b) && b.level === l && b.grade === 3),
           idx = l - 20;
         if (s.rebirths < 2000 || a.grade !== 3 || idx < 0 || idx > 4 || i < 0)
-          return fail("환생 2,000회와 강화 단계가 같은 " + blades.equipmentLevelName(3) + " 무기 2개가 필요합니다.");
+          return fail("환생 2,000회와 강화 단계가 같은 " + grades[3] + " 무기 2개가 필요합니다.");
         const cost = [150e9, 300e9, 1e12, 2e12, 4e12][idx],
           stones = 10 * (idx + 1),
           souls = 5 * (idx + 1);

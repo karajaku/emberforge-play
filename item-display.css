@@ -1,6 +1,6 @@
 /* One identity and option language, with compact forms inside the existing scenes. */
 .item-name { color:inherit; overflow-wrap:anywhere; }
-.item-meta { display:block; font-size:12px; font-weight:500; line-height:1.35; color:#c4bca9; }
+.item-meta { display:block; font-size:12px; font-weight:500; line-height:1.35; color:#c4bca9; word-break:keep-all; }
 .bag-base .item-meta { font-size:inherit; line-height:inherit; color:inherit; }
 .bag-slot .bag-base .item-meta { font-size:9px; }
 .bag-slot .item-name { display:contents; }
@@ -51,9 +51,9 @@
 #emberStage .ember-scene-name .item-name { font-size:inherit; }
 #emberStage .ember-scene-name .item-meta { display:inline; font-size:inherit; }
 .forge-item-summary .item-meta { display:inline; font-size:inherit; color:inherit; }
-.forge-item-compact-level { display:none; }
+.forge-item-browser .forge-item-summary .forge-item-compact-level { display:none; white-space:nowrap; }
 @media (max-height: 650px) {
-  .forge-bench-home .forge-item-compact-level { display:inline; }
+  .forge-item-browser.forge-bench-home .forge-item-summary .forge-item-compact-level { display:inline; }
 }
 .loot-name .item-meta { color:inherit; font-size:11px; }
 .listrow .item-meta { font-size:11px; }

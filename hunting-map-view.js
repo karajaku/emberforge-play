@@ -60,7 +60,7 @@ const HuntingMapView = (() => {
     const gear=gearPickup(item);
     const rarity=(gear?gearRarity[item.rarity]:lootGrades[item.rarity]) || item.rarity || '';
     const name=!compact&&rarity&&!item.name.startsWith(rarity+' · ')?rarity+' · '+item.name:item.name;
-    const level=gear?ItemDisplay.equipmentLevel(item):'';
+    const level=gear?(ItemDisplay.equipmentLevel(item) || ItemDisplay.baseGrade(item)):'';
     return name+(level?' · '+level:'')+' ×'+fmt(item.count||1);
   }
   function atlas(x,y,extra=''){
@@ -99,7 +99,7 @@ const HuntingMapView = (() => {
     const gear=gearPickup(item);
     const rarity=item.type==='ember'?lootGrades[item.rarity]:gear?gearRarity[item.rarity]:'';
     const name=rarity&&item.name.startsWith(rarity+' · ')?item.name.slice(rarity.length+3):item.name;
-    const meta=[gear?ItemDisplay.equipmentLevel(item):'',rarity].filter(Boolean).join(' · ');
+    const meta=[gear?ItemDisplay.metadata(item):'',rarity].filter(Boolean).join(' · ');
     return {name,meta};
   }
   function updateFieldBag(){
@@ -139,7 +139,7 @@ const HuntingMapView = (() => {
       if(signature!==fieldBagItemsSignature){
         const rows=new Map([...list.children].map(row=>[row.dataset.bagKey,row])),occurrences=new Map(),seen=new Set();
         bag.items.forEach((item,index)=>{
-          const identity=JSON.stringify([item.type,item.name,item.rarity,item.kind,item.n,item.icon,item.grade]);
+          const identity=JSON.stringify([item.type,item.name,item.rarity,item.kind,item.n,item.icon,item.grade,item.itemLevel]);
           const occurrence=occurrences.get(identity)||0;occurrences.set(identity,occurrence+1);
           const key=identity+':'+occurrence;seen.add(key);
           let row=rows.get(key);
@@ -423,7 +423,7 @@ const HuntingMapView = (() => {
     }
     const grouped=new Map();
     for(const row of receivedNotes){
-      const key=JSON.stringify([row.item.type,row.item.rarity,row.item.name,row.item.grade]),prior=grouped.get(key);
+      const key=JSON.stringify([row.item.type,row.item.rarity,row.item.name,row.item.grade,row.item.itemLevel]),prior=grouped.get(key);
       if(prior)prior.item.count+=row.item.count;else grouped.set(key,{...row,item:{...row.item}});
     }
     const recent=[...grouped.values()].sort((a,b)=>Number(important(b.item))-Number(important(a.item)));
@@ -444,7 +444,8 @@ const HuntingMapView = (() => {
     const overlaps=(a,b)=>Math.min(a.right,b.right)>Math.max(a.left,b.left)+1&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+1;
     labels.sort((a,b)=>Number(important({type:b.dataset.pickup}))-Number(important({type:a.dataset.pickup})));
     for(const label of labels){
-      const initial=Number(label.dataset.lootNoteTop??parseFloat(label.style.top)),offsets=final?[0]:[0,-18,-36,-54,18,36,-72];
+      const initial=Number(label.dataset.lootNoteTop??parseFloat(label.style.top));
+      const offsets=final?[0]:[0,-18,-36,-54,18,36,-72,-90,-108,-126];
       label.dataset.lootNoteTop=initial;
       let best=initial,bestScore=Infinity;
       for(const offset of offsets){
@@ -1282,7 +1283,7 @@ const HuntingMapView = (() => {
         if(r)return;
         if(prefs.sound)GameSound.unlock();
         GameMusic.unlock();
-        await act('mapStart',{tier:selection(m),serial:state.hunting.serial+1,finds:1});
+        await act('mapStart',{tier:selection(m),serial:state.hunting.serial+1,finds:1,itemLevelRules:1});
         {const started=Game.mapStatus(state).run;if(started&&allowed()){play(started.id);render();}}
         return;
       case 'resume':if(r){if(prefs.sound)GameSound.unlock();play(r.id);render();}return;

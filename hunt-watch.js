@@ -242,7 +242,7 @@ const HuntWatch=(()=>{
       return row(ItemDisplay.name(item), ItemDisplay.meta(item)+numbers+(mods.length ? '<br>'+mods.join(' · ') : ''),
         btn(armor ? 'bladeArmorEquip' : 'bladeEquip',equipped ? '장착 중' : '장착',item.id,'mini',equipped),'',BladeView.artwork(item));
     }).join('');
-    const drop = receipt.result.outfitDrop;
+    const drop = receipt.result.outfitDrops?.[0] || receipt.result.outfitDrop;
     let regional = '';
     if (drop) {
       const outfit = Game.outfit, data = outfit.state(s), item = data.items.find(it => it.id === drop.id);
@@ -828,7 +828,7 @@ const HuntWatch=(()=>{
           await act(null,'',undefined,undefined,()=>live(token)&&!state.hunt&&!pending()&&
             mode===selectedMode&&validRank(rank)&&state.hunting.id===wallet&&state.hunting.serial===serial&&
             (state.hunting.free>0||state.hunting.purchased>0)?
-            {action:'huntStart',arg:{rank,monsters:1,...(mode==='challenge'?{challenge:Game.blades.state(state).master}:{}),request:serial+1,combat:Game.exploration.combat,explore:Game.exploration.version,power:1,artisan:1}}:null);
+            {action:'huntStart',arg:{rank,monsters:1,...(mode==='challenge'?{challenge:Game.blades.state(state).master}:{}),request:serial+1,combat:Game.exploration.combat,explore:Game.exploration.version,power:1,artisan:1,itemLevelRules:1}}:null);
           // The legacy repeat runner is inactive; no second controller is armed.
           autoCombat.stop();
           if(storageError){stop('저장 상태를 확인해 주세요');return;}

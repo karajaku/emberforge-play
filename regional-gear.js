@@ -39,10 +39,12 @@ const RegionalGear = (() => {
     if (i.unique) return affixes.uniqueNames[affixes.kinds.indexOf(i.kind)];
     return elements[i.element] + (i.mode === "expose" ? " 침식의 " : " 깃든 ") + kinds[i.kind];
   }
-  function effect(i) {
+  function effect(i, balanced=true) {
     const depth = Math.floor((i.base - 1) / 4);
-    if (i.mode === "expose") return {conversion:10+i.grade+depth,exposure:14+2*i.grade+i.level+depth};
-    return {conversion:22+3*i.grade+i.level+depth,exposure:0};
+    const levelBonus = balanced ? balance.itemLevelElementBonus(i.itemLevel) : 0;
+    const conversionBonus = Math.min(8, levelBonus);
+    if (i.mode === "expose") return {conversion:10+i.grade+depth+conversionBonus,exposure:14+2*i.grade+i.level+depth+Math.min(6,levelBonus)};
+    return {conversion:22+3*i.grade+i.level+depth+conversionBonus,exposure:0};
   }
   function quote(i) {
     return {cost:blades.cost(i),success:blades.rate(i),drop:blades.dropRate(i),destroy:blades.destroyRate(i)};
@@ -56,7 +58,7 @@ const RegionalGear = (() => {
     for (const id of new Set(Object.values(equipped))) {
       const i = kit?.items.find(item => item.id === id);
       if (!i) continue;
-      const bonus = effect(i);
+      const bonus = effect(i, balanced);
       conversion[i.element] += bonus.conversion;
       exposure[i.element] = Math.min(45, exposure[i.element] + bonus.exposure);
     }
@@ -147,6 +149,7 @@ const RegionalGear = (() => {
     const item = {id:"g"+(++kit.serial),kind:first ? "ring" : pick(Object.keys(kinds)),element,
       mode:first || rng()<.6 ? "infuse" : "expose",rank:level,base:balance.dropBase(Math.min(60,rank)),
       grade:blades.rollGrade(level,rng,!(h.encounterVersion===1 || h.monsters===1)),level:0};
+    if (h.itemLevelRules === 1) item.itemLevel = h.rank;
     if (h.affixRules===1) affixes.generateDrop(item,rng,h.dropRarity);
     kit.items.push(item);
     return {outfitDrop:{...item,...h.dropSource}};
@@ -189,7 +192,7 @@ const RegionalGear = (() => {
       between(Number(i.id.slice(1)),1,serial) && typeof i.kind==="string" && Object.hasOwn(kinds,i.kind) &&
       typeof i.element==="string" && Object.hasOwn(elements,i.element) &&
       ["infuse","expose"].includes(i.mode) && between(i.level,0,20) && between(i.rank,1,60) &&
-      between(i.base,1,12) && between(i.grade,0,3);
+      between(i.base,1,12) && between(i.grade,0,3) && balance.validDropLevel(i);
   }
   function valid(kit) {
     if (!record(kit) || kit.version!==1 || !between(kit.serial,0,Number.MAX_SAFE_INTEGER) ||

@@ -125,6 +125,7 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.itemLevelVersion === 1) return 28;
     if (state?.mapHunt?.version === game.mapRules.discoveryVersion || state?.mapHunt?.last?.supplyGold !== undefined) return 27;
     if (state?.mapHunt?.version === 4) return 26;
     if (state?.lootDelivery !== undefined) return 25;
@@ -185,14 +186,21 @@ const SaveStore = (() => {
   }
   function validModernReceipt(receipt) {
     return validEncounterSnapshot(receipt) && stage(receipt.sourceStage) && typeof receipt.entryId === "string" && !!receipt.entryId &&
+      (receipt.itemLevelRules === undefined || receipt.itemLevelRules === 1) &&
       (receipt.rank === undefined || receipt.rank === receipt.sourceStage);
+  }
+  function validGearDropLevel(drop, receipt) {
+    if (modernHunt(receipt))
+      return drop.itemLevel === (receipt.itemLevelRules === 1 ? receipt.sourceStage : undefined);
+    return drop.itemLevel === undefined || game.blades.validItemLevel(drop.itemLevel);
   }
   function validOutfitDrops(receipt, outfit) {
     if (receipt.outfitDrops === undefined) return true;
     return modernHunt(receipt) && !!outfit && receipt.outfitDrop === undefined &&
       Array.isArray(receipt.outfitDrops) && receipt.outfitDrops.length <= 3 &&
       new Set(receipt.outfitDrops.map(drop => drop?.id)).size === receipt.outfitDrops.length &&
-      receipt.outfitDrops.every(drop => game.outfit.validItem(drop, outfit.serial) && drop.level === 0 && validDropOrigin(drop, receipt));
+      receipt.outfitDrops.every(drop => game.outfit.validItem(drop, outfit.serial) && drop.level === 0 &&
+        validGearDropLevel(drop, receipt) && validDropOrigin(drop, receipt));
   }
   function validGearDrops(result) {
     const drops = result.gearDrops;
@@ -203,6 +211,7 @@ const SaveStore = (() => {
         (d.weaponKind === undefined || (d.type === "weapon" && game.blades.weaponKinds.includes(d.weaponKind))) &&
         (d.type === "armor" ? /^a[1-9]\d*$/ : /^b[1-9]\d*$/).test(d.id) && Number.isInteger(d.base) &&
         d.base > 0 && d.base < game.blades.bases.length && [0,1,2,3].includes(d.grade) && Number.isInteger(d.lines) &&
+        validGearDropLevel(d, result) &&
         (d.affixVersion===1 ? d.lines>=0 && d.lines<=6 : d.lines >= game.blades.baseGradeRules[d.grade].min && d.lines <= game.blades.baseGradeRules[d.grade].max) &&
         (d.unique === undefined || (modern && d.unique === d.type && d.lines === 0 && d.affixVersion === 1)) && validDropOrigin(d, result)) &&
       new Set(drops.map(d => modern ? d.id : d.type)).size === drops.length;
@@ -337,6 +346,7 @@ const SaveStore = (() => {
     if (m.run !== null) {
       const r = m.run, entry = data.hunting.lastStart;
       if (!game.mapRules.validRun(r) || r.version !== m.version || !["combat","event"].includes(r.phase) || data.hunt ||
+          (r.itemLevelRules !== undefined && (r.itemLevelRules !== 1 || data.itemLevelVersion !== 1)) ||
           entry?.id !== r.id || entry.rank !== r.tier || r.tier > m.highest + 1)
         throw fault("corrupt");
       if (data.instantHuntLoot || r.pickups !== undefined) {
@@ -344,6 +354,7 @@ const SaveStore = (() => {
             !r.pickups.every((item,i) => object(item) && ["ore",r.loot[i].type].includes(item.type) &&
               typeof item.name === "string" && item.name.length > 0 && item.name.length <= 180 &&
               item.rarity === (item.type === "ore" ? "normal" : r.loot[i].rarity) &&
+              item.itemLevel === (item.type !== "ore" && r.itemLevelRules === 1 ? r.tier : undefined) &&
               Number.isSafeInteger(item.count) && item.count > 0 && (item.type === "ore" || item.count === 1)))
           throw fault("corrupt");
       }
@@ -358,6 +369,8 @@ const SaveStore = (() => {
     const l = m.last;
     if (l?.bagItems!==undefined && !game.validHuntBagItems(l.bagItems) ||
         l?.bagPartial!==undefined && (l.bagPartial!==true || !l.bagItems)) throw fault("corrupt");
+    if (l?.bagItems?.some(item=>item.itemLevel!==undefined &&
+        (item.itemLevel!==l.tier || data.itemLevelVersion!==1))) throw fault("corrupt");
     if (l !== null && (!object(l) || typeof l.id !== "string" || !count(l.tier) || !l.tier ||
         typeof l.won !== "boolean" || typeof l.retreated !== "boolean" || !count(l.elapsed) ||
         !count(l.gold) || (l.supplyGold!==undefined && (!count(l.supplyGold) || l.supplyGold<1 || l.bossWins<1)) ||
@@ -372,6 +385,8 @@ const SaveStore = (() => {
   function decode(raw) {
     let data;
     try { data = JSON.parse(raw); } catch { throw fault("corrupt"); }
+    if (data?.itemLevelVersion > 1) throw fault("future");
+    if (data?.itemLevelVersion !== undefined && data.itemLevelVersion !== 1) throw fault("corrupt");
     const hunt=data?.lastHunt;
     const retreat=data?.fieldBagRetreat;
     if (retreat!==undefined && (!object(retreat) || typeof retreat.id!=="string" || !retreat.id ||
@@ -422,6 +437,8 @@ const SaveStore = (() => {
           !game.affixes.validState({...item,rank:item.affixRank,promotionGrade:item.grade})) throw fault("corrupt");
     }
     const rack=data?.bladeForge;
+    if (data?.itemLevelVersion !== 1 && [rack?.items,rack?.armors,rack?.outfit?.items].some(items =>
+        Array.isArray(items) && items.some(item=>item?.itemLevel!==undefined))) throw fault("corrupt");
     const marked=item=>item?.affixVersion!==undefined || item?.promotionGrade!==undefined || item?.growthLevel!==undefined;
     const anyNew=[rack?.items,rack?.armors,rack?.outfit?.items].some(items=>Array.isArray(items) && items.some(marked));
     if (!wallet && (anyNew || data?.hunt?.affixRules===1)) throw fault("corrupt");
@@ -453,6 +470,8 @@ const SaveStore = (() => {
     if (retry !== undefined && !["ready", "used"].includes(retry)) throw fault("corrupt");
     if (data?.lastHunt?.gearDrops !== undefined && !validGearDrops(data.lastHunt)) throw fault("corrupt");
     for (const h of [data?.hunt, data?.lastHunt]) {
+      if (h?.itemLevelRules !== undefined && (h.itemLevelRules !== 1 || data.itemLevelVersion !== 1 ||
+          (h.encounterVersion !== 1 && h.exploration?.monsters !== 1))) throw fault("corrupt");
       if (h?.encounterVersion > 1) throw fault("future");
       if (h?.encounterVersion !== undefined) {
         if (!hasMonsters || !validEncounterSnapshot(h) || h.trailVersion !== 1 || h.diceVersion !== 3 ||

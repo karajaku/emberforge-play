@@ -13,6 +13,7 @@ const MapRewards = (() => {
   function describe(item, type) {
     const result={type,grade:item.grade,rarity:blades.itemRarity(item).key,
       name:blades.itemRarity(item).name+" · "+(type==="outfit"?outfit.name(item):blades.name(item)),count:1};
+    if (item.itemLevel !== undefined) result.itemLevel = item.itemLevel;
     if(type==="outfit") {result.kind=item.kind;result.icon="assets/outfit-atlas.webp";}
     else if(type==="armor")result.icon="assets/armor.png";
     else result.icon="assets/hunt/fp-blade"+(item.weaponKind && item.weaponKind!=="sword"?"-"+item.weaponKind:"")+".webp";
@@ -26,12 +27,14 @@ const MapRewards = (() => {
     if (drop.type === "outfit") {
       const result = outfit.reward(s, {
         rank: run.tier, encounterVersion: 1, affixRules: 1, dropRarity: drop.rarity,
+        itemLevelRules: run.itemLevelRules,
       }, rng, true);
       item = result.outfitDrop;
       if (result.outfitSalvaged) receipt.overflow.push("착용 장비 보관함 가득 참 · 각인석 +1");
     } else {
       [item] = blades.rollGear(s, monsters.itemLevel(run.tier), null, rng, [drop.type], gift,
-        100, true, receipt.overflow, {rarity: drop.rarity, monsterRules: true});
+        100, true, receipt.overflow, {rarity: drop.rarity, monsterRules: true,
+          itemLevel: run.itemLevelRules === 1 ? run.tier : undefined});
     }
     if (item) {
       const name = drop.type === "outfit" ? outfit.name(item) : blades.name(item);

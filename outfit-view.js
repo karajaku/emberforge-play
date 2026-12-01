@@ -26,7 +26,7 @@ const OutfitView = (() => {
       const comparison = Game.compareGear(s,item,"outfit");
       const compareSlot = !worn && item.kind === "ring" && api().slots.find(slot => slot.key === comparison.slot);
       return {
-        key:"outfit-" + item.id, gearItem:item, comparison, compareLabel:compareSlot ? compareSlot.name + " 기준" : "", id:item.id, wornSlot:worn?.key, group:"gear", name:api().name(item), rarity:Game.blades.itemRarity(item), equipmentLevel:ItemDisplay.equipmentLevel(item), mark:"+" + item.level,
+        key:"outfit-" + item.id, gearItem:item, comparison, compareLabel:compareSlot ? compareSlot.name + " 기준" : "", id:item.id, wornSlot:worn?.key, group:"gear", name:api().name(item), rarity:Game.blades.itemRarity(item), equipmentMeta:ItemDisplay.metadata(item), mark:"+" + item.level,
         art:art(item.kind), status:worn ? "착용" : "", open:"outfit:item:" + item.id,
       };
     });
@@ -45,7 +45,7 @@ const OutfitView = (() => {
       const part = {shoulder:"어깨",legs:"다리"}[slot.key] || slot.name;
       return '<button class="bag-slot bag-worn-slot" data-forge-slot="' + slot.key +
         '" data-empty="' + !item + '"' + GearGradeView.attribute(rarity) + ' aria-pressed="' + (slot.key === chosen) +
-        '" aria-label="' + escapeHtml(slot.name + " · " + (item ? [ItemDisplay.label(item), ItemDisplay.equipmentLevel(item), rarity.name].filter(Boolean).join(" · ") : name)) + '"><span class="bag-worn-part">' + part +
+        '" aria-label="' + escapeHtml(slot.name + " · " + (item ? [ItemDisplay.label(item), ItemDisplay.metadata(item), rarity.name].filter(Boolean).join(" · ") : name)) + '"><span class="bag-worn-part">' + part +
         '</span><span class="bag-slot-art">' + image + '</span><b class="bag-slot-name">' +
         (item ? ItemDisplay.name(item,{label:name}) : escapeHtml(name)) + '</b>' + (item ? '<small class="bag-base">' + ItemDisplay.meta(item) + '</small>' : '') + (item ? '<small class="bag-worn-level">+' + fmt(item.growthLevel ?? item.level) + '</small>' : '') + '</button>';
     });
@@ -76,7 +76,7 @@ const OutfitView = (() => {
     }
     const heading = item ? label(item) : slot.name;
     return '<div class="columns forge-layout outfit-layout" data-empty="' + !item + '"><div class="stage-side">' +
-      BladeView.switches("outfit") + scene("forge",heading,"",item ? [ItemDisplay.equipmentLevel(item), slot.name].filter(Boolean).join(" · ") : slot.name,"",0,null,art(slot.kind),item) +
+      BladeView.switches("outfit") + scene("forge",heading,"",item ? [ItemDisplay.equipmentLevel(item) || ItemDisplay.baseGrade(item), slot.name].filter(Boolean).join(" · ") : slot.name,"",0,null,art(slot.kind),item) +
       '</div><section class="panel"><div class="stats">' + readout + '<div class="forge-odds journey-odds">' + odds + '</div></div>' +
       strike + '<div class="actions forge-support">' + openBtn("bladeStyles",icon("swords")+"검술") + go("forest",controlArt("hunt")+"숲 사냥","action") +
       '<button class="round" data-open="' + detail + '" aria-label="' + slot.name + ' 상세">' + icon("circle-help") + '</button></div></section></div>';
@@ -138,7 +138,7 @@ const OutfitView = (() => {
           btn("outfitEquip",slot.name + (match.current ? " 교체" : " 착용"),slot.key + ":" + item.id,"primary") + '</section>';
       }
     }
-    details += line("획득", "숲 " + item.rank + "단계");
+    details += line("획득", item.itemLevel ? "사냥터 " + fmt(item.itemLevel) + "단계" : "숲 " + item.rank + "단계");
     const region = [1,6,11,16].find(rank => api().preferredElement(rank) === item.element);
     if (region) {
       const area = Game.trail.region(region);

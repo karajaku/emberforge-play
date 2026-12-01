@@ -100,6 +100,7 @@ const HuntBag = (() => {
   function validItems(rows) {
     return Array.isArray(rows) && rows.length<=128 && rows.every(item=>item && positive(item.count) &&
       ["weapon","armor","outfit","ember","material"].includes(item.type) &&
+      (item.itemLevel===undefined || (["weapon","armor","outfit"].includes(item.type) && positive(item.itemLevel))) &&
       typeof item.name==="string" && item.name.length>0 && item.name.length<=180 &&
       ["normal","magic","rare","unique","common","exotic"].includes(item.rarity) &&
       (item.type!=="ember" || Number.isInteger(item.n) && item.n>=1 && item.n<=10) &&

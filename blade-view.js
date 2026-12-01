@@ -45,7 +45,7 @@ const BladeView = (() => {
     const odds = ForgeItemView.odds(quote);
     const main = ForgeItemView.strike(s,quote);
     return '<div class="columns forge-layout blade-layout"><div class="stage-side">' + switches("weapon") +
-      scene("forge", label(item), "", ItemDisplay.equipmentLevel(item) + " · " + b.styles[style] + " 검술", sprite(item), 0, null, "", item) + '</div><section class="panel"><div class="stats">' +
+      scene("forge", label(item), "", [ItemDisplay.equipmentLevel(item) || ItemDisplay.baseGrade(item), b.styles[style] + " 검술"].filter(Boolean).join(" · "), sprite(item), 0, null, "", item) + '</div><section class="panel"><div class="stats">' +
       line("공격력", fmt(b.attack(item)) + next) + '<div class="forge-odds journey-odds">' + odds + "</div></div>" + main +
       '<div class="actions forge-support">' + openBtn("bladeStyles", icon("swords")+"검술") + go("forest", controlArt("hunt")+"숲 사냥", "action") +
       '<button class="round" data-open="' + ForgeItemView.detailKey(quote) + '" aria-label="무기 능력과 강화 조건">' + icon("circle-help") + "</button></div></section></div>";
@@ -57,7 +57,7 @@ const BladeView = (() => {
     const meter=done ? "<b>방어구 완성</b><span>숲 적용 +20</span>" : ForgeItemView.odds(quote);
     const button=ForgeItemView.strike(s,quote);
     return '<div class="columns forge-layout blade-layout"><div class="stage-side">'+switches("armor")+
-      scene("forge",label(item),"",ItemDisplay.equipmentLevel(item)+" · 착용 방어력 "+fmt(stats.armorRating),"cuirass",0,null,"",item)+'</div><section class="panel"><div class="stats">'+
+      scene("forge",label(item),"",[ItemDisplay.equipmentLevel(item) || ItemDisplay.baseGrade(item), "착용 방어력 " + fmt(stats.armorRating)].filter(Boolean).join(" · "),"cuirass",0,null,"",item)+'</div><section class="panel"><div class="stats">'+
       readout+'<div class="forge-odds journey-odds">'+meter+'</div></div>'+button+'<div class="actions forge-support">'+
       openBtn("bladeStyles",icon("swords")+"검술")+go("forest",controlArt("hunt")+"숲 사냥","action")+
       '<button class="round" data-open="'+ForgeItemView.detailKey(quote)+'" aria-label="방어구 능력">'+icon("circle-help")+'</button></div></section></div>';
@@ -72,7 +72,7 @@ const BladeView = (() => {
       art:artwork(item),
       traits:desc(escapeHtml(profile.trait) + (profile.trait2 ? "<br>" + escapeHtml(profile.trait2) : "")) +
         (item.base ? desc(escapeHtml(b.bases[item.base].trait)) : ""),
-      details:GearGradeView.detail(item) + line("획득",item.base ? "숲 " + item.rank + "단계" : "대장간 지급") +
+      details:GearGradeView.detail(item) + line("획득",item.itemLevel ? "사냥터 " + fmt(item.itemLevel) + "단계" : item.base ? "숲 " + item.rank + "단계" : "대장간 지급") +
         line("+20 완성 공격력",fmt(b.attack(item,20))) + (extra.details || ""),
       actions:equip, status:extra.status, warnings:extra.warnings,
     });
@@ -125,7 +125,7 @@ const BladeView = (() => {
     const firstProcess = item.level===7 && Swordcraft.stageIndex(item)===0;
     const choice = firstProcess ? line("일반 강화 → +8",fmt(Game.forgeItems.quote(s,item.id).cost)+" G · 성공 "+pct(b.rate(item))) +
       line((armor ? armorStageNames[0] : Swordcraft.stages[0].title)+" → +"+Swordcraft.stages[0].target,"연마 3회 후 마감") : "";
-    return line(armor ? "장착 방어구" : "장착 무기", GearGradeView.colored(item,label(item))) + (armor ? "" : line("한 방", hitLine(s,item))) + line("장비 레벨",ItemDisplay.equipmentLevel(item)) + line("각인석 / 우두머리 인장",fmt(rack.ore)+"개 / "+fmt(rack.seals || 0)+"개") + choice + processes(s,item) +
+    return line(armor ? "장착 방어구" : "장착 무기", ItemDisplay.name(item) + ItemDisplay.meta(item)) + (armor ? "" : line("한 방", hitLine(s,item))) + line("각인석 / 우두머리 인장",fmt(rack.ore)+"개 / "+fmt(rack.seals || 0)+"개") + choice + processes(s,item) +
       slots(item,true,rack.ore) + (available.length ? btn(prefix(item)+"Etch",icon("sparkles")+"무작위 각인 · 2석","","primary",rack.ore<2) +
         '<label for="bladeTarget">지정 각인</label><select id="bladeTarget">' + available.map(([key,def]) =>
           '<option value="'+key+'">'+sideLabel[def.side]+" · "+escapeHtml(def.name)+'</option>').join("") +
@@ -135,7 +135,7 @@ const BladeView = (() => {
   function armorDetail(s, item) {
     const b=rules(), current=b.currentArmor(s), equipped=item.id===current.id;
     return EquipmentTooltip.render(s,item,"chest",{art:artwork(item),
-      details:GearGradeView.detail(item) + line("획득",item.base ? "숲 "+item.rank+"단계" : "대장간 지급") +
+      details:GearGradeView.detail(item) + line("획득",item.itemLevel ? "사냥터 " + fmt(item.itemLevel) + "단계" : item.base ? "숲 "+item.rank+"단계" : "대장간 지급") +
         line("착용 방어력 합계",fmt(b.armorStats(s,item).armorRating)) + desc("방어력은 약한 타격일수록 받는 피해를 더 높은 비율로 줄입니다."),
       actions:(equipped ? "" : btn("bladeArmorEquip","이 방어구 장착",item.id,"primary")) + soulActions(s,item) +
         (equipped ? openBtn("bladeArmorCraft","옵션 제작","primary") : openBtn("bladeArmorSalvage-"+item.id,"분해 · 각인석 회수","action",item.id===s.hunt?.armorId || !!item.soulChoice)),

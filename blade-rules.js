@@ -115,7 +115,8 @@ const BladeRules = (() => {
   // Keep the older powers for deployment income and for fights already in progress.
   const attack = (item, level = item.level, legacy = false, balanced = true) =>
     item.boundAttack ?? Math.round(
-      (balanced ? balance.weaponPower(item.base) : bases[item.base].power) * weaponProfile(item, legacy).power *
+      (balanced ? balance.weaponPower(item.base) * balance.itemLevelMultiplier(item.itemLevel) : bases[item.base].power) *
+        weaponProfile(item, legacy).power *
         (1 + (balanced ? 0.065 : 0.08) * level) *
         (1 + value(item, "power") / 100) *
         (1 + 0.02 * marks(item, "edge")) *
@@ -131,7 +132,7 @@ const BladeRules = (() => {
   function armorRating(item, level=item.level ?? 0, balanced=true) {
     const weight = armorWeights[item.type || item.kind];
     if (!weight) return 0;
-    const lift = balanced ? 1 + balance.tuning.ratingLift * balance.baseWeight(item.base) : 1;
+    const lift = balanced ? (1 + balance.tuning.ratingLift * balance.baseWeight(item.base)) * balance.itemLevelMultiplier(item.itemLevel) : 1;
     return Math.round(weight * lift * (1 + .18*item.base + .12*item.grade) * (1 + .08*level)) + level;
   }
   function outfitArmorRating(s, balanced=true) {
@@ -207,7 +208,7 @@ const BladeRules = (() => {
   function armorHealth(armor, level, balanced) {
     if (!balanced) return 170 + 6 * level + 2 * armor.base;
     const health = 170 + 5 * armor.base + (4 + 0.25 * armor.base) * level;
-    return health * (1 + balance.tuning.healthLift * balance.baseWeight(armor.base));
+    return health * (1 + balance.tuning.healthLift * balance.baseWeight(armor.base)) * balance.itemLevelMultiplier(armor.itemLevel);
   }
   function armorStats(s, armor=currentArmor(s), level=armor.level, weapon=current(s), outfitRating, balanced=true) {
     outfitRating ??= outfitArmorRating(s, balanced);
@@ -356,6 +357,7 @@ const BladeRules = (() => {
       const isArmor=type==="armor";
       const id=isArmor ? "a"+ ++b.armorSerial : "b"+ ++b.serial;
       const item=blade(id,base,rank);
+      if (options.itemLevel !== undefined) item.itemLevel = options.itemLevel;
       if (isArmor) item.type="armor";
       item.lootVersion=1;
       item.grade=loot.rollGrade(rank,rng,!options.monsterRules);
@@ -380,6 +382,7 @@ const BladeRules = (() => {
       }
       rack.push(item);
       gearDrops.push({id:item.id,type,base,grade:item.grade,lines:item.mods.length,
+        ...(item.itemLevel!==undefined?{itemLevel:item.itemLevel}:{}),
         ...(item.weaponKind?{weaponKind:item.weaponKind}:{}),...(newAffixes?{affixVersion:1}:{}),
         ...(item.unique?{unique:item.unique}:{}),...options.source});
     }
@@ -563,6 +566,7 @@ const BladeRules = (() => {
         !nat(i.rank) ||
         i.rank < 1 ||
         i.rank > 60 ||
+        !balance.validDropLevel(i) ||
         !nat(i.level) ||
         i.level > 20 ||
         !Array.isArray(i.mods)
@@ -624,6 +628,7 @@ const BladeRules = (() => {
   }
   return {
     ...loot, armors, currentArmor, armorStats, armorRating, weaponKinds, weaponProfile, weaponStats, itemCaps,
+    validItemLevel: balance.validItemLevel,
     styles,
     bases,
     modDefs,

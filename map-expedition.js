@@ -25,6 +25,7 @@ const MapExpedition = (() => {
     if (w.free + w.purchased < 1) return fail("입장하려면 식량 1개가 필요합니다.");
     const id = w.id + "-" + arg.serial;
     if (arg.finds !== undefined && arg.finds !== 1) return fail("발견 규칙을 확인하세요.");
+    if (arg.itemLevelRules !== undefined && arg.itemLevelRules !== 1) return fail("장비 획득 규칙을 확인하세요.");
     const version = arg.finds === 1 ? deps.rules.discoveryVersion : deps.rules.currentVersion;
     const run = deps.rules.create(tier, deps.snapshot(s), Math.floor(random()*4294967296) >>> 0, id, version);
     const source = w.free ? "free" : "purchased";
@@ -44,6 +45,10 @@ const MapExpedition = (() => {
     s.monsterHunt = {version:1};
     s.instantHuntLoot = {version:1};
     run.pickups = [];
+    if (arg.itemLevelRules === 1) {
+      run.itemLevelRules = 1;
+      s.itemLevelVersion = 1;
+    }
     run.delivery=delivery.create(run,deps.bladePrizeGold(tier,t));
     s.lootDelivery={version:1};
     if (paid) map.tickets--;

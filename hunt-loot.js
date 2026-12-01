@@ -1,8 +1,8 @@
 "use strict";
 const HuntLoot = (() => {
   const baseGradeNames = ["베이스 I", "베이스 II", "베이스 III", "베이스 IV"];
-  function equipmentLevelName(grade) {
-    return Number.isInteger(grade) && grade >= 0 && grade < baseGradeNames.length ? "Lv." + (grade + 1) : "";
+  function equipmentLevelName(level) {
+    return Number.isSafeInteger(level) && level >= 1 ? "Lv." + level.toLocaleString("ko-KR") : "";
   }
   const itemRarities = [
     {key:"rare", name:"레어", minLines:4},

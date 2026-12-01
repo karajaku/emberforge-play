@@ -683,7 +683,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
       if (forgeAction || result.promotion) {
         const level = actionLevel();
         const promotedTo = result.promotion?.to;
-        const label = promotedTo ? ItemDisplay.equipmentLevel({grade:promotedTo}) + " 승급" : action === "temper" ? (state.heat === 5 ? "정밀 타격" : "담금질 완료") :
+        const label = promotedTo ? ItemDisplay.baseGrade({grade:promotedTo}) + " 승급" : action === "temper" ? (state.heat === 5 ? "정밀 타격" : "담금질 완료") :
           destroyed ? "+0 · 강화 파괴" : state.breaks > breaksBefore ? "장비 파괴" : level > gearBefore ? "+" + fmt(level) + (action === "journeyForge" || action === "journeyBulk" ? " 재련 완료" : " 강화 성공") : level < gearBefore ? "+" + level + " · 하락" :
           result.kind === "win" ? "단조 완료" : "+" + level + " · 유지";
         const outcome = promotedTo ? "success" : forgeOutcome;
@@ -1261,7 +1261,7 @@ function modalDataContent() {
           ) +
           desc("② +13 이상 보조 검을 보관함에 넣고 사냥터에 배치하면 접속을 종료해도 골드가 쌓입니다.") +
           desc(
-            "③ 기록 중인 검은 세 제작 공정을 마친 뒤 +20에서 Lv.2, +200에서 Lv.3, +1,000에서 Lv.4로 승급합니다. +20 보조 검은 환생 의식에 쓸 수 있습니다.",
+            "③ 기록 중인 검은 세 제작 공정을 마친 뒤 +20에서 베이스 II, +200에서 베이스 III, +1,000에서 베이스 IV로 승급합니다. +20 보조 검은 환생 의식에 쓸 수 있습니다.",
           ) +
           desc("④ 도전의 탑에서는 무기의 공격력과 방어구의 체력이 모두 적용됩니다.") +
           "</div>",
@@ -1357,13 +1357,13 @@ function modalDataContent() {
           btn("rebirth", s.armor.journeyArmor ? "보조 검을 바치고 환생" : "장착 장비를 바치고 환생", "", "primary", s.weapon.level !== 20),
       ];
     case "fusion": {
-      if (Game.isJourneyGear(s, s.weapon)) return ["초월 합성", desc("초월에 사용할 Lv.4 보조 검을 장착하세요. 기록 중인 검은 대장간에서 계속 벼릴 수 있습니다.") +
+      if (Game.isJourneyGear(s, s.weapon)) return ["초월 합성", desc("초월에 사용할 베이스 IV 보조 검을 장착하세요. 기록 중인 검은 대장간에서 계속 벼릴 수 있습니다.") +
         go("bag/stored", "보관 무기 보기", "primary")];
       const i = Math.max(0, Math.min(4, s.weapon.level - 20));
       return [
         "초월 합성",
         desc(
-          "같은 단계 Lv.4 무기 두 자루가 필요합니다. 실패 시 15% 확률로 보관함의 보조 무기가 파괴됩니다.",
+          "같은 단계 베이스 IV 무기 두 자루가 필요합니다. 실패 시 15% 확률로 보관함의 보조 무기가 파괴됩니다.",
         ) +
           line("환생", fmt(s.rebirths) + " / 2,000") +
           line("목표", "+" + (21 + i)) +

@@ -195,7 +195,7 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
         (type === "outfit" ? item.affixVersion !== 1 :
           item.lootVersion !== 1 || ![undefined, 1].includes(item.affixVersion))) return null;
     const effect = type === "outfit" ? [item.element, item.mode] : type === "blade" ? [item.weaponKind || "sword"] : [];
-    return JSON.stringify([type, kind, ...effect, item.base, item.grade, item.rank, item.lootVersion, item.affixVersion]);
+    return JSON.stringify([type, kind, ...effect, item.base, item.grade, item.rank, item.itemLevel, item.lootVersion, item.affixVersion]);
   }
 
   function bulkList(s, selectedIds = []) {
