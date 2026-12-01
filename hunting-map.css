@@ -538,3 +538,22 @@ body[data-motion=off] .hunt-map :is(.hm-idle-pose,.hm-sheet img,.hm-action-pose,
 .hm-target small .hm-skill-next {color:#ffb24e;font-weight:900}
 /* Entry sheet lines break between words on a 320px screen. */
 .hm-details :is([data-map-threat],[data-map-flask-rule]) {word-break:keep-all;text-wrap:balance}
+
+/* MC1 continuous maps. The main button keeps its 55px box: its label and the 11px second
+   line share the height, and the hold line is drawn over the bottom edge. */
+.hunt-map button.hm-primary {position:relative;touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.hunt-map .hm-primary:has(>.hm-chain-note) {display:grid;align-content:center;justify-items:center;gap:0;padding-block:2px;line-height:1.15}
+.hm-main-label {display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap}
+.hunt-map .hm-primary .hm-chain-note {display:block;font-size:11px;line-height:1.2;color:#fff4cc;white-space:nowrap}
+.hunt-map .hm-primary[data-map-action=start]:has(>.hm-chain-note) .control-art {width:20px;height:20px;--art-size:20px}
+.hm-primary[data-hold]::after {content:"";position:absolute;inset:auto 17% 2px;height:2px;background:#fff1b0;border-radius:2px;pointer-events:none}
+body[data-motion=on] .hm-primary[data-hold]::after {transform-origin:left;animation:hm-hold 1s linear both;animation-delay:var(--hm-hold-age,0ms)}
+@keyframes hm-hold {from {transform:scaleX(0)} to {transform:scaleX(1)}}
+/* Between maps: the discovery clock under the result, and the reason a chain stopped. */
+.hm-trophy .hm-chain-clock {margin-top:4px;flex-direction:column;gap:3px}
+.hm-chain-clock span {white-space:nowrap}
+.hm-trophy [data-chain-stop] {color:#ffe6a7;font-size:13px}
+.hunt-map[data-loot-finale=true] .hm-trophy [data-chain-stop] {font-size:11px}
+/* Entry sheet: the chain's way of advancing and its start for those who cannot hold a press. */
+.hm-chain-options {display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.hm-chain-options p {flex:1 0 100%;font-size:13px;line-height:1.3;word-break:keep-all;text-wrap:balance}
