@@ -545,7 +545,7 @@ const HuntingMapView = (() => {
     signalMapId=id;
     const start=Math.max(performance.now(),frames.at(-1)?.time || 0,signals.at(-1)?.start || 0);
     const windup=motionEnabled()?windupFor:0, first=hits[0].at;
-    let before=beforeRun?.id===id?beforeRun:null;
+    let before=beforeRun?.id===id?Game.mapRules.holdFormation(beforeRun):null;
     if(!frames.length)shownRun=before;
     // Rules and saves settle immediately. Hold the previous formation on screen through contact:
     // a fallen unit receives its own blow before the next one can take its place.
@@ -563,7 +563,7 @@ const HuntingMapView = (() => {
         const combat=before?.hero.bladeCombat;
         const bleedOnly=h.damage>0 && (h.result==='miss' || h.result==='guard' ||
           (h.result==='blocked' && !(combat?.passesBlocks ?? combat?.blockedDamagePercent===40)));
-        signals.push({key,hit:h,start:contact-windup,contact,pose,kind:e?.kind,grade:e?.grade,bleedOnly,motionEpoch:MonsterMotion.epoch,sounded:false});
+        signals.push({key,hit:h,start:contact-windup,contact,pose,kind:e?.kind,grade:e?.grade,planted:!!approach,bleedOnly,motionEpoch:MonsterMotion.epoch,sounded:false});
         if(e && h.side==='player'){e.hp=Math.max(0,e.hp-h.damage);lostUnit ||= h.defeated;}
       } while(i<hits.length && hits[i].at===at);
       if(before){
@@ -609,7 +609,7 @@ const HuntingMapView = (() => {
       .filter((other,i,list)=>list.findIndex(item=>item.hit.enemyId===other.hit.enemyId)===i)
       .sort((a,b)=>a.pose[0]-b.pose[0] || a.hit.enemyId-b.hit.enemyId);
     return MonsterMotion.closePlan(c.kind,{box:{left:W*x/100-width/2,top:H*(1-y/100-h/200)-height/2,width,height},W,H,
-      move:c.hit.skill,boss:c.grade==='boss',miss:c.hit.result==='miss',contact:windupFor/lungeFor,
+      move:c.hit.skill,boss:c.grade==='boss',miss:c.hit.result==='miss',contact:windupFor/lungeFor,planted:c.planted,
       peers:peers.length,lane:Math.max(0,peers.indexOf(c))});
   }
   function monsterFlight(c,time){
@@ -1048,7 +1048,7 @@ const HuntingMapView = (() => {
     return [50+column*[32,28,23][row],[3,30,52][row],[39,30,23][row],[44,34,25][row]];
   }
   function fixedApproach(run) {
-    return run && run.version===Game.mapRules.fixedFormationVersion ? Game.mapRules.approach(run) : null;
+    return run && Game.mapRules.hasFixedFormation(run) ? Game.mapRules.approach(run) : null;
   }
   function encounterPose(cell,boss,approach,distance=approach?.distance) {
     if (!approach) return cellPose(cell,boss);
@@ -1097,7 +1097,7 @@ const HuntingMapView = (() => {
     HuntDepth.sync(id,Number(scene?.dataset.pathKills ?? 0),active,frames.length>0 || wait>0,formation);
   }
   function combat(s,r) {
-    const formed=r.version>=2, approach=fixedApproach(r);
+    const approach=fixedApproach(r), formed=r.version>=2 || !!approach;
     const targetId=Game.mapRules.formation(r).targetId;
     const target=r.enemies.find(e=>e.id===targetId) || r.enemies.find(e=>e.front);
     const threats=r.enemies.filter(e=>e.id!==target?.id&&e.front);
@@ -1232,7 +1232,8 @@ const HuntingMapView = (() => {
   }
   function view(s) {
     const m=Game.mapStatus(s);
-    const r=frames.length && shownRun?.id===(m.run?.id ?? m.last?.id)?shownRun:m.run,n=r?r.tier:selection(m);
+    const visibleRun=frames.length && shownRun?.id===(m.run?.id ?? m.last?.id)?shownRun:m.run;
+    const r=visibleRun?Game.mapRules.holdFormation(visibleRun):null,n=r?r.tier:selection(m);
     if(playing && (!r||r.id!==liveId))pause(!r);
     const bossCount=r?.bossWins || 0;
     const event=r?.event;
@@ -1300,7 +1301,7 @@ const HuntingMapView = (() => {
     if(!allowed()){pause();return;}
     const token=generation,now=performance.now(),ms=Math.min(1000,Math.max(0,Math.round(now-stamp)));
     if(!ms)return;stamp=now;busy=true;
-    try {await act('mapStep',{id:r.id,elapsed:r.elapsed,ms},undefined,()=>allowed()&&generation===token?'mapStep':null);}
+    try {await act('mapStep',{id:r.id,elapsed:r.elapsed,ms,fixedFormation:1},undefined,()=>allowed()&&generation===token?'mapStep':null);}
     finally {busy=false;}
   }
   setInterval(tick,450);
@@ -1332,7 +1333,7 @@ const HuntingMapView = (() => {
     discoveryBusy=true;
     if(selecting)openingDiscovery={id:run.id,kind:find.kind,until:performance.now()+650};
     try{
-      await act('mapEvent',{id:run.id,event:find.kind,choice},undefined,autoGuard&&(()=>autoGuard()?'mapEvent':null));
+      await act('mapEvent',{id:run.id,event:find.kind,choice,fixedFormation:1},undefined,autoGuard&&(()=>autoGuard()?'mapEvent':null));
       const next=Game.mapStatus(state).run;
       if(next?.id!==run.id||!allowed()||fieldBagOpen)return;
       const revealed=Game.mapRules.discovery(next);
@@ -1401,15 +1402,15 @@ const HuntingMapView = (() => {
         if(showingResult && e.detail===0)document.querySelector('#hm-discovery-title')?.focus({preventScroll:true});
         return;
       }
-      case 'confirm-retreat':if(r){panel='';pause();await act('mapRetreat',{id:r.id});}return;
+      case 'confirm-retreat':if(r){panel='';pause();await act('mapRetreat',{id:r.id,fixedFormation:1});}return;
       case 'discover':await settleDiscovery(r,Number(button.dataset.discoverySlot),e.detail===0);return;
       case 'continue':await settleDiscovery(r,'continue');return;
       case 'pass':
         if(Game.mapRules.discovery(r)){await settleDiscovery(r,'pass');return;}
         // The older map rules use their original take/pass step.
-        if(r?.event)await act('mapEvent',{id:r.id,event:r.event,choice:action});
+        if(r?.event)await act('mapEvent',{id:r.id,event:r.event,choice:action,fixedFormation:1});
         return;
-      case 'take':if(r?.event)await act('mapEvent',{id:r.id,event:r.event,choice:action});return;
+      case 'take':if(r?.event)await act('mapEvent',{id:r.id,event:r.event,choice:action,fixedFormation:1});return;
     }
   });
   return {view,beforeRender,afterRender,refreshDiscoveryClock,refreshFieldBag:updateFieldBag,fieldBagHosts,pickupSlot,receiveLoot,receiveHits,usesLegacy,legacyLink,pause,get active(){return playing;}};

@@ -75,7 +75,7 @@ const MapExpedition = (() => {
     // Old maps remember taking the chest, but not its live-event payout.
     const chestGold=run.chestGold ?? (run.chests ? undefined : 0);
     map.last = {id:run.id,tier:run.tier,won,retreated:retreat,elapsed:run.elapsed,kills:run.kills,
-      ...(run.version===deps.rules.fixedFormationVersion?{pathDistance:deps.rules.approach(run).distance}:{}),
+      ...(deps.rules.hasFixedFormation(run)?{pathDistance:deps.rules.approach(run).distance}:{}),
       ...(chestGold===undefined?{}:{chestGold}),
       ...(run.supplyGold===undefined?{}:{supplyGold:run.supplyGold}),
       bossWins:run.bossWins,previousBest,...receipt,bagItems:bag.mapItems(run,clearPickups),
@@ -86,8 +86,9 @@ const MapExpedition = (() => {
   }
   function perform(s, act, arg, t, random, deps) {
     if (act === "mapStart") return start(s,arg,random,deps,t);
-    const map = s.mapHunt, run = map?.run;
-    if (!run || arg?.id !== run.id) return fail("종료된 지도입니다.");
+    const map = s.mapHunt, stored = map?.run;
+    if (!stored || arg?.id !== stored.id) return fail("종료된 지도입니다.");
+    const run = arg.fixedFormation === 1 ? deps.rules.holdFormation(stored) : stored;
     let next;
     if (act === "mapRetreat") {
       next = run;

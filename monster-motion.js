@@ -24,13 +24,20 @@ const MonsterMotion=(()=>{
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const pixels=(x,y,scale=1,rotate=0)=>({x,y,scale,rotate});
   const pixelPose=p=>'translate('+p.x.toFixed(3)+'px,'+p.y.toFixed(3)+'px) rotate('+p.rotate.toFixed(3)+'deg) scale('+p.scale.toFixed(4)+')';
-  function closePlan(kind,{box,W,H,boss=false,legacy=false,peers=1,lane=0,miss=false,move='attack',contact=.45,pivot=.94}={}){
-    if(!box || !W || !H || mode(move)==='legacy')return null;
+  function closePlan(kind,{box,W,H,boss=false,legacy=false,peers=1,lane=0,miss=false,move='attack',contact=.45,pivot=.94,planted=false}={}){
+    if(!box || !W || !H || (!planted && mode(move)==='legacy'))return null;
     const bounds=inkBounds[kind]||inkBounds.tree,center=[box.left+box.width*(bounds[0]+bounds[2])/2,box.top+box.height*(bounds[1]+bounds[3])/2];
     const origin=[box.left+box.width*.5,box.top+box.height*pivot],ranged=mode(move)==='ranged';
     const f=family(kind),[fx,fy]=faceAnchor(kind),face=[box.left+box.width*fx,box.top+box.height*fy];
     let hit,draw,recover;
-    if(ranged){
+    if(planted){
+      // The body can tilt about its existing ground point without crossing into another cell.
+      const facing=origin[0]<W*.5 ? 1 : -1;
+      const tilt=facing*(ranged?4:f==='heavy'?5:f==='flying'?6:8)*(boss?.8:1);
+      draw=pixels(0,0,.96,-tilt*.65);
+      hit=pixels(0,0,ranged?1.035:1.06,tilt);
+      recover=pixels(0,0,1.02,tilt*.25);
+    }else if(ranged){
       const scale=1.04;
       hit=pixels((center[0]-origin[0])*(1-scale),(center[1]-origin[1])*(1-scale),scale);
       draw=pixels(0,0,.98,f==='flying'?-7:-4);
