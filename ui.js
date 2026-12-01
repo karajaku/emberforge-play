@@ -547,6 +547,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     repeatHunting.stage(action, result, beforeHunt, arg);
     save();
     if(result.ok && result.mapHits?.length) HuntingMapView.receiveHits(result.mapId,result.mapHits,beforeMap);
+    if(result.ok && result.mapHeals?.length) HuntingMapView.receiveHeals(result.mapId,result.mapHeals);
     if(result.ok && (result.mapPickups?.length || result.mapDrops?.length)) HuntingMapView.receiveLoot(result.mapPickups,result.mapDrops);
     HuntWatch.stageOutcome(beforeHuntHealth, action, result);
     if (repeatGuard) {
@@ -798,7 +799,7 @@ function render() {
       ? openBtn("journal", icon("scroll-text") + "강화 기록", "ghost")
       : id === "forest" && phonePage(id) === "hunt"
         ? (!HuntWatch.active && Game.blades.state(state).cleared ? openBtn("huntPlan", icon("compass") + "사냥 구역", "ghost") : !HuntWatch.active ? openBtn("bladeLoot-1","획득 확률","ghost") : "") +
-          openBtn("huntRules", icon("swords") + "사냥 규칙", "ghost")
+          openBtn("huntRules", icon("swords") + "사냥 규칙", "ghost") + HuntingMapView.menuLink(state)
       : zones[id]
         ? go("world/map", icon("compass") + "모험 지도", "ghost")
         : openBtn("daily", icon("gift") + "출석 보상", "ghost")) +

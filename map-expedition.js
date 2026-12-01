@@ -4,7 +4,7 @@
 const MapExpedition = (() => {
   const delivery = typeof module !== "undefined" ? require("./loot-delivery.js") : LootDelivery;
   const bag = typeof module !== "undefined" ? require("./hunt-bag.js") : HuntBag;
-  const actions = ["mapStart","mapStep","mapEvent","mapRetreat"];
+  const actions = ["mapStart","mapStep","mapEvent","mapRetreat","mapHeal"];
   const positive = n => Number.isSafeInteger(n) && n > 0;
   const fail = message => ({ok:false,message});
   function status(s) {
@@ -30,7 +30,9 @@ const MapExpedition = (() => {
     if(arg.goldRules!==undefined && arg.goldRules!==1)return fail("골드 지급 규칙을 확인하세요.");
     if (arg.earlyDamageRules !== undefined && (arg.earlyDamageRules !== 1 || arg.fixedFormation !== 1 || arg.goldRules !== 1))
       return fail("초반 전투 규칙을 확인하세요.");
-    const version = arg.earlyDamageRules === 1 ? deps.rules.earlyDamageVersion : arg.fixedFormation === 1 ? deps.rules.fixedFormationVersion :
+    if (arg.threatRules !== undefined && (arg.threatRules !== 1 || arg.earlyDamageRules !== 1))
+      return fail("피격 규칙을 확인하세요.");
+    const version = arg.threatRules === 1 ? deps.rules.threatVersion : arg.earlyDamageRules === 1 ? deps.rules.earlyDamageVersion : arg.fixedFormation === 1 ? deps.rules.fixedFormationVersion :
       arg.finds === 2 ? deps.rules.discoveryRewardVersion :
       arg.finds === 1 ? deps.rules.discoveryVersion : deps.rules.currentVersion;
     const run = deps.rules.create(tier, deps.snapshot(s), Math.floor(random()*4294967296) >>> 0, id, version);
@@ -100,6 +102,10 @@ const MapExpedition = (() => {
     let next;
     if (act === "mapRetreat") {
       next = run;
+    } else if (act === "mapHeal") {
+      if (arg.elapsed !== run.elapsed) return fail("지도 시간이 갱신되었습니다.");
+      next = deps.rules.heal(run);
+      if (next === run) return fail("지금은 회복약을 쓸 수 없습니다.");
     } else if (act === "mapEvent") {
       if (run.phase !== "event" || arg.event !== run.event)
         return fail("이미 지나온 발견입니다.");
@@ -168,7 +174,8 @@ const MapExpedition = (() => {
       }
     }
     s.instantHuntLoot ??= {version:1};
-    const signals = act === "mapStep" ? {mapId:next.id,mapHits:next.hits} : {};
+    const signals = act === "mapStep" ? {mapId:next.id,mapHits:next.hits,...(next.heals?.length?{mapHeals:next.heals}:{})} :
+      act === "mapHeal" ? {mapId:next.id,mapHeals:next.heals} : {};
     if (act === "mapRetreat" || next.phase === "won" || next.phase === "lost") {
       const result=finish(s,map,next,act === "mapRetreat",t,random,deps);
       if(mapDrops.length)mapDrops.at(-1).items.push(...result.clearPickups);

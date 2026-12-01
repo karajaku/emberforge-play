@@ -531,8 +531,14 @@ const HuntingMapView = (() => {
   const frames = [];
   const visibleFor = 900, lungeFor = 300, windupFor = 135;
   const guardFor = 400, hurtFor = 285, markerFor = 340, stillMarkerFor = 450;
+  // HT1 heals are receipts of settled rules, read beside the player's health under any received hit.
+  const heals=[];
+  const healFor=1200;
+  let healAnnouncement=null;
+  // Six figures and more are read in 만 so the amount stays beside the health bar on a 320px screen.
+  const healAmount=n=>n>=1e8?brief(n):n>=1e5?fmt(Math.floor(n/1e4))+'만':fmt(n);
   function clearHits(){
-    frames.length=0;shownRun=null;
+    frames.length=0;shownRun=null;heals.length=0;
     signals.length=0;signalMapId=null;clearTimeout(signalTimer);
     document.querySelectorAll('[data-map-signals],.hm-attacker-cue,.hm-fx').forEach(el=>{el.replaceChildren();delete el.dataset.content;});
     const scene=document.querySelector('.hunt-map');
@@ -574,7 +580,8 @@ const HuntingMapView = (() => {
         const settled=ending && map.run?map.run:Game.mapRules.step(before,at-before.elapsed);
         receiptPlayer={id,hp:settled.hp,maxHp:settled.maxHp};
         if(windup || lostUnit){
-          const frozen={...before,elapsed:at,hp:settled.hp,kills:settled.kills,bossWins:settled.bossWins,enemies};
+          const frozen={...before,elapsed:at,hp:settled.hp,kills:settled.kills,bossWins:settled.bossWins,enemies,
+            ...(settled.potion?{potion:settled.potion}:{})};
           frames.push({time:contact,run:frozen});
           const hold=windup?160:300;
           const linger=ending?hold:Math.min(hold,(hits[i].at-at)/2);
@@ -583,6 +590,29 @@ const HuntingMapView = (() => {
         before=settled;
       }
     }
+  }
+  function receiveHeals(id,list){
+    const map=Game.mapStatus(state);
+    if(!allowed() || (map.run?.id ?? map.last?.id)!==id)return;
+    if(signalMapId!==id)clearHits();
+    signalMapId=id;
+    const now=performance.now();
+    for(const [index,h] of list.entries()){
+      // An automatic drink answers an enemy blow and a rally the last kill of the same rule instant.
+      const cue=h.kind==='potion'?null:signals.findLast(c=>c.hit.at===h.at);
+      heals.push({key:[id,h.at,h.kind,index].join(':'),heal:h,show:Math.max(now,cue?.contact ?? now)});
+    }
+    const total=list.reduce((sum,h)=>sum+h.amount,0),drunk=list.some(h=>h.kind!=='rally');
+    if(!healAnnouncement?.isConnected){
+      healAnnouncement=document.createElement('div');
+      healAnnouncement.className='hunt-pickup-slot';
+      healAnnouncement.dataset.healAnnouncement='';
+      healAnnouncement.setAttribute('role','status');
+      healAnnouncement.setAttribute('aria-atomic','true');
+      document.querySelector('main')?.append(healAnnouncement);
+    }
+    healAnnouncement.textContent=(list.some(h=>h.kind==='auto')?'회복약 자동 사용 · ':list.some(h=>h.kind==='potion')?'회복약 사용 · ':'')+
+      '체력 '+fmt(total)+' 회복'+(drunk&&map.run?.potion?' · 남은 회복약 '+map.run.potion.charges+'개':'');
   }
   function resultLabel(h){
     if(h.result==='miss')return '빗나감';
@@ -936,6 +966,16 @@ const HuntingMapView = (() => {
       }
       boundary.push(visibleFor-impactAge);
     }
+    // Words in the middle of the forest own the moment; health and the flask count still show the heal.
+    const centred=!!scene.querySelector('.hm-stage,.hm-discovery') || scene.dataset.lootFinale==='true';
+    for(let i=heals.length-1;i>=0;i--)if(now-heals[i].show>=healFor)heals.splice(i,1);
+    for(const c of heals){
+      const age=now-c.show;
+      if(age<0){boundary.push(-age);continue;}
+      boundary.push(healFor-age);
+      if(centred)continue;
+      incoming.push('<span data-heal-key="'+html(c.key)+'" data-heal="'+c.heal.kind+'"><b><em>'+(c.heal.kind==='auto'?'자동 회복':'회복')+' </em><span>+'+healAmount(c.heal.amount)+'</span></b></span>');
+    }
     for(const [unit,{c,name,age}] of reactions)MonsterMotion.reaction(unit.querySelector('.hm-react-pose'),name,
       {key:c.key,at:c.hit.at,age,kind:c.kind,boss:c.grade==='boss',direction:c.pose[0]<50?-1:1});
     let remains=scene.querySelector('.hm-monster-remains');
@@ -959,6 +999,10 @@ const HuntingMapView = (() => {
               const cue=signals.find(c=>c.hit.at===Number(tag.dataset.hitAt));
               const number=tag.matches('b')?tag:tag.querySelector('b');
               if(cue && number)number.style.animationDelay=-Math.max(0,now-cue.contact)+'ms';
+            }
+            for(const tag of host.querySelectorAll('[data-heal-key]')){
+              const cue=heals.find(c=>c.key===tag.dataset.healKey);
+              if(cue)tag.querySelector('b').style.animationDelay=-Math.max(0,now-cue.show)+'ms';
             }
           }
         }
@@ -1004,13 +1048,50 @@ const HuntingMapView = (() => {
     return tier;
   }
   const meter=(cur,max)=>'<span class="hm-meter"><i style="width:'+Math.min(100,Math.max(0,100*cur/Math.max(1,max)))+'%"></i></span>';
+  // HT1: a map entered under the threat rules carries a flask. Older runs keep their old screen.
+  const threatRun=r=>!!r?.potion && r.version>=Game.mapRules.threatVersion;
+  const crisisShare=.25;
+  // The basic blow of dice-combat.js before guard, wards and affixes: an estimate for the entry sheet.
+  function basicHit(attack,hero){
+    const st=hero.bladeCombat||{},rating=st.armorRating||0;
+    return Math.round(attack*(1-(rating>0?Math.min(.5,rating/(rating+8*attack)):0))*(1-(st.defense||0)/100));
+  }
+  function flaskState(r){
+    const p=r.potion,wait=Math.max(0,p.readyAt-r.elapsed);
+    // The rule clock stands still at a find: a wait started there cannot count down, so no seconds are promised.
+    return {charges:p.charges,wait,state:p.charges<1?'empty':wait>0?(r.phase==='event'?'held':'cooling'):r.hp>=r.maxHp?'full':'ready'};
+  }
+  // The flask takes the compass button's place and its exact box: the hidden copy of that
+  // button's content sizes it, so the row's other controls do not move on any font.
+  function flask(r){
+    const {charges,wait,state}=flaskState(r),seconds=Math.ceil(wait/1000);
+    const note={empty:'남은 회복약 없음',cooling:seconds+'초 뒤 사용 가능',held:'사냥을 이어가면 다시 사용',full:'체력 가득',ready:''}[state];
+    return '<button type="button" class="hm-side hm-flask" data-map-action="heal" data-flask="'+state+'" aria-disabled="'+(state!=='ready')+
+      '" aria-label="회복약 사용, 남은 '+charges+'개'+(note?', '+note:'')+'">'+
+      '<span class="hm-flask-size" aria-hidden="true">'+controlArt('compass')+'모험 지도</span>'+
+      '<span class="hm-flask-face" aria-hidden="true"><i class="hm-flask-art"></i><b>'+charges+'</b><small>'+(state==='cooling'?seconds+'초':'회복')+'</small>'+
+      (state==='cooling'?meter(r.threat.cooldown-wait,r.threat.cooldown):'')+'</span></button>';
+  }
+  function menuLink(s){
+    // While a flask map runs, the flask stands where the compass was; the way out moves into the menu.
+    return threatRun(Game.mapStatus(s).run)?go('world/map',icon('compass')+'모험 지도','ghost'):'';
+  }
+  function threatLines(m,p,hero,selected){
+    // The next entry uses the threat rules; a running older map never shows these lines.
+    if(m.run && !threatRun(m.run))return '';
+    const rules=m.run?m.run.threat:Game.mapRules.threatAt(selected);
+    const maxHp=m.run?m.run.maxHp:Math.max(1,Math.round(hero.hp*(p.effects.length>=4?.94:1)));
+    const hit=basicHit(rules.normal*(p.effects.some(e=>e.key==='might')?1.12:1),hero);
+    return '<p data-map-threat>일반 한 방 약 '+fmt(hit)+' · 내 체력 '+fmt(maxHp)+' (약 '+Math.round(100*hit/maxHp)+'%)</p>'+
+      '<p data-map-flask-rule>회복약 시작 '+Game.mapRules.threatRules.start+' · 최대 '+rules.cap+' · 체력 '+Math.round(rules.auto*100)+'% 이하 자동 사용</p>';
+  }
   function preview(s, m, selected) {
     const p=Game.mapRules.preview(selected),base=Game.mapRules.preview(1);
     const hero=m.run?.hero || Game.mapSnapshot(s);
     const f=n=>Number(n.toFixed(3))+'%';
     const goldRule=m.run?.delivery?.version===1 ? '진행 중인 지도는 출발 때 정한 이전 골드 지급 규칙을 유지합니다. 다음 입장부터 적의 강함에 따른 골드를 받습니다.' :
       '처치 골드는 적의 체력·공격력·공격 간격과 지도 위험에 따라 달라지며, 처치 즉시 받습니다. 보급·상자 골드는 이 지도의 기준 보상에 비례합니다.';
-    return '<p>'+selected+'단계 · '+(selected===1 || selected<=m.highest?'지도 없이 입장':'도전 지도 1장 사용')+' · 식량 1</p><p>최고 완주 '+m.highest+'단계 · '+(m.highest+1)+'단계 지도 '+m.tickets+'장</p>'+
+    return '<p>'+selected+'단계 · '+(selected===1 || selected<=m.highest?'지도 없이 입장':'도전 지도 1장 사용')+' · 식량 1</p>'+threatLines(m,p,hero,selected)+'<p>최고 완주 '+m.highest+'단계 · '+(m.highest+1)+'단계 지도 '+m.tickets+'장</p>'+
       '<p>출발 장비 기본 평타 '+HuntStrikes.interval(hero.intervalMs)+'</p>'+
       '<p data-map-gold-rule>'+goldRule+'</p>'+
       '<p>지도 효과 '+p.effects.length+'개</p><ul>'+p.effects.map(e=>'<li>'+html(e.label)+'</li>').join('')+'</ul>'+
@@ -1115,7 +1196,7 @@ const HuntingMapView = (() => {
     }).join('');
     const original=Game.blades.state(s).items.find(item=>item.id===r.hero.bladeId) || Game.blades.current(s);
     const art=BladeView.sprite({...original,weaponKind:r.hero.kind});
-    return '<div class="hm-pack"'+(formed?' data-formation="'+r.version+'"':'')+'>'+mobs+'</div>'+(target?'<div class="hm-target"><b>'+html(target.name)+'</b> · '+html(grades[target.grade])+' Lv.'+r.tier+'<small>'+(!targetId?'접근 중':target.front?html(DiceCombat.enemySkills[target.skill]?.name || '기술')+' '+target.skillIn+'번 뒤':'')+threats.map(e=>'<br>'+html(e.name)+' · '+Math.max(0,Math.ceil((e.nextAttack-r.elapsed)/1000))+'초 뒤 공격').join('')+'</small></div>':'')+
+    return '<div class="hm-pack"'+(formed?' data-formation="'+r.version+'"':'')+'>'+mobs+'</div>'+(target?'<div class="hm-target"><b>'+html(target.name)+'</b> · '+html(grades[target.grade])+' Lv.'+r.tier+'<small>'+(!targetId?'접근 중':target.front?(threatRun(r)&&target.skillIn===1?'<b class="hm-skill-next">':'')+html(DiceCombat.enemySkills[target.skill]?.name || '기술')+' '+target.skillIn+'번 뒤'+(threatRun(r)&&target.skillIn===1?'</b>':''):'')+threats.map(e=>'<br>'+html(e.name)+' · '+Math.max(0,Math.ceil((e.nextAttack-r.elapsed)/1000))+'초 뒤 공격').join('')+'</small></div>':'')+
       '<div class="hm-foreground" aria-hidden="true"><img class="hm-weapon" style="--hm-breath-delay:-'+Math.round(performance.now())+'ms" data-art="'+html(art)+'" data-kind="'+html(r.hero.kind)+'" alt="" src="'+HuntFP.art(art)+'"></div><div class="hm-fx" aria-hidden="true"></div><div class="hm-outgoing'+(formed?' hm-cell-hits':'')+'" data-map-signals="enemy"></div>';
   }
   function receipt(last,m) {
@@ -1256,14 +1337,16 @@ const HuntingMapView = (() => {
       btn('pass','지나가기')+btn(active?'pause':'resume',active?'잠시 멈춤':'사냥 재개',true));
     const player=r||(receiptPlayer?.id===m.last?.id?receiptPlayer:null);
     const entry=n===1||n<=m.highest?'지도 없이':'지도 1장';
+    const potion=threatRun(r);
+    const crisis=potion && r.hp>0 && r.hp<=r.maxHp*crisisShare;
     const canRetry=!r&&Game.blades.state(s).cleared>=60;
     return '<section class="hunt-map" data-playing="'+!!(active&&!find)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(find?' data-discovery-mode':'')+'><header class="hm-heading"><h2>'+n+'단계 · 땅의 이끼숲</h2><small>'+(r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+'</small></header>'+
       '<div class="hm-tools" data-boss-retry="'+canRetry+'">'+btn(r?'effects':'select',r?'지도 효과':'지도 선택')+(r?btn('retreat','지도 포기'):canRetry?btn('legacy','우두머리 재도전'):'')+'</div>'+
-      '<div class="hm-scene">'+scene+'</div><div class="hm-status-line"><div class="hm-incoming" data-map-signals="player"></div>'+(player?'<div class="hm-player">내 체력 '+Math.ceil(player.hp)+' / '+Math.ceil(player.maxHp)+meter(player.hp,player.maxHp)+'<small>'+(r?html(({heavy:'일격',counter:'반격',wound:'파열'})[r.hero.skill]||'공격')+' · '+Math.max(0,Math.ceil(((r.skillReady[r.hero.skill==='counter'?'counter':'heavyStrike']||r.nextPlayerAt)-r.elapsed)/1000))+'초 뒤':'전리품 획득')+'</small></div>':'')+
+      '<div class="hm-scene">'+scene+'</div><div class="hm-status-line"><div class="hm-incoming" data-map-signals="player"></div>'+(player?'<div class="hm-player"'+(crisis?' data-crisis="true"':'')+'>내 체력 '+Math.ceil(player.hp)+' / '+Math.ceil(player.maxHp)+meter(player.hp,player.maxHp)+'<small>'+(r?html(({heavy:'일격',counter:'반격',wound:'파열'})[r.hero.skill]||'공격')+' · '+Math.max(0,Math.ceil(((r.skillReady[r.hero.skill==='counter'?'counter':'heavyStrike']||r.nextPlayerAt)-r.elapsed)/1000))+'초 뒤':'전리품 획득')+'</small></div>':'')+
       pickupSlot()+'</div><footer class="hm-footer">'+(!r?'<small>'+entry+' · 식량 1 · 효과 '+Game.mapRules.preview(n).effects.length+'개</small>':'')+
-      '<div class="hm-actions">'+(find?discoveryAction:(!event?go('forest/field',icon('hand-coins')+'배치 수익','hm-side'):'')+
+      '<div class="hm-actions">'+(find?discoveryAction+(potion?flask(r):''):(!event?go('forest/field',icon('hand-coins')+'배치 수익','hm-side'):'')+
         (r?(event&&active?btn('pass','지나가기')+btn('take',event==='food'?'보급 받기':'상자 열기',true):btn(active?'pause':'resume',active?'잠시 멈춤':'사냥 재개',true)):
-        btn('start',controlArt('hunt')+n+'단계 입장',true))+(!event?go('world/map',controlArt('compass')+'모험 지도','hm-side'):''))+
+        btn('start',controlArt('hunt')+n+'단계 입장',true))+(!event?(potion?flask(r):go('world/map',controlArt('compass')+'모험 지도','hm-side')):''))+
       '</div></footer>'+overlay+fieldBagHosts()+'</section>';
   }
   function afterRender() {
@@ -1296,6 +1379,16 @@ const HuntingMapView = (() => {
     paintPickups();
     refreshDiscoveryClock();
   }
+  // One clock owns the run: a drink waits for a step in flight, and a step waits for a drink.
+  let drinking=false,drinkWaiting=false;
+  async function drink() {
+    const r=Game.mapStatus(state).run;
+    if(!threatRun(r) || flaskState(r).state!=='ready')return;
+    if(busy){drinkWaiting=!drinking;return;}
+    busy=drinking=true;
+    try {await act('mapHeal',{id:r.id,elapsed:r.elapsed,fixedFormation:1});}
+    finally {busy=drinking=false;}
+  }
   async function tick() {
     if(!playing ||busy)return;
     const r=Game.mapStatus(state).run;
@@ -1305,7 +1398,10 @@ const HuntingMapView = (() => {
     const token=generation,now=performance.now(),ms=Math.min(1000,Math.max(0,Math.round(now-stamp)));
     if(!ms)return;stamp=now;busy=true;
     try {await act('mapStep',{id:r.id,elapsed:r.elapsed,ms,fixedFormation:1},undefined,()=>allowed()&&generation===token?'mapStep':null);}
-    finally {busy=false;}
+    finally {
+      busy=false;
+      if(drinkWaiting){drinkWaiting=false;void drink();}
+    }
   }
   setInterval(tick,450);
   document.addEventListener('visibilitychange',()=>{if(document.hidden){clearPickups();if(playing){pause();render();}}});
@@ -1374,6 +1470,7 @@ const HuntingMapView = (() => {
       case 'maps': legacy=false;panel='';render();return;
       case 'legacy': if(!r && Game.blades.state(state).cleared>=60){panel='boss';render();}return;
       case 'loot':fieldBagOpen=true;updateFieldBag();return;
+      case 'heal':await drink();return;
       case 'effects':
         if(!Game.mapRules.discovery(r))pause();
         panel=action;render();return;
@@ -1387,7 +1484,7 @@ const HuntingMapView = (() => {
           if (prefs.sound) GameSound.unlock();
           GameMusic.unlock();
           const serial = state.hunting.serial + 1;
-          await act('mapStart',{tier:selection(m),serial,finds:2,itemLevelRules:1,fixedFormation:1,goldRules:1,earlyDamageRules:1});
+          await act('mapStart',{tier:selection(m),serial,finds:2,itemLevelRules:1,fixedFormation:1,goldRules:1,earlyDamageRules:1,threatRules:1});
           const started = Game.mapStatus(state).run;
           if (started && state.hunting.lastStart?.request === serial && allowed()) {
             play(started.id);
@@ -1416,5 +1513,5 @@ const HuntingMapView = (() => {
       case 'take':if(r?.event)await act('mapEvent',{id:r.id,event:r.event,choice:action,fixedFormation:1});return;
     }
   });
-  return {view,beforeRender,afterRender,refreshDiscoveryClock,refreshFieldBag:updateFieldBag,fieldBagHosts,pickupSlot,receiveLoot,receiveHits,usesLegacy,legacyLink,pause,get active(){return playing;}};
+  return {view,beforeRender,afterRender,refreshDiscoveryClock,refreshFieldBag:updateFieldBag,fieldBagHosts,pickupSlot,receiveLoot,receiveHits,receiveHeals,menuLink,usesLegacy,legacyLink,pause,get active(){return playing;}};
 })();

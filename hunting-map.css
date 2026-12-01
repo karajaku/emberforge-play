@@ -507,3 +507,34 @@ body[data-motion=off] .hunt-map :is(.hm-idle-pose,.hm-sheet img,.hm-action-pose,
 .hunt-loot-material-caption {position:absolute;display:flex;flex-wrap:wrap;justify-content:center;align-content:start;gap:3px 7px;pointer-events:none}
 .hunt-loot-material-caption .hunt-loot-material-note {position:static;display:inline-block;translate:none;width:auto;max-width:100%;white-space:nowrap;font-size:10px;line-height:1.15}
 @media(max-height:640px){.hunt-loot-material-caption .hunt-loot-material-note{font-size:9px}}
+
+/* HT1 flask. It stands where the compass stood during a map and keeps that button's
+   box through a hidden copy of its content, so the hunt button and field income stay put.
+   Count, wait and the wait bar live inside the button; the plate is drawn by .hm-side. */
+.hunt-map .hm-flask {position:relative;touch-action:manipulation}
+.hm-flask-size {display:grid;justify-items:center;visibility:hidden;pointer-events:none}
+.hm-flask-face {position:absolute;inset:0;display:grid;grid-template-columns:auto auto;grid-template-rows:32px 12px 5px;justify-content:center;align-content:center;align-items:center;column-gap:1px;pointer-events:none}
+.hm-flask-art {display:block;width:32px;height:32px;background:url("assets/hunt/flask.png") 0 0/200% 100% no-repeat;image-rendering:pixelated;filter:drop-shadow(0 2px 1px #080a09a6)}
+.hm-flask[data-flask=empty] .hm-flask-art {background-position:100% 0}
+.hm-flask .hm-flask-face b {min-width:10px;font:900 18px/1 ui-rounded,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#fff1a4;text-shadow:0 2px 0 #2a1a14,1px 0 1px #2a1a14,-1px 0 1px #2a1a14}
+.hm-flask .hm-flask-face small {grid-column:1/-1;font-size:11px;line-height:12px;color:#fff1ce;white-space:nowrap}
+.hm-flask .hm-flask-face .hm-meter {grid-column:1/-1;align-self:end;width:44px;height:4px;margin:0 auto}
+.hm-flask .hm-flask-face .hm-meter i {background:#b4edbc}
+.hunt-map .hm-flask[aria-disabled=true] {cursor:default}
+.hm-flask[aria-disabled=true] .hm-flask-art {opacity:.55}
+.hm-flask:is([data-flask=empty],[data-flask=full],[data-flask=held]) .hm-flask-face small,.hm-flask[data-flask=empty] .hm-flask-face b {opacity:.55}
+.hm-flask[data-flask=cooling] .hm-flask-face small {color:#b4edbc}
+.hunt-map[data-discovery-mode] .hm-actions .hm-flask {grid-column:3;grid-row:1;justify-self:start}
+/* A heal stacks under the blow it answers: a small word, then the amount. */
+.hm-incoming [data-heal] b,.hm-incoming [data-heal] em {color:#b4edbc}
+.hm-incoming [data-heal] {white-space:nowrap}
+/* The amount opens the row, so its pop grows away from the screen edge. */
+.hm-incoming [data-heal] b {transform-origin:0 75%}
+/* Crisis is read from the existing health line and bar; nothing new is drawn. */
+.hm-player[data-crisis=true] {color:#ff8f78}
+.hm-player[data-crisis=true] .hm-meter i {background:#e46852}
+.hm-player[data-crisis=true] small {color:#fff0ca}
+/* The target's skill is the next attack. */
+.hm-target small .hm-skill-next {color:#ffb24e;font-weight:900}
+/* Entry sheet lines break between words on a 320px screen. */
+.hm-details :is([data-map-threat],[data-map-flask-rule]) {word-break:keep-all;text-wrap:balance}

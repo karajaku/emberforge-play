@@ -23,6 +23,24 @@ const HuntingMap = (() => {
   const byThreat = (a,b) => order.indexOf(a.cell)-order.indexOf(b.cell);
   const fixedFormationVersion = 7;
   const earlyDamageVersion = 8;
+  const threatVersion = 9;
+  // HT1 (docs/hunt-threat-design.md §6). Reference armour at the anchor stages is a fixed
+  // table: tests recompute it from the economy, admission never does.
+  // These numbers belong to map version 9. A saved map is checked against them, so retuning
+  // any of them needs a new map version; editing them in place rejects maps in progress.
+  // bossHit is the share before the boss grade weight (x1.32): a boss basic hit lands near 3.3%.
+  const threatRules = Object.freeze({
+    normalHit:.12, bossHit:.025, skill:.5, rally:.4,
+    heal:.5, cooldown:4000, auto:.35, start:1, cap:3, need:60, points:Object.freeze([2,3,4,6]),
+    anchors:Object.freeze([[1,170,8,0,2.5],[5,249,34,17,1],[10,259,39,18,1.5],[20,252,44,19,3],
+      [30,259,48,19,3],[45,286,57,20,2.5],[60,312,66,21,3]]
+      .map(([tier,hp,rating,defense,windup])=>Object.freeze({tier,hp,rating,defense,windup}))),
+  });
+  // Inverse of the basic-hit mitigation in enemyAttack(): the attack that takes `taken` HP.
+  function strikeFor(taken,rating,defense) {
+    const keep=1-defense/100, capped=2*taken/keep;
+    return rating>=8*capped ? capped : (8*taken+Math.sqrt(64*taken*taken+32*keep*taken*rating))/(16*keep);
+  }
   const approachMs = 820;
   const hasFixedFormation = run => !!run && (run.version >= fixedFormationVersion || run.heldFormation !== undefined);
   const nearestRow = run => hasFixedFormation(run) ? row(run.enemies.find(e => e?.hp > 0)?.cell) : 0;
@@ -174,6 +192,20 @@ const HuntingMap = (() => {
   // Pin the pace and strike strength at entry for the entire expedition.
   const enemyBeat = run => run.version >= 3 ? 0.88 : 1;
   // Bigger early hits with fewer repeat swings. First wind-up is unchanged.
+  function threatAt(tier) {
+    const {anchors,normalHit,bossHit}=threatRules, last=anchors.length-1;
+    // A running maximum keeps a later, frailer reference from lowering the strike.
+    const curve=share=>{let top=0;return anchors.map(a=>top=Math.max(top,strikeFor(share*a.hp,a.rating,a.defense)));};
+    const normal=curve(normalHit), boss=curve(bossHit), windup=anchors.map(a=>a.windup);
+    let i=anchors.findLastIndex(a=>a.tier<=tier), u=0, late=1;
+    if(i>=last){i=last-1;u=1;late=depth(tier)/depth(60);}
+    else u=(tier-anchors[i].tier)/(anchors[i+1].tier-anchors[i].tier);
+    // Equal neighbours stay exact instead of picking up rounding from the powers.
+    const between=values=>values[i]===values[i+1] ? values[i] : Math.pow(values[i],1-u)*Math.pow(values[i+1],u);
+    const {skill,rally,heal,cooldown,auto,cap,need}=threatRules;
+    return {normal:between(normal)*late,boss:between(boss)*late,windup:between(windup),skill,rally,heal,cooldown,auto,cap,need};
+  }
+  const hasThreat = run => run.version >= threatVersion;
   const earlyDamageWeight = run => run.version < earlyDamageVersion ? 0 : Math.max(0,(9-run.tier)/8);
   function monster(run,sequence,bossIndex=-1,gradeOverride) {
     const boss=bossIndex>=0, id=boss ? 61+bossIndex : sequence;
@@ -187,7 +219,8 @@ const HuntingMap = (() => {
       (g&&has(run,"elite")?1.12:1)*(boss&&has(run,"champion")?1.12:1)));
     const strikePower = run.version >= 3 ? 0.88 : 1;
     const earlyStrikeScale=1+(boss ? .10 : 1.5)*earlyDamageWeight(run);
-    const attack=strikePower*(boss?2.45:1.15)*depth(run.tier)*(1+g*.08)*(run.pressure?.attack ?? 1)*(has(run,"might")?1.12:1)*earlyStrikeScale;
+    const attack=hasThreat(run) ? (boss?run.threat.boss:run.threat.normal)*(1+g*.08)*(has(run,"might")?1.12:1)
+      : strikePower*(boss?2.45:1.15)*depth(run.tier)*(1+g*.08)*(run.pressure?.attack ?? 1)*(has(run,"might")?1.12:1)*earlyStrikeScale;
     return {id,kind,grade,level:run.tier,element:kind==="moth"?"바람":"땅",name:boss?bosses[bossIndex][1]:def.name,
       hp:maxHp,maxHp,attack,front:false,readyAt:run.elapsed+300+Math.floor(roll(3)*650),
       nextAttack:null,lastAttackAt:null,attacks:0,skill:def.skill,skillIn:def.first+1,
@@ -272,7 +305,14 @@ const HuntingMap = (() => {
     return Math.round(interval*repeatScale);
   }
   // Same generator and recurring threat as combat; no separate reward stat table.
-  const goldProfile = (run,e) => ({id:e.id,grade:e.grade,maxHp:e.maxHp,attack:e.attack,interval:attackInterval(run,e)});
+  // HT1 D4: bigger strikes do not move the gold table. Threat maps price the v8 attack.
+  function goldAttack(run,e) {
+    if(!hasThreat(run)) return e.attack;
+    const boss=e.grade==="boss", g=grades.indexOf(e.grade);
+    return enemyBeat(run)*(boss?2.45:1.15)*depth(run.tier)*(1+g*.08)*(run.pressure?.attack ?? 1)*(has(run,"might")?1.12:1)*
+      (1+(boss ? .10 : 1.5)*earlyDamageWeight(run));
+  }
+  const goldProfile = (run,e) => ({id:e.id,grade:e.grade,maxHp:e.maxHp,attack:goldAttack(run,e),interval:attackInterval(run,e)});
   function rewardProfiles(run) {
     return Array.from({length:63},(_,i)=>goldProfile(run,i<60?monster(run,i+1):monster(run,0,i-60)));
   }
@@ -310,10 +350,12 @@ const HuntingMap = (() => {
       e.nextAttack=firstAttackAt(run,e);
     }
   }
-  const firstAttackAt = (run,e) => e.readyAt+Math.round(enemyBeat(run)*(1850+randomAt(run.seed,e.id,9)*950)*(has(run,"ambush")?.75:1));
+  // HT1 D8: regular monsters wind up longer, so a fast kill is a hit not taken.
+  const firstAttackAt = (run,e) => e.readyAt+Math.round(enemyBeat(run)*(hasThreat(run)&&e.grade!=="boss"?run.threat.windup:1)*
+    (1850+randomAt(run.seed,e.id,9)*950)*(has(run,"ambush")?.75:1));
   const currentVersion = 4;
   function create(tier,snapshot,seed,id,version=currentVersion) {
-    if (!int(version,1,earlyDamageVersion)||!validTier(tier)||!int(seed,0,uintMax)||!id||typeof id!=="string"||!obj(snapshot?.bladeCombat)||
+    if (!int(version,1,threatVersion)||!validTier(tier)||!int(seed,0,uintMax)||!id||typeof id!=="string"||!obj(snapshot?.bladeCombat)||
         !int(snapshot.hp,1)||!int(snapshot.intervalMs,100)) throw TypeError("Invalid map input");
     const hero=JSON.parse(JSON.stringify(snapshot));
     const maxHp=Math.max(1,Math.round(hero.hp*(count(tier)>=4?.94:1)));
@@ -322,6 +364,11 @@ const HuntingMap = (() => {
       skillReady:{heavyStrike:0,counter:0},enemies:[],loot:[],supplies:0,chests:0,event:null,lastHit:null,hits:[]};
     if (version >= 4) run.pressure = balance.mapPressure(tier);
     if (version >= discoveryVersion) run.findChoices = {food:null,chest:null};
+    if (version >= threatVersion) {
+      run.threat = threatAt(tier);
+      run.potion = {charges:threatRules.start,gauge:0,readyAt:0,half:[]};
+      run.heals = [];
+    }
     fill(run);advanceFront(run);
     return run;
   }
@@ -332,11 +379,31 @@ const HuntingMap = (() => {
   function battle(run,e) {
     const def=trail.enemy(1,e.kind);
     return {rank:run.tier,territoryRank:1,enemyKind:e.kind,enemyHp:e.hp,enemyMax:e.maxHp,enemyAttack:e.attack,
-      enemySkillState:{key:e.skill,cooldown:e.skillIn-1,interval:def.interval,power:def.power*(has(run,"ritual")?1.2:1)},
+      enemySkillState:{key:e.skill,cooldown:e.skillIn-1,interval:def.interval,
+        power:(hasThreat(run)&&e.grade!=="boss"?1+(def.power-1)*run.threat.skill:def.power)*(has(run,"ritual")?1.2:1)},
       enemyInterval:attackInterval(run,e),interval:run.hero.intervalMs,lowHpIntervalMs:run.hero.lowHpIntervalMs,
       bladeCombat:run.hero.bladeCombat,fieldKit:run.hero.fieldKit,
       hp:run.hp,maxHp:run.maxHp,skillReady:run.skillReady,momentum:run.momentum,counter:run.counter,fortified:run.fortified,
       lastMove:run.lastMove,lastAttackAt:run.lastAttackAt,firstHit:e.firstHit,wounds:e.wounds,ruptured:e.ruptured,usedAffixSkill:e.usedAffixSkill};
+  }
+  const mend = run => has(run,"wither") ? .82 : 1;
+  // One charge restores a share of maximum HP at once; the cooldown is the only time cost.
+  function drink(run,kind) {
+    const p=run.potion;
+    if(!p || p.charges<1 || run.elapsed<p.readyAt || run.hp<=0 || run.hp>=run.maxHp) return false;
+    const amount=Math.min(run.maxHp-run.hp,Math.round(run.threat.heal*run.maxHp*mend(run)));
+    run.hp+=amount;
+    run.potion={...p,charges:p.charges-1,readyAt:run.elapsed+run.threat.cooldown};
+    run.heals.push({at:run.elapsed,kind,amount});
+    return true;
+  }
+  function addCharge(run) {
+    if(run.potion.charges<run.threat.cap) run.potion={...run.potion,charges:run.potion.charges+1};
+  }
+  function heal(origin) {
+    if(!hasThreat(origin) || !["combat","event"].includes(origin.phase)) return origin;
+    const run=copy(origin);
+    return drink(run,"potion") ? run : origin;
   }
   function strike(run,e,player) {
     let h=battle(run,e);
@@ -360,11 +427,17 @@ const HuntingMap = (() => {
     if (!player) {
       e.lastAttackAt=run.elapsed;e.nextAttack=patch.enemyAt;e.skillIn=patch.enemySkillState.cooldown+1;e.attacks++;
       if (!run.hp) run.phase="lost";
+      // A blow that leaves the hero standing at or under the mark spends a charge by itself.
+      else if (hasThreat(run) && run.hp<=run.threat.auto*run.maxHp) drink(run,"auto");
       return;
     }
     run.nextPlayerAt=run.elapsed+Math.round((patch.playerAt-run.elapsed)*(has(run,"fatigue")?1.05:1));
     for(const key of ["wounds","ruptured","firstHit","usedAffixSkill"]) if(key in patch) e[key]=patch[key];
     e.hp=patch.enemyHp;
+    if(hasThreat(run) && e.grade==="boss" && e.hp>0 && e.hp*2<e.maxHp && !run.potion.half.includes(e.id)){
+      run.potion={...run.potion,half:[...run.potion.half,e.id]};
+      addCharge(run);
+    }
     const dead=e.hp?[]:[e];
     if(shape && secondaryDamage!==undefined){
       for(const id of shape.targets.slice(1)){
@@ -387,16 +460,35 @@ const HuntingMap = (() => {
       if(unit.grade==="boss") {
         run.bossWins++;
         if(run.bossWins===3) run.phase="won";
-        else {run.phase="event";run.event=run.bossWins===1?"food":"chest";}
-      } else run.kills++;
+        else {
+          run.phase="event";run.event=run.bossWins===1?"food":"chest";
+          // The rule clock stops at a discovery, so a cooldown must not outlast the fight.
+          if(hasThreat(run)) run.potion={...run.potion,readyAt:Math.min(run.potion.readyAt,run.elapsed)};
+        }
+      } else {
+        run.kills++;
+        if(hasThreat(run)){
+          // Kills, not speed, refill the flask; a full flask holds the gauge at the brim.
+          let {charges,gauge}=run.potion;
+          gauge+=threatRules.points[grades.indexOf(unit.grade)];
+          while(gauge>=run.threat.need && charges<run.threat.cap){gauge-=run.threat.need;charges++;}
+          run.potion={...run.potion,charges,gauge:Math.min(gauge,run.threat.need)};
+        }
+      }
     }
     const previousDistance = hasFixedFormation(run) ? approach(run).distance : undefined;
     run.enemies=run.enemies.filter(unit=>unit.hp>0);
+    if(hasThreat(run) && !run.enemies.length && run.phase!=="won"){
+      // HT1 D3: clearing an encounter returns part of what it cost.
+      const lost=run.maxHp-run.hp, amount=Math.min(lost,Math.round(run.threat.rally*lost*mend(run)));
+      if(amount>0){run.hp+=amount;run.heals.push({at:run.elapsed,kind:"rally",amount});}
+    }
     if(run.phase==="combat"){fill(run);advanceFront(run,previousDistance);}
   }
   function copy(origin) {
     return {...origin,...(origin.version>=2?{defeatedIds:[...origin.defeatedIds]}:{}),
-      skillReady:{...origin.skillReady},enemies:origin.enemies.map(e=>({...e})),loot:[...origin.loot],hits:[]};
+      skillReady:{...origin.skillReady},enemies:origin.enemies.map(e=>({...e})),loot:[...origin.loot],hits:[],
+      ...(hasThreat(origin)?{potion:{...origin.potion,half:[...origin.potion.half]},heals:[]}:{})};
   }
   function step(origin,ms) {
     if (!int(ms,0,1000)) throw RangeError("Invalid map clock step");
@@ -436,6 +528,7 @@ const HuntingMap = (() => {
     if (kind==="food") {
       receipt.hpBefore=run.hp;
       run.hp+=reward.healed;
+      if(hasThreat(run)) addCharge(run);
       run.foodPaid=foodPaid;
       run.supplyGold=reward.gold;
       run.supplies++;
@@ -479,7 +572,7 @@ const HuntingMap = (() => {
     return true;
   }
   function validRun(r) {
-    if (!obj(r)||!int(r.version,1,earlyDamageVersion)||typeof r.id!=="string"||!r.id||r.id.length>200||!validTier(r.tier)||
+    if (!obj(r)||!int(r.version,1,threatVersion)||typeof r.id!=="string"||!r.id||r.id.length>200||!validTier(r.tier)||
         !int(r.seed,0,uintMax)||!int(r.rng,0,uintMax)||!int(r.elapsed,0,1e13)||
         !["combat","event","won","lost"].includes(r.phase)||!obj(r.hero?.bladeCombat)||!int(r.hero.intervalMs,100,60000)||
         !int(r.hero.hp,1)||!int(r.maxHp,1)||!int(r.hp,0,r.maxHp)||!int(r.kills,0,60)||!int(r.bossWins,0,3)||
@@ -528,6 +621,15 @@ const HuntingMap = (() => {
     if (r.version >= 4) {
       if (!obj(r.pressure) || ![r.pressure.hp, r.pressure.attack].every(n => Number.isFinite(n) && n >= 1 && n <= 2)) return false;
     } else if (r.pressure !== undefined) return false;
+    if (hasThreat(r)) {
+      const sealed=threatAt(r.tier), keys=Object.keys(sealed), p=r.potion;
+      const near=(a,b)=>Number.isFinite(a) && Math.abs(a-b)<=1e-9*Math.abs(b);
+      if (!obj(r.threat) || Object.keys(r.threat).length!==keys.length || !keys.every(k=>near(r.threat[k],sealed[k])) ||
+          !obj(p) || Object.keys(p).length!==4 || !int(p.charges,0,sealed.cap) || !int(p.gauge,0,sealed.need) || !int(p.readyAt,0) ||
+          !Array.isArray(p.half) || new Set(p.half).size!==p.half.length || !p.half.every(id=>int(id,61,Math.min(63,61+r.bossWins))) ||
+          !Array.isArray(r.heals) || r.heals.length>40 || !r.heals.every(h=>obj(h) && Object.keys(h).length===3 &&
+            int(h.at,0,r.elapsed) && ["rally","potion","auto"].includes(h.kind) && int(h.amount,1,r.maxHp))) return false;
+    } else if (r.threat !== undefined || r.potion !== undefined || r.heals !== undefined) return false;
     const ids=new Set(), occupied=new Set();
     const isBoss=r.kills===(r.bossWins+1)*20;
     const near = nearestRow(r);
@@ -586,7 +688,7 @@ const HuntingMap = (() => {
       }
     return r.loot.length===cursor;
   }
-  return {currentVersion,discoveryVersion,discoveryRewardVersion,fixedFormationVersion,earlyDamageVersion,hasFixedFormation,holdFormation,approach,create,preview,step,choose,validRun,rollGear,formation,weaponArea,
+  return {currentVersion,discoveryVersion,discoveryRewardVersion,fixedFormationVersion,earlyDamageVersion,threatVersion,threatRules,threatAt,strikeFor,heal,hasFixedFormation,holdFormation,approach,create,preview,step,choose,validRun,rollGear,formation,weaponArea,
     discovery,discoveryTable,discoveryRewardTable,discoveryTiers,discoveryTiersAt,rewardProfiles,goldReferenceProfiles};
 })();
 if(typeof module!=="undefined")module.exports=HuntingMap;
