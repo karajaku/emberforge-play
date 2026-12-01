@@ -4,10 +4,11 @@ body.ui-game:has(.hunt-map)::before {
 }
 .hm-depth {
   display:none;
-  position:fixed;
+  position:absolute;
   inset:0;
   z-index:-1;
   overflow:hidden;
+  container-type:size;
   pointer-events:none;
   image-rendering:pixelated;
 }
@@ -17,7 +18,7 @@ body.ui-game:has(.hunt-map) .hm-depth {display:block}
   inset:0;
 }
 .hm-depth-far,.hm-depth-ground {
-  /* Allow the landscape to travel beyond the viewport without exposing its edges. */
+  /* Allow the landscape to travel beyond the game frame without exposing its edges. */
   inset:-18px;
   background:no-repeat center/100% 100%;
   transform:translate3d(var(--depth-x,0px),var(--depth-y,0px),0) scale(var(--depth-scale,1));
@@ -54,7 +55,7 @@ body.ui-game:has(.hunt-map) .hm-depth {display:block}
 .hm-depth-prop[data-hunt-prop=ruin] {--prop-width:min(21%,172px)}
 .hm-depth-prop[data-hunt-prop=stone] {--prop-width:min(17%,140px)}
 
-@media (min-aspect-ratio: 4/5) {
+@container (min-aspect-ratio: 4/5) {
   .hm-depth-far,.hm-depth-ground {background-size:cover}
 }
 body:has(.hunt-map) #pageNav {display:none}
@@ -138,7 +139,7 @@ body:has(.hunt-map) #pageNav {display:none}
 @media(max-width:350px){.hm-tools-gold[data-boss-retry=true]{grid-template-columns:84px minmax(0,1fr) 84px}.hm-tools-gold [data-map-action=legacy]{max-width:84px;font-size:12px;line-height:1.15;word-break:keep-all}.ui-game .watch-ground .watch-stage.watch-stage-gold{grid-template-columns:minmax(0,1fr) 110px;gap:5px}.watch-stage-gold .watch-stage-intro{gap:1px 4px;font-size:11px}.watch-ground .watch-stage-gold .watch-stage-intro b{font-size:15px}}
 .hunt-map button,.hunt-map select {min-width:44px;min-height:44px;cursor:pointer;font:inherit;color:#fff1ce}
 .hunt-map button {padding:5px 9px;border:2px ridge #ad8753;border-radius:9px;background:linear-gradient(#414a38ed,#242c23f2);box-shadow:0 3px 0 #182219}
-.hunt-map button:focus-visible,.hunt-map select:focus-visible {outline:3px solid #ffe594;outline-offset:2px}
+.hunt-map button:focus-visible,.hunt-map select:focus-visible {outline:3px solid #ffe594;outline-offset:-3px}
 .hunt-map button:disabled {opacity:.55;cursor:default}
 .hunt-map button.hm-primary {font-size:17px;min-width:min(142px,46%);min-height:55px;border:4px ridge #ce9f63;background:linear-gradient(#694c30,#3e3224)}
 .hm-scene {position:relative;min-height:80px;flex:1;isolation:isolate}
@@ -229,7 +230,8 @@ body[data-motion=off] .hunt-map * {animation:none}
 .hm-footer small {line-height:1.1}
 .hm-rarity {color:#b7dfff}
 @media(max-height:640px){.hm-tools button{padding:1px 5px}.hm-footer{gap:3px;padding:2px 0}.hm-heading h2{font-size:18px}.hm-stage img{max-height:70px}.hm-heading small{font-size:11px}.hm-tools{margin-top:-5px}.hm-target{font-size:12px}.hm-player{font-size:11px}.hm-stage{gap:2px}}
-.ui-game #screen>.hunt-map {flex:1 0 auto;width:100%;min-height:0}
+/* Combat sprites can cross the arena, but must not create scrollable space around the map. */
+.ui-game #screen>.hunt-map {flex:1 0 auto;width:100%;min-height:0;overflow:clip}
 .hunt-map .hm-side {font-size:11px;line-height:1.1;display:grid;justify-items:center;align-content:center;min-width:55px;min-height:50px}
 .hunt-map .hm-primary,.hunt-map .hm-side {border-image:var(--leather) 48 fill / 8px}
 .hm-side svg,.hm-side img,.hm-primary img {display:block;width:24px;height:24px;object-fit:contain;image-rendering:pixelated;margin:auto}

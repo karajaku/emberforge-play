@@ -769,12 +769,12 @@ body.ui-game:has(#shade:not([hidden])) #modalBody #toast { visibility:visible; }
   .ui-game .forge-layout .notice-bounded > button { min-height:44px; height:44px; }
 }
 .ui-game .forge-layout .notice-bounded button:focus-visible { outline-offset:-3px; }
-/* Automatic next-goal prompt (AT2). One 44px fixed button, so showing or hiding it never moves a
+/* Automatic next-goal prompt (AT2). One positioned 44px button, so showing or hiding it never moves a
    primary control. Default: upper-right corner for pages with a title row (which reserve a 44px
    row for it). The forge work page and forest hunt page use the measured [data-place] rule below;
    the corner covered the forge filter row there (AT2-R1 correction). */
 .ui-game #apprentice:not([hidden]) {
-  position:fixed; grid-row:auto; z-index:6;
+  position:absolute; grid-row:auto; z-index:6;
   top:calc(var(--lesson-top, 60px) + 2px); right:calc(12px + env(safe-area-inset-right, 0px)); left:auto;
   width:max-content; max-width:calc(50% - 44px); min-height:0; max-height:none; overflow:visible;
   margin:0; padding:0; gap:0; background:none; border:0; border-image:none; box-shadow:none;
@@ -782,7 +782,7 @@ body.ui-game:has(#shade:not([hidden])) #modalBody #toast { visibility:visible; }
 /* AT2-R1: placeLesson() measures the forge pager/rails and the forest hunt button and centres the
    coach there (forge: below the "1 / 2" pager between the rails; forest: just above the hunt button). */
 .ui-game #apprentice[data-place]:not([hidden]) {
-  top:var(--lesson-y); left:var(--lesson-x); right:auto; transform:translateX(-50%); max-width:var(--lesson-max);
+  position:fixed; top:var(--lesson-y); left:var(--lesson-x); right:auto; transform:translateX(-50%); max-width:var(--lesson-max);
 }
 .ui-game #apprentice[data-place] .lesson-locate { justify-items:center; text-align:center; }
 .ui-game #apprentice .lesson-locate {
