@@ -434,6 +434,11 @@ body[data-lesson="on"] .watch-ground .watch-arena[data-strikes] .watch-readout {
   height:13px;
 }
 .watch-ground .watch-plan-link { right:auto; left:4px; }
+.watch-ground:has([data-field-bag])>.watch-stage {width:100%;min-height:44px;padding-right:90px;box-sizing:border-box}
+.watch-ground .watch-stage>.watch-motion-hint {position:absolute;left:auto!important;right:0;top:0;bottom:auto!important;z-index:2;margin:0;padding:0}
+.watch-ground .watch-stage>.watch-motion-hint button {width:84px;min-width:44px;min-height:44px;padding:2px 4px;font:700 11px/1.1 system-ui}
+.watch-ground .watch-stage>.watch-motion-hint button small {display:none}
+.watch-ground .watch-stage:has(>.watch-motion-hint)>.field-bag-map-link {top:44px;translate:none}
 .hunt-check-side { white-space:nowrap; }
 .hunt-recent-check .line strong { word-break:keep-all; }
 

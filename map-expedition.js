@@ -3,6 +3,7 @@
 // commit together; the immutable equipment snapshot still governs this fight.
 const MapExpedition = (() => {
   const delivery = typeof module !== "undefined" ? require("./loot-delivery.js") : LootDelivery;
+  const bag = typeof module !== "undefined" ? require("./hunt-bag.js") : HuntBag;
   const actions = ["mapStart","mapStep","mapEvent","mapRetreat"];
   const positive = n => Number.isSafeInteger(n) && n > 0;
   const fail = message => ({ok:false,message});
@@ -66,7 +67,8 @@ const MapExpedition = (() => {
     const chestGold=run.chestGold ?? (run.chests ? undefined : 0);
     map.last = {id:run.id,tier:run.tier,won,retreated:retreat,elapsed:run.elapsed,kills:run.kills,
       ...(chestGold===undefined?{}:{chestGold}),
-      bossWins:run.bossWins,previousBest,...receipt};
+      bossWins:run.bossWins,previousBest,...receipt,bagItems:bag.mapItems(run,clearPickups),
+      ...(run.supplies && run.foodPaid===undefined ? {bagPartial:true} : {})};
     map.run = null;
     return {ok:true,message:won ? "지도 완주 · "+run.tier+"단계" : retreat ? "지도에서 철수했습니다." : "지도 사냥 패배",
       kind:won ? "win" : "loss",clearPickups};
@@ -82,10 +84,13 @@ const MapExpedition = (() => {
       if (run.phase !== "event" || arg.event !== run.event || !["take","pass"].includes(arg.choice))
         return fail("이미 지나온 발견입니다.");
       next = deps.rules.choose(run,arg.choice);
-      if (arg.choice === "take" && run.event === "food" && deps.foodAvailable(s)) {
-        s.hunting.exploration.found++;
-        s.hunting.free++;
-        if (s.hunting.free === deps.foodCap) s.hunting.rechargeAt = null;
+      if (arg.choice === "take" && run.event === "food") {
+        next.foodPaid=deps.foodAvailable(s);
+        if (next.foodPaid) {
+          s.hunting.exploration.found++;
+          s.hunting.free++;
+          if (s.hunting.free === deps.foodCap) s.hunting.rechargeAt = null;
+        }
       }
       if (arg.choice === "take" && run.event === "chest") {
         next.chestGold=Math.max(1,Math.round(deps.bladePrizeGold(run.tier,t)*0.25));

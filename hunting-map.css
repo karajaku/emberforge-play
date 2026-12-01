@@ -6,6 +6,58 @@ body.ui-game:has(.hunt-map)::before {
 body:has(.hunt-map) #pageNav {display:none}
 .hunt-map {position:relative;isolation:isolate;flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;color:#fff0ca;text-shadow:0 2px 2px #152319,1px 0 2px #152319,-1px 0 2px #152319;font-weight:700;text-align:center;}
 .hunt-map h2,.hunt-map p {margin:0}
+.field-bag-dock-host {position:absolute;inset:0;z-index:26;pointer-events:none}
+.field-bag-dock {position:absolute;display:flex;align-items:center;gap:4px;min-height:48px;pointer-events:none;text-align:center}
+.hunt-map button.field-bag-button,.watch-ground button.field-bag-button {position:relative;flex:none;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:#ffe7b6;pointer-events:auto;cursor:pointer;touch-action:manipulation}
+.field-bag-art {position:absolute;inset:0;width:44px;height:44px;image-rendering:pixelated;object-fit:contain;filter:drop-shadow(1px 2px 1px #102016);transform:scale(var(--receive-scale,1));transform-origin:50% 36%}
+.field-bag-mouth {position:absolute;left:14px;top:12px;width:16px;height:8px;pointer-events:none}
+.field-bag-label {position:absolute;left:0;right:0;bottom:-3px;font:800 10px/12px system-ui;color:#fff0c4;text-shadow:0 1px 2px #102016,1px 0 2px #102016;pointer-events:none}
+.field-bag-got {display:none;position:absolute;left:50%;bottom:calc(100% + 2px);translate:-50% 0;font:800 11px/1 system-ui;color:#ffe7a2;white-space:nowrap;text-shadow:0 1px 2px #102016;pointer-events:none}
+.field-bag-button[data-received=true] .field-bag-got {display:block}
+.field-bag-button[data-received=true] .field-bag-art {filter:drop-shadow(0 0 4px #ffe7a2) brightness(1.15)}
+.field-bag-button:focus-visible,.field-bag-close:focus-visible,.field-bag-list:focus-visible {outline:2px solid #ffe6a4;outline-offset:2px}
+.field-bag-dock>[data-field-bag-gold] {flex:1;min-width:0}
+.field-bag-dock .hunt-gold-tally {min-height:40px}
+.field-bag-dock .hunt-gold-coin {display:none}
+.field-bag-dock .hunt-gold-label {font-size:10px;line-height:12px}
+.field-bag-dock .hunt-gold-value {font-size:13.5px;line-height:16px}
+.field-bag-dock .hunt-gold-tally[data-large=true] {min-height:48px}
+.field-bag-dock[data-legacy=true] .hunt-gold-label {white-space:normal;text-wrap:balance}
+.field-bag-reader-host {position:absolute;left:0;right:0;z-index:40;pointer-events:none}
+.field-bag-reader {height:100%;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-rows:20px minmax(0,1fr);column-gap:5px;padding:0 2px;color:#fff0cd;pointer-events:auto;isolation:isolate}
+.field-bag-reader[hidden] {display:none}
+.field-bag-reader::before {content:"";position:absolute;inset:0 2px;z-index:-1;background:radial-gradient(ellipse,#16201ce8 15%,#16201ca6 60%,transparent 100%);pointer-events:none}
+.field-bag-reader-heading {grid-column:1;grid-row:1;display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;font:800 12px/16px system-ui;text-shadow:0 1px 2px #102016}
+.field-bag-reader-heading b {font:inherit;white-space:nowrap}
+.field-bag-reader-heading small {font:700 10px/14px system-ui;color:#d9e3bc;white-space:nowrap}
+.hunt-map button.field-bag-close,.watch-ground button.field-bag-close {grid-column:2;grid-row:1/3;align-self:start;width:44px;min-width:44px;height:44px;min-height:44px;margin:0;padding:0;border:2px ridge #9d7d50;border-radius:6px;background:#473a28;font:800 25px/1 system-ui;color:#fff0cc;box-shadow:0 2px #151d18;pointer-events:auto;cursor:pointer}
+.field-bag-list {grid-column:1;grid-row:2;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;touch-action:pan-y;scrollbar-color:#a48a53 #15231c66}
+.field-bag-item {display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:5px;min-height:34px;padding:2px 0;box-sizing:border-box;font:700 11px/1.15 system-ui;text-align:left;text-shadow:0 1px 2px #102016}
+.field-bag-item-art {display:grid;place-items:center;width:28px;height:28px;pointer-events:none}
+.field-bag-item-art :is(.gear-portrait,.outfit-art,.ember-art,.hunt-loot-atlas,img) {display:block;width:28px!important;height:28px!important;--ember-size:28px!important;object-fit:contain;image-rendering:pixelated}
+.field-bag-item-copy {min-width:0;overflow-wrap:anywhere}
+.field-bag-item-copy b {display:block;font:800 11px/1.2 system-ui}
+.field-bag-item-copy small {display:block;font:700 10px/1.1 system-ui;color:#d5ccae}
+.field-bag-item>strong {font:800 11px/1 system-ui;white-space:nowrap;color:#f3dfb0}
+.field-bag-item[data-loot-family=gear][data-rarity=magic] .field-bag-item-copy b {color:#b8e3ff}
+.field-bag-item[data-loot-family=gear][data-rarity=rare] .field-bag-item-copy b {color:#ffe17a}
+.field-bag-item[data-loot-family=gear][data-rarity=unique] .field-bag-item-copy b {color:#ffd0a9}
+.field-bag-empty {grid-column:1;grid-row:2;align-self:center;margin:0!important;font:700 12px/1.2 system-ui;color:#e4d5b9}
+.field-bag-empty[hidden] {display:none}
+[data-field-bag-open=true]>.hm-heading,[data-field-bag-open=true]>.hm-tools,[data-field-bag-open=true]>.watch-stage {visibility:hidden;pointer-events:none}
+[data-field-bag-open=true] .hunt-loot-notes {clip-path:inset(0 -100vw -100vh -100vw)}
+.watch-ground:has([data-field-bag]) {position:relative}
+.watch-ground:has([data-field-bag])>.watch-stage {min-height:44px;box-sizing:border-box}
+.watch-ground:has([data-field-bag]) .watch-receipt-head>strong {display:none}
+.watch-ground .watch-stage:has(>.field-bag-map-link) {width:100%;padding-right:90px;min-height:44px;box-sizing:border-box}
+.watch-ground .watch-stage>.field-bag-map-link {position:absolute;left:auto;right:0;top:50%;bottom:auto;translate:0 -50%;max-width:86px;min-height:44px;padding:3px 6px;border:2px ridge #ad8753;border-radius:6px;background:#2b352b;color:#fff0c8;font:700 11px/1.15 system-ui;cursor:pointer}
+[data-field-bag-reader-host][data-compact=true] .field-bag-reader {grid-template-rows:12px minmax(0,1fr)}
+[data-field-bag-reader-host][data-compact=true] .field-bag-reader-heading b {display:none}
+[data-field-bag-reader-host][data-compact=true] .field-bag-reader-heading small {font-size:10px;line-height:12px}
+[data-field-bag-reader-host][data-compact=true] .field-bag-close {grid-row:1/3}
+[data-field-bag-reader-host][data-compact=true] .field-bag-list {grid-row:2;display:flex;gap:14px;overflow:auto;touch-action:pan-x}
+[data-field-bag-reader-host][data-compact=true] .field-bag-item {flex:0 0 min(235px,100%);width:min(235px,100%);min-height:32px;padding:1px 0}
+[data-field-bag-reader-host][data-compact=true] .field-bag-empty {grid-row:2}
 .hm-heading {display:grid;justify-items:center;gap:2px}
 .hm-heading h2 {font-size:clamp(19px,5vw,26px);color:#ffe3a1}
 .hm-heading small,.hm-footer small,.hm-trophy small,.hm-details small {display:block;font-size:12px;color:#ebd6aa}

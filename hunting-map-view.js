@@ -12,6 +12,10 @@ const HuntingMapView = (() => {
   // source in root coordinates prevents the victory layout moving the ground.
   const drops=[],seenDrops=new Set();
   let pickupTimer,receiptSerial=0,lootContext=null,receiptPlayer=null;
+  let fieldBagOpen=false,fieldBagKey='',fieldBagDock=null,fieldBagReader=null,fieldBagFocus=null;
+  let fieldBagScroll={top:0,left:0};
+  let fieldBagItemsSignature='';
+  const fieldBagHosts=()=>'<div class="field-bag-dock-host" data-field-bag-dock-host></div><div class="field-bag-reader-host" data-field-bag-reader-host></div>';
   const dropFor=240,flyAt=520,pickupAt=880,lifetime=2100;
   const pickupSlot=()=>'<div class="hunt-pickup-slot" data-hunt-pickups role="status" aria-live="polite" aria-atomic="true"></div>';
   const outfitKinds=new Set(['helm','shoulder','armor','legs','gloves','neck','ring','cloak']);
@@ -56,6 +60,7 @@ const HuntingMapView = (() => {
     const key=item.icon||item.type;
     if(item.type==='gold')return atlas(0,1,'hunt-loot-coin');
     if(item.type==='ember')return EmberView.art(item.n,26);
+    if(item.icon==='food')return '<img src="assets/hunt-food.png" alt="" aria-hidden="true">';
     if(item.type==='outfit'&&outfitKinds.has(item.kind))return OutfitView.art(item.kind);
     if(item.type==='gear'&&outfitKinds.has(key))return OutfitView.art(key);
     const weapon=String(key).match(/^(?:assets\/hunt\/fp-)?(blade(?:[123]|-(?:axe|mace|dagger|sword))?|cuirass)(?:\.webp)?$/);
@@ -63,6 +68,137 @@ const HuntingMapView = (() => {
     if(sprite)return '<span class="gear-portrait" aria-hidden="true" style="background-image:url(assets/'+sprite+'-sheet.png)"></span>';
     const cell=materialCells[key]||materialCells[item.type];
     return cell?atlas(...cell):atlas(2,0);
+  }
+  // Persistent scene controls are held across the application's screen render.
+  // A flight's 24ms paint never recreates the button, list or its keyboard focus.
+  function beforeRender(){
+    const dock=document.querySelector('[data-field-bag-dock]'),reader=document.querySelector('[data-field-bag-reader]');
+    if(dock)fieldBagDock=dock;
+    if(reader)fieldBagReader=reader;
+    const list=reader?.querySelector('[data-field-bag-list]');
+    if(list)fieldBagScroll={top:list.scrollTop,left:list.scrollLeft};
+    const focus=document.activeElement;
+    fieldBagFocus=focus&&(dock?.contains(focus)||reader?.contains(focus))?focus:null;
+  }
+  function closeFieldBag(focus=false){
+    fieldBagOpen=false;
+    updateFieldBag();
+    if(focus)document.querySelector('[data-field-bag]')?.focus({preventScroll:true});
+  }
+  function bagItemText(item){
+    const grade=item.type==='ember'?lootGrades[item.rarity]:['gear','weapon','armor','outfit'].includes(item.type)?{normal:'일반',magic:'매직',rare:'레어',unique:'유니크'}[item.rarity]:'';
+    const name=grade&&item.name.startsWith(grade+' · ')?item.name.slice(grade.length+3):item.name;
+    return {name,grade};
+  }
+  function updateFieldBag(){
+    const root=document.querySelector('.hunt-map,.watch-ground');
+    if(!root||current()!=='forest'||phonePage()!=='hunt'){
+      fieldBagOpen=false;fieldBagKey='';fieldBagDock=null;fieldBagReader=null;fieldBagFocus=null;fieldBagScroll={top:0,left:0};fieldBagItemsSignature='';return;
+    }
+    const isLegacy=root.matches('.watch-ground'),bag=Game.huntBag(state,isLegacy);
+    const dockHost=root.querySelector('[data-field-bag-dock-host]'),readerHost=root.querySelector('[data-field-bag-reader-host]');
+    if(!dockHost||!readerHost)return;
+    const key=bag?(isLegacy?'legacy:':'map:')+bag.id:'';
+    if(key!==fieldBagKey){
+      fieldBagKey=key;fieldBagOpen=false;fieldBagDock=null;fieldBagReader=null;fieldBagFocus=null;fieldBagScroll={top:0,left:0};fieldBagItemsSignature='';
+    }
+    if(!bag){dockHost.replaceChildren();readerHost.replaceChildren();delete root.dataset.fieldBagOpen;return;}
+    if(!fieldBagDock){
+      fieldBagDock=document.createElement('div');fieldBagDock.className='field-bag-dock';fieldBagDock.dataset.fieldBagDock='';
+      fieldBagDock.innerHTML='<button type="button" class="field-bag-button" data-field-bag data-loot-receiver data-map-action="loot" aria-controls="fieldBagReader" aria-expanded="false" aria-label="이번 사냥 전리품 가방"><img class="field-bag-art" src="assets/hunt/field-bag-open.png" alt=""><i class="field-bag-mouth" data-field-bag-mouth aria-hidden="true"></i><span class="field-bag-label">가방</span><b class="field-bag-got" aria-hidden="true">획득</b></button><div data-field-bag-gold></div>';
+    }
+    if(!fieldBagReader){
+      fieldBagReader=document.createElement('section');fieldBagReader.id='fieldBagReader';fieldBagReader.className='field-bag-reader';fieldBagReader.dataset.fieldBagReader='';
+      fieldBagReader.setAttribute('aria-label','이번 사냥에서 획득한 전리품');
+      fieldBagReader.innerHTML='<div class="field-bag-reader-heading"><b>이번 사냥 전리품</b><small data-field-bag-status></small></div><button type="button" class="field-bag-close" data-field-bag-close aria-label="전리품 닫기">×</button><div class="field-bag-list" data-field-bag-list tabindex="0" role="list" aria-label="획득한 물건"></div><p class="field-bag-empty" data-field-bag-empty>아직 주운 물건 없음</p>';
+    }
+    const oldList=fieldBagReader.querySelector('[data-field-bag-list]');
+    if(fieldBagReader.isConnected)fieldBagScroll={top:oldList.scrollTop,left:oldList.scrollLeft};
+    if(fieldBagDock.parentElement!==dockHost)dockHost.replaceChildren(fieldBagDock);
+    if(fieldBagReader.parentElement!==readerHost)readerHost.replaceChildren(fieldBagReader);
+    if(fieldBagDock.dataset.bagId!==bag.id)fieldBagDock.dataset.bagId=bag.id;
+    const gold=fieldBagDock.querySelector('[data-field-bag-gold]'),goldHTML=HuntWatch.goldTally(state,isLegacy);
+    if(gold.dataset.content!==goldHTML){gold.innerHTML=goldHTML;gold.dataset.content=goldHTML;}
+    const list=fieldBagReader.querySelector('[data-field-bag-list]');
+    // A closed bag does not build its inventory. While open, unchanged receipts
+    // reuse every image, glyph and attribute through ordinary combat renders.
+    if(fieldBagOpen){
+      const signature=JSON.stringify(bag.items);
+      if(signature!==fieldBagItemsSignature){
+        const rows=new Map([...list.children].map(row=>[row.dataset.bagKey,row])),occurrences=new Map(),seen=new Set();
+        bag.items.forEach((item,index)=>{
+          const identity=JSON.stringify([item.type,item.name,item.rarity,item.kind,item.n,item.icon]);
+          const occurrence=occurrences.get(identity)||0;occurrences.set(identity,occurrence+1);
+          const key=identity+':'+occurrence;seen.add(key);
+          let row=rows.get(key);
+          if(!row){row=document.createElement('div');row.className='field-bag-item';row.dataset.bagKey=key;row.setAttribute('role','listitem');list.append(row);}
+          row.dataset.bagItem=String(index);
+          const {name,grade}=bagItemText(item);
+          const content='<span class="field-bag-item-art" aria-hidden="true">'+pickupArt(item)+'</span><span class="field-bag-item-copy"><b>'+html(name)+'</b>'+(grade?'<small>'+html(grade)+'</small>':'')+'</span><strong>×'+fmt(item.count)+'</strong>';
+          if(row.dataset.content!==content){row.innerHTML=content;row.dataset.content=content;}
+          row.dataset.rarity=item.rarity||'';row.dataset.lootFamily=lootIdentity(item).family;
+          row.setAttribute('aria-label',pickupLabel(item));
+        });
+        for(const row of [...list.children])if(!seen.has(row.dataset.bagKey))row.remove();
+        fieldBagItemsSignature=signature;
+      }
+    }
+    const active=isLegacy?HuntWatch.active:playing;
+    const run=isLegacy?state.hunt:Game.mapStatus(state).run;
+    const choosing=isLegacy?run?.exploration||state.artisanCache?.status==='pending':run?.event;
+    const statusText=(choosing?'선택 대기':run?.powerHeld?'전투 준비':active?'사냥 중':run?'멈춤':'사냥 종료')+(bag.partial?' · 기록분':'');
+    const statusNode=fieldBagReader.querySelector('[data-field-bag-status]');
+    if(statusNode.textContent!==statusText)statusNode.textContent=statusText;
+    const empty=fieldBagReader.querySelector('[data-field-bag-empty]');
+    if(empty.hidden!==(bag.items.length>0))empty.hidden=bag.items.length>0;
+    const button=fieldBagDock.querySelector('[data-field-bag]');
+    if(button.getAttribute('aria-expanded')!==String(fieldBagOpen))button.setAttribute('aria-expanded',String(fieldBagOpen));
+    fieldBagReader.hidden=!fieldBagOpen;root.dataset.fieldBagOpen=String(fieldBagOpen);
+    placeFieldBag(root,isLegacy);
+    if(fieldBagFocus?.isConnected){fieldBagFocus.focus({preventScroll:true});fieldBagFocus=null;}
+    // Detached scroll containers can report zero until their measured header
+    // slot exists again. Restore after placement and focus, not before them.
+    list.scrollTop=fieldBagScroll.top;list.scrollLeft=fieldBagScroll.left;
+  }
+  function placeFieldBag(root,isLegacy){
+    if(!fieldBagDock)return;
+    const bounds=root.getBoundingClientRect(),player=root.querySelector('.hm-player,.player>.watch-readout')?.getBoundingClientRect();
+    const status=root.querySelector('.hm-status-line')?.getBoundingClientRect();
+    const controls=root.querySelector('.hm-actions,.watch-home-actions')?.getBoundingClientRect();
+    let x,y;
+    if(isLegacy&&player){x=player.right-bounds.left+52;y=player.top-bounds.top+18;}
+    else{
+      x=player?player.right-bounds.left+52:Math.min(bounds.width*.65,bounds.width-116);
+      y=status?status.bottom-bounds.top-22:bounds.height-105;
+    }
+    if(controls)y=Math.min(y,controls.top-bounds.top-36);
+    let left=clamp(x-22,4,bounds.width-137),top=y-16;
+    fieldBagDock.dataset.legacy=String(isLegacy);
+    if(isLegacy&&player){
+      left=clamp(player.right-bounds.left+6,4,bounds.width-120);
+      fieldBagDock.style.width='120px';
+      top=player.top-bounds.top-4;
+      if(controls)top=Math.min(top,controls.top-bounds.top-fieldBagDock.offsetHeight-5);
+    }else fieldBagDock.style.width=Math.max(133,Math.min(184,bounds.width-left))+'px';
+    fieldBagDock.style.left=left+'px';fieldBagDock.style.top=top+'px';
+    const heading=root.querySelector(isLegacy?'.watch-stage':'.hm-heading'),tools=root.querySelector('.hm-tools');
+    if(heading){
+      const h=heading.getBoundingClientRect(),bottom=tools?tools.getBoundingClientRect().bottom:h.bottom;
+      const height=Math.max(44,bottom-h.top),host=root.querySelector('[data-field-bag-reader-host]');
+      host.style.top=h.top-bounds.top+'px';host.style.height=height+'px';host.dataset.compact=String(height<72);
+    }
+    if(isLegacy){
+      const link=document.querySelector('#screen>[data-map-action="maps"]');
+      if(link&&heading){link.classList.add('field-bag-map-link');heading.append(link);}
+      const hint=root.querySelector('.watch-arena .watch-motion-hint');
+      if(hint&&heading)heading.append(hint);
+    }
+  }
+  function fieldBagReceipt(root,receiving,age,motion){
+    const button=root.querySelector('[data-field-bag]');
+    if(!button)return;
+    button.dataset.received=String(receiving);
+    button.style.setProperty('--receive-scale',receiving&&motion?1+Math.sin(age/240*Math.PI)*.2:1);
   }
   function dropSound(group,phase){
     if(!prefs.sound)return;
@@ -180,6 +316,8 @@ const HuntingMapView = (() => {
   }
   function lootReceiverPoint(arena,root){
     const a=arena.getBoundingClientRect();
+    const mouth=root.querySelector('[data-field-bag-mouth]')?.getBoundingClientRect();
+    if(mouth)return [mouth.left+mouth.width/2-a.left,mouth.top+mouth.height/2-a.top];
     const player=root.querySelector('.hm-player,.player>.watch-readout');
     const p=player?.getBoundingClientRect();
     if(p&&root.matches('.watch-ground'))return [p.left-a.left+p.width*.55,p.top-a.top-62];
@@ -235,6 +373,14 @@ const HuntingMapView = (() => {
             y=land[1]+(receiver[1]-land[1])*flight*flight-Math.sin(flight*Math.PI)*(major?55:32);
             const growing=1+.72*Math.sin(travel*Math.PI/2),tuck=clamp((travel-.84)/.16,0,1);
             scale=growing+(1.14-growing)*tuck;
+            if(d.legacy){
+              // The legacy HP band is wider. Fold into the mouth above it,
+              // then descend only after the item fits beside the health text.
+              const fold=clamp((travel-.64)/.20,0,1),descent=clamp((travel-.84)/.16,0,1);
+              scale=growing+(.68-growing)*fold;
+              const high=Math.min(y,receiver[1]-80);
+              y=high+(receiver[1]-high)*descent*descent;
+            }
             angle=layout.angle*(1-approach);
           }
           if(!motion){x=land[0];y=land[1];scale=1;angle=layout.angle;}
@@ -269,9 +415,8 @@ const HuntingMapView = (() => {
     const recent=[...grouped.values()].sort((a,b)=>Number(important(b.item))-Number(important(a.item)));
     recent.forEach(({item,unit,focus},i)=>notes.push('<span class="hunt-loot-note hunt-loot-receipt" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(unit)+'" data-received="true" data-rarity="'+html(item.rarity)+'"'+lootData(item,focus,motion)+' aria-label="'+html(pickupLabel(item)+' 획득')+'" style="left:'+W*.73+'px;top:'+(H-7-(recent.length-1-i)*32)+'px;width:'+W*.51+'px"><em>획득 </em>'+html(pickupLabel(item))+'</span>'));
     root.dataset.lootFinale=String(finale);
-    const pulse=receiving&&motion?' hunt-loot-receiving':'';
-    host.innerHTML='<div class="hunt-loot-ground" aria-hidden="true">'+shadows.join('')+'</div><div class="hunt-loot-effects" aria-hidden="true">'+effects.join('')+'</div><div class="hunt-loot-objects" aria-hidden="true">'+objects.join('')+'</div><div class="hunt-loot-notes" data-loot-notes>'+notes.join('')+materialCaptions.join('')+'</div>'+
-      (visible?'<div class="hunt-loot-receiver'+pulse+'" data-loot-receiver data-received="'+receiving+'" aria-label="내 전리품 가방" style="left:'+receiver[0]+'px;top:'+receiver[1]+'px;--receive-scale:'+(receiving&&motion?1+Math.sin(receiveAge/240*Math.PI)*.2:1)+'">'+atlas(2,0)+'<b>'+(receiving?'획득':'')+'</b></div>':'');
+    host.innerHTML='<div class="hunt-loot-ground" aria-hidden="true">'+shadows.join('')+'</div><div class="hunt-loot-effects" aria-hidden="true">'+effects.join('')+'</div><div class="hunt-loot-objects" aria-hidden="true">'+objects.join('')+'</div><div class="hunt-loot-notes" data-loot-notes>'+notes.join('')+materialCaptions.join('')+'</div>';
+    fieldBagReceipt(root,receiving,receiveAge,motion);
     settleLootNotes(host,root);
     for(const group of audible.values())dropSound(group,'drop');
   }
@@ -782,7 +927,12 @@ const HuntingMapView = (() => {
   function legacyHeld(s) {
     return !!(s.hunt || s.artisanCache?.status==='pending' || s.chests?.some(c=>c.source==='forest' && c.id===s.lastHunt?.chestId));
   }
-  function usesLegacy(s) { return legacyHeld(s) || legacy && !Game.mapStatus(s).run || HuntWatch.active; }
+  function usesLegacy(s) {
+    // A restored fight has no session selection yet. Keep its own result/retreat
+    // route after the final action, until the player explicitly returns to maps.
+    if(legacyHeld(s)||HuntWatch.active)legacy=true;
+    return legacyHeld(s) || legacy && !Game.mapStatus(s).run || HuntWatch.active;
+  }
   function legacyLink(s) { return legacyHeld(s)||HuntWatch.active?'':btn('maps','지도 사냥으로'); }
   const allowed = () => ready && !storageError && !restarting && !document.hidden && current()==='forest' && phonePage()==='hunt' && !modal && !panel;
   function limits(m) {return Math.max(1,m.highest+(m.tickets>0?1:0));}
@@ -864,13 +1014,7 @@ const HuntingMapView = (() => {
     return '<div class="hm-stage hm-trophy"><h3>'+last.tier+'단계 '+(last.won?'완주':last.retreated?'철수':'패배')+'</h3><b>'+time(last.elapsed)+'</b>'+
       (last.previousBest?'<small>이전 최고 '+time(last.previousBest)+'</small>':'')+
       (last.won&&last.tier===m.highest?'<small>'+m.highest+'단계 지도 없이 입장 · '+(m.highest+1)+'단계 지도 +1</small>':'')+
-      (last.won?'<small>획득 장비 '+last.gear.length+'개</small>'+btn('loot','전리품 보기'):'<small>지도 진행 종료 · 주운 전리품 보관</small>'+((last.gear?.length || last.overflow?.length)?btn('loot','전리품 보기'):''))+'</div>';
-  }
-  function loot(s,last) {
-    return '<div class="hm-details"><h2>'+(last.won?'완주 전리품':'획득한 전리품')+'</h2>'+HuntWatch.goldTally(s,false,true)+'<ul>'+[
-      ...last.gear,...(last.bossProof?[last.bossProof]:[]),...Object.entries(units).filter(([k])=>last[k]).map(([k,v])=>v+' '+last[k]),
-      ...(last.embers||[]).map(n=>'불씨 '+n+'등급'),...(last.charms||[]).map((n,i)=>n?'가호 '+(i+1)+'등급 ×'+n:'').filter(Boolean),...(last.overflow||[])
-    ].map(t=>'<li>'+html(t)+'</li>').join('')+'</ul>'+btn('close','돌아가기')+'</div>';
+      (last.won?'<small>획득 장비 '+last.gear.length+'개</small>':'<small>지도 진행 종료 · 주운 전리품 보관</small>')+'</div>';
   }
   function view(s) {
     const m=Game.mapStatus(s);
@@ -881,20 +1025,20 @@ const HuntingMapView = (() => {
     const supply=event==='food'?Math.min(r.maxHp-r.hp,Math.round(r.maxHp*.18*(Game.mapRules.preview(n).effects.some(e=>e.key==='wither')?.82:1))):0;
     const scene=r ? event?'<div class="hm-stage"><img alt="" src="assets/hunt/exploration-'+(event==='food'?'supply':'chest-closed')+'.png"><h3>'+(event==='food'?'보급 발견':'상자 발견')+'</h3><p>'+(event==='food'?'체력 +'+supply+(Game.mapFoodAvailable(s)?' · 식량 +1':''):fmt(Math.max(1,Math.round(Game.bladePrizeGold(n)*.25)))+' G')+'</p></div>':combat(s,r)
       : m.last?receipt(m.last,m):'<div class="hm-stage"><img alt="" src="assets/hunt/boss-elder.webp"><h3>이끼숲 초입</h3><p>중간보스 둘 · 최종보스 하나</p></div>';
-    const overlay=panel==='select'?details(s,m):panel==='loot'&&m.last?loot(s,m.last):panel==='effects'?'<div class="hm-details"><h2>지도 효과</h2>'+preview(s,m,n)+btn('close','돌아가기')+'</div>':panel==='boss'?'<div class="hm-details"><h2>재도전할 우두머리</h2><p>일반 둘과 선택한 보스 · 식량 1</p>'+[45,50,55,60].map((rank,i)=>btn('boss-'+i,html(Game.trail.enemy(rank,Game.trail.region(rank).boss).name))).join('')+btn('close','닫기')+'</div>':panel==='retreat'?'<div class="hm-details"><h2>지도를 포기할까요?</h2><p>이번 지도와 완주 보상을 포기합니다. 이미 주운 전리품은 보관합니다.</p>'+btn('close','계속 도전',true)+btn('confirm-retreat','지도 포기')+'</div>':'';
+    const overlay=panel==='select'?details(s,m):panel==='effects'?'<div class="hm-details"><h2>지도 효과</h2>'+preview(s,m,n)+btn('close','돌아가기')+'</div>':panel==='boss'?'<div class="hm-details"><h2>재도전할 우두머리</h2><p>일반 둘과 선택한 보스 · 식량 1</p>'+[45,50,55,60].map((rank,i)=>btn('boss-'+i,html(Game.trail.enemy(rank,Game.trail.region(rank).boss).name))).join('')+btn('close','닫기')+'</div>':panel==='retreat'?'<div class="hm-details"><h2>지도를 포기할까요?</h2><p>이번 지도와 완주 보상을 포기합니다. 이미 주운 전리품은 보관합니다.</p>'+btn('close','계속 도전',true)+btn('confirm-retreat','지도 포기')+'</div>':'';
     const active=r && playing && liveId===r.id;
     const player=r||(receiptPlayer?.id===m.last?.id?receiptPlayer:null);
     const entry=n===1||n<=m.highest?'지도 없이':'지도 1장';
-    const gold = r || m.last ? HuntWatch.goldTally(s) : '';
     const canRetry=!r&&Game.blades.state(s).cleared>=60;
     return '<section class="hunt-map" data-playing="'+!!active+'"><header class="hm-heading"><h2>'+n+'단계 · 땅의 이끼숲</h2><small>'+(r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+'</small></header>'+
-      '<div class="hm-tools'+(gold?' hm-tools-gold':'')+'" data-boss-retry="'+canRetry+'">'+btn(r?'effects':'select',r?'지도 효과':'지도 선택')+gold+(r?btn('retreat','지도 포기'):canRetry?btn('legacy','우두머리 재도전'):'')+'</div>'+
+      '<div class="hm-tools" data-boss-retry="'+canRetry+'">'+btn(r?'effects':'select',r?'지도 효과':'지도 선택')+(r?btn('retreat','지도 포기'):canRetry?btn('legacy','우두머리 재도전'):'')+'</div>'+
       '<div class="hm-scene">'+scene+'</div><div class="hm-status-line"><div class="hm-incoming" data-map-signals="player"></div>'+(player?'<div class="hm-player">내 체력 '+Math.ceil(player.hp)+' / '+Math.ceil(player.maxHp)+meter(player.hp,player.maxHp)+'<small>'+(r?html(({heavy:'일격',counter:'반격',wound:'파열'})[r.hero.skill]||'공격')+' · '+Math.max(0,Math.ceil(((r.skillReady[r.hero.skill==='counter'?'counter':'heavyStrike']||r.nextPlayerAt)-r.elapsed)/1000))+'초 뒤':'전리품 획득')+'</small></div>':'')+
       pickupSlot()+'</div><footer class="hm-footer">'+(!r?'<small>'+entry+' · 식량 1 · 효과 '+Game.mapRules.preview(n).effects.length+'개</small>':'')+
       '<div class="hm-actions">'+(!event?go('forest/field',icon('hand-coins')+'배치 수익','hm-side'):'')+(r?(event&&active?btn('pass','지나가기')+btn('take',event==='food'?'보급 받기':'상자 열기',true):btn(active?'pause':'resume',active?'잠시 멈춤':'사냥 재개',true)):
-        btn('start',controlArt('hunt')+n+'단계 입장',true))+(!event?go('world/map',controlArt('compass')+'모험 지도','hm-side'):'')+'</div></footer>'+overlay+'</section>';
+        btn('start',controlArt('hunt')+n+'단계 입장',true))+(!event?go('world/map',controlArt('compass')+'모험 지도','hm-side'):'')+'</div></footer>'+overlay+fieldBagHosts()+'</section>';
   }
   function afterRender() {
+    updateFieldBag();
     const scene=document.querySelector('.hunt-map');
     const foreground=scene?.querySelector('.hm-foreground'),side=scene?.querySelector('.hm-actions .hm-side:last-child');
     if(foreground && side){
@@ -925,6 +1069,17 @@ const HuntingMapView = (() => {
   document.addEventListener('visibilitychange',()=>{if(document.hidden){clearPickups();if(playing){pause();render();}}});
   window.addEventListener('pagehide',()=>{clearPickups();pause();});
   window.addEventListener('hashchange',()=>{if(current()!=='forest'||phonePage()!=='hunt'){clearPickups();pause();panel='';legacy=false;}});
+  document.addEventListener('click',e=>{
+    const bag=e.target.closest('[data-field-bag]'),close=e.target.closest('[data-field-bag-close]');
+    if(!bag&&!close)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    if(close){closeFieldBag(true);return;}
+    fieldBagOpen=!fieldBagOpen;updateFieldBag();
+    if(fieldBagOpen)fieldBagReader?.querySelector('[data-field-bag-close]')?.focus({preventScroll:true});
+  });
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&fieldBagOpen){e.preventDefault();e.stopImmediatePropagation();closeFieldBag(true);}
+  });
   document.addEventListener('change',e=>{
     if(!e.target.matches('[data-map-tier]'))return;
     tier=Math.min(limits(Game.mapStatus(state)),Math.max(1,Math.trunc(Number(e.target.value)||1)));render();
@@ -939,7 +1094,8 @@ const HuntingMapView = (() => {
     switch(action){
       case 'maps': legacy=false;panel='';render();return;
       case 'legacy': if(!r && Game.blades.state(state).cleared>=60){panel='boss';render();}return;
-      case 'select':case 'effects':case 'retreat':case 'loot':pause();panel=action;render();return;
+      case 'loot':fieldBagOpen=true;updateFieldBag();return;
+      case 'select':case 'effects':case 'retreat':pause();panel=action;render();return;
       case 'close':panel='';render();return;
       case 'up':case 'down':tier=Math.min(limits(m),Math.max(1,tier+(action==='up'?1:-1)));render();return;
       case 'start':
@@ -955,5 +1111,5 @@ const HuntingMapView = (() => {
       case 'take':case 'pass':if(r?.event){await act('mapEvent',{id:r.id,event:r.event,choice:action});}return;
     }
   });
-  return {view,afterRender,pickupSlot,receiveLoot,receiveHits,usesLegacy,legacyLink,pause,get active(){return playing;}};
+  return {view,beforeRender,afterRender,refreshFieldBag:updateFieldBag,fieldBagHosts,pickupSlot,receiveLoot,receiveHits,usesLegacy,legacyLink,pause,get active(){return playing;}};
 })();

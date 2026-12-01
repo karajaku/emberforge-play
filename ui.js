@@ -605,6 +605,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     }
     // The forest scene shows its own strikes event by event and is not redrawn for them (hand-over §7.2 M1-a).
     const stagedHit = HuntWatch.present(beforeHuntHealth, action, result);
+    if(stagedHit && result.ok && (result.mapPickups?.length || !state.hunt))HuntingMapView.refreshFieldBag();
     if (!stagedHit) {
       render();
       if (modal) {
@@ -725,6 +726,7 @@ function render() {
   if (!state) return;
   ForgeItemView.cancelSwipe();
   HuntEffects.cancel();
+  HuntingMapView.beforeRender();
   HuntWatch.beforeRender();
   const id = current(),
     parent = zones[id] ? "world" : id;

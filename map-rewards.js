@@ -110,6 +110,6 @@ const MapRewards = (() => {
       route.progress = 1;
     return receipt;
   }
-  return {credit,pickup,summary,ember};
+  return {credit,pickup,summary,ember,describe};
 })();
 if (typeof module !== "undefined") module.exports = MapRewards;

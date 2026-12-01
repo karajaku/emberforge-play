@@ -345,6 +345,7 @@ const SaveStore = (() => {
           throw fault("corrupt");
       }
       if((data.lootDelivery || r.delivery !== undefined) && (!data.lootDelivery || !delivery.valid(r)))throw fault("corrupt");
+      if(r.foodPaid!==undefined && (typeof r.foodPaid!=="boolean" || r.supplies!==1))throw fault("corrupt");
       if(r.chestGold!==undefined && (!count(r.chestGold) || Boolean(r.chestGold)!==Boolean(r.chests) ||
           !count((r.delivery?.paid||0)+r.chestGold)))throw fault("corrupt");
       const build = r.hero?.bladeCombat;
@@ -352,6 +353,8 @@ const SaveStore = (() => {
         throw fault("corrupt");
     }
     const l = m.last;
+    if (l?.bagItems!==undefined && !game.validHuntBagItems(l.bagItems) ||
+        l?.bagPartial!==undefined && (l.bagPartial!==true || !l.bagItems)) throw fault("corrupt");
     if (l !== null && (!object(l) || typeof l.id !== "string" || !count(l.tier) || !l.tier ||
         typeof l.won !== "boolean" || typeof l.retreated !== "boolean" || !count(l.elapsed) ||
         !count(l.gold) || (l.chestGold!==undefined && (!count(l.chestGold) || !count(l.gold+l.chestGold) || (l.chestGold>0 && l.bossWins<2))) ||
@@ -365,6 +368,12 @@ const SaveStore = (() => {
     let data;
     try { data = JSON.parse(raw); } catch { throw fault("corrupt"); }
     const hunt=data?.lastHunt;
+    const retreat=data?.fieldBagRetreat;
+    if (retreat!==undefined && (!object(retreat) || typeof retreat.id!=="string" || !retreat.id ||
+        retreat.serial!==undefined && (!Number.isSafeInteger(retreat.serial) || retreat.serial<0) ||
+        !game.validHuntBagItems(retreat.items)) ||
+        hunt?.bagItems!==undefined && !game.validHuntBagItems(hunt.bagItems) ||
+        hunt?.bagChestItems!==undefined && !game.validHuntBagItems(hunt.bagChestItems)) throw fault("corrupt");
     if(hunt?.claimedGold!==undefined && (!hunt.chestId || !Number.isSafeInteger(hunt.claimedGold) ||
         hunt.claimedGold<0 || hunt.claimedGold!==hunt.reward || !Array.isArray(data.chests) || data.chests.some(c=>c?.id===hunt.chestId)))throw fault("corrupt");
     const instant = data?.instantHuntLoot;

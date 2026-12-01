@@ -26,11 +26,12 @@ const Game = (() => {
   const live = typeof module !== "undefined" ? require("./live-data.js") : LiveData;
   const mapRules = typeof module !== "undefined" ? require("./hunting-map.js") : HuntingMap;
   const mapRewards = typeof module !== "undefined" ? require("./map-rewards.js") : MapRewards;
+  const bagReceipts = typeof module !== "undefined" ? require("./hunt-bag.js") : HuntBag;
   const expeditions = typeof module !== "undefined" ? require("./map-expedition.js") : MapExpedition;
   const mapFoodAvailable = s => explore.foodPossible(s.hunting?.exploration,s.hunting?.free,hunting.cap);
   function huntGoldTally(s, legacy = false) {
     if (legacy) {
-      if (s.hunt) return {amount:0,partial:false};
+      if (s.hunt || bagReceipts.retreat(s)) return {amount:0,partial:false};
       const last=s.lastHunt;
       if (!last) return null;
       if (last.claimedGold !== undefined) return {amount:last.claimedGold,partial:false};
@@ -946,7 +947,11 @@ const Game = (() => {
       s.forestFiber = balance;
     }
     s.gold += c.gold;
-    if (c.source==="forest" && s.lastHunt?.encounterVersion===1 && s.lastHunt.chestId===c.id) s.lastHunt.claimedGold=c.gold;
+    if (c.source==="forest" && s.lastHunt?.chestId===c.id) {
+      if (s.lastHunt.encounterVersion===1) s.lastHunt.claimedGold=c.gold;
+      const items=bagReceipts.currencyItems(c);
+      if (items.length) s.lastHunt.bagChestItems=items;
+    }
     s.shards += c.shards;
     s.scrolls += c.scrolls;
     if (c.source === "tower") {
@@ -2056,6 +2061,7 @@ const Game = (() => {
         if (w.free < hunting.cap && w.rechargeAt === null) w.rechargeAt = w.observedAt;
         w.serial = request;
         w.lastStart = { request, id: w.id + "-" + request, rank, source };
+        delete s.fieldBagRetreat;
         s.huntNumber = (s.huntNumber || 0) + 1;
         if (s.weapon.route?.trait === "edge" && task?.open && rank >= task.needed)
           s.weapon.route.hunt = s.huntNumber;
@@ -2101,7 +2107,7 @@ const Game = (() => {
             Object.assign(chest, { materialRule: 1, entryId: entry.id, fiber: forestYield(rank),
               exploration: { version: 1, kind: "treasure",...(monsterRules?{monsters:1}:{}) }, huntLoot: loot });
             creditChest(s, chest); // Fiber was checked before the charge.
-            s.lastHunt = explorationResult(entry, exploration, chest.gold, { receiptId: chest.id, ...loot });
+            s.lastHunt = explorationResult(entry, exploration, chest.gold, { receiptId: chest.id, ...loot,bagChestItems:bagReceipts.currencyItems(chest) });
             completeExploration(s, rank, monsterRules);
             if (artisan && random() < explore.artisanChance)
               s.artisanCache = { version: 1, id: entry.id, rank, status: "pending" };
@@ -2232,7 +2238,7 @@ const Game = (() => {
         chest.gold += sale.saleGold || 0;
         creditChest(s, chest);
         s.lastHunt = explorationResult(h, { version: 1, kind: "cart", table: e.table, roll: e.roll, region: e.region,
-          name: e.name, choice, ...sale,...(e.monsters===1?{monsters:1}:{}) }, chest.gold, { receiptId: chest.id, ...loot });
+          name: e.name, choice, ...sale,...(e.monsters===1?{monsters:1}:{}) }, chest.gold, { receiptId: chest.id, ...loot,bagChestItems:bagReceipts.currencyItems(chest) });
         completeExploration(s, h.rank, e.monsters===1);
         s.hunt = null;
         return { ...success(trail.region(h.rank).name + " " + h.rank + "단계 탐험 · " +
@@ -2276,6 +2282,7 @@ const Game = (() => {
         const mapPickups=[];
         payConfirmedHuntKills(s,s.hunt,random,mapPickups);
         const spent = s.hunt.ticketSource === "free" || s.hunt.ticketSource === "purchased";
+        s.fieldBagRetreat={id:s.hunt.id,serial:s.hunting.serial,items:bagReceipts.waveItems(s.hunt)};
         s.hunt = null;
         return {...success("숲길에서 안전하게 퇴각했습니다." + (spent ? " 사용한 식량은 돌려받을 수 없습니다." : "")), mapPickups};
       }
@@ -2427,6 +2434,7 @@ const Game = (() => {
             enemyKind: huntEnemy(h).kind,
             ...(onRuleClock(h) ? {} : { turns: h.turn }),
             damageTaken: h.maxHp,
+            ...(h.killLoot ? {bagItems:bagReceipts.waveItems(h)} : {}),
             ripostes: h.ripostes || 0,
             reward: 0,
             bonus: 0,
@@ -2811,7 +2819,8 @@ const Game = (() => {
     return 1 - Math.abs((elapsed % 1800) / 900 - 1);
   }
   return {
-    validChallengeKillLoot, mapRules, mapSnapshot, mapFoodAvailable, huntGoldTally, mapStatus:expeditions.status,
+    validChallengeKillLoot, mapRules, mapSnapshot, mapFoodAvailable, huntGoldTally, huntBag:bagReceipts.read,
+    validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status,
     monsters,affixes,validEmberOffer:af.validPending,affixQuote:af.quote,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,
     startSwordRecord, freshJourney, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold,
     journeyProcessOptions: i => journey.processOptions[i],
