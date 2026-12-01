@@ -11,6 +11,25 @@ body:has(.hunt-map) #pageNav {display:none}
 .hm-heading small,.hm-footer small,.hm-trophy small,.hm-details small {display:block;font-size:12px;color:#ebd6aa}
 .hm-tools,.hm-actions {display:flex;align-items:center;justify-content:center;gap:8px}
 .hm-tools {justify-content:space-between}
+.hm-tools-gold {display:grid;grid-template-columns:84px minmax(0,1fr) 84px;gap:6px;min-height:44px}
+.hm-tools-gold>button:first-child {justify-self:start;grid-column:1}
+.hm-tools-gold>button:last-child:not(:first-child) {justify-self:end;grid-column:3}
+.hm-tools-gold[data-boss-retry=true] {grid-template-columns:126px minmax(0,1fr) 126px}
+.hunt-gold-tally {grid-column:2;display:grid;align-content:center;justify-items:center;gap:1px;min-width:0;min-height:40px;max-width:100%;color:#ffe39b;text-shadow:0 1px 2px #142016,1px 0 2px #142016,-1px 0 2px #142016;pointer-events:none}
+.hunt-gold-tally .hunt-gold-label {display:block;margin:0;font:700 11px/14px system-ui,sans-serif;color:#f0dfba;white-space:nowrap}
+.hunt-gold-count {display:flex;align-items:center;justify-content:center;gap:4px;min-width:0;max-width:100%}
+.hunt-gold-coin {flex:none;width:14px;height:14px;background:url("assets/hud/items.webp") 0% 33.3333% / 400% 400% no-repeat;image-rendering:pixelated}
+.hunt-gold-tally .hunt-gold-value {display:block;min-width:0;max-width:100%;font:800 14px/16px system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:0;white-space:normal;word-break:normal;overflow-wrap:normal;text-wrap:balance;color:#ffe39b}
+.hunt-gold-tally[data-large=true] {min-height:48px;gap:0}
+.hunt-gold-tally[data-large=true] .hunt-gold-coin {display:none}
+.hunt-gold-tally[data-large=true] .hunt-gold-value {font-size:13.5px}
+.hm-details>.hunt-gold-tally {grid-column:auto;align-self:center;width:min(100%,260px);max-width:100%;margin:2px auto 8px}
+.watch-stage-intro {display:contents}
+.ui-game .watch-ground .watch-stage.watch-stage-gold {display:grid;grid-template-columns:minmax(0,1fr) 110px;align-items:center;width:100%;gap:8px;padding:2px 3px;box-sizing:border-box}
+.watch-stage-gold .watch-stage-intro {display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:3px 5px;min-width:0}
+.watch-stage-gold>.hunt-gold-tally {grid-column:2}
+.watch-ground:has(>.watch-stage>[data-hunt-gold]) .watch-receipt-head>strong {display:none}
+@media(max-width:350px){.hm-tools-gold[data-boss-retry=true]{grid-template-columns:84px minmax(0,1fr) 84px}.hm-tools-gold [data-map-action=legacy]{max-width:84px;font-size:12px;line-height:1.15;word-break:keep-all}.ui-game .watch-ground .watch-stage.watch-stage-gold{grid-template-columns:minmax(0,1fr) 110px;gap:5px}.watch-stage-gold .watch-stage-intro{gap:1px 4px;font-size:11px}.watch-ground .watch-stage-gold .watch-stage-intro b{font-size:15px}}
 .hunt-map button,.hunt-map select {min-width:44px;min-height:44px;cursor:pointer;font:inherit;color:#fff1ce}
 .hunt-map button {padding:5px 9px;border:2px ridge #ad8753;border-radius:9px;background:linear-gradient(#414a38ed,#242c23f2);box-shadow:0 3px 0 #182219}
 .hunt-map button:focus-visible,.hunt-map select:focus-visible {outline:3px solid #ffe594;outline-offset:2px}

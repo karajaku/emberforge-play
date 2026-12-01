@@ -18,6 +18,20 @@ const HuntWatch=(()=>{
   const live = token => token === generation && active && allowed() && state._save?.generation === saveGeneration;
   const pending=()=>!state.hunt&&state.chests.find(c=>c.id===state.lastHunt?.chestId&&c.source==='forest');
   const cleared = s => Game.blades.state(s).cleared;
+  // The rules own the total. Wallet income, spending and the flight's lifetime
+  // cannot change this readout. Comma breaks retain every safe-integer digit.
+  function goldTally(s, legacy = false, summary = false) {
+    const tally = Game.huntGoldTally(s,legacy);
+    if (!tally) return '';
+    const label = tally.partial ? '이번 사냥 · 기록분' : '이번 사냥';
+    const amount = fmt(tally.amount), digits = amount.split(',').map(escapeHtml).join(',<wbr>');
+    const attribute = summary ? 'data-hunt-gold-summary' : 'data-hunt-gold';
+    return '<div class="hunt-gold-tally" '+attribute+'="'+(legacy?'legacy':'map')+'" data-amount="'+tally.amount+
+      '" data-partial="'+tally.partial+'" data-large="'+(tally.amount>=10000000)+'" aria-label="'+
+      escapeHtml(label+' '+amount+' G'+(tally.partial?' · 이전 획득분은 기록에 포함되지 않을 수 있습니다':''))+'">'+
+      '<small class="hunt-gold-label">'+label+'</small><span class="hunt-gold-count"><i class="hunt-gold-coin" aria-hidden="true"></i>'+
+      '<strong class="hunt-gold-value">'+digits+'&nbsp;G</strong></span></div>';
+  }
   // E3 exploration: treasure and food settle inside the start; only the cart waits in s.hunt.
   function explorationReceipt(s) {
     const last = s.lastHunt;
@@ -110,7 +124,8 @@ const HuntWatch=(()=>{
     const control=choosing?'data-explore-focus aria-describedby="exploreChoices"':toggle?'data-watch="toggle"':finished?'data-open="huntPlan"':'data-open="huntWallet"';
     const note=choosing?'위에서 하나 선택':active?'연속 탐험 중':toggle?'1초 누르면 연속 탐험':'';
     const rank=find.rank, area=Game.trail.region(bossTerritory(s,rank));
-    return '<section class="watch-view watch-ground" data-discovery><div class="watch-stage"><b>'+rank+'단계</b> '+area.name+' · 발견 <small class="watch-version">v'+UpdateNotice.version()+'</small></div>'+
+    const gold = find.entry.id===(s.hunt || s.lastHunt)?.id ? goldTally(s,true) : '';
+    return '<section class="watch-view watch-ground" data-discovery><div class="watch-stage'+(gold?' watch-stage-gold':'')+'"><div class="watch-stage-intro"><b>'+rank+'단계</b> '+area.name+' · 발견 <small class="watch-version">v'+UpdateNotice.version()+'</small></div>'+gold+'</div>'+
       '<div class="scene watch-arena discovery-arena" data-region="'+area.id+'" data-find="'+find.kind+'">'+
       '<div class="discovery-head" role="status"><b>'+escapeHtml(title)+'</b><span>'+escapeHtml(summary)+'</span>'+
       (artisan&&choosing?'<small>정상 강화비 별도 · 일반 강화 1회 성공 보장</small>':'')+'</div>'+
@@ -530,9 +545,10 @@ const HuntWatch=(()=>{
     const controls = '<div class="watch-home-actions">' +
       (powerHeld ? '<button type="button" class="action" data-power-flee data-hunt-id="'+escapeHtml(h.id)+'" data-hunt-wave="'+h.wave+'">'+icon('arrow-left')+'<span>퇴각</span></button>' : go('forest/field', icon('hand-coins') + '<span>배치 수익</span>', 'action')) + start +
       go('world/map', controlArt('compass') + '<span>모험 지도</span>', 'action') + '</div>';
-    return '<section class="watch-view watch-ground' + (home ? ' watch-home' : '') + '"' + (territory ? ' data-boss-territory="'+territory+'"' : '') + '><div class="watch-stage">' +
+    const gold = encounter ? goldTally(s,true) : '';
+    return '<section class="watch-view watch-ground' + (home ? ' watch-home' : '') + '"' + (territory ? ' data-boss-territory="'+territory+'"' : '') + '><div class="watch-stage'+(gold?' watch-stage-gold':'')+'"><div class="watch-stage-intro">' +
       '<span class="watch-stage-name">'+(territory ? icon('crown')+'우두머리 영역' : icon('trees')+'사냥터')+'</span> · <b>'+rank+'단계'+'</b> <span class="trail-region">'+(trail?area.name:enemy.habitat)+'</span>'+(trail && encounter?'<span class="trail-wave">'+'조우 '+(wave+1)+' / '+pack.length+'</span>':'')+'<small class="watch-version">v'+UpdateNotice.version()+'</small>'+(h?.ripostes>0 && !h.journeyBattle && !h.bladeCombat?'<span class="watch-counter-status">승리 시 반격 +25%</span>':'')+
-      (kit ? '<div class="outfit-enemy-line">' + OutfitView.encounterChip(terrain,enemy.kind,kit,!!h) + '</div>' : '') + '</div>' +
+      (kit ? '<div class="outfit-enemy-line">' + OutfitView.encounterChip(terrain,enemy.kind,kit,!!h) + '</div>' : '') + '</div>'+gold+'</div>' +
       '<div class="scene watch-arena combat-hud" data-strikes data-fp data-fp-state="'+fpState+'"'+(enemyHp<=0?' data-fp-down':'')+(standing.length?' data-struck':'')+' data-region="'+area.id+'"'+(powerHeld?' data-power-held':'')+(power?' data-power-check':'')+'>'+fighter('player',blade.name,'+'+fmt(blade.level),sprite,128,hp,max)+fighter('enemy',unknown?'출발할 때 상대 발견':enemy.name,unknown?'':encounter?.encounterVersion===1?(enemy.gradeName || Game.monsters.grades[enemy.grade]?.name || '일반'):'Lv.'+rank,enemy.sprite||'boar',144,enemyHp,total)+
       powerReadout(s,power)+
       '<b class="watch-impact-number" data-impact-target="player"></b><b class="watch-impact-number" data-impact-target="enemy"></b>'+
@@ -1033,5 +1049,5 @@ const HuntWatch=(()=>{
     if(current()!=='forest'||phonePage('forest')!=='hunt'){stop('',false);reward=null;lastRound=null;}
     else if(location.hash==='#world' && active)stop('',false);
   });
-  return {view, planView, compareLoot, selectMaster, stop, beforeRender, afterRender, present, refreshWallet, restoreReceipt, stageOutcome, exploreRules, get active(){return active;}};
+  return {view, goldTally, planView, compareLoot, selectMaster, stop, beforeRender, afterRender, present, refreshWallet, restoreReceipt, stageOutcome, exploreRules, get active(){return active;}};
 })();

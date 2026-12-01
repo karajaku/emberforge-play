@@ -68,8 +68,19 @@ const HuntingMapView = (() => {
     if(!prefs.sound)return;
     if(phase==='drop'){GameSound.play('loot-drop',0,true);return;}
     const selected=selectLoot(group);
-    const kind=selected?.family==='ember'?'loot-ember':selected?.family==='gear'?'loot-gear':'loot-gold';
-    GameSound.play(kind,0,true,selected?.item.rarity);
+    if(!selected)return;
+    const items=group.flatMap(drop=>drop.items);
+    // Keep one texture even in a full boss purse. A proof or shard can then
+    // be heard alongside the equipment instead of always hearing the first ore.
+    const materialRank=item=>item.rarity==='unique'?2:item.rarity==='rare'?1:0;
+    let material=null;
+    for(const entry of items)if(entry.type!=='gold' && !important(entry) &&
+        (!material || materialRank(entry)>materialRank(material)))material=entry;
+    const gold=items.find(item=>item.type==='gold');
+    const item=selected.family==='material' ? material || selected.item : selected.item;
+    const secondary=(item===material ? gold : material || gold);
+    const kind=important(item)?(item.type==='ember'?'loot-ember':'loot-gear'):(item.type==='gold'?'loot-gold':'loot-material');
+    GameSound.play(kind,0,true,item.rarity,item,secondary===item?null:secondary||null);
   }
   function rarityFx(item,layout,age,point,focus,motion,unit,protectedHealth){
     const identity=lootIdentity(item),{family,rank,light}=identity;
@@ -853,10 +864,10 @@ const HuntingMapView = (() => {
     return '<div class="hm-stage hm-trophy"><h3>'+last.tier+'단계 '+(last.won?'완주':last.retreated?'철수':'패배')+'</h3><b>'+time(last.elapsed)+'</b>'+
       (last.previousBest?'<small>이전 최고 '+time(last.previousBest)+'</small>':'')+
       (last.won&&last.tier===m.highest?'<small>'+m.highest+'단계 지도 없이 입장 · '+(m.highest+1)+'단계 지도 +1</small>':'')+
-      (last.won?'<small>+'+fmt(last.gold)+' G · 장비 '+last.gear.length+'개</small>'+btn('loot','전리품 보기'):'<small>지도 진행 종료 · 주운 전리품 보관</small>'+((last.gear?.length || last.overflow?.length)?btn('loot','전리품 보기'):''))+'</div>';
+      (last.won?'<small>획득 장비 '+last.gear.length+'개</small>'+btn('loot','전리품 보기'):'<small>지도 진행 종료 · 주운 전리품 보관</small>'+((last.gear?.length || last.overflow?.length)?btn('loot','전리품 보기'):''))+'</div>';
   }
-  function loot(last) {
-    return '<div class="hm-details"><h2>'+(last.won?'완주 전리품':'획득한 전리품')+'</h2>'+(last.won?'<p>'+fmt(last.gold)+' G</p>':'')+'<ul>'+[
+  function loot(s,last) {
+    return '<div class="hm-details"><h2>'+(last.won?'완주 전리품':'획득한 전리품')+'</h2>'+HuntWatch.goldTally(s,false,true)+'<ul>'+[
       ...last.gear,...(last.bossProof?[last.bossProof]:[]),...Object.entries(units).filter(([k])=>last[k]).map(([k,v])=>v+' '+last[k]),
       ...(last.embers||[]).map(n=>'불씨 '+n+'등급'),...(last.charms||[]).map((n,i)=>n?'가호 '+(i+1)+'등급 ×'+n:'').filter(Boolean),...(last.overflow||[])
     ].map(t=>'<li>'+html(t)+'</li>').join('')+'</ul>'+btn('close','돌아가기')+'</div>';
@@ -870,12 +881,14 @@ const HuntingMapView = (() => {
     const supply=event==='food'?Math.min(r.maxHp-r.hp,Math.round(r.maxHp*.18*(Game.mapRules.preview(n).effects.some(e=>e.key==='wither')?.82:1))):0;
     const scene=r ? event?'<div class="hm-stage"><img alt="" src="assets/hunt/exploration-'+(event==='food'?'supply':'chest-closed')+'.png"><h3>'+(event==='food'?'보급 발견':'상자 발견')+'</h3><p>'+(event==='food'?'체력 +'+supply+(Game.mapFoodAvailable(s)?' · 식량 +1':''):fmt(Math.max(1,Math.round(Game.bladePrizeGold(n)*.25)))+' G')+'</p></div>':combat(s,r)
       : m.last?receipt(m.last,m):'<div class="hm-stage"><img alt="" src="assets/hunt/boss-elder.webp"><h3>이끼숲 초입</h3><p>중간보스 둘 · 최종보스 하나</p></div>';
-    const overlay=panel==='select'?details(s,m):panel==='loot'&&m.last?loot(m.last):panel==='effects'?'<div class="hm-details"><h2>지도 효과</h2>'+preview(s,m,n)+btn('close','돌아가기')+'</div>':panel==='boss'?'<div class="hm-details"><h2>재도전할 우두머리</h2><p>일반 둘과 선택한 보스 · 식량 1</p>'+[45,50,55,60].map((rank,i)=>btn('boss-'+i,html(Game.trail.enemy(rank,Game.trail.region(rank).boss).name))).join('')+btn('close','닫기')+'</div>':panel==='retreat'?'<div class="hm-details"><h2>지도를 포기할까요?</h2><p>이번 지도와 완주 보상을 포기합니다. 이미 주운 전리품은 보관합니다.</p>'+btn('close','계속 도전',true)+btn('confirm-retreat','지도 포기')+'</div>':'';
+    const overlay=panel==='select'?details(s,m):panel==='loot'&&m.last?loot(s,m.last):panel==='effects'?'<div class="hm-details"><h2>지도 효과</h2>'+preview(s,m,n)+btn('close','돌아가기')+'</div>':panel==='boss'?'<div class="hm-details"><h2>재도전할 우두머리</h2><p>일반 둘과 선택한 보스 · 식량 1</p>'+[45,50,55,60].map((rank,i)=>btn('boss-'+i,html(Game.trail.enemy(rank,Game.trail.region(rank).boss).name))).join('')+btn('close','닫기')+'</div>':panel==='retreat'?'<div class="hm-details"><h2>지도를 포기할까요?</h2><p>이번 지도와 완주 보상을 포기합니다. 이미 주운 전리품은 보관합니다.</p>'+btn('close','계속 도전',true)+btn('confirm-retreat','지도 포기')+'</div>':'';
     const active=r && playing && liveId===r.id;
     const player=r||(receiptPlayer?.id===m.last?.id?receiptPlayer:null);
     const entry=n===1||n<=m.highest?'지도 없이':'지도 1장';
+    const gold = r || m.last ? HuntWatch.goldTally(s) : '';
+    const canRetry=!r&&Game.blades.state(s).cleared>=60;
     return '<section class="hunt-map" data-playing="'+!!active+'"><header class="hm-heading"><h2>'+n+'단계 · 땅의 이끼숲</h2><small>'+(r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+'</small></header>'+
-      '<div class="hm-tools">'+btn(r?'effects':'select',r?'지도 효과':'지도 선택')+(r?btn('retreat','지도 포기'):Game.blades.state(s).cleared>=60?btn('legacy','우두머리 재도전'):'')+'</div>'+
+      '<div class="hm-tools'+(gold?' hm-tools-gold':'')+'" data-boss-retry="'+canRetry+'">'+btn(r?'effects':'select',r?'지도 효과':'지도 선택')+gold+(r?btn('retreat','지도 포기'):canRetry?btn('legacy','우두머리 재도전'):'')+'</div>'+
       '<div class="hm-scene">'+scene+'</div><div class="hm-status-line"><div class="hm-incoming" data-map-signals="player"></div>'+(player?'<div class="hm-player">내 체력 '+Math.ceil(player.hp)+' / '+Math.ceil(player.maxHp)+meter(player.hp,player.maxHp)+'<small>'+(r?html(({heavy:'일격',counter:'반격',wound:'파열'})[r.hero.skill]||'공격')+' · '+Math.max(0,Math.ceil(((r.skillReady[r.hero.skill==='counter'?'counter':'heavyStrike']||r.nextPlayerAt)-r.elapsed)/1000))+'초 뒤':'전리품 획득')+'</small></div>':'')+
       pickupSlot()+'</div><footer class="hm-footer">'+(!r?'<small>'+entry+' · 식량 1 · 효과 '+Game.mapRules.preview(n).effects.length+'개</small>':'')+
       '<div class="hm-actions">'+(!event?go('forest/field',icon('hand-coins')+'배치 수익','hm-side'):'')+(r?(event&&active?btn('pass','지나가기')+btn('take',event==='food'?'보급 받기':'상자 열기',true):btn(active?'pause':'resume',active?'잠시 멈춤':'사냥 재개',true)):

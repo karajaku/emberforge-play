@@ -62,7 +62,10 @@ const MapExpedition = (() => {
       map.best[run.tier] = Math.min(previousBest ?? Infinity,run.elapsed);
     }
     const {clearPickups=[],...receipt}=reward;
+    // Old maps remember taking the chest, but not its live-event payout.
+    const chestGold=run.chestGold ?? (run.chests ? undefined : 0);
     map.last = {id:run.id,tier:run.tier,won,retreated:retreat,elapsed:run.elapsed,kills:run.kills,
+      ...(chestGold===undefined?{}:{chestGold}),
       bossWins:run.bossWins,previousBest,...receipt};
     map.run = null;
     return {ok:true,message:won ? "지도 완주 · "+run.tier+"단계" : retreat ? "지도에서 철수했습니다." : "지도 사냥 패배",
@@ -84,7 +87,10 @@ const MapExpedition = (() => {
         s.hunting.free++;
         if (s.hunting.free === deps.foodCap) s.hunting.rechargeAt = null;
       }
-      if (arg.choice === "take" && run.event === "chest") s.gold += Math.max(1,Math.round(deps.bladePrizeGold(run.tier,t)*0.25));
+      if (arg.choice === "take" && run.event === "chest") {
+        next.chestGold=Math.max(1,Math.round(deps.bladePrizeGold(run.tier,t)*0.25));
+        s.gold+=next.chestGold;
+      }
     } else {
       if (arg.elapsed !== run.elapsed || !positive(arg.ms) || arg.ms > 1000) return fail("지도 시간이 갱신되었습니다.");
       next = deps.rules.step(run,arg.ms);

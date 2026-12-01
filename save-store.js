@@ -345,6 +345,8 @@ const SaveStore = (() => {
           throw fault("corrupt");
       }
       if((data.lootDelivery || r.delivery !== undefined) && (!data.lootDelivery || !delivery.valid(r)))throw fault("corrupt");
+      if(r.chestGold!==undefined && (!count(r.chestGold) || Boolean(r.chestGold)!==Boolean(r.chests) ||
+          !count((r.delivery?.paid||0)+r.chestGold)))throw fault("corrupt");
       const build = r.hero?.bladeCombat;
       if (!build || !validEquipmentStats(build,true) || (build.affix && !validAffixCombat(build.affix)))
         throw fault("corrupt");
@@ -352,7 +354,8 @@ const SaveStore = (() => {
     const l = m.last;
     if (l !== null && (!object(l) || typeof l.id !== "string" || !count(l.tier) || !l.tier ||
         typeof l.won !== "boolean" || typeof l.retreated !== "boolean" || !count(l.elapsed) ||
-        !count(l.gold) || !count(l.kills) || l.kills > 60 || !count(l.bossWins) || l.bossWins > 3 ||
+        !count(l.gold) || (l.chestGold!==undefined && (!count(l.chestGold) || !count(l.gold+l.chestGold) || (l.chestGold>0 && l.bossWins<2))) ||
+        !count(l.kills) || l.kills > 60 || !count(l.bossWins) || l.bossWins > 3 ||
         !Array.isArray(l.gear) || !l.gear.every(name => typeof name === "string") ||
         (l.won && (l.retreated || l.kills !== 60 || l.bossWins !== 3 || !m.best[l.tier])) ||
         !(l.previousBest === null || (count(l.previousBest) && l.previousBest > 0))))
@@ -361,6 +364,9 @@ const SaveStore = (() => {
   function decode(raw) {
     let data;
     try { data = JSON.parse(raw); } catch { throw fault("corrupt"); }
+    const hunt=data?.lastHunt;
+    if(hunt?.claimedGold!==undefined && (!hunt.chestId || !Number.isSafeInteger(hunt.claimedGold) ||
+        hunt.claimedGold<0 || hunt.claimedGold!==hunt.reward || !Array.isArray(data.chests) || data.chests.some(c=>c?.id===hunt.chestId)))throw fault("corrupt");
     const instant = data?.instantHuntLoot;
     if(data?.lootDelivery?.version > 1)throw fault("future");
     if(data?.lootDelivery !== undefined && (!object(data.lootDelivery) || data.lootDelivery.version !== 1 ||

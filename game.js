@@ -28,6 +28,23 @@ const Game = (() => {
   const mapRewards = typeof module !== "undefined" ? require("./map-rewards.js") : MapRewards;
   const expeditions = typeof module !== "undefined" ? require("./map-expedition.js") : MapExpedition;
   const mapFoodAvailable = s => explore.foodPossible(s.hunting?.exploration,s.hunting?.free,hunting.cap);
+  function huntGoldTally(s, legacy = false) {
+    if (legacy) {
+      if (s.hunt) return {amount:0,partial:false};
+      const last=s.lastHunt;
+      if (!last) return null;
+      if (last.claimedGold !== undefined) return {amount:last.claimedGold,partial:false};
+      // Discoveries with a receiptId credit the chest in the same action.
+      if (last.receiptId) return {amount:last.reward,partial:false};
+      if (!last.chestId || s.chests.some(c=>c.id===last.chestId)) return {amount:0,partial:false};
+      if (s.lastChest?.source==='forest' && s.lastChest.id===last.chestId) return {amount:s.lastChest.gold,partial:false};
+      return {amount:0,partial:true};
+    }
+    const {run,last}=expeditions.status(s);
+    if (run) return {amount:(run.delivery?.paid||0)+(run.chestGold||0),partial:!!run.chests && run.chestGold===undefined};
+    if (!last) return null;
+    return {amount:last.gold+(last.chestGold||0),partial:last.bossWins>=2 && last.chestGold===undefined};
+  }
   function mapSnapshot(s) {
     const item = af.battleWeapon(s);
     const st = blades.skills(s, item, undefined, undefined, undefined, false, true);
@@ -929,6 +946,7 @@ const Game = (() => {
       s.forestFiber = balance;
     }
     s.gold += c.gold;
+    if (c.source==="forest" && s.lastHunt?.encounterVersion===1 && s.lastHunt.chestId===c.id) s.lastHunt.claimedGold=c.gold;
     s.shards += c.shards;
     s.scrolls += c.scrolls;
     if (c.source === "tower") {
@@ -2793,7 +2811,7 @@ const Game = (() => {
     return 1 - Math.abs((elapsed % 1800) / 900 - 1);
   }
   return {
-    validChallengeKillLoot, mapRules, mapSnapshot, mapFoodAvailable, mapStatus:expeditions.status,
+    validChallengeKillLoot, mapRules, mapSnapshot, mapFoodAvailable, huntGoldTally, mapStatus:expeditions.status,
     monsters,affixes,validEmberOffer:af.validPending,affixQuote:af.quote,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,
     startSwordRecord, freshJourney, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold,
     journeyProcessOptions: i => journey.processOptions[i],
