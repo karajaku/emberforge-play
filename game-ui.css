@@ -784,6 +784,7 @@ body.ui-game:has(#shade:not([hidden])) #modalBody #toast { visibility:visible; }
 .ui-game #apprentice[data-place]:not([hidden]) {
   position:fixed; top:var(--lesson-y); left:var(--lesson-x); right:auto; transform:translateX(-50%); max-width:var(--lesson-max);
 }
+.ui-game:has(.hunt-map[data-field-bag-open="true"], .hunt-map > .hm-details) #apprentice:not([hidden]) { display:none; }
 .ui-game #apprentice[data-place] .lesson-locate { justify-items:center; text-align:center; }
 .ui-game #apprentice .lesson-locate {
   display:grid; justify-items:start; align-content:center; gap:1px;
