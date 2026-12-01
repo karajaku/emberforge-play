@@ -69,10 +69,13 @@ const HuntingMapView = (() => {
   let signalTimer, signalMapId, shownRun;
   const frames = [];
   const visibleFor = 900, lungeFor = 300, windupFor = 135;
+  const guardFor = 400, hurtFor = 285, markerFor = 340, stillMarkerFor = 450;
   function clearHits(){
     frames.length=0;shownRun=null;
     signals.length=0;signalMapId=null;clearTimeout(signalTimer);
-    document.querySelectorAll('[data-map-signals],.hm-attacker-cue,.hm-fx').forEach(el=>el.replaceChildren());
+    document.querySelectorAll('[data-map-signals],.hm-attacker-cue,.hm-fx').forEach(el=>{el.replaceChildren();delete el.dataset.content;});
+    const scene=document.querySelector('.hunt-map');
+    if(scene)showHandReaction(scene,null,0);
   }
   function receiveHits(id,hits,beforeRun){
     const map=Game.mapStatus(state);
@@ -176,17 +179,94 @@ const HuntingMapView = (() => {
     weapon.style.setProperty('--hm-contact',pose(dx,dy,angle,reach,depth));
     weapon.style.setProperty('--hm-through',through);
   }
+  function receiverPose(h){
+    if(h.result==='blocked')return h.side==='player'?'enemy-guard':h.damage?'guard-break':'guard';
+    if(h.side==='enemy' && h.result!=='miss' && h.damage>0)return h.critical || h.result==='critical'?'critical-hurt':'hurt';
+    return '';
+  }
+  function receiverPoint(h,W,H){
+    // Keep the guard on the near edge of the forest and clear the health readout.
+    if(h.result==='blocked')return [W*.57,Math.min(H*.85,H-Math.min(W*.13,51)-24)];
+    return [W*.62,Math.min(H*.88,H-Math.min(W*.13,53)-20)];
+  }
+  function setGuardAngle(weapon,W,H){
+    const width=weapon.offsetWidth,height=weapon.offsetHeight,tip=tips[weapon.dataset.art] || tips.blade;
+    const vx=(tip[0]-238)*width/384,vy=(tip[1]-430)*height/512, length=Math.hypot(vx,vy);
+    if(!length)return;
+    const gripX=weapon.offsetLeft+width*238/384,gripY=weapon.offsetTop+height*430/512;
+    const [blockX,blockY]=receiverPoint({result:'blocked'},W,H);
+    // Raise the cutting edge across the near plane, with the hand just past the
+    // right edge. Place the shield and the incoming trail on that very edge.
+    const radians=-161*Math.PI/180, nextX=W*1.035, span=(nextX-blockX)/-Math.cos(radians);
+    const nextY=blockY-Math.sin(radians)*span, fraction=weapon.dataset.kind==='sword'?.67:.85;
+    const angle=-161-Math.atan2(vy,vx)*180/Math.PI, scale=span/(fraction*length);
+    const pose=(x,y,a)=>'translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) rotate('+a.toFixed(1)+'deg) scale('+scale.toFixed(3)+')';
+    weapon.style.setProperty('--hm-braced',pose(nextX-gripX,nextY-gripY,angle));
+    // Pivot the slipping edge down around the shield's *moving* contact point.
+    const tipped=radians-15*Math.PI/180;
+    weapon.style.setProperty('--hm-yield',pose(blockX+W*.075-Math.cos(tipped)*span-gripX,
+      blockY+W*.063-Math.sin(tipped)*span-gripY,angle-15));
+  }
+  function showHandReaction(scene,pick,now){
+    const weapon=scene.querySelector('.hm-weapon'),pack=scene.querySelector('.hm-pack');
+    if(!weapon)return;
+    if(!pick){
+      delete weapon.dataset.reaction;delete weapon.dataset.reactionKey;
+      if(pack)delete pack.dataset.recoil;
+      return;
+    }
+    const {cue,pose,from}=pick;
+    if(weapon.dataset.reactionKey===cue.key)return;
+    if(weapon.classList.contains('hm-swing')){
+      weapon.classList.remove('hm-swing');weapon.style.removeProperty('animation-delay');
+    }
+    if(pose==='guard' || pose==='guard-break'){
+      const plane=weapon.offsetParent;
+      setGuardAngle(weapon,plane.clientWidth,plane.clientHeight);
+    }
+    // Web renders can rebuild this element mid-reaction. Resume only the remaining
+    // phase; no extra contact, audio, or health update belongs to presentation.
+    const repeat=weapon.dataset.reaction===pose;
+    weapon.dataset.reactionKey=cue.key;
+    weapon.dataset.reaction=pose;
+    const delay=-Math.max(0,now-from)+'ms';
+    weapon.style.setProperty('--hm-react-age',delay);
+    if(pack){
+      if(pose==='hurt' || pose==='critical-hurt'){
+        pack.dataset.recoil=pose;pack.style.setProperty('--hm-react-age',delay);
+      }else delete pack.dataset.recoil;
+    }
+    if(repeat){
+      for(const el of [weapon,pack])el?.getAnimations().forEach(a=>{
+        if(a.animationName?.startsWith('hm-self-') || a.animationName==='hm-hit-view')a.currentTime=0;
+      });
+    }
+  }
+  function ward(c,pose,x,y,age,motion,width){
+    const h=c.hit, ally=h.side==='enemy';
+    const yielded=pose==='guard-break';
+    const slide=yielded?(motion?Math.min(1,age/74):1):0;
+    const alpha=ally && motion?Math.min(1,Math.max(0,(235-age)/100)):1;
+    const place='left:'+x.toFixed(1)+'px;top:'+y.toFixed(1)+'px;--hm-slip:'+slide.toFixed(2)+';opacity:'+alpha.toFixed(2)+';';
+    const attrs='data-fx-from="'+h.side+'" data-fx-unit="'+html(h.enemyId)+'" data-reaction-at="'+h.at+'" data-reaction="'+pose+'"';
+    let fx='<span class="hm-ward" aria-hidden="true" '+attrs+' style="'+place+'">'+icon('shield')+'</span>';
+    if((motion && age<(yielded?220:160)) || (yielded && !motion)){
+      const frame=motion?Math.min(3,Math.floor(age/(yielded?56:44))):0;
+      fx+=chip(x+10+slide*width*.075,y+4+slide*width*.063,yielded?67:ally?43:30,frame,yielded?'impact':'steel',-20);
+    }
+    return fx;
+  }
   function effect(x,y,row,frame,attributes,angle=0){
     return '<i aria-hidden="true" '+attributes+' style="left:'+x.toFixed(1)+'px;top:'+y.toFixed(1)+'px;--fx-angle:'+angle+'deg;background-position:'+(frame*100/7)+'% '+row*20+'%"></i>';
   }
   // The four approved foreground impact frames have a solid pixel core. Use
   // them for the projectile and its burst; the atlas adds the thinner trails.
-  function chip(x,y,size,frame,palette,angle=0){
-    return '<i aria-hidden="true" data-fx-chip="'+palette+'" style="left:'+x.toFixed(1)+'px;top:'+y.toFixed(1)+'px;width:'+size.toFixed(1)+'px;--fx-angle:'+angle+'deg;background-position-x:'+frame*100/3+'%"></i>';
+  function chip(x,y,size,frame,palette,angle=0,attributes=''){
+    return '<i aria-hidden="true" '+attributes+' data-fx-chip="'+palette+'" style="left:'+x.toFixed(1)+'px;top:'+y.toFixed(1)+'px;width:'+size.toFixed(1)+'px;--fx-angle:'+angle+'deg;background-position-x:'+frame*100/3+'%"></i>';
   }
   function strikeTrail(c,weapon,impactAge,W,H,point){
     const enemy=c.hit.side==='enemy', t=Math.max(0,Math.min(1,(impactAge+windupFor)/windupFor));
-    const kind=weapon?.dataset.kind,origin=enemy?point:[W*.96,H*.92],end=enemy?[W*.24,H*.93]:point;
+    const kind=weapon?.dataset.kind,origin=enemy?point:[W*.96,H*.92],end=enemy?receiverPoint(c.hit,W,H):point;
     const travel=Math.min(1,t*t*1.1)*(c.hit.result==='miss'?.76:1);
     const dx=end[0]-origin[0],dy=end[1]-origin[1],length=Math.hypot(dx,dy) || 1;
     const x=origin[0]+dx*travel,y=origin[1]+dy*travel,angle=Math.atan2(dy,dx)*180/Math.PI+43;
@@ -209,16 +289,19 @@ const HuntingMapView = (() => {
     }
     return trail;
   }
-  function receivedImpact(c,W,H,age){
-    const t=Math.min(1,age/280),x=W*.24,y=H*.92;
+  function receivedImpact(c,W,H,age,motion,pose){
+    const h=c.hit,[x,y]=receiverPoint(h,W,H),t=motion?Math.min(1,age/285):0;
     const moth=c.kind==='moth',root=c.kind==='tree'||c.kind==='elder';
-    const color=moth?'violet':root?'moss':c.kind==='golem'?'stone':'fire', size=Math.min(W*.35,144);
-    const frame=Math.min(3,Math.floor(t*4));
-    let fx=chip(x,y,size,frame,color,moth?-12:5);
+    const color=moth?'violet':root?'moss':c.kind==='golem'?'stone':'fire';
+    const strong=pose==='critical-hurt',size=Math.min(W*(strong?.46:.37),strong?184:148);
+    const frame=motion?Math.min(3,Math.floor(t*4)):0;
+    const attrs='data-fx-from="enemy" data-fx-unit="'+html(h.enemyId)+'" data-reaction-at="'+h.at+'" data-reaction="'+pose+'"';
+    let fx=chip(x,y,size,frame,'impact',strong?-12:5,attrs);
+    if(!motion)return fx;
     for(let i=0;i<4;i++){
       const angle=(195+i*49)*Math.PI/180;
-      const radius=size*(.16+.50*t);
-      fx+=chip(x+Math.cos(angle)*radius,y+Math.sin(angle)*radius,size*(.33-.12*t),Math.min(3,frame+1),moth && i%2?'teal':color,i*28);
+      const radius=size*(.18+.49*t);
+      fx+=chip(x+Math.cos(angle)*radius,y+Math.sin(angle)*radius,size*(.34-.12*t),Math.min(3,frame+1),moth && i%2?'teal':color,i*28);
     }
     return fx;
   }
@@ -240,6 +323,7 @@ const HuntingMapView = (() => {
     if(signalMapId && signalMapId!==(m.run?.id ?? m.last?.id)){clearHits();return;}
     const incoming=[],outgoing=[],badges=new Map(),effects=[],boundary=frames.length?[frames[0].time-now]:[];
     const arena=scene.querySelector('.hm-scene'),W=arena?.clientWidth,H=arena?.clientHeight, motion=motionEnabled();
+    let hand=null,ownSwing=false;
     for(const c of signals){
       const age=now-c.start, impactAge=now-c.contact;
       if(age<0){boundary.push(-age);continue;}
@@ -251,9 +335,19 @@ const HuntingMapView = (() => {
         const cell=Number.isInteger(h.cell)?scene.querySelector('.hm-mob[data-cell="'+h.cell+'"]'):null;
         if((h.defeated && !unit) || (cell && cell!==unit) || (unit?.hasAttribute('data-cell') && Number(unit.dataset.cell)!==h.cell))continue;
       }
+      const pose=receiverPose(h);
+      if(motion && enemy && pose){
+        const blocking=h.result==='blocked',from=blocking?c.start:c.contact,duration=blocking?guardFor:hurtFor;
+        const elapsed=now-from;
+        if(elapsed>=0 && elapsed<duration){
+          if(!hand || from>=hand.from)hand={cue:c,pose,from};
+          boundary.push(duration-elapsed);
+        }
+      }
       if(motion && age<lungeFor){
         if(enemy)restartPhase(unit?.querySelector('.hm-action-pose'),'hm-lunge',c,age);
         else if(!h.secondary){
+          ownSwing=true;boundary.push(lungeFor-age);
           const weapon=scene.querySelector('.hm-weapon');
           if(weapon && weapon.dataset.mapMotion!==c.key){
             weapon.dataset.strike=Number.isInteger(h.cell)&&h.skill==='strike'?weapon.dataset.kind:'';
@@ -281,20 +375,22 @@ const HuntingMapView = (() => {
         const pos='left:'+point[0]+'px;top:'+point[1]+'px';
         outgoing.push('<b data-hit-at="'+h.at+'"'+(Number.isInteger(h.cell)?' data-hit-cell="'+h.cell+'"':'')+' data-hit-unit="'+html(h.enemyId)+'" data-secondary="'+!!h.secondary+'" data-critical="'+critical+'" style="'+pos+'" aria-label="'+html(h.enemyName+' '+label)+'">'+hitText(label)+(h.defeated?'<small>격파</small>':'')+'</b>');
       }
-      if(motion && impactAge<300 && h.result!=='miss' && (h.damage || h.result==='blocked')){
+      const life=motion?(enemy && h.result==='blocked'?235:markerFor):stillMarkerFor;
+      if(pose && impactAge<life && scene.querySelector('.hm-pack')){
+        const [x,y]=enemy?receiverPoint(h,W,H):point;
+        effects.push(h.result==='blocked'?ward(c,pose,x,y,impactAge,motion,W):receivedImpact(c,W,H,impactAge,motion,pose));
+        boundary.push(motion?Math.min(24,life-impactAge):life-impactAge);
+      }else if(!pose && motion && !enemy && impactAge<300 && h.result!=='miss' && h.damage){
         const kind=scene.querySelector('.hm-weapon')?.dataset.kind;
-        const row=h.result==='blocked'?2:enemy?5:kind==='mace'?4:kind==='axe'?1:0;
-        const x=enemy?W*.24:point[0],y=enemy?H*.93:point[1], frame=Math.min(7,2+Math.floor(impactAge/47));
-        const attrs='data-fx-from="'+h.side+'" data-fx-unit="'+html(h.enemyId)+'" data-fx-kind="'+html(kind || '')+'" data-fx-small="'+!!h.secondary+'"';
-        effects.push(effect(x,y,row,frame,attrs,enemy?-18:kind==='dagger'?-22:kind==='sword'?24:0));
-        if(enemy && h.result!=='blocked')effects.push(receivedImpact(c,W,H,impactAge));
-        if(!enemy && !h.secondary && h.result!=='blocked' && impactAge<205){
-          effects.push(effect(x,y,critical?4:enemy?1:4,Math.min(7,2+Math.floor(impactAge/36)), 'data-fx-core="'+(critical?'critical':h.side)+'"'));
-        }
+        const row=kind==='mace'?4:kind==='axe'?1:0, frame=Math.min(7,2+Math.floor(impactAge/47));
+        const attrs='data-fx-from="player" data-fx-unit="'+html(h.enemyId)+'" data-fx-kind="'+html(kind || '')+'" data-fx-small="'+!!h.secondary+'"';
+        effects.push(effect(point[0],point[1],row,frame,attrs,kind==='dagger'?-22:kind==='sword'?24:0));
+        if(!h.secondary && impactAge<205)effects.push(effect(point[0],point[1],4,Math.min(7,2+Math.floor(impactAge/36)), 'data-fx-core="'+(critical?'critical':'player')+'"'));
         boundary.push(Math.min(24,300-impactAge));
       }
       boundary.push(visibleFor-impactAge);
     }
+    showHandReaction(scene,ownSwing?null:hand,now);
     scene.querySelectorAll('.hm-attacker-cue').forEach(el=>{el.textContent=badges.get(el.closest('[data-unit]').dataset.unit)||'';});
     for(const [selector,rows] of [['[data-map-signals="player"]',incoming],['[data-map-signals="enemy"]',outgoing],['.hm-fx',effects]]){
       const host=scene.querySelector(selector);

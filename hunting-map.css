@@ -105,7 +105,7 @@ body[data-motion=on] .hunt-map[data-playing=true] :is([data-kind=tree],[data-kin
   transform:rotate(var(--rest));transform-origin:61.98% 83.98%;object-fit:fill;
 }
 .hm-foreground > .hm-weapon:is([data-kind=axe],[data-kind=mace]) {--weapon-size:min(82cqw,92cqh,366px);--rest:-6deg}
-body[data-motion=on] .hunt-map[data-playing=true] .hm-weapon:not(.hm-swing) {animation:hm-weapon-breath 2.6s ease-in-out infinite;animation-delay:var(--hm-breath-delay)}
+body[data-motion=on] .hunt-map[data-playing=true] .hm-weapon:not(.hm-swing):not([data-reaction]) {animation:hm-weapon-breath 2.6s ease-in-out infinite;animation-delay:var(--hm-breath-delay)}
 @keyframes hm-weapon-breath {50% {transform:translate(-.8%,-1.2%) rotate(var(--rest))}}
 .hm-swing {animation:hm-cut .30s both}
 .hm-swing[data-strike=sword] {animation-name:hm-sweep}
@@ -149,6 +149,38 @@ body[data-motion=on] .hunt-map[data-playing=true] .hm-weapon:not(.hm-swing) {ani
   64%{transform:var(--hm-through);animation-timing-function:ease-out}
   100%{transform:rotate(var(--rest))}
 }
+/* Receiver motion acts on the one worn weapon between swings. Contact at
+   135 ms is shared by the enemy, the crossing weapon and its shield spark. */
+.hm-foreground > .hm-weapon[data-reaction=guard],
+.hm-foreground > .hm-weapon[data-reaction=guard-break] {
+  animation:hm-self-guard 400ms both;animation-delay:var(--hm-react-age);
+}
+.hm-foreground > .hm-weapon[data-reaction=guard-break] {animation-name:hm-self-yield}
+@keyframes hm-self-guard {
+  0% {transform:rotate(var(--rest));animation-timing-function:cubic-bezier(.19,.76,.23,1)}
+  29%,70% {transform:var(--hm-braced)}
+  100% {transform:rotate(var(--rest))}
+}
+@keyframes hm-self-yield {
+  0% {transform:rotate(var(--rest));animation-timing-function:cubic-bezier(.19,.76,.23,1)}
+  29%,34% {transform:var(--hm-braced)}
+  53%,70% {transform:var(--hm-yield)}
+  100% {transform:rotate(var(--rest))}
+}
+.hm-foreground > .hm-weapon:is([data-reaction=hurt],[data-reaction=critical-hurt]) {
+  --shock-x:-3%;--shock-y:9%;--shock-turn:10deg;animation:hm-self-hurt 285ms both;animation-delay:var(--hm-react-age);
+}
+.hm-foreground > .hm-weapon[data-reaction=critical-hurt] {--shock-x:-5%;--shock-y:15%;--shock-turn:18deg}
+@keyframes hm-self-hurt {
+  0% {transform:rotate(var(--rest));animation-timing-function:cubic-bezier(.08,.84,.18,1)}
+  26%,40% {transform:translate(var(--shock-x),var(--shock-y)) rotate(calc(var(--rest) + var(--shock-turn))) scale(.94)}
+  69% {transform:translate(-2%,1%) rotate(calc(var(--rest) - 4deg))}
+  100% {transform:rotate(var(--rest))}
+}
+.hm-pack[data-recoil] {--jolt:-4px;animation:hm-hit-view 285ms both;animation-delay:var(--hm-react-age);transform-origin:50% 78%}
+.hm-pack[data-recoil=critical-hurt] {--jolt:-7px}
+@keyframes hm-hit-view {0%,100%{transform:none} 18%,32%{transform:translateY(var(--jolt)) scale(.988)} 60%{transform:translateY(1px)}}
+
 .hm-mob .hm-lunge {animation:hm-enemy-strike .30s ease-out both}
 @keyframes hm-enemy-strike {
   0% {transform:none} 23% {transform:translateY(-4%) scale(.94)} 45%,54% {transform:translateY(11%) scale(1.24)} 100% {transform:none}
@@ -188,6 +220,23 @@ body[data-motion=on] :is(.hm-incoming,.hm-outgoing) b {animation:hm-damage-rise 
 .hm-fx i[data-fx-chip=teal] {filter:hue-rotate(135deg) saturate(1.6) brightness(1.25) drop-shadow(1px 2px #164448)}
 .hm-fx i[data-fx-chip=moss] {filter:hue-rotate(48deg) saturate(1.4) drop-shadow(1px 2px #354229)}
 .hm-fx i[data-fx-chip=stone] {filter:saturate(.38) brightness(1.38) drop-shadow(1px 2px #4d342c)}
+.hm-fx .hm-ward {
+  position:absolute;display:grid;place-items:center;translate:-50% -50%;width:clamp(68px,23cqw,100px);aspect-ratio:1;
+  color:#d8ffff;border:2px solid #91fff5;border-radius:50%;
+  background:radial-gradient(ellipse,transparent 28%,#20796c36 62%,#83fbde99 93%,#e7fff7);
+  box-shadow:inset 0 0 5px #8affe2,0 0 3px #123f48,0 0 9px #7dfbda7a;
+}
+.hm-fx .hm-ward svg {width:52%;height:52%;stroke-width:2.6;filter:drop-shadow(1px 2px 0 #124844)}
+.hm-fx .hm-ward[data-reaction=enemy-guard] {width:clamp(40px,15cqw,70px);border-color:#ffe5af;color:#fff1c8;background:radial-gradient(ellipse,transparent 28%,#80633b48 65%,#efcf83ac)}
+.hm-fx .hm-ward[data-reaction=guard-break] {
+  color:#ffe8ad;border-color:#ffbe76;border-right-color:#f77456;
+  background:radial-gradient(ellipse,transparent 21%,#793c2936 53%,#f8874aa6 90%,#fff2ac);
+  box-shadow:inset 0 0 9px #ffbd80,0 0 7px #ba4c32;
+  clip-path:polygon(0 0,100% 0,100% 15%,54% 44%,65% 48%,43% 70%,78% 49%,69% 44%,100% 36%,100% 100%,0 100%);
+  transform:translate(calc(var(--hm-slip) * 7.5cqw),calc(var(--hm-slip) * 6.3cqw)) rotate(calc(var(--hm-slip) * -15deg)) scaleX(.92);
+}
+.hm-fx i[data-fx-chip=impact] {filter:hue-rotate(-21deg) saturate(1.35) brightness(1.12) drop-shadow(1px 2px #501c1e)}
+.hm-fx i[data-fx-chip=steel] {filter:saturate(.2) brightness(1.9) drop-shadow(1px 1px #255451)}
 .hm-fx [data-fx-scratch] {scale:.75 1.25}
 .hm-fx [data-fx-small=true] {width:clamp(37px,15cqw,66px)}
 .hm-fx [data-fx-kind=dagger][data-fx-from=player] {scale:.7 1.1}
