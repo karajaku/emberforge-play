@@ -302,9 +302,8 @@ const HuntFP = (() => {
   // The same close-contact geometry as the map, in this forest's coordinates.
   function approach(arena,event) {
     const r = arena.fpRest;
-    const W=arena.clientWidth,H=arena.clientHeight,band=arena.querySelector('.player>.watch-readout').getBoundingClientRect();
-    const frontier=Math.min(H*.92,band.top-arena.getBoundingClientRect().top-18),pivot=r.tight?1:.94;
-    const close=MonsterMotion.closePlan(r.kind,{box:{left:r.x,top:r.y,width:r.w,height:r.h},W,H,frontier,
+    const W=arena.clientWidth,H=arena.clientHeight,pivot=r.tight?1:.94;
+    const close=MonsterMotion.closePlan(r.kind,{box:{left:r.x,top:r.y,width:r.w,height:r.h},W,H,
       boss:r.boss,legacy:true,move:event?.move,miss:event?.check?.outcome==='miss',contact:.5,pivot});
     return {origin:'50% '+pivot*100+'%',close};
   }

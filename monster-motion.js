@@ -13,46 +13,63 @@ const MonsterMotion=(()=>{
     wolf:[.0195,.3008,.9805,.9805],moth:[.0195,.1641,.9805,.9805],tree:[.0195,.0859,.9805,.9805],
     goblin:[.0195,.125,.9805,.9805],tusk:[.0033,.005,.99,1],alpha:[.0033,.0042,1,.9958],
     wyrm:[.0035,.0071,1,.9964],elder:[.0035,0,.9965,.9964]};
+  // The actual eye/muzzle in the approved, mirrored pictures. A perspective
+  // approach grows about this feature, rather than moving every face down a lane.
+  const faces={boar:[.75,.685],golem:[.58,.27],wolf:[.90,.72],moth:[.77,.58],tree:[.60,.35],
+    goblin:[.72,.46],tusk:[.687,.58],alpha:[.92,.48],wyrm:[.91,.36],elder:[.80,.32]};
+  const faceRegions={boar:[.60,.52,.96,.78],golem:[.43,.13,.75,.42],wolf:[.68,.58,.995,.84],
+    moth:[.63,.43,.90,.70],tree:[.46,.23,.75,.46],goblin:[.57,.32,.88,.60],
+    tusk:[.45,.34,.94,.82],alpha:[.73,.29,.995,.63],wyrm:[.76,.26,.995,.51],elder:[.65,.20,.92,.47]};
+  const faceAnchor=kind=>faces[kind]||faces.tree;
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const pixels=(x,y,scale=1,rotate=0)=>({x,y,scale,rotate});
   const pixelPose=p=>'translate('+p.x.toFixed(3)+'px,'+p.y.toFixed(3)+'px) rotate('+p.rotate.toFixed(3)+'deg) scale('+p.scale.toFixed(4)+')';
-  function closePlan(kind,{box,W,H,frontier=H*.94,boss=false,legacy=false,peers=1,lane=0,miss=false,move='attack',contact=.45,pivot=.94}={}){
+  function closePlan(kind,{box,W,H,boss=false,legacy=false,peers=1,lane=0,miss=false,move='attack',contact=.45,pivot=.94}={}){
     if(!box || !W || !H || mode(move)==='legacy')return null;
     const bounds=inkBounds[kind]||inkBounds.tree,center=[box.left+box.width*(bounds[0]+bounds[2])/2,box.top+box.height*(bounds[1]+bounds[3])/2];
     const origin=[box.left+box.width*.5,box.top+box.height*pivot],ranged=mode(move)==='ranged';
-    let scale=1.04,targetY=center[1],targetX=center[0];
-    if(!ranged){
-      const width=box.width*(bounds[2]-bounds[0]);
-      if(!boss && !legacy){
-        scale=Math.max(1.66,Math.min(1.85,W*(peers>1?.62:.78)/width));
-        targetY=Math.max(H*.95,center[1]+H*.11);
-      }else{
-        scale=Math.max(1.22,Math.min(1.65,W*.9/width));
-        const gap=frontier-center[1];
-        // Leave room for the existing canvas frame 4/5 phase and a readout's
-        // contact-time layout. A near-edge body must not stop short when either
-        // shifts the alpha center across the 12px threshold.
-        targetY=boss?(gap>12?center[1]+Math.max(28,gap*(legacy?.96:.87)):Math.max(frontier,center[1])):
-          gap>0?Math.max(frontier,center[1]+28):center[1];
+    const f=family(kind),[fx,fy]=faceAnchor(kind),face=[box.left+box.width*fx,box.top+box.height*fy];
+    let hit,draw,recover;
+    if(ranged){
+      const scale=1.04;
+      hit=pixels((center[0]-origin[0])*(1-scale),(center[1]-origin[1])*(1-scale),scale);
+      draw=pixels(0,0,.98,f==='flying'?-7:-4);
+      recover=pixels(hit.x*.28,hit.y*.28,1+(scale-1)*.22);
+    }else{
+      const region=faceRegions[kind]||faceRegions.tree,minimum=boss||legacy?1.15:1.6;
+      let scale=boss?1.79:kind==='boar'?2.18:2.0;
+      // Shoulders, feet and wing tips may leave the frame. Preserve the face,
+      // including its lower muzzle, before reducing the accepted enlargement.
+      const horizontal=(W-16)/(box.width*(region[2]-region[0]));
+      const lower=(H-4-face[1]+H*.022)/(box.height*Math.max(.001,region[3]-fy));
+      const upper=(face[1]-4+H*.022)/(box.height*Math.max(.001,fy-region[1]));
+      scale=Math.max(minimum,Math.min(scale,horizontal,lower,upper));
+      const left=8+box.width*(fx-region[0])*scale,right=W-8-box.width*(region[2]-fx)*scale;
+      const centerShift=clamp((W*.5-face[0])*.4,-W*.12,W*.12);
+      let targetX=clamp(face[0]+(peers>1?-W*.035:centerShift),left,right);
+      if(miss){
+        const side=face[0]<W*.5?-1:1,pass=face[0]+side*W*.085;
+        targetX=clamp(pass<left||pass>right?face[0]-side*W*.085:pass,left,right);
       }
-      targetX=W*(peers>1?(peers===2?(lane?.72:.28):.22+lane*.56/Math.max(1,peers-1)):legacy?.58:.52);
-      if(miss)targetX+=W*(center[0]<W*.5?-.13:.13);
-      // Keep the head and attack silhouette inside the visible forest; feet can
-      // pass the near edge, which is clipped before the player's fixed readout.
-      const half=width*scale/2;
-      targetX=clamp(targetX,Math.min(W*.47,half+4),Math.max(W*.53,W-half-4));
+      if(peers>1)targetX=clamp(targetX,Math.max(left,W*(.12+lane*.16)),Math.min(right,W*(.88-(peers-1-lane)*.16)));
+      const lowerEdge=face[1]+box.height*(region[3]-fy)*scale;
+      const targetY=face[1]-Math.min(H*.022,Math.max(0,lowerEdge-(H-4)));
+      const anchored=(s,angle,dx,dy)=>{
+        const a=angle*Math.PI/180,x=(face[0]-origin[0])*s,y=(face[1]-origin[1])*s;
+        return pixels(face[0]+dx-origin[0]-x*Math.cos(a)+y*Math.sin(a),face[1]+dy-origin[1]-x*Math.sin(a)-y*Math.cos(a),s,angle);
+      };
+      hit=anchored(scale,0,targetX-face[0],targetY-face[1]);
+      draw=anchored(.95,f==='heavy'?-4:f==='flying'?-5:-6,-W*.007,0);
+      recover=anchored(1+(scale-1)*.22,miss?(targetX<W*.5?-3:3):0,(targetX-face[0])*.28,(targetY-face[1])*.28);
     }
-    const hit=pixels(targetX-(origin[0]+(center[0]-origin[0])*scale),targetY-(origin[1]+(center[1]-origin[1])*scale),scale);
-    const f=family(kind),draw=pixels(box.width*(f==='agile'?-.09:-.035),f==='flying'?-7:3,.95,f==='heavy'?-5:f==='flying'?-8:-7);
-    if(ranged){draw.x=0;draw.y=0;draw.scale=.98;draw.rotate=f==='flying'?-7:-4;}
     const held=Math.min(.73,contact+(boss?.16:.12));
     const arrive=ranged?contact:contact*.78;
     const states=[{offset:0,...pixels(0,0)},
       {offset:contact*.3,...draw},{offset:contact*.45,...draw},
       {offset:arrive,...hit},{offset:contact,...hit},{offset:held,...hit},
-      {offset:.83,...pixels(hit.x*.28,hit.y*.28,1+(scale-1)*.22,miss?(targetX<W*.5?-4:4):0)},
+      {offset:.83,...recover},
       {offset:1,...pixels(0,0)}];
-    return {box,center,origin,frontier,mode:ranged?'ranged':'melee',states,
+    return {box,center,face,origin,mode:ranged?'ranged':'melee',states,
       frames:states.map(p=>({offset:p.offset,transform:pixelPose(p)}))};
   }
   function sample(plan,age){
@@ -122,7 +139,10 @@ const MonsterMotion=(()=>{
     if(age>=ms)return null;
     const old=active.get(node);
     if(old?.key===key){
-      if(old.frames!==frames){old.animation.effect.setKeyframes(frames);old.frames=frames;}
+      if(name==='attack' && options.close){
+        if(old.frames!==frames){old.animation.effect.setKeyframes(frames);old.frames=frames;}
+        old.animation.currentTime=Math.max(0,age);
+      }
       return old.animation;
     }
     if(old?.until>performance.now() && name!=='attack' && Number(old.at)===Number(at) && (priority[old.pose]||0)>(priority[name]||0))return old.animation;
@@ -165,5 +185,5 @@ const MonsterMotion=(()=>{
     root?.querySelectorAll('[data-monster-ghost]').forEach(node=>node.remove());
   }
   function stop(root){epoch++;reset(root);}
-  return {family,mode,closePlan,sample,pointAt,boxAt,transformAt,priority,duration,attackFrames,reactionFrames,attack,reaction,verdict,reset,stop,get epoch(){return epoch;}};
+  return {family,mode,faceAnchor,closePlan,sample,pointAt,boxAt,transformAt,priority,duration,attackFrames,reactionFrames,attack,reaction,verdict,reset,stop,get epoch(){return epoch;}};
 })();
