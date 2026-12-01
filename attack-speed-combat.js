@@ -231,25 +231,19 @@ const AttackSpeedCombat = (() => {
     const mode = rules.skillHitScale;
     const scale = !skill || mode === true || hitScale === 1 ? hitScale :
       mode === "strike" && skillBase > 0 ? (skillBase - st.strike + st.strike * hitScale) / skillBase : 1;
-    // Cleaves and slams use a fraction of the physical roll. The sword shares
-    // the complete direct hit across its row, before each target's HP cap.
-    let mapPhysical;
-    if (h.mapWeaponArea && !skill && landed) {
+    let directProfile=elemental;
+    const area = h.mapWeaponArea;
+    if (area && !skill && landed && area.singlePercent !== 100) {
       const converted = Object.values(h.fieldKit?.conversion || {}).reduce((sum,n)=>sum+n,0);
       const physical = typeof elemental === "number" ? 1-converted/100 : elemental.physical;
-      mapPhysical = Math.max(0,raw*scale*physical);
-    }
-    let directProfile=elemental;
-    if (mapPhysical !== undefined && h.mapWeaponArea.singlePercent!==100) {
-      const extra=mapPhysical*(h.mapWeaponArea.singlePercent/100-1);
+      const extra = Math.max(0,raw*scale*physical) * (area.singlePercent/100-1);
       directProfile=typeof elemental==="number"
         ? {physical:elemental,element:0,flatPhysical:extra,flatElement:0}
         : {...elemental,flatPhysical:elemental.flatPhysical+extra};
     }
     const hit = af.directHit(raw,blocked*scale,landed,directProfile,h.enemyHp);
-    let secondaryDamage;
-    if (h.mapWeaponArea?.equalRowHit && !skill && (landed || (partial && hit.uncappedDamage>0))) secondaryDamage = hit.uncappedDamage;
-    else if (mapPhysical > 0 && h.mapWeaponArea.secondaryPercent) secondaryDamage = Math.round(mapPhysical * h.mapWeaponArea.secondaryPercent / 100);
+    // Every target of a map area strike shares the direct hit before its own HP cap.
+    const sharesHit = area?.limit > 1 && !skill && hit.uncappedDamage > 0;
     const damage = Math.min(h.enemyHp, hit.damage + bleed);
     const defeated = damage >= h.enemyHp;
     let recovery = af.hitRecovery(h,hit,landed);
@@ -263,8 +257,7 @@ const AttackSpeedCombat = (() => {
     const nextInterval = scheduledInterval(h, h.hp + healed);
     const fortified = !!h.fortified || (skill === "counter" && (!!mods.fortify || (ascended && st.style === "counter")));
     return {
-      ...(mapPhysical===undefined ? {} : {mapPhysical}),
-      ...(secondaryDamage === undefined ? {} : {secondaryDamage}),
+      ...(sharesHit ? {secondaryDamage:hit.uncappedDamage} : {}),
       event: { actor: "player", at, move: skill || "strike", check, damage, bleed, partial, critical, taken: 0, healed,
         guarded: false, defeated: defeated ? "enemy" : null },
       patch: { enemyHp: h.enemyHp - damage, hp: h.hp + healed, wounds, ruptured, momentum, counter,

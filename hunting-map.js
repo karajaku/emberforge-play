@@ -11,10 +11,10 @@ const HuntingMap = (() => {
   const rarities = ["normal","magic","rare","unique"];
   const types = ["weapon","armor","outfit"];
   const weaponAreas = {
-    sword:{name:"횡베기",limit:3,secondaryPercent:100,singlePercent:100,equalRowHit:true},
-    mace:{name:"내려찍기",limit:4,secondaryPercent:40,singlePercent:100},
-    axe:{name:"십자 베기",limit:5,secondaryPercent:30,singlePercent:100},
-    dagger:{name:"찌르기",limit:1,secondaryPercent:0,singlePercent:115},
+    sword:{name:"횡베기",limit:3,singlePercent:100},
+    mace:{name:"내려찍기",limit:4,singlePercent:100},
+    axe:{name:"십자 베기",limit:5,singlePercent:100},
+    dagger:{name:"찌르기",limit:1,singlePercent:115},
   };
   Object.values(weaponAreas).forEach(Object.freeze);
   const weaponArea = kind => weaponAreas[kind];
@@ -492,7 +492,7 @@ const HuntingMap = (() => {
         st.hp!==r.hero.hp || r.maxHp!==Math.max(1,Math.round(r.hero.hp*(has(r,"frailty")?.94:1))) ||
         !(r.lastAttackAt===null||int(r.lastAttackAt,0,r.elapsed)) || !(r.lastMove===null||typeof r.lastMove==="string")) return false;
     const sharedResult=h=>["hit","critical"].includes(h.result) ||
-      (r.hero.kind==="sword" && (st.passesBlocks ?? st.blockedDamagePercent===40) && h.result==="blocked" && h.damage>0);
+      (weaponArea(r.hero.kind).limit>1 && (st.passesBlocks ?? st.blockedDamagePercent===40) && h.result==="blocked" && h.damage>0);
     const hitOK=h=>obj(h)&&int(h.at,0,r.elapsed)&&["player","enemy"].includes(h.side)&&int(h.enemyId,1,63)&&
       int(h.damage,0)&&typeof h.critical==="boolean"&&typeof h.skill==="string"&&typeof h.enemyName==="string"&&
       typeof h.defeated==="boolean"&&["hit","critical","blocked","miss"].includes(h.result) &&
