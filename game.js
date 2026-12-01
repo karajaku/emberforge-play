@@ -8,7 +8,7 @@ const Game = (() => {
   const journey = typeof module !== "undefined" ? require("./journey-rules.js") : JourneyRules;
   const story = typeof module !== "undefined" ? require("./charcoal-story.js") : CharcoalStory;
   const craft = typeof module !== "undefined" ? require("./swordcraft.js") : Swordcraft;
-  const forgeItems = createForge(blades, outfit, craft, price);
+  const forgeItems = createForge(blades, outfit, craft, price, (...args) => compareGear(...args));
   const finale = typeof module !== "undefined" ? require("./breakthrough.js") : Breakthrough;
   const dice = typeof module !== "undefined" ? require("./dice-combat.js") : DiceCombat;
   const power = typeof module !== "undefined" ? require("./combat-power.js") : CombatPower;
@@ -1397,6 +1397,11 @@ const Game = (() => {
     };
     if (act === "affixReroll" || act === "affixChoose") return af.cardAction(s, act, arg, random);
     if (s.affixWallet?.pending) return fail("대장간에서 새길 카드를 먼저 선택하세요.");
+    if (act === "bagGearSalvage") {
+      const result = forgeItems.bulkSalvage(s, arg);
+      if (result.ok) success(result.message, result.kind);
+      return result;
+    }
     if (act === "testGrantEmbers") {
       const wallet = af.wallet(s);
       if (wallet.counts.some(count => !Number.isSafeInteger(count + 10)) ||

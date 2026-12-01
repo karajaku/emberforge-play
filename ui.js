@@ -34,6 +34,7 @@ let gear = "weapon",
 let huntStart = -1000,
   animationStart = -1000,
   lastFocus = null;
+let bagGearPendingResult = null;
 const allRoutes = ["forge", "world", "bag", "growth", ...Object.keys(zones)];
 const current = () => {
   const [id, page] = location.hash.slice(1).split("/");
@@ -63,6 +64,10 @@ for (const id of [
 function save(mode = "normal") {
   state = store.commit(state, mode);
   repeatHunting.committed();
+  if (bagGearPendingResult) {
+    InventoryView.finishCleanup(state,bagGearPendingResult);
+    bagGearPendingResult = null;
+  }
 }
 function sync() {
   const completed = state.autoMine?.completed;
@@ -190,6 +195,8 @@ function storageAction(action) {
     if (action === "recover") state = store.recover();
     else if (store.pending) save();
     else { state = readState(); if (!state) { state = Game.freshJourney(); save(); } else if (store.needsMigration) save(); }
+    if (InventoryView.cleanupSending)
+      InventoryView.finishCleanup(state,{ok:false,message:"저장에 기록되지 않았습니다. 분해할 장비를 다시 확인하세요."});
     resumeSaved();
   }, true);
 }
@@ -413,6 +420,22 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     }
   });
   function perform() {
+    if (action === "bagGearSalvage") {
+      if (!InventoryView.ownsCleanupRequest(arg) || current() !== "bag") return;
+      sync();
+      const result = Game.perform(state,action,arg);
+      if (result.ok) {
+        // On a write fault, only the already-staged candidate can be retried.
+        bagGearPendingResult = result;
+        try { save(); }
+        catch (error) {
+          if (!store.pending) bagGearPendingResult = null;
+          throw error;
+        }
+      } else InventoryView.finishCleanup(state,result);
+      render();
+      return;
+    }
     if (forgeItemAction && !ForgeItemView.guard(action,arg.id,forgeVersion,arg.permitId)) return;
     if (action === "huntStart" && !repeatGuard && repeatHunting.active) return;
     if (!repeatGuard && action === "openChest" && repeatHunting.active) {
@@ -700,6 +723,7 @@ function renderHuntMode() {
 }
 function nav(id) {
   if (state?.affixWallet?.pending) return;
+  InventoryView.closeCleanup();
   cancelForgePress();
   Impacts.clear();
   Feedback.clear();
@@ -724,6 +748,7 @@ function render() {
   const towerFocusValue=towerFocusKey && towerActive.dataset[towerFocusKey];
   const towerRulesOpen=!!document.querySelector(".tower-rules[open]");
   if (!state) return;
+  InventoryView.beforeRender();
   ForgeItemView.cancelSwipe();
   HuntEffects.cancel();
   HuntingMapView.beforeRender();
@@ -734,6 +759,7 @@ function render() {
   document.body.dataset.place = id;
   document.body.dataset.page = phonePage(id);
   phonePageNav(id);
+  if (InventoryView.cleanupActive) el("pageNav").hidden = true;
   const navHTML = navItems
     .map(
       ([key, label, ic]) =>
@@ -756,7 +782,7 @@ function render() {
   const titles = {
     forge: ["대장간", "BLACKSMITH"],
     world: ["모험 지도", "WORLD MAP"],
-    bag: ["보관함", "INVENTORY"],
+    bag: [InventoryView.cleanupReviewing ? "분해 확인" : InventoryView.cleanupActive ? "장비 정리" : "보관함", "INVENTORY"],
     growth: ["성장 기록", "PROGRESSION"],
   };
   const [title, en] = titles[id] || zones[id];
@@ -818,6 +844,7 @@ function render() {
   const mapActionFocus = document.activeElement?.dataset.mapAction;
   document.body.append(el("noticeSlot"));
   screen.innerHTML = view;
+  InventoryView.afterRender(state);
   const towerTray=screen.querySelector(".tower-chest-tray"); if(towerTray) towerTray.scrollLeft=towerTrayScroll;
   if(towerRulesOpen && screen.querySelector(".tower-rules")) screen.querySelector(".tower-rules").open=true;
   if(towerFocusKey) {
@@ -851,7 +878,7 @@ function lessonHidden() {
   // CSS anchor otherwise puts that prompt over the loss notice (REF2 320px regression).
   const forgeLoss = current() === "forge" && phonePage("forge") === "work" &&
     toast.matches(".on.forge-drop,.on.forge-destroy");
-  return !ready || !!storageError || !!modal || lessonBusy() || forgeLoss;
+  return !ready || !!storageError || !!modal || InventoryView.cleanupActive || lessonBusy() || forgeLoss;
 }
 function syncLesson() {
   const host = el("apprentice");
@@ -1036,6 +1063,7 @@ function modalDataContent() {
   if (modal.startsWith("blade")) return BladeView.modal(s, modal);
   if (!archiveBlade && modal === "help") return BladeView.modal(s, "bladeGuide");
   if (modal.startsWith("inventory-")) return InventoryView.menu(s, modal.slice("inventory-".length));
+  if (modal.startsWith("bagCompare:")) return InventoryView.cleanupDetail(s,modal.slice("bagCompare:".length));
   if (modal === "companion") return ["동료 대화", storyChat(s, current())];
   if (modal === "storyScene") return storyPage();
   if (modal === "storyBook") {
@@ -1441,7 +1469,7 @@ function displayModal() {
   el("shade").dataset.modal = modal;
   const equipmentItem = html.includes('class="equipment-tooltip"');
   el("shade").classList.toggle("equipment-sheet", equipmentItem);
-  const bagItem = current() === "bag" && (modal.startsWith("inventory-") || modal.startsWith("outfit:item:"));
+  const bagItem = current() === "bag" && (modal.startsWith("inventory-") || modal.startsWith("outfit:item:") || modal.startsWith("bagCompare:"));
   el("shade").classList.toggle("bag-item-sheet", bagItem);
   el("shade").querySelector(".bag-sheet-close").hidden = !bagItem && !equipmentItem;
   const titleNode = el("modalTitle");
@@ -1574,6 +1602,10 @@ function back() {
     dismissModal();
     return true;
   }
+  if (InventoryView.cleanupActive) {
+    InventoryView.backCleanup();
+    return true;
+  }
   if (history.state?.fromAdventureMap && zones[current()]) {
     history.back();
     return true;
@@ -1594,8 +1626,8 @@ document.addEventListener("keydown", (e) => {
   cancelForgePress();
   if (storageError || !ready) return;
   if (!e.repeat) GameMusic.unlock();
-  if (e.key === "Escape" && modal) {
-    dismissModal();
+  if (e.key === "Escape" && (modal || InventoryView.cleanupActive)) {
+    back();
     e.preventDefault();
   }
   if (e.key === "Tab" && modal && (!EmberScene.visible || modal === "affix:cards" || EmberScene.host.querySelector(".ember-game-detail"))) {
@@ -1706,6 +1738,7 @@ document.addEventListener("click", (e) => {
   const d = b.dataset;
   if (d.storage) return storageAction(d.storage);
   if (storageError || !ready) return;
+  if (d.bagCleanup && current() === "bag") return InventoryView.cleanupAction(state,d.bagCleanup,d.cleanupId);
   if ("duel" in d) {
     b.disabled = true;
     accrue();
@@ -1902,6 +1935,7 @@ document.addEventListener("input", (e) => {
   try { localStorage.setItem(settingsKey, JSON.stringify(prefs)); } catch {}
 });
 addEventListener("hashchange", () => {
+  InventoryView.closeCleanup();
   cancelForgePress();
   Impacts.clear();
   Feedback.clear();

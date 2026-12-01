@@ -132,6 +132,7 @@ function storySafePlace() {
 }
 function storyBlocked() {
   if (!ready || storageError || !state || state.story.quiet || modal || storyHold || !storySafePlace()) return true;
+  if (typeof InventoryView !== "undefined" && InventoryView.cleanupActive) return true;
   return !!(state.hunt || HuntWatch.active || repeatHunting.active || repeatHunting.summary?.unconfirmed || autoCombat.active ||
     (typeof forgePress !== "undefined" && forgePress) ||
     (typeof heldForgePress !== "undefined" && heldForgePress) || // finger still down after a long-press strike

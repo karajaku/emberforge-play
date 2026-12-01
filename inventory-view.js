@@ -69,6 +69,10 @@ const GearCompareView = (() => {
 })();
 
 const InventoryView = (() => {
+  let cleanup = null;
+  let cleanupFocus = "";
+  let cleanupReturnScroll = 0;
+
   const forgeButton = (type, label) =>
     '<button class="action" data-go="forge" data-gear="' + type + '">' + label + '</button>';
 
@@ -172,10 +176,18 @@ const InventoryView = (() => {
     if (item?.gearItem) return '<small class="bag-base">' + ItemDisplay.meta(item.gearItem,{legacy:item.legacy,type:item.itemType}) + '</small>';
     return item?.baseGrade ? '<small class="bag-base">' + item.baseGrade + '</small>' : "";
   }
-  function tile(item) {
-    const label = [item.rarity?.name, item.name, item.baseGrade, item.mark, item.status, item.affix, item.compareLabel, item.comparison && GearCompareView.accessible(item.comparison)].filter(Boolean).join(" ");
-    return '<button class="bag-slot"' + GearGradeView.attribute(item.rarity) + ' data-group="' + item.group + '" data-open="' + escapeHtml(item.open || "inventory-" + item.key) +
-      '" aria-label="' + escapeHtml(label) + '" aria-haspopup="dialog">' +
+  function tile(item, selection) {
+    const label = [item.rarity?.name, item.name, item.baseGrade, item.mark, item.status, item.affix, item.compareLabel,
+      item.comparison && GearCompareView.accessible(item.comparison), selection?.blocked,
+      selection?.inspect && selection.picked && "분해 대상으로 선택됨"].filter(Boolean).join(" ");
+    const open = item.open || "inventory-" + item.key;
+    const control = !selection ? ' data-open="' + escapeHtml(open) + '" aria-haspopup="dialog"' :
+      selection.inspect ? ' data-open="bagCompare:' + escapeHtml(item.key) + '" aria-haspopup="dialog"' :
+        ' data-bag-cleanup="toggle" aria-pressed="' + selection.picked + '"' +
+        (selection.blocked ? ' disabled' : '');
+    return '<button class="bag-slot"' + GearGradeView.attribute(item.rarity) + ' data-group="' + item.group + '"' +
+      (selection ? ' data-cleanup-id="' + escapeHtml(item.id || "") + '"' : '') +
+      control + ' aria-label="' + escapeHtml(label) + '">' +
       '<span class="bag-slot-art" aria-hidden="true">' + item.art + '</span>' +
       (item.status ? '<small class="bag-slot-status">' + item.status + '</small>' : '') +
       baseMark(item) +
@@ -183,7 +195,9 @@ const InventoryView = (() => {
       (item.affix ? '<small class="bag-slot-affix">'+escapeHtml(item.affix)+'</small>' : '')+
       (item.comparison ? GearCompareView.score(item.comparison,true) : '') +
       (item.compareLabel ? '<small class="bag-compare-label">' + escapeHtml(item.compareLabel) + '</small>' : '') +
-      (item.mark ? '<span class="bag-slot-mark' + (item.group === "gear" ? '' : ' item-quantity') + '">' + escapeHtml(item.mark) + '</span>' : '') + '</button>';
+      (item.mark ? '<span class="bag-slot-mark' + (item.group === "gear" ? '' : ' item-quantity') + '">' + escapeHtml(item.mark) + '</span>' : '') +
+      (selection ? '<small class="bag-cleanup-mark"' + (selection.picked || selection.blocked ? ' data-visible' : '') + ' aria-hidden="true">' +
+        (selection.blocked ? '보호' : '✓ 선택') + '</small>' : '') + '</button>';
   }
 
   function markMatchingGear(items) {
@@ -200,7 +214,7 @@ const InventoryView = (() => {
     }
   }
   function grid(items) {
-    return '<div class="bag-grid">' + items.map(tile).join("") + '</div>';
+    return '<div class="bag-grid">' + items.map(item => tile(item)).join("") + '</div>';
   }
   function wornGear(s,items) {
     const slots = [{key:"weapon",name:"무기"}, ...Game.outfit.slots];
@@ -231,6 +245,7 @@ const InventoryView = (() => {
   }
 
   function view(s) {
+    if (cleanup) return cleanupView(s);
     const page = phonePage("bag");
     const all = entries(s);
     markMatchingGear(all);
@@ -256,5 +271,220 @@ const InventoryView = (() => {
     return [item.name + (item.group === "gear" ? " " + item.mark : ""),
       (detail.includes('class="equipment-tooltip"') ? "" : '<div class="bag-detail-art" aria-hidden="true">' + item.art + '</div>') + detail, item.rarity];
   }
-  return { view, menu };
+
+  function cleanupDetail(s, key) {
+    const entry = entries(s).find(item => item.key === key && item.gearItem);
+    if (!entry) return ["장비", desc("이미 사용했거나 옮긴 장비입니다.")];
+    const {gearItem:item, comparison, art, rarity} = entry;
+    const type = entry.legacy ? (entry.itemType === "weapon" ? "legacyWeapon" : "legacyArmor") :
+      key.startsWith("blade-") ? "blade" : key.startsWith("huntarmor-") ? "chest" : "outfit";
+    const quote = cleanup?.quotes.get(entry.id);
+    const otherRing = type === "outfit" && item.kind === "ring" ?
+      Game.outfit.slots.find(slot => slot.kind === "ring" && slot.key !== comparison.slot) : null;
+    const actions = otherRing ? EquipmentTooltip.fold(
+      GearCompareView.detail(Game.compareGear(s,item,type,otherRing.key),type,Game.outfit.preview(s,item,otherRing.key)),
+      otherRing.name + " 비교·상세") : "";
+    const totals = type === "outfit" ? Game.outfit.preview(s,item,comparison.slot) : [];
+    const status = quote ? quote.blocked || "분해 시 각인석 " + fmt(quote.ore) + "개" : "기록 장비 · 정리 보호";
+    return [entry.name + " " + entry.mark, EquipmentTooltip.render(s,item,type,{comparison,art,status,totals,actions}), rarity];
+  }
+
+  function cleanupButton(action, label, cls = "action", attributes = "") {
+    return '<button type="button" class="' + cls + '" data-bag-cleanup="' + action + '"' + attributes + '>' + label + '</button>';
+  }
+
+  function cleanupView(s) {
+    if (cleanup.result) {
+      return '<section class="bag-cleanup-scene bag-cleanup-result" aria-label="분해 결과">' +
+        '<div aria-hidden="true" class="bag-cleanup-reward"></div>' +
+        '<h2 data-cleanup-result tabindex="-1">장비 ' + fmt(cleanup.result.count) + '개 분해 완료</h2>' +
+        '<p>각인석 <strong>+' + fmt(cleanup.result.ore) + '개</strong></p></section>';
+    }
+    cleanup.quotes = new Map(Game.forgeItems.bulkList(s).map(item => [item.id,item]));
+    const items = entries(s).filter(item => item.group === "gear" && !item.wornSlot);
+    markMatchingGear(items);
+    const reviewing = !!cleanup.request;
+    const shown = reviewing ? items.filter(item => cleanup.request.ids.includes(item.id)) : items;
+    const badges = reviewing ? ["normal","magic","rare"].map(key => {
+      const matches = shown.filter(item => item.rarity.key === key);
+      return matches.length ? '<li>' + matches[0].rarity.name + ' ' + fmt(matches.length) + '개</li>' : '';
+    }).join("") : "";
+    const tools = reviewing ? '<ul class="bag-cleanup-rarities" aria-label="선택한 장비 등급">' + badges + '</ul>' :
+      '<div class="bag-cleanup-tools">' + cleanupButton("recommend","일반 중복 선택") +
+      cleanupButton("inspect","비교·상세","action",' aria-pressed="' + cleanup.inspect + '"') + '</div>';
+    const cards = shown.map(item => tile(item,{
+      inspect:reviewing || cleanup.inspect,
+      picked:cleanup.selected.has(item.id),
+      blocked:cleanup.quotes.get(item.id)?.blocked ?? "기록 장비는 정리에서 보호됩니다.",
+    }));
+    return '<section class="bag-cleanup-scene" aria-label="' + (reviewing ? '분해할 장비' : '보관 장비 선택') + '">' +
+      tools + '<div class="bag-cleanup-scroll" data-cleanup-view="' + (reviewing ? 'review' : 'select') + '">' +
+      (cards.length ? '<div class="bag-grid">' + cards.join("") + '</div>' : desc("보관 장비가 없습니다.")) +
+      '</div></section>';
+  }
+
+  function recommendation(s) {
+    return Game.forgeItems.bulkList(s,[...cleanup.selected]).filter(item => item.recommended && !item.blocked);
+  }
+
+  function cleanupTotal() {
+    const items = [...cleanup.selected].map(id => cleanup.quotes.get(id)).filter(item => item && !item.blocked);
+    return {
+      count: items.length,
+      ore: items.reduce((total,item) => total + item.ore,0),
+    };
+  }
+
+  function paintSelection(s) {
+    const {count,ore} = cleanup.request ? {count:cleanup.request.ids.length,ore:cleanup.request.ore} : cleanupTotal();
+    const review = document.querySelector('[data-bag-cleanup="review"]');
+    if (review) {
+      review.textContent = fmt(count) + "개 분해 · 각인석 " + fmt(ore) + "개";
+      review.disabled = !count;
+    }
+    const recommend = document.querySelector('[data-bag-cleanup="recommend"]');
+    if (recommend) {
+      const focused = document.activeElement === recommend;
+      recommend.disabled = !recommendation(s).length;
+      if (focused && recommend.disabled && count) review?.focus({preventScroll:true});
+    }
+    for (const button of document.querySelectorAll('[data-bag-cleanup="toggle"]:not(:disabled)')) {
+      const selected = cleanup.selected.has(button.dataset.cleanupId);
+      button.setAttribute("aria-pressed",String(selected));
+      button.querySelector(".bag-cleanup-mark").toggleAttribute("data-visible",selected);
+    }
+    const message = document.querySelector("[data-cleanup-message]");
+    message.textContent = cleanup.message;
+    message.hidden = !cleanup.message;
+    const live = document.querySelector("[data-cleanup-live]");
+    const text = fmt(count) + "개 선택 · 각인석 " + fmt(ore) + "개";
+    if (live.textContent !== text) live.textContent = text;
+  }
+
+  function beforeRender() {
+    const scroller = document.querySelector('[data-cleanup-view="select"]');
+    if (cleanup && scroller) cleanup.scrollTop = scroller.scrollTop;
+  }
+
+  function afterRender(s) {
+    let footer = document.querySelector("[data-bag-cleanup-footer]");
+    const bag = current() === "bag" && ["all","gear"].includes(phonePage("bag"));
+    if (!footer && !bag) return;
+    if (!footer) {
+      footer = document.createElement("div");
+      footer.dataset.bagCleanupFooter = "";
+      document.querySelector("main").append(footer);
+    }
+    footer.hidden = !bag;
+    if (!bag) return;
+    let buttons = cleanupButton("start",controlArt("bag") + "정리");
+    if (cleanup) {
+      if (cleanup.result) buttons = cleanupButton("back","보관함으로","action");
+      else if (cleanup.request) {
+        const {ids,ore} = cleanup.request;
+        const disabled = cleanup.sending ? " disabled" : "";
+        buttons = cleanupButton("back","취소","action",disabled) +
+          cleanupButton("confirm",fmt(ids.length) + "개 분해 확정 · 각인석 " + fmt(ore) + "개","primary",disabled);
+      } else buttons = cleanupButton("back","닫기") + cleanupButton("review","","primary");
+    }
+    footer.classList.toggle("bag-cleanup-controls",!!cleanup);
+    footer.innerHTML = '<p class="bag-cleanup-message" data-cleanup-message role="status" hidden></p>' +
+      '<span class="bag-cleanup-live" data-cleanup-live role="status" aria-live="polite"></span>' +
+      '<div class="bag-cleanup-buttons">' + buttons + '</div>';
+    if (cleanup && !cleanup.result) {
+      paintSelection(s);
+      const scroller = document.querySelector('[data-cleanup-view="select"]');
+      if (scroller) scroller.scrollTop = cleanup.scrollTop;
+    }
+    if (cleanupFocus) {
+      document.querySelector(cleanupFocus)?.focus({preventScroll:true});
+      cleanupFocus = "";
+    }
+  }
+
+  function closeCleanup() {
+    cleanup = null;
+    cleanupFocus = "";
+  }
+
+  function backCleanup() {
+    if (!cleanup || cleanup.sending) return;
+    if (cleanup.request) {
+      cleanup.request = null;
+      cleanupFocus = '[data-bag-cleanup="review"]';
+    } else {
+      closeCleanup();
+      cleanupFocus = '[data-bag-cleanup="start"]';
+    }
+    render();
+    if (!cleanup) el("screen").scrollTop = cleanupReturnScroll;
+  }
+
+  function cleanupAction(s,action,id) {
+    if (action === "start") {
+      cleanupReturnScroll = el("screen").scrollTop;
+      cleanup = {selected:new Set(),quotes:new Map(),scrollTop:0,message:"",inspect:false};
+      dismissToast();
+      cleanupFocus = '[data-bag-cleanup="recommend"]:not(:disabled), [data-bag-cleanup="inspect"]';
+      render();
+      return;
+    }
+    if (!cleanup || cleanup.sending) return;
+    if (action === "back") return backCleanup();
+    if (action === "inspect") {
+      cleanup.inspect = !cleanup.inspect;
+      cleanupFocus = '[data-bag-cleanup="inspect"]';
+      return render();
+    }
+    if (action === "review") {
+      const quote = Game.forgeItems.bulkQuote(s,[...cleanup.selected]);
+      if (!quote.ok) {
+        finishCleanup(s,quote);
+        return render();
+      }
+      cleanup.request = quote;
+      cleanupFocus = '[data-bag-cleanup="back"]';
+      return render();
+    }
+    if (action === "confirm" && cleanup.request) {
+      cleanup.sending = true;
+      for (const button of document.querySelectorAll("[data-bag-cleanup-footer] button")) button.disabled = true;
+      return act("bagGearSalvage",cleanup.request);
+    }
+    if (action === "recommend") {
+      cleanup.inspect = false;
+      for (const item of recommendation(s)) cleanup.selected.add(item.id);
+      cleanup.message = "";
+      if (document.querySelector('[data-bag-cleanup="inspect"][aria-pressed="true"]')) {
+        cleanupFocus = '[data-bag-cleanup="review"]';
+        return render();
+      }
+    } else if (action === "toggle") {
+      const item = cleanup.quotes.get(id);
+      if (!item || item.blocked) return;
+      if (!cleanup.selected.delete(id)) cleanup.selected.add(id);
+      cleanup.message = "";
+    }
+    paintSelection(s);
+  }
+
+  function finishCleanup(s,result) {
+    if (!cleanup) return;
+    cleanup.sending = false;
+    cleanup.request = null;
+    if (result.ok) {
+      cleanup.result = result;
+      cleanupFocus = "[data-cleanup-result]";
+    } else {
+      const available = new Set(Game.forgeItems.bulkList(s).filter(item => !item.blocked).map(item => item.id));
+      cleanup.selected = new Set([...cleanup.selected].filter(id => available.has(id)));
+      cleanup.message = result.message;
+      cleanupFocus = '[data-bag-cleanup="review"]:not(:disabled), [data-bag-cleanup="back"]';
+    }
+  }
+
+  const ownsCleanupRequest = request => !!cleanup?.sending && cleanup.request === request;
+  return {view,menu,cleanupDetail,beforeRender,afterRender,cleanupAction,closeCleanup,backCleanup,finishCleanup,ownsCleanupRequest,
+    get cleanupActive(){return !!cleanup;}, get cleanupReviewing(){return !!cleanup?.request;},
+    get cleanupSending(){return !!cleanup?.sending;}};
 })();

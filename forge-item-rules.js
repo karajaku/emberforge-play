@@ -1,7 +1,8 @@
 "use strict";
 
-function createForgeItems(blades, outfit, craft, price) {
+function createForgeItems(blades, outfit, craft, price, compareGear) {
   const economy = blades.economy;
+  const salvageOre = (type, item) => type === "outfit" ? outfit.salvageOre(item) : blades.salvageOre(item);
   function list(s) {
     const rack = blades.state(s), kit = outfit.state(s);
     const worn = new Map(Object.entries(kit.equipped).map(([slot, id]) => [id, slot]));
@@ -101,7 +102,7 @@ function createForgeItems(blades, outfit, craft, price) {
 
     const productionCost = standardCost(type, item);
     const value = economy.sale(item.level);
-    const ore = type === "outfit" ? outfit.salvageOre(item) : blades.salvageOre(item);
+    const ore = salvageOre(type, item);
     const base = enhancementQuote(type, item);
     const baseOdds = {success:base.success, hold:100-base.success-base.drop-base.destroy, drop:base.drop, destroy:base.destroy};
     const {cost, baseCost, success, drop, destroy, hold} = economy.guardedQuote(s, base);
@@ -160,6 +161,103 @@ function createForgeItems(blades, outfit, craft, price) {
     s.gold += q.value;
     return {ok:true, kind:"win", message:itemName + " 판매 · +" + q.value.toLocaleString("ko-KR") + " G"};
   }
-  return {list, quote, act, hasPermitTarget};
+
+  function hasInvestment(item) {
+    return item.level !== 0 || item.growthLevel !== undefined || item.promotionGrade ||
+      item.ascended || item.work || item.finalTrial || item.marks?.length || item.grind?.length ||
+      item.corrupted || item.sockets?.length || item.inherited || item.luckUsed || item.lungUsed ||
+      item.bossProofs || Object.values(item.proofs || {}).some(Boolean) ||
+      item.mods?.some(mod => mod.ascended);
+  }
+
+  function bulkEntries(s) {
+    const rack = blades.state(s);
+    const hero = s.mapHunt?.run?.hero;
+    const huntIds = new Set([s.hunt?.bladeId, s.hunt?.armorId, ...(s.hunt?.affixGearIds || []),
+      hero?.bladeId, hero?.armorId]);
+    return list(s).map(entry => {
+      const {id, item, type, wornSlot} = entry;
+      let blocked = "";
+      if (wornSlot) blocked = "착용 중인 장비";
+      else if (id === rack.deployed || id === rack.extraDeployed) blocked = "사냥터에 배치한 장비";
+      else if (huntIds.has(id)) blocked = "진행 중인 사냥의 장비";
+      else if (id === s.affixWallet?.pending?.id || item.soulChoice || item.work || item.finalTrial)
+        blocked = "작업 중인 장비";
+      else if (item.recordId || item.locked) blocked = "보호 장비";
+      else if (item.unique) blocked = "유니크 장비";
+      else if (hasInvestment(item)) blocked = "강화 또는 가공 이력이 있는 장비";
+      return {...entry, blocked, ore:salvageOre(type, item)};
+    });
+  }
+
+  function duplicateKey({type, kind, item}) {
+    if (blades.itemRarity(item).key !== "normal" || hasInvestment(item) ||
+        (type === "outfit" ? item.affixVersion !== 1 :
+          item.lootVersion !== 1 || ![undefined, 1].includes(item.affixVersion))) return null;
+    const effect = type === "outfit" ? [item.element, item.mode] : type === "blade" ? [item.weaponKind || "sword"] : [];
+    return JSON.stringify([type, kind, ...effect, item.base, item.grade, item.rank, item.lootVersion, item.affixVersion]);
+  }
+
+  function bulkList(s, selectedIds = []) {
+    const entries = bulkEntries(s);
+    const groups = new Map();
+    const recommended = new Set();
+    const selected = new Set(selectedIds);
+    for (const entry of entries) {
+      if (selected.has(entry.id)) continue;
+      const key = duplicateKey(entry);
+      if (key === null) continue;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(entry);
+    }
+    for (const group of groups.values()) {
+      const keep = group[0].kind === "ring" ? 2 : 1;
+      if (group.length <= keep) continue;
+      const free = group.filter(entry => !entry.blocked);
+      if (!free.length) continue;
+      const {item, type, kind} = free[0];
+      const slots = type === "outfit" ? outfit.slots.filter(slot => slot.kind === kind).map(slot => slot.key) : [kind];
+      if (slots.some(slot => {
+        const {current, delta, rows} = compareGear(s, item, type, slot);
+        return !current || delta > 0 || rows.some(row => row.format === "interval" ? row.delta < 0 : row.delta > 0);
+      })) continue;
+      const reserve = Math.max(0, keep - (group.length - free.length));
+      free.sort((a,b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
+      for (const entry of free.slice(reserve)) recommended.add(entry.id);
+    }
+    return entries.map(({id, blocked, ore}) => ({id, blocked, ore, recommended:recommended.has(id)}));
+  }
+
+  function bulkQuote(s, ids) {
+    const changed = {ok:false, message:"장비가 바뀌었습니다. 분해할 장비를 다시 확인하세요."};
+    if (!Array.isArray(ids) || !ids.length) return {ok:false, message:"분해할 장비를 선택하세요."};
+    const entries = bulkEntries(s);
+    if (ids.length > entries.length || new Set(ids).size !== ids.length) return changed;
+    const byId = new Map(entries.map(entry => [entry.id, entry]));
+    const selection = Array.from(ids, id => byId.get(id));
+    if (selection.some(entry => !entry || entry.blocked)) return changed;
+    const ore = selection.reduce((sum, entry) => sum + entry.ore, 0);
+    if (!Number.isSafeInteger(blades.state(s).ore + ore))
+      return {ok:false, message:"각인석 보유 한도에 도달했습니다."};
+    const token = JSON.stringify(selection.map(({item, ore}) => [item, ore]));
+    return {ok:true, ids:[...ids], ore, token};
+  }
+
+  function bulkSalvage(s, request) {
+    const q = bulkQuote(s, request?.ids);
+    if (!q.ok) return q;
+    if (q.token !== request.token)
+      return {ok:false, message:"장비가 바뀌었습니다. 분해할 장비를 다시 확인하세요."};
+    const ids = new Set(q.ids);
+    const rack = blades.state(s), kit = outfit.state(s);
+    const remaining = items => items.filter(item => !ids.has(item.id));
+    rack.items = remaining(rack.items);
+    rack.armors = remaining(rack.armors);
+    kit.items = remaining(kit.items);
+    rack.ore += q.ore;
+    return {ok:true, kind:"win", ore:q.ore, count:ids.size,
+      message:ids.size.toLocaleString("ko-KR") + "개 분해 · 각인석 +" + q.ore.toLocaleString("ko-KR")};
+  }
+  return {list, quote, act, hasPermitTarget, bulkList, bulkQuote, bulkSalvage};
 }
 if (typeof module !== "undefined") module.exports = createForgeItems;
