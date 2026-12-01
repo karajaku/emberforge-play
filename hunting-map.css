@@ -1,6 +1,6 @@
-/* The clearing is continuous from the map stone to the pack and its last reward. */
+/* The expedition landscape is mounted outside the repeatedly rendered combat scene. */
 body.ui-game:has(.hunt-map)::before {
-  background:#182d27;
+  background:#132722;
 }
 .hm-depth {
   display:none;
@@ -12,34 +12,46 @@ body.ui-game:has(.hunt-map)::before {
   image-rendering:pixelated;
 }
 body.ui-game:has(.hunt-map) .hm-depth {display:block}
-.hm-depth-back,.hm-depth-near {
+.hm-depth-far,.hm-depth-ground,.hm-depth-props {
   position:absolute;
   inset:0;
 }
-.hm-depth-back {
-  /* The lower bleed covers the window during the short entry movement. */
-  bottom:-4px;
-  background:linear-gradient(180deg,#091d1d44,transparent 35%,#07130e45),url("assets/hunt/moss.webp") center/cover;
+.hm-depth-far,.hm-depth-ground {
+  /* Allow the landscape to travel beyond the viewport without exposing its edges. */
+  inset:-18px;
+  background:no-repeat center/100% 100%;
+  transform:translate3d(var(--depth-x,0px),var(--depth-y,0px),0) scale(var(--depth-scale,1));
+  transform-origin:50% 43%;
 }
-.hm-depth-near::before,.hm-depth-near::after {
-  content:"";
+.hm-depth-far {
+  background-color:#132722;
+  background-image:url("assets/hunt/moss-march-far.webp");
+}
+.hm-depth-ground {
+  background-image:url("assets/hunt/moss-march-ground.webp");
+}
+.hm-depth-props {isolation:isolate}
+.hm-depth-prop {
   position:absolute;
-  bottom:calc(128px + env(safe-area-inset-bottom));
-  width:clamp(126px,35vw,160px);
-  background:no-repeat center/contain;
-  mask-image:linear-gradient(#000 76%,transparent);
+  top:0;
+  left:0;
+  display:block;
+  width:var(--prop-width);
+  height:auto;
+  max-width:none;
+  z-index:var(--prop-order,0);
+  opacity:var(--prop-opacity,0);
+  transform:translate3d(var(--prop-left,0px),var(--prop-top,0px),0)
+    translate(-50%,-100%) scale(var(--prop-scale,1));
+  transform-origin:50% 100%;
 }
-.hm-depth-near::before {
-  left:clamp(-65px,-14vw,-44px);
-  aspect-ratio:218/157;
-  background-image:url("assets/hunt/moss-near-rock.png");
-  filter:brightness(.75) saturate(.86);
-}
-.hm-depth-near::after {
-  right:-3px;
-  aspect-ratio:237/162;
-  background-image:url("assets/hunt/moss-near-fern.png");
-  filter:brightness(.76) saturate(.86);
+.hm-depth-prop[data-hunt-prop=trunk] {--prop-width:min(34%,270px)}
+.hm-depth-prop[data-hunt-prop=fern] {--prop-width:min(26%,200px)}
+.hm-depth-prop[data-hunt-prop=ruin] {--prop-width:min(21%,172px)}
+.hm-depth-prop[data-hunt-prop=stone] {--prop-width:min(17%,140px)}
+
+@media (min-aspect-ratio: 4/5) {
+  .hm-depth-far,.hm-depth-ground {background-size:cover}
 }
 body:has(.hunt-map) #pageNav {display:none}
 .hunt-map {position:relative;isolation:isolate;flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;color:#fff0ca;text-shadow:0 2px 2px #152319,1px 0 2px #152319,-1px 0 2px #152319;font-weight:700;text-align:center;}

@@ -24,12 +24,13 @@
     <link rel="stylesheet" href="affix.css?v=3.1.2" />
     <link rel="stylesheet" href="equipment-tooltip.css?v=3.3.0" />
     <link rel="stylesheet" href="item-display.css?v=3.8.0" />
-    <link rel="stylesheet" href="hunting-map.css?v=3.9.2" />
+    <link rel="stylesheet" href="hunting-map.css?v=3.10.0" />
   </head>
   <body class="ui-game">
     <div class="hm-depth" aria-hidden="true">
-      <div class="hm-depth-back"></div>
-      <div class="hm-depth-near"></div>
+      <div class="hm-depth-far" data-hunt-distance="far"></div>
+      <div class="hm-depth-ground" data-hunt-distance="ground"></div>
+      <div class="hm-depth-props" data-hunt-props></div>
     </div>
     <header>
       <div class="headwrap">
@@ -147,7 +148,8 @@
     <script src="hunt-loot-view.js?v=3.7.1"></script>
     <script src="hunt-watch.js?v=3.8.1"></script>
     <script src="update-notice.js?v=2.4.1"></script>
-    <script src="hunting-map-view.js?v=3.9.2"></script>
-    <script src="ui.js?v=3.9.2"></script>
+    <script src="hunt-depth.js?v=3.10.0"></script>
+    <script src="hunting-map-view.js?v=3.10.0"></script>
+    <script src="ui.js?v=3.10.0"></script>
   </body>
 </html>

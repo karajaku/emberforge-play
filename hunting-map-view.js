@@ -2,7 +2,7 @@
 const HuntingMapView = (() => {
   let tier = 0, legacy = false, panel = '', playing = false, liveId = '', busy = false, stamp = 0, generation = 0;
   let selectedResultId = '';
-  let startPending = false, depthEntry = null;
+  let startPending = false;
   let discoveryBusy = false;
   let openingDiscovery = null;
   let discoveryClock = null, discoveryAnnouncement = null, discoveryTitleFocused = false;
@@ -969,32 +969,8 @@ const HuntingMapView = (() => {
     }
     if(boundary.length)signalTimer=setTimeout(paintHits,Math.max(1,Math.ceil(Math.min(...boundary))));
   }
-  function stopDepthEntry() {
-    if (!depthEntry) return;
-    const { scenery, animations } = depthEntry;
-    depthEntry = null;
-    scenery.removeAttribute('data-entering');
-    for (const animation of animations) animation.cancel();
-  }
-  function enterDepth() {
-    if (!motionEnabled()) return;
-    const scenery = document.querySelector('.hm-depth');
-    if (!scenery) return;
-    const back = scenery.querySelector('.hm-depth-back');
-    const near = scenery.querySelector('.hm-depth-near');
-    const timing = { duration: 360, easing: 'cubic-bezier(.2,.7,.3,1)' };
-    const animations = [
-      back.animate({ transform: ['translateY(-4px)', 'none'] }, timing),
-      near.animate({ transform: ['translateY(-15px) scaleX(.955)', 'none'] }, timing),
-    ];
-    const entry = { scenery, animations };
-    depthEntry = entry;
-    scenery.setAttribute('data-entering', '');
-    const finish = () => { if (depthEntry === entry) stopDepthEntry(); };
-    Promise.all(animations.map(animation => animation.finished)).then(finish, finish);
-  }
   function pause(keepHits=false) {
-    stopDepthEntry();
+    HuntDepth.finish();
     playing=false;liveId='';generation++;
     stopDiscoveryClock(true);
     if(!keepHits)clearHits();
@@ -1211,6 +1187,8 @@ const HuntingMapView = (() => {
     const event=r?.event;
     const find=event&&Game.mapRules.discovery(r);
     const active=r && playing && liveId===r.id;
+    const pathRun = r || m.last;
+    const walk = active && !event && !r.enemies.some(enemy => enemy.grade === 'boss');
     const supply=!find&&event==='food'?Math.min(r.maxHp-r.hp,Math.round(r.maxHp*.18*(Game.mapRules.preview(n).effects.some(e=>e.key==='wither')?.82:1))):0;
     const scene=r ? find?discoveryScene(find,r,active):event?'<div class="hm-stage"><img alt="" src="assets/hunt/exploration-'+(event==='food'?'supply':'chest-closed')+'.png"><h3>'+(event==='food'?'보급 발견':'상자 발견')+'</h3><p>'+(event==='food'?'체력 +'+supply+(Game.mapFoodAvailable(s)?' · 식량 +1':''):fmt(Math.max(1,Math.round(Game.bladePrizeGold(n)*.25)))+' G')+'</p></div>':combat(s,r)
       : m.last?receipt(m.last,m):'<div class="hm-stage"><img alt="" src="assets/hunt/boss-elder.webp"><h3>이끼숲 초입</h3><p>중간보스 둘 · 최종보스 하나</p></div>';
@@ -1220,7 +1198,7 @@ const HuntingMapView = (() => {
     const player=r||(receiptPlayer?.id===m.last?.id?receiptPlayer:null);
     const entry=n===1||n<=m.highest?'지도 없이':'지도 1장';
     const canRetry=!r&&Game.blades.state(s).cleared>=60;
-    return '<section class="hunt-map" data-playing="'+!!(active&&!find)+'"'+(find?' data-discovery-mode':'')+'><header class="hm-heading"><h2>'+n+'단계 · 땅의 이끼숲</h2><small>'+(r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+'</small></header>'+
+    return '<section class="hunt-map" data-playing="'+!!(active&&!find)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+(find?' data-discovery-mode':'')+'><header class="hm-heading"><h2>'+n+'단계 · 땅의 이끼숲</h2><small>'+(r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+'</small></header>'+
       '<div class="hm-tools" data-boss-retry="'+canRetry+'">'+btn(r?'effects':'select',r?'지도 효과':'지도 선택')+(r?btn('retreat','지도 포기'):canRetry?btn('legacy','우두머리 재도전'):'')+'</div>'+
       '<div class="hm-scene">'+scene+'</div><div class="hm-status-line"><div class="hm-incoming" data-map-signals="player"></div>'+(player?'<div class="hm-player">내 체력 '+Math.ceil(player.hp)+' / '+Math.ceil(player.maxHp)+meter(player.hp,player.maxHp)+'<small>'+(r?html(({heavy:'일격',counter:'반격',wound:'파열'})[r.hero.skill]||'공격')+' · '+Math.max(0,Math.ceil(((r.skillReady[r.hero.skill==='counter'?'counter':'heavyStrike']||r.nextPlayerAt)-r.elapsed)/1000))+'초 뒤':'전리품 획득')+'</small></div>':'')+
       pickupSlot()+'</div><footer class="hm-footer">'+(!r?'<small>'+entry+' · 식량 1 · 효과 '+Game.mapRules.preview(n).effects.length+'개</small>':'')+
@@ -1232,7 +1210,8 @@ const HuntingMapView = (() => {
   function afterRender() {
     updateFieldBag();
     const scene=document.querySelector('.hunt-map');
-    if (scene?.dataset.playing !== 'true' || !motionEnabled()) stopDepthEntry();
+    HuntDepth.sync(scene?.dataset.pathRun ?? null, Number(scene?.dataset.pathKills ?? 0),
+      scene?.dataset.pathWalk === 'true' && !modal && !panel && !document.hidden, frames.length > 0);
     if(discoveryTitleFocused)scene?.querySelector('#hm-discovery-title[tabindex]')?.focus({preventScroll:true});
     if(scene?.hasAttribute('data-discovery-mode') && !discoveryAnnouncement){
       discoveryAnnouncement=document.createElement('div');
@@ -1355,7 +1334,6 @@ const HuntingMapView = (() => {
           if (started && state.hunting.lastStart?.request === serial && allowed()) {
             play(started.id);
             render();
-            if (!started.event) enterDepth();
           }
         } finally {
           startPending = false;
