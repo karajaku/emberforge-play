@@ -218,6 +218,69 @@ const EmberScene = (() => {
         : "")
     );
   }
+  const attackCard = ["첫 타격부터", "공격력이 올라 첫 타격부터 더 강해집니다.", "짧은 사냥에서도 효과를 볼 수 있습니다."];
+  const defenseCard = ["적에게 맞을 때", "방어력이 올라 적에게 맞았을 때 피해가 줄어듭니다."];
+  const healthCard = ["장비 착용 시", "장비를 착용하면 최대 체력이 늘어납니다."];
+  const cardEffects = {
+    PN01: attackCard,
+    PN02: attackCard,
+    PN03: defenseCard,
+    PN04: defenseCard,
+    PN05: healthCard,
+    PN06: healthCard,
+    PN07: ["공격이 적중할 때", "공격이 적중하면 물리 피해를 더합니다."],
+    PN08: ["공격이 적중할 때", "공격이 적중하면 화염 피해를 더합니다."],
+    PN09: ["공격이 적중할 때", "공격이 적중하면 냉기 피해를 더합니다."],
+    PN10: ["공격이 적중할 때", "공격이 적중하면 번개 피해를 더합니다."],
+    PN11: ["일반 공격에만", "내 일반 공격의 직접 피해가 늘어납니다."],
+    PN12: ["내 기술의 직접 피해", "강공·반격·파열의 직접 피해가 늘어납니다."],
+    PN13: ["강공 기술을 쓸 때", "강공 기술의 직접 피해가 늘어납니다."],
+    PN14: ["반격 기술을 쓸 때", "반격 기술의 직접 피해가 늘어납니다."],
+    PN15: ["직접 타격의 물리 성분", "직접 타격에서 물리로 남은 비율의 피해가 늘어납니다."],
+    PN16: ["직접 타격의 전환 피해", "직접 타격에서 원소로 전환한 피해가 늘어납니다."],
+    PN17: ["적의 일반 공격에만", "적의 일반 공격으로 받는 피해가 줄어듭니다."],
+    PN18: ["적 기술에 맞을 때", "적 기술로 받는 피해가 줄어듭니다."],
+    PN19: ["상처 검술 · 출혈만", "상처 검술로 쌓은 상처의 출혈 피해만 늘어납니다.", "적이 오래 버티면 출혈 피해를 줄 기회가 늘어납니다."],
+    SN01: ["내 공격 간격", "다음 공격까지 걸리는 시간이 줄어듭니다."],
+    SN02: ["일반 공격이 적중할 때", "일반 공격의 보통 적중이 치명타로 바뀔 확률이 높아집니다."],
+    SN03: ["치명타가 나올 때", "치명타가 나면 직접 피해가 더 커집니다."],
+    SN04: ["적의 화염 기술", "적의 화염 기술로 받는 피해가 줄어듭니다."],
+    SN05: ["적의 냉기 기술", "적의 냉기 기술로 받는 피해가 줄어듭니다."],
+    SN06: ["적의 번개 기술", "적의 번개 기술로 받는 피해가 줄어듭니다."],
+    SN07: ["적의 원소 기술", "적의 화염·냉기·번개 기술로 받는 피해가 줄어듭니다."],
+    SN08: ["적에게 맞을 때", "적에게 받는 피해가 줄어듭니다."],
+    SN09: ["기존 숲 전투에서만", "기존 숲 전투에서만 시간에 따라 체력을 회복합니다."],
+    SN10: ["적중해 피해를 줄 때", "공격이 적중하고 직접 피해를 주면 체력을 회복합니다."],
+    SN11: ["적중해 피해를 줄 때", "적중으로 준 직접 피해의 일부만큼 체력을 회복합니다."],
+    SN12: ["적을 처치할 때", "적을 쓰러뜨리면 최대 체력의 일부를 회복합니다."],
+    SN13: ["내 화염 피해", "적의 화염 저항을 낮춰 화염 피해를 높입니다."],
+    SN14: ["내 냉기 피해", "적의 냉기 저항을 낮춰 냉기 피해를 높입니다."],
+    SN15: ["내 번개 피해", "적의 번개 저항을 낮춰 번개 피해를 높입니다."],
+    PN101: ["조우 첫 직접 피해", "적을 만난 뒤 처음 주는 직접 피해가 늘어납니다."],
+    SN101: ["조우 첫 직접 타격", "새 적에게 가한 첫 직접 타격이 보통 적중이면 치명타로 바뀔 확률이 높아집니다."],
+    PN102: ["내 체력 50% 이하", "내 체력이 절반 이하일 때 받는 피해가 줄어듭니다."],
+    SN102: ["적 기술을 막을 때", "적 기술을 막으면 최대 체력의 일부를 회복합니다."],
+    PN103: ["조우 첫 기술", "적을 만난 뒤 처음 쓰는 기술의 직접 피해가 늘어납니다."],
+    SN103: ["적 체력 50% 이상", "적 체력이 절반 이상일 때 치명타 피해가 늘어납니다."],
+    PN104: ["강공과 반격 기술", "강공과 반격의 직접 피해가 늘어납니다."],
+    SN104: ["반격 후 첫 피해", "반격 기술을 쓴 뒤 처음 받는 피해가 줄어듭니다."],
+    PN105: ["내 체력 50% 이하", "내 체력이 절반 이하일 때 받는 회복량이 늘어납니다."],
+    SN105: ["내 체력 50% 이하", "내 체력이 절반 이하일 때 공격 간격이 줄어듭니다."],
+    PN106: ["상처 난 적 · 일반 공격", "상처가 쌓인 적에게 주는 일반 공격 피해가 늘어납니다."],
+    SN106: ["상처 검술 · 일반 치명타", "상처 검술의 일반 공격이 치명타일 때 일정 확률로 상처를 하나 더 쌓습니다."],
+    PN107: ["내 원소 전환·추가 피해", "전환으로 생긴 원소 피해와 고정 원소 추가 피해가 늘어납니다."],
+    SN107: ["원소 피해가 적중할 때", "적중으로 준 원소 직접 피해의 일부만큼 체력을 회복합니다."],
+    PN108: ["적 체력 30% 이하", "적 체력이 30% 이하일 때 직접 피해가 늘어납니다."],
+    SN108: ["내 화염·냉기·번개 피해", "적의 화염·냉기·번개 저항을 낮춥니다."],
+    PN109: ["내 체력 50% 이하", "내 체력이 절반 이하일 때 적 기술로 받는 피해가 줄어듭니다."],
+    SN109: ["내 체력 50% 이하 · 처치", "내 체력이 절반 이하일 때 적을 쓰러뜨리면 최대 체력의 일부를 회복합니다."],
+  };
+  function cardDetail(mod) {
+    const [, effect, context] = cardEffects[mod.key] || [];
+    return '<span class="ember-card-effect">' +
+      escapeHtml(effect || AffixView.optionDef(mod).description || "이 옵션을 장비에 새깁니다.") + '</span>' +
+      (context ? '<small class="ember-card-context">' + escapeHtml(context) + '</small>' : '');
+  }
   function displayCards(s, offer) {
     const item = Game.affixList(s).find(entry => entry.id === offer.id)?.item;
     selectedId = offer.id;
@@ -230,12 +293,21 @@ const EmberScene = (() => {
     }
     const chosen = offer.cards[cardIndex];
     const removed = item?.mods?.[offer.removedIndex];
+    const itemMeta = item ? ItemDisplay.meta(item) : "";
+    const itemNotes = removed
+      ? '<span class="ember-card-replacement">' + itemMeta + '<span>교체할 옵션 · ' +
+        escapeHtml(AffixView.summary(removed,item)) + '</span></span>'
+      : '<span>' + (itemMeta ? itemMeta + ' · ' : '') + '불씨 1개 사용 · 옵션 한 줄 추가</span>';
     const request = { operationId: offer.operationId, revision: s.affixWallet.revision, index: cardIndex };
     const cards = offer.cards.map(({mod, used}, index) => {
       const side = Game.affixes.sideOf(mod) === "P" ? "접두" : "접미";
-      return button('data-ember-card="' + index + '" aria-pressed="' + (index === cardIndex) + '"',
+      const scope = cardEffects[mod.key]?.[0];
+      const selected = index === cardIndex;
+      return button('data-ember-card="' + index + '" aria-pressed="' + selected + '"' +
+        (selected ? ' aria-describedby="emberCardDetail"' : ''),
         '<small>' + side + ' · T' + mod.tier + (used ? ' · 리롤 완료' : '') + '</small><b>' +
-        escapeHtml(AffixView.modName(mod)) + '</b><strong>+' + escapeHtml(AffixView.value(mod,item)) + '</strong>',
+        escapeHtml(AffixView.modName(mod)) + '</b><strong>+' + escapeHtml(AffixView.value(mod,item)) + '</strong>' +
+        (scope ? '<small class="ember-card-scope">' + escapeHtml(scope) + '</small>' : ''),
         "ember-option-card");
     }).join("");
     host.dataset.emberCards = "on";
@@ -246,13 +318,10 @@ const EmberScene = (() => {
       EmberView.art(offer.n,24) + escapeHtml(Game.affixes.currency[offer.n-1]) + '</span><b>' +
       (offer.cards.length === 4 ? "보너스 카드 등장" : "새길 카드 선택") +
       '</b></header><div class="ember-scene-name"><strong>' + (item ? ItemDisplay.name(item) : "") +
-      '</strong><span>' + (item ? ItemDisplay.meta(item) + " · " : "") + (removed ? "교체할 옵션 · " + escapeHtml(AffixView.summary(removed,item)) : "불씨 1개 사용 · 옵션 한 줄 추가") +
-      '</span></div><div class="ember-scene-centre"><div class="ember-scene-gear">' +
+      '</strong>' + itemNotes + '</div><div class="ember-scene-centre"><div class="ember-scene-gear">' +
       (item ? equipment(item,true) : "") + '</div></div><div class="ember-option-grid">' + cards +
-      '</div><div class="ember-scene-info" role="status">' +
-      (chosen ? escapeHtml(AffixView.modName(chosen.mod)) + ' +' + escapeHtml(AffixView.value(chosen.mod,item)) +
-        '<small>' + escapeHtml(AffixView.optionDef(chosen.mod).description || "이 옵션을 장비에 새깁니다.") + '</small>'
-        : '새길 옵션 한 장을 고르세요') +
+      '</div><div class="ember-scene-info" id="emberCardDetail" role="status">' +
+      (chosen ? cardDetail(chosen.mod) : '새길 옵션 한 장을 고르세요') +
       '</div><footer class="ember-scene-footer">' +
       action("affixReroll",request,icon("refresh-cw") + '<b>' + (chosen?.used ? "리롤 완료" : "다시 뽑기") +
         '</b><small>' + (chosen?.used ? "남은 횟수 0" : "이 카드만 · 1회") + '</small>',!chosen || chosen.used) +
