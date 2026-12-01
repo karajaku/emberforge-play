@@ -22,8 +22,9 @@ const HuntingMap = (() => {
   const order = [1,0,2,4,3,5,7,6,8];
   const byThreat = (a,b) => order.indexOf(a.cell)-order.indexOf(b.cell);
   const fixedFormationVersion = 7;
+  const earlyDamageVersion = 8;
   const approachMs = 820;
-  const hasFixedFormation = run => !!run && (run.version === fixedFormationVersion || run.heldFormation !== undefined);
+  const hasFixedFormation = run => !!run && (run.version >= fixedFormationVersion || run.heldFormation !== undefined);
   const nearestRow = run => hasFixedFormation(run) ? row(run.enemies.find(e => e?.hp > 0)?.cell) : 0;
   function formation(run) {
     if(!run.enemies.length) return {targetId:null,centerCell:null,cells:[],targets:[]};
@@ -172,6 +173,8 @@ const HuntingMap = (() => {
   // Map v3 brings the front line into contact earlier and more often.
   // Pin the pace and strike strength at entry for the entire expedition.
   const enemyBeat = run => run.version >= 3 ? 0.88 : 1;
+  // Bigger early hits with fewer repeat swings. First wind-up is unchanged.
+  const earlyDamageWeight = run => run.version < earlyDamageVersion ? 0 : Math.max(0,(9-run.tier)/8);
   function monster(run,sequence,bossIndex=-1,gradeOverride) {
     const boss=bossIndex>=0, id=boss ? 61+bossIndex : sequence;
     const roll=salt=>randomAt(run.seed,id,salt);
@@ -183,7 +186,8 @@ const HuntingMap = (() => {
     const maxHp=Math.max(1,Math.round(base*depth(run.tier)*factor*(run.pressure?.hp ?? 1)*(has(run,"vitality")?1.08:1)*
       (g&&has(run,"elite")?1.12:1)*(boss&&has(run,"champion")?1.12:1)));
     const strikePower = run.version >= 3 ? 0.88 : 1;
-    const attack=strikePower*(boss?2.45:1.15)*depth(run.tier)*(1+g*.08)*(run.pressure?.attack ?? 1)*(has(run,"might")?1.12:1);
+    const earlyStrikeScale=1+(boss ? .10 : 1.5)*earlyDamageWeight(run);
+    const attack=strikePower*(boss?2.45:1.15)*depth(run.tier)*(1+g*.08)*(run.pressure?.attack ?? 1)*(has(run,"might")?1.12:1)*earlyStrikeScale;
     return {id,kind,grade,level:run.tier,element:kind==="moth"?"바람":"땅",name:boss?bosses[bossIndex][1]:def.name,
       hp:maxHp,maxHp,attack,front:false,readyAt:run.elapsed+300+Math.floor(roll(3)*650),
       nextAttack:null,lastAttackAt:null,attacks:0,skill:def.skill,skillIn:def.first+1,
@@ -262,7 +266,10 @@ const HuntingMap = (() => {
     return {distance:segment*20+(before+near)*spacing, spacing, row:near};
   }
   function attackInterval(run,e) {
-    return Math.round(enemyBeat(run)*(e.grade==="boss"?4200:6400)*(has(run,"fury")?.92:1));
+    const boss=e.grade==="boss";
+    const interval=Math.round(enemyBeat(run)*(boss?4200:6400)*(has(run,"fury")?.92:1));
+    const repeatScale=boss ? 1 : 1+1.4*earlyDamageWeight(run);
+    return Math.round(interval*repeatScale);
   }
   // Same generator and recurring threat as combat; no separate reward stat table.
   const goldProfile = (run,e) => ({id:e.id,grade:e.grade,maxHp:e.maxHp,attack:e.attack,interval:attackInterval(run,e)});
@@ -270,6 +277,7 @@ const HuntingMap = (() => {
     return Array.from({length:63},(_,i)=>goldProfile(run,i<60?monster(run,i+1):monster(run,0,i-60)));
   }
   function goldReferenceProfiles() {
+    // Preserve the existing gold unit when new maps change their actual threat.
     const run={version:fixedFormationVersion,tier:1,seed:0,elapsed:0,pressure:balance.mapPressure(1)};
     return {regular:grades.slice(0,4).map(g=>goldProfile(run,monster(run,1,-1,g))),
       bosses:[0,1,2].map(i=>goldProfile(run,monster(run,0,i)))};
@@ -305,7 +313,7 @@ const HuntingMap = (() => {
   const firstAttackAt = (run,e) => e.readyAt+Math.round(enemyBeat(run)*(1850+randomAt(run.seed,e.id,9)*950)*(has(run,"ambush")?.75:1));
   const currentVersion = 4;
   function create(tier,snapshot,seed,id,version=currentVersion) {
-    if (!int(version,1,fixedFormationVersion)||!validTier(tier)||!int(seed,0,uintMax)||!id||typeof id!=="string"||!obj(snapshot?.bladeCombat)||
+    if (!int(version,1,earlyDamageVersion)||!validTier(tier)||!int(seed,0,uintMax)||!id||typeof id!=="string"||!obj(snapshot?.bladeCombat)||
         !int(snapshot.hp,1)||!int(snapshot.intervalMs,100)) throw TypeError("Invalid map input");
     const hero=JSON.parse(JSON.stringify(snapshot));
     const maxHp=Math.max(1,Math.round(hero.hp*(count(tier)>=4?.94:1)));
@@ -471,7 +479,7 @@ const HuntingMap = (() => {
     return true;
   }
   function validRun(r) {
-    if (!obj(r)||!int(r.version,1,fixedFormationVersion)||typeof r.id!=="string"||!r.id||r.id.length>200||!validTier(r.tier)||
+    if (!obj(r)||!int(r.version,1,earlyDamageVersion)||typeof r.id!=="string"||!r.id||r.id.length>200||!validTier(r.tier)||
         !int(r.seed,0,uintMax)||!int(r.rng,0,uintMax)||!int(r.elapsed,0,1e13)||
         !["combat","event","won","lost"].includes(r.phase)||!obj(r.hero?.bladeCombat)||!int(r.hero.intervalMs,100,60000)||
         !int(r.hero.hp,1)||!int(r.maxHp,1)||!int(r.hp,0,r.maxHp)||!int(r.kills,0,60)||!int(r.bossWins,0,3)||
@@ -507,7 +515,7 @@ const HuntingMap = (() => {
     }else if(r.event!==null)return false;
     if (!validDiscovery(r)) return false;
     const recordedIds = r.version>=2;
-    const fixed = hasFixedFormation(r), nativeFixed = r.version===fixedFormationVersion;
+    const fixed = hasFixedFormation(r), nativeFixed = r.version>=fixedFormationVersion;
     const formationRun = recordedIds || fixed;
     const held = r.heldFormation;
     if (held !== undefined) {
@@ -578,7 +586,7 @@ const HuntingMap = (() => {
       }
     return r.loot.length===cursor;
   }
-  return {currentVersion,discoveryVersion,discoveryRewardVersion,fixedFormationVersion,hasFixedFormation,holdFormation,approach,create,preview,step,choose,validRun,rollGear,formation,weaponArea,
+  return {currentVersion,discoveryVersion,discoveryRewardVersion,fixedFormationVersion,earlyDamageVersion,hasFixedFormation,holdFormation,approach,create,preview,step,choose,validRun,rollGear,formation,weaponArea,
     discovery,discoveryTable,discoveryRewardTable,discoveryTiers,discoveryTiersAt,rewardProfiles,goldReferenceProfiles};
 })();
 if(typeof module!=="undefined")module.exports=HuntingMap;

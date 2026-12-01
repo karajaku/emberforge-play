@@ -125,6 +125,7 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.mapHunt?.version === game.mapRules.earlyDamageVersion) return 33;
     if (state?.lootDelivery?.version === 2) return 32;
     if (state?.mapHunt?.run?.heldFormation) return 31;
     if (state?.mapHunt?.version === game.mapRules.fixedFormationVersion) return 30;
@@ -336,10 +337,11 @@ const SaveStore = (() => {
   function validateMapHunt(data) {
     const m = data.mapHunt;
     const count = n => Number.isSafeInteger(n) && n >= 0;
-    if (m?.version > game.mapRules.fixedFormationVersion || m?.run?.version > game.mapRules.fixedFormationVersion) throw fault("future");
+    if (m?.version > game.mapRules.earlyDamageVersion || m?.run?.version > game.mapRules.earlyDamageVersion) throw fault("future");
     if (!object(m) || !Number.isInteger(m.version) || m.version < 1 || !count(m.highest) || !count(m.tickets) ||
         (m.version >= 2 && !data.instantHuntLoot) ||
         (m.version >= 4 && !data.lootDelivery) ||
+        (m.version >= game.mapRules.earlyDamageVersion && data.lootDelivery?.version !== 2) ||
         (!m.highest && m.tickets) || !object(m.best) || !data.hunting || !data.monsterHunt)
       throw fault("corrupt");
     for (const [tier, ms] of Object.entries(m.best)) {
@@ -364,6 +366,7 @@ const SaveStore = (() => {
           throw fault("corrupt");
       }
       if((data.lootDelivery || r.delivery !== undefined) && (!data.lootDelivery || !delivery.valid(r) ||
+          (r.version >= game.mapRules.earlyDamageVersion && r.delivery?.version !== 2) ||
           (r.delivery?.version === 2 && data.lootDelivery.version !== 2)))throw fault("corrupt");
       if (!count((r.delivery?.paid ?? 0)+(r.supplyGold ?? 0)+(r.chestGold ?? 0))) throw fault("corrupt");
       if(r.foodPaid!==undefined && (typeof r.foodPaid!=="boolean" || r.supplies!==1))throw fault("corrupt");

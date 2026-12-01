@@ -1387,7 +1387,7 @@ const HuntingMapView = (() => {
           if (prefs.sound) GameSound.unlock();
           GameMusic.unlock();
           const serial = state.hunting.serial + 1;
-          await act('mapStart',{tier:selection(m),serial,finds:2,itemLevelRules:1,fixedFormation:1,goldRules:1});
+          await act('mapStart',{tier:selection(m),serial,finds:2,itemLevelRules:1,fixedFormation:1,goldRules:1,earlyDamageRules:1});
           const started = Game.mapStatus(state).run;
           if (started && state.hunting.lastStart?.request === serial && allowed()) {
             play(started.id);

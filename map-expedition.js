@@ -28,7 +28,10 @@ const MapExpedition = (() => {
     if (arg.itemLevelRules !== undefined && arg.itemLevelRules !== 1) return fail("장비 획득 규칙을 확인하세요.");
     if (arg.fixedFormation !== undefined && (arg.fixedFormation !== 1 || arg.finds !== 2)) return fail("몬스터 대형 규칙을 확인하세요.");
     if(arg.goldRules!==undefined && arg.goldRules!==1)return fail("골드 지급 규칙을 확인하세요.");
-    const version = arg.fixedFormation === 1 ? deps.rules.fixedFormationVersion : arg.finds === 2 ? deps.rules.discoveryRewardVersion :
+    if (arg.earlyDamageRules !== undefined && (arg.earlyDamageRules !== 1 || arg.fixedFormation !== 1 || arg.goldRules !== 1))
+      return fail("초반 전투 규칙을 확인하세요.");
+    const version = arg.earlyDamageRules === 1 ? deps.rules.earlyDamageVersion : arg.fixedFormation === 1 ? deps.rules.fixedFormationVersion :
+      arg.finds === 2 ? deps.rules.discoveryRewardVersion :
       arg.finds === 1 ? deps.rules.discoveryVersion : deps.rules.currentVersion;
     const run = deps.rules.create(tier, deps.snapshot(s), Math.floor(random()*4294967296) >>> 0, id, version);
     let rewardLedger;
