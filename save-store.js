@@ -125,6 +125,7 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.lootDelivery?.version === 2) return 32;
     if (state?.mapHunt?.run?.heldFormation) return 31;
     if (state?.mapHunt?.version === game.mapRules.fixedFormationVersion) return 30;
     if (state?.mapHunt?.version === game.mapRules.discoveryRewardVersion) return 29;
@@ -348,6 +349,7 @@ const SaveStore = (() => {
     }
     if (m.run !== null) {
       const r = m.run, entry = data.hunting.lastStart;
+      if (r?.delivery?.version > 2 || r?.delivery?.policyVersion > 1) throw fault("future");
       if (!game.mapRules.validRun(r) || r.version !== m.version || !["combat","event"].includes(r.phase) || data.hunt ||
           (r.itemLevelRules !== undefined && (r.itemLevelRules !== 1 || data.itemLevelVersion !== 1)) ||
           entry?.id !== r.id || entry.rank !== r.tier || r.tier > m.highest + 1)
@@ -361,7 +363,8 @@ const SaveStore = (() => {
               Number.isSafeInteger(item.count) && item.count > 0 && (item.type === "ore" || item.count === 1)))
           throw fault("corrupt");
       }
-      if((data.lootDelivery || r.delivery !== undefined) && (!data.lootDelivery || !delivery.valid(r)))throw fault("corrupt");
+      if((data.lootDelivery || r.delivery !== undefined) && (!data.lootDelivery || !delivery.valid(r) ||
+          (r.delivery?.version === 2 && data.lootDelivery.version !== 2)))throw fault("corrupt");
       if (!count((r.delivery?.paid ?? 0)+(r.supplyGold ?? 0)+(r.chestGold ?? 0))) throw fault("corrupt");
       if(r.foodPaid!==undefined && (typeof r.foodPaid!=="boolean" || r.supplies!==1))throw fault("corrupt");
       if(r.chestGold!==undefined && (!count(r.chestGold) || Boolean(r.chestGold)!==Boolean(r.chests)))throw fault("corrupt");
@@ -370,6 +373,8 @@ const SaveStore = (() => {
         throw fault("corrupt");
     }
     const l = m.last;
+    if (l?.goldPolicy > 2) throw fault("future");
+    if (l?.goldPolicy !== undefined && (l.goldPolicy !== 2 || data.lootDelivery?.version !== 2)) throw fault("corrupt");
     if (l?.bagItems!==undefined && !game.validHuntBagItems(l.bagItems) ||
         l?.bagPartial!==undefined && (l.bagPartial!==true || !l.bagItems)) throw fault("corrupt");
     if (l?.bagItems?.some(item=>item.itemLevel!==undefined &&
@@ -401,8 +406,8 @@ const SaveStore = (() => {
     if(hunt?.claimedGold!==undefined && (!hunt.chestId || !Number.isSafeInteger(hunt.claimedGold) ||
         hunt.claimedGold<0 || hunt.claimedGold!==hunt.reward || !Array.isArray(data.chests) || data.chests.some(c=>c?.id===hunt.chestId)))throw fault("corrupt");
     const instant = data?.instantHuntLoot;
-    if(data?.lootDelivery?.version > 1)throw fault("future");
-    if(data?.lootDelivery !== undefined && (!object(data.lootDelivery) || data.lootDelivery.version !== 1 ||
+    if(data?.lootDelivery?.version > 2)throw fault("future");
+    if(data?.lootDelivery !== undefined && (!object(data.lootDelivery) || ![1,2].includes(data.lootDelivery.version) ||
         Object.keys(data.lootDelivery).length !== 1 || !data.instantHuntLoot || !data.mapHunt))throw fault("corrupt");
     if (instant?.version > 1) throw fault("future");
     if (instant !== undefined && (!object(instant) || instant.version !== 1 ||

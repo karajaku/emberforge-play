@@ -25,6 +25,7 @@ const Game = (() => {
   const grades = blades.baseGradeNames;
   const live = typeof module !== "undefined" ? require("./live-data.js") : LiveData;
   const mapRules = typeof module !== "undefined" ? require("./hunting-map.js") : HuntingMap;
+  const monsterGold = typeof module !== "undefined" ? require("./monster-gold-equations.js") : MonsterGoldEquations;
   const mapRewards = typeof module !== "undefined" ? require("./map-rewards.js") : MapRewards;
   const bagReceipts = typeof module !== "undefined" ? require("./hunt-bag.js") : HuntBag;
   const expeditions = typeof module !== "undefined" ? require("./map-expedition.js") : MapExpedition;
@@ -1418,6 +1419,7 @@ const Game = (() => {
       const result = expeditions.perform(s, act, arg, t, random, {
         rules:mapRules, rewards:mapRewards, snapshot:mapSnapshot, routeTask,
         grantEmbers:af.grant, bladePrizeGold, forestYield, foodCap:hunting.cap,
+        goldMultiplier:time=>live.forestMultiplier(time)*live.current.balance.journeyForestGold/1400,
         exploration: explore, foodAvailable: mapFoodAvailable, ensureWallet:af.wallet,
       });
       if (result.ok && result.message) success(result.message, result.kind);
@@ -2834,7 +2836,7 @@ const Game = (() => {
     return 1 - Math.abs((elapsed % 1800) / 900 - 1);
   }
   return {
-    validChallengeKillLoot, mapRules, mapSnapshot, mapFoodAvailable, huntGoldTally, huntBag:bagReceipts.read,
+    monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, mapFoodAvailable, huntGoldTally, huntBag:bagReceipts.read,
     validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status,
     monsters,affixes,validEmberOffer:af.validPending,affixQuote:af.quote,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,
     startSwordRecord, freshJourney, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold,

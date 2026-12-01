@@ -172,12 +172,12 @@ const HuntingMap = (() => {
   // Map v3 brings the front line into contact earlier and more often.
   // Pin the pace and strike strength at entry for the entire expedition.
   const enemyBeat = run => run.version >= 3 ? 0.88 : 1;
-  function monster(run,sequence,bossIndex=-1) {
+  function monster(run,sequence,bossIndex=-1,gradeOverride) {
     const boss=bossIndex>=0, id=boss ? 61+bossIndex : sequence;
     const roll=salt=>randomAt(run.seed,id,salt);
     const kind=boss?bosses[bossIndex][0]:packs[Math.floor(roll(2)*packs.length)];
     const def=trail.enemy(1,kind);
-    const grade=boss?"boss":gradeFor(roll(1)), g=grades.indexOf(grade);
+    const grade=boss?"boss":gradeOverride || gradeFor(roll(1)), g=grades.indexOf(grade);
     const base=boss?[445,540,670][bossIndex]:52 * (run.version>=2?1.20:1);
     const factor=boss?1:[1,1.18,1.4,2.2][g];
     const maxHp=Math.max(1,Math.round(base*depth(run.tier)*factor*(run.pressure?.hp ?? 1)*(has(run,"vitality")?1.08:1)*
@@ -263,6 +263,16 @@ const HuntingMap = (() => {
   }
   function attackInterval(run,e) {
     return Math.round(enemyBeat(run)*(e.grade==="boss"?4200:6400)*(has(run,"fury")?.92:1));
+  }
+  // Same generator and recurring threat as combat; no separate reward stat table.
+  const goldProfile = (run,e) => ({id:e.id,grade:e.grade,maxHp:e.maxHp,attack:e.attack,interval:attackInterval(run,e)});
+  function rewardProfiles(run) {
+    return Array.from({length:63},(_,i)=>goldProfile(run,i<60?monster(run,i+1):monster(run,0,i-60)));
+  }
+  function goldReferenceProfiles() {
+    const run={version:fixedFormationVersion,tier:1,seed:0,elapsed:0,pressure:balance.mapPressure(1)};
+    return {regular:grades.slice(0,4).map(g=>goldProfile(run,monster(run,1,-1,g))),
+      bosses:[0,1,2].map(i=>goldProfile(run,monster(run,0,i)))};
   }
   function advanceFront(run, previousDistance) {
     if (hasFixedFormation(run)) {
@@ -569,6 +579,6 @@ const HuntingMap = (() => {
     return r.loot.length===cursor;
   }
   return {currentVersion,discoveryVersion,discoveryRewardVersion,fixedFormationVersion,hasFixedFormation,holdFormation,approach,create,preview,step,choose,validRun,rollGear,formation,weaponArea,
-    discovery,discoveryTable,discoveryRewardTable,discoveryTiers,discoveryTiersAt};
+    discovery,discoveryTable,discoveryRewardTable,discoveryTiers,discoveryTiersAt,rewardProfiles,goldReferenceProfiles};
 })();
 if(typeof module!=="undefined")module.exports=HuntingMap;

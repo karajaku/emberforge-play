@@ -1008,8 +1008,11 @@ const HuntingMapView = (() => {
     const p=Game.mapRules.preview(selected),base=Game.mapRules.preview(1);
     const hero=m.run?.hero || Game.mapSnapshot(s);
     const f=n=>Number(n.toFixed(3))+'%';
+    const goldRule=m.run?.delivery?.version===1 ? '진행 중인 지도는 출발 때 정한 이전 골드 지급 규칙을 유지합니다. 다음 입장부터 적의 강함에 따른 골드를 받습니다.' :
+      '처치 골드는 적의 체력·공격력·공격 간격과 지도 위험에 따라 달라지며, 처치 즉시 받습니다. 보급·상자 골드는 이 지도의 기준 보상에 비례합니다.';
     return '<p>'+selected+'단계 · '+(selected===1 || selected<=m.highest?'지도 없이 입장':'도전 지도 1장 사용')+' · 식량 1</p><p>최고 완주 '+m.highest+'단계 · '+(m.highest+1)+'단계 지도 '+m.tickets+'장</p>'+
       '<p>출발 장비 기본 평타 '+HuntStrikes.interval(hero.intervalMs)+'</p>'+
+      '<p data-map-gold-rule>'+goldRule+'</p>'+
       '<p>지도 효과 '+p.effects.length+'개</p><ul>'+p.effects.map(e=>'<li>'+html(e.label)+'</li>').join('')+'</ul>'+
       '<p>처치당 장비 획득 확률</p><ul>'+Object.entries(p.odds).map(([id,o])=>'<li>'+html(grades[id] || id)+' · 희귀 이상 '+(p.effects.length?f(base.odds[id].rarePlus)+' → ':'')+f(o.rarePlus)+' · 유니크 '+(p.effects.length?f(base.odds[id].unique)+' → ':'')+f(o.unique)+'</li>').join('')+'</ul>';
   }
@@ -1384,7 +1387,7 @@ const HuntingMapView = (() => {
           if (prefs.sound) GameSound.unlock();
           GameMusic.unlock();
           const serial = state.hunting.serial + 1;
-          await act('mapStart',{tier:selection(m),serial,finds:2,itemLevelRules:1,fixedFormation:1});
+          await act('mapStart',{tier:selection(m),serial,finds:2,itemLevelRules:1,fixedFormation:1,goldRules:1});
           const started = Game.mapStatus(state).run;
           if (started && state.hunting.lastStart?.request === serial && allowed()) {
             play(started.id);

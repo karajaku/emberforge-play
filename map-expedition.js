@@ -27,9 +27,13 @@ const MapExpedition = (() => {
     if (arg.finds !== undefined && ![1,2].includes(arg.finds)) return fail("발견 규칙을 확인하세요.");
     if (arg.itemLevelRules !== undefined && arg.itemLevelRules !== 1) return fail("장비 획득 규칙을 확인하세요.");
     if (arg.fixedFormation !== undefined && (arg.fixedFormation !== 1 || arg.finds !== 2)) return fail("몬스터 대형 규칙을 확인하세요.");
+    if(arg.goldRules!==undefined && arg.goldRules!==1)return fail("골드 지급 규칙을 확인하세요.");
     const version = arg.fixedFormation === 1 ? deps.rules.fixedFormationVersion : arg.finds === 2 ? deps.rules.discoveryRewardVersion :
       arg.finds === 1 ? deps.rules.discoveryVersion : deps.rules.currentVersion;
     const run = deps.rules.create(tier, deps.snapshot(s), Math.floor(random()*4294967296) >>> 0, id, version);
+    let rewardLedger;
+    try{rewardLedger=delivery.create(run,deps.bladePrizeGold(tier,t),arg.goldRules===1?{goldRules:1,multiplier:deps.goldMultiplier(t)}:undefined);}
+    catch{return fail("골드 보상 범위를 확인하세요. 입장 자원은 소모하지 않았습니다.");}
     const source = w.free ? "free" : "purchased";
     const ledger = w.exploration ?? deps.exploration.freshLedger();
     if (!deps.exploration.validLedger(ledger) || ledger.consumed >= Number.MAX_SAFE_INTEGER)
@@ -51,8 +55,8 @@ const MapExpedition = (() => {
       run.itemLevelRules = 1;
       s.itemLevelVersion = 1;
     }
-    run.delivery=delivery.create(run,deps.bladePrizeGold(tier,t));
-    s.lootDelivery={version:1};
+    run.delivery=rewardLedger;
+    s.lootDelivery={version:Math.max(s.lootDelivery?.version||1,rewardLedger.version)};
     if (paid) map.tickets--;
     map.version = run.version;
     map.run = run;
@@ -79,6 +83,7 @@ const MapExpedition = (() => {
       ...(chestGold===undefined?{}:{chestGold}),
       ...(run.supplyGold===undefined?{}:{supplyGold:run.supplyGold}),
       bossWins:run.bossWins,previousBest,...receipt,bagItems:bag.mapItems(run,clearPickups),
+      ...(run.delivery?.version===2?{goldPolicy:2}:{}),
       ...(run.supplies && run.foodPaid===undefined ? {bagPartial:true} : {})};
     map.run = null;
     return {ok:true,message:won ? "지도 완주 · "+run.tier+"단계" : retreat ? "지도에서 철수했습니다." : "지도 사냥 패배",
@@ -117,6 +122,14 @@ const MapExpedition = (() => {
       next = deps.rules.step(run,arg.ms);
       if (next === run) return fail("발견을 마친 뒤 사냥을 이어가세요.");
     }
+    // Refuse before equipment, progression, wallet or food commits on any new kill.
+    if(act==="mapStep"){
+      const deaths=next.hits.filter(h=>h.side==="player" && h.defeated);
+      let incoming=0;
+      if(run.delivery?.version===2)incoming=deaths.reduce((sum,h)=>sum+run.delivery.goldById[h.enemyId],0);
+      else if(run.delivery)incoming=delivery.portion(run.delivery.budget,delivery.count(next)-run.delivery.startCount,63-run.delivery.startCount)-run.delivery.paid;
+      if(!Number.isSafeInteger(s.gold+incoming))return fail("골드 보관 한도로 사냥을 멈췄습니다.");
+    }
     // A running v3.0 save has deterministic rolls but no inventory receipts yet.
     // Catch it up only after validating the command, including immediate retreat.
     const first = run.pickups?.length ?? 0;
@@ -130,16 +143,18 @@ const MapExpedition = (() => {
     // Only newly confirmed kills publish effects. Catch-up equipment from old saves
     // remains owned, but must never appear to drop from a different living monster.
     const ledger={...(run.delivery || delivery.create(run,deps.bladePrizeGold(run.tier,t)))};
+    if(ledger.version===2)ledger.paidIds=[...ledger.paidIds];
     next.delivery=ledger;
-    s.lootDelivery={version:1};
+    s.lootDelivery={version:Math.max(s.lootDelivery?.version||1,ledger.version)};
     const mapDrops=[];
     if(act==="mapStep") {
       const deaths=next.hits.filter(h=>h.side==="player" && h.defeated);
       for(const [index,h] of deaths.entries()) {
         const k=delivery.count(run)-ledger.startCount+index+1;
-        const amount=delivery.portion(ledger.budget,k,63-ledger.startCount)-ledger.paid;
+        const amount=delivery.payment({...run,delivery:ledger},h.enemyId,k);
         const items=[{type:"gold",rarity:"normal",name:"골드",count:amount,icon:"coins"}];
         ledger.paid+=amount;s.gold+=amount;
+        if(ledger.version===2)ledger.paidIds.push(h.enemyId);
         if(Number.isInteger(h.lootIndex))items.push(next.pickups[h.lootIndex]);
         if(ledger.emberN && !ledger.emberPaid && ledger.startCount+k===ledger.emberAt) {
           deps.ensureWallet(s).counts[ledger.emberN-1]++;
