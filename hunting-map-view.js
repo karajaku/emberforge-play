@@ -127,23 +127,54 @@ const HuntingMapView = (() => {
     element.dataset.mapMotion=cue.key;
     element.style.animationDelay='-'+Math.floor(age)+'ms';element.classList.add(klass);
   }
-  // Rendered artwork has transparent margins. Aim with the tip within the original
-  // 384×512 forge image and the body in the old formation, using scene-local coordinates.
+  // Tip and grip coordinates in the approved 384×512 foreground artwork.
   const tips={blade:[141,153],blade1:[141,144],blade2:[162,138],blade3:[141,147],
-    'blade-axe':[162,145],'blade-dagger':[124,189],'blade-mace':[91,150]};
-  const strikeAngles={sword:-56,dagger:-26,axe:-48,mace:-35};
+    'blade-axe':[287,207],'blade-dagger':[133,198],'blade-mace':[226,193]};
+  const strokes={
+    sword: {draw:[.075,.10,19], pass:[-.035,-.01,-13], reach:1.50},
+    dagger:{draw:[.055,.065,11],pass:[-.075,-.055,-2],reach:1.39},
+    axe:   {draw:[.09,-.035,29],pass:[-.045,.025,-14],reach:1.53},
+    mace:  {draw:[.045,-.15,24],pass:[-.012,.07,-5],reach:1.48},
+  };
   function aim(weapon,c){
-    const scene=weapon.offsetParent, W=scene.clientWidth,H=scene.clientHeight;
+    const scene=weapon.offsetParent,W=scene.clientWidth,H=scene.clientHeight;
     if(!W || !H)return;
-    const point=bodyPoint(c.pose,c.kind,W,H), width=weapon.offsetWidth,height=weapon.offsetHeight;
-    const grip=[width*238/384,height*430/512],tip=tips[weapon.dataset.art] || tips.blade;
-    const angle=strikeAngles[weapon.dataset.kind] || -45, rad=angle*Math.PI/180;
-    const x=width*tip[0]/384-grip[0],y=height*tip[1]/512-grip[1];
-    let dx=point[0]-weapon.offsetLeft-grip[0]-(x*Math.cos(rad)-y*Math.sin(rad));
-    let dy=point[1]-weapon.offsetTop-grip[1]-(x*Math.sin(rad)+y*Math.cos(rad));
-    if(c.hit.result==='miss'){dx*=.72;dy*=.72;}
-    weapon.style.setProperty('--strike-dx',dx+'px');weapon.style.setProperty('--strike-dy',dy+'px');
-    weapon.style.setProperty('--strike-angle',angle+'deg');
+    const width=weapon.offsetWidth, height=weapon.offsetHeight;
+    const kind=weapon.dataset.kind, stroke=strokes[kind] || strokes.sword;
+    const heavy=c.hit.skill==='heavyStrike' || c.hit.skill==='rupture',miss=c.hit.result==='miss';
+    const [cx,cy]=bodyPoint(c.pose,c.kind,W,H),tip=tips[weapon.dataset.art] || tips.blade;
+    const gx=weapon.offsetLeft+width*238/384, gy=weapon.offsetTop+height*430/512;
+    const bladeX=width*(tip[0]-238)/384,bladeY=height*(tip[1]-430)/512;
+    // Keep the wrist low on the right. A close enemy meets the middle of the
+    // cutting edge; a distant enemy meets its tip. The grip never follows the tip.
+    const sword=kind==='sword';
+    const wristX=sword?Math.max(.68*W,Math.min(.93*W,cx+.22*W)):Math.max(.72*W,Math.min(.93*W,cx+.36*W));
+    const wristY=Math.min(H+Math.min((sword ? .10 : .17)*W,68),Math.max(H+.025*W,cy+Math.abs(wristX-cx)*(sword ? 1.74 : .85)));
+    const vx=cx-wristX,vy=cy-wristY,distance=Math.hypot(vx,vy),length=Math.hypot(bladeX,bladeY);
+    const nominal=miss?1.22:heavy?1.82:stroke.reach;
+    const bladeAngle=Math.atan2(bladeY,bladeX)*180/Math.PI;
+    const direction=Math.atan2(vy,vx)*180/Math.PI-bladeAngle;
+    // Short weapons contact with their head or point. Compress along the actual
+    // shaft, not the image's y-axis (a curved dagger points up and to the left).
+    // At very close range move the hand farther down the same line instead of
+    // flattening the head; the point still meets the exact resolved enemy.
+    const depth=sword?(miss?nominal:Math.max(nominal,Math.min(nominal+.14,distance/length))):Math.max(.88,distance/length);
+    const reach=sword?depth:Math.min(nominal,depth*1.5);
+    const extension=sword?1:depth*length/Math.max(1,distance);
+    const dx=cx-vx*extension-gx,dy=cy-vy*extension-gy,angle=direction+(miss?22:0);
+    const pose=(x,y,deg,wide,along=wide)=>{
+      let transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) rotate('+deg.toFixed(1)+'deg)';
+      if(sword || wide===along)return transform+' scale('+wide.toFixed(3)+')';
+      return transform+' rotate('+bladeAngle.toFixed(3)+'deg) scale('+along.toFixed(3)+','+wide.toFixed(3)+') rotate('+(-bladeAngle).toFixed(3)+'deg)';
+    };
+    const [drawX,drawY,drawAngle]=stroke.draw,[passX,passY,turn]=stroke.pass;
+    const drawDepth=heavy?(sword ? .29 : drawY*1.75):drawY;
+    const draw=pose(width*(heavy?drawX*1.85:drawX),height*drawDepth,heavy?drawAngle+9:drawAngle,heavy ? .92 : .96);
+    const through=pose(dx+passX*width,dy+passY*width,angle+(miss?turn*.45:turn),reach-(miss ? .07 : .04),depth*(miss ? .94 : .975));
+    weapon.dataset.swingStyle=miss?'miss':heavy?'heavy':'basic';
+    weapon.style.setProperty('--hm-draw',draw);
+    weapon.style.setProperty('--hm-contact',pose(dx,dy,angle,reach,depth));
+    weapon.style.setProperty('--hm-through',through);
   }
   function effect(x,y,row,frame,attributes,angle=0){
     return '<i aria-hidden="true" '+attributes+' style="left:'+x.toFixed(1)+'px;top:'+y.toFixed(1)+'px;--fx-angle:'+angle+'deg;background-position:'+(frame*100/7)+'% '+row*20+'%"></i>';
@@ -363,7 +394,7 @@ const HuntingMapView = (() => {
     const original=Game.blades.state(s).items.find(item=>item.id===r.hero.bladeId) || Game.blades.current(s);
     const art=BladeView.sprite({...original,weaponKind:r.hero.kind});
     return '<div class="hm-pack"'+(formed?' data-formation="'+r.version+'"':'')+'>'+mobs+'</div>'+(target?'<div class="hm-target"><b>'+html(target.name)+'</b> · '+html(grades[target.grade])+' Lv.'+r.tier+'<small>'+(!targetId?'접근 중':target.front?html(DiceCombat.enemySkills[target.skill]?.name || '기술')+' '+target.skillIn+'번 뒤':'')+threats.map(e=>'<br>'+html(e.name)+' · '+Math.max(0,Math.ceil((e.nextAttack-r.elapsed)/1000))+'초 뒤 공격').join('')+'</small></div>':'')+
-      '<img class="hm-weapon" data-art="'+html(art)+'" data-kind="'+html(r.hero.kind)+'" alt="" src="'+HuntFP.art(art)+'"><div class="hm-fx" aria-hidden="true"></div><div class="hm-outgoing'+(formed?' hm-cell-hits':'')+'" data-map-signals="enemy"></div>';
+      '<div class="hm-foreground" aria-hidden="true"><img class="hm-weapon" style="--hm-breath-delay:-'+Math.round(performance.now())+'ms" data-art="'+html(art)+'" data-kind="'+html(r.hero.kind)+'" alt="" src="'+HuntFP.art(art)+'"></div><div class="hm-fx" aria-hidden="true"></div><div class="hm-outgoing'+(formed?' hm-cell-hits':'')+'" data-map-signals="enemy"></div>';
   }
   function receipt(last,m) {
     if(!last)return '';
@@ -400,6 +431,11 @@ const HuntingMapView = (() => {
   function afterRender() {
     paintPickups();
     const scene=document.querySelector('.hunt-map');
+    const foreground=scene?.querySelector('.hm-foreground'),side=scene?.querySelector('.hm-actions .hm-side:last-child');
+    if(foreground && side){
+      const button=side.getBoundingClientRect();
+      foreground.style.setProperty('--hm-under',Math.max(0,button.top+button.height*.19-foreground.getBoundingClientRect().bottom)+'px');
+    }
     if(scene && playing && motionEnabled()){
       scene.querySelectorAll('[data-unit]').forEach(el=>{
         const now=el.getBoundingClientRect(),prior=oldBoxes.get(el.dataset.unit);

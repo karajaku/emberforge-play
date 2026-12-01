@@ -97,23 +97,58 @@ body[data-motion=on] .hunt-map[data-playing=true] :is([data-kind=tree],[data-kin
 @keyframes hm-canopy {50% {transform:rotate(1.8deg) scale(1.02,1.025)}}
 @keyframes hm-flight {0%,100% {transform:translateY(2px) scale(1,.96)} 50% {transform:translateY(-5px) scale(.84,1.05)}}
 
-.hm-pack ~ .hm-weapon {
-  --weapon-size:min(94cqw,100cqh,405px);
-  right:calc(-.405 * var(--weapon-size));bottom:calc(-.265 * var(--weapon-size));
+.hm-foreground {position:absolute;inset:0;z-index:20;pointer-events:none;clip-path:inset(-5% -12px calc(-1 * var(--hm-under,40px)) -12px)}
+.hm-foreground > .hm-weapon {
+  --weapon-size:min(105cqw,108cqh,454px);--rest:4deg;
+  right:calc(-.36 * var(--weapon-size));bottom:calc(-.265 * var(--weapon-size));
   width:var(--weapon-size);height:auto;aspect-ratio:3/4;max-width:none;
-  transform:rotate(-5deg);transform-origin:61.98% 83.98%;object-fit:fill;
+  transform:rotate(var(--rest));transform-origin:61.98% 83.98%;object-fit:fill;
 }
-.hm-pack ~ .hm-weapon:is([data-kind=axe],[data-kind=mace]) {--weapon-size:min(81cqw,90cqh,355px);transform:rotate(-8deg)}
-.hm-swing {animation:hm-cut .30s ease-out both}
+.hm-foreground > .hm-weapon:is([data-kind=axe],[data-kind=mace]) {--weapon-size:min(82cqw,92cqh,366px);--rest:-6deg}
+body[data-motion=on] .hunt-map[data-playing=true] .hm-weapon:not(.hm-swing) {animation:hm-weapon-breath 2.6s ease-in-out infinite;animation-delay:var(--hm-breath-delay)}
+@keyframes hm-weapon-breath {50% {transform:translate(-.8%,-1.2%) rotate(var(--rest))}}
+.hm-swing {animation:hm-cut .30s both}
 .hm-swing[data-strike=sword] {animation-name:hm-sweep}
 .hm-swing[data-strike=dagger] {animation-name:hm-thrust}
 .hm-swing[data-strike=mace] {animation-name:hm-slam}
 .hm-swing[data-strike=axe] {animation-name:hm-cleave}
-@keyframes hm-cut {24%{transform:translate(3%,1%) rotate(23deg)} 45%,53%{transform:translate(var(--strike-dx),var(--strike-dy)) rotate(var(--strike-angle))}}
-@keyframes hm-sweep {21%{transform:translate(4%,1%) rotate(32deg)} 45%{transform:translate(var(--strike-dx),var(--strike-dy)) rotate(var(--strike-angle))} 59%{transform:translate(calc(var(--strike-dx) - 10px),calc(var(--strike-dy) + 2px)) rotate(calc(var(--strike-angle) - 6deg))}}
-@keyframes hm-thrust {27%{transform:translate(3%,4%) rotate(8deg)} 45%,50%{transform:translate(var(--strike-dx),var(--strike-dy)) rotate(var(--strike-angle))}}
-@keyframes hm-slam {24%{transform:translate(2%,-7%) rotate(31deg)} 45%,62%{transform:translate(var(--strike-dx),var(--strike-dy)) rotate(var(--strike-angle))}}
-@keyframes hm-cleave {18%{transform:translate(5%,-4%) rotate(36deg)} 45%{transform:translate(var(--strike-dx),var(--strike-dy)) rotate(var(--strike-angle))} 65%{transform:translate(calc(var(--strike-dx) - 6px),calc(var(--strike-dy) + 6px)) rotate(calc(var(--strike-angle) - 5deg))}}
+/* The committed contact is at 135 ms for every weapon. The forearm draws
+   back, the blade grows toward the viewer, then it travels past contact. */
+@keyframes hm-sweep {
+  0%{transform:rotate(var(--rest));animation-timing-function:ease-in}
+  25%{transform:var(--hm-draw);animation-timing-function:cubic-bezier(.15,.8,.2,1)}
+  45%{transform:var(--hm-contact)}
+  61%{transform:var(--hm-through);animation-timing-function:ease-out}
+  100%{transform:rotate(var(--rest))}
+}
+@keyframes hm-cut {
+  0%{transform:rotate(var(--rest));animation-timing-function:ease-in}
+  29%{transform:var(--hm-draw);animation-timing-function:cubic-bezier(.15,.8,.2,1)}
+  45%{transform:var(--hm-contact)}
+  65%{transform:var(--hm-through);animation-timing-function:ease-out}
+  100%{transform:rotate(var(--rest))}
+}
+@keyframes hm-thrust {
+  0%{transform:rotate(var(--rest));animation-timing-function:ease-in}
+  29%{transform:var(--hm-draw);animation-timing-function:cubic-bezier(.16,.8,.2,1)}
+  45%{transform:var(--hm-contact)}
+  54%{transform:var(--hm-through);animation-timing-function:ease-out}
+  100%{transform:rotate(var(--rest))}
+}
+@keyframes hm-slam {
+  0%{transform:rotate(var(--rest));animation-timing-function:ease-in}
+  30%{transform:var(--hm-draw);animation-timing-function:ease-in}
+  45%{transform:var(--hm-contact)}
+  68%{transform:var(--hm-through);animation-timing-function:ease-out}
+  100%{transform:rotate(var(--rest))}
+}
+@keyframes hm-cleave {
+  0%{transform:rotate(var(--rest));animation-timing-function:ease-in}
+  24%{transform:var(--hm-draw);animation-timing-function:cubic-bezier(.2,.7,.2,1)}
+  45%{transform:var(--hm-contact)}
+  64%{transform:var(--hm-through);animation-timing-function:ease-out}
+  100%{transform:rotate(var(--rest))}
+}
 .hm-mob .hm-lunge {animation:hm-enemy-strike .30s ease-out both}
 @keyframes hm-enemy-strike {
   0% {transform:none} 23% {transform:translateY(-4%) scale(.94)} 45%,54% {transform:translateY(11%) scale(1.24)} 100% {transform:none}
