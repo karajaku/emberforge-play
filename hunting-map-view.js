@@ -599,6 +599,24 @@ const HuntingMapView = (() => {
     // small pulse must not turn that bleeding into an invented physical hit.
     return MonsterMotion.verdict({result:h.result,damage:h.damage,critical:h.critical,bleedOnly:c.bleedOnly,defeated:h.defeated});
   }
+  function planMonster(c,W,H){
+    const [x,y,w,h]=c.pose,[ratio]=bodies[c.kind]||bodies.tree;
+    const height=Math.min(W*w/100/ratio,H*h/100),width=height*ratio;
+    const peers=signals.filter(other=>other.hit.side==='enemy' && MonsterMotion.mode(other.hit.skill)==='melee' && other.motionEpoch===MonsterMotion.epoch && Math.abs(other.contact-c.contact)<150)
+      .filter((other,i,list)=>list.findIndex(item=>item.hit.enemyId===other.hit.enemyId)===i)
+      .sort((a,b)=>a.pose[0]-b.pose[0] || a.hit.enemyId-b.hit.enemyId);
+    return MonsterMotion.closePlan(c.kind,{box:{left:W*x/100-width/2,top:H*(1-y/100-h/200)-height/2,width,height},W,H,
+      move:c.hit.skill,boss:c.grade==='boss',miss:c.hit.result==='miss',contact:windupFor/lungeFor,
+      peers:peers.length,lane:Math.max(0,peers.indexOf(c))});
+  }
+  function monsterFlight(c,time){
+    return signals.filter(other=>other.hit.side==='enemy' && other.hit.enemyId===c.hit.enemyId && other.motionEpoch===MonsterMotion.epoch &&
+      other.close && time>=other.start && time<other.start+lungeFor).sort((a,b)=>b.start-a.start)[0];
+  }
+  function movingBodyPoint(c,W,H,time){
+    const flight=motionEnabled()?monsterFlight(c,time):null;
+    return flight?MonsterMotion.pointAt(flight.close,bodyPoint(flight.pose,flight.kind,W,H),time-flight.start):bodyPoint(c.pose,c.kind,W,H);
+  }
   function monsterGhost(c,unit,age){
     if(!c.ghost && unit){
       const picture=unit.querySelector('.hm-pixels'),body=unit.querySelector('.hm-body');
@@ -606,9 +624,10 @@ const HuntingMapView = (() => {
     }
     if(!c.ghost || age<0 || age>=MonsterMotion.duration.death)return '';
     const [x,y,w,h]=c.pose;
-    const pixels=c.ghost.picture;
+    const pixels=c.ghost.picture,flight=monsterFlight(c,c.contact);
+    if(age>=0 && c.ghost.transform===undefined)c.ghost.transform=flight?MonsterMotion.transformAt(flight.close,c.contact-flight.start):'none';
     return '<div class="hm-mob hm-monster-ghost" data-monster-ghost="'+html(c.key)+'" data-monster-unit="'+html(c.hit.enemyId)+'" data-monster-at="'+c.hit.at+'" data-monster-family="'+MonsterMotion.family(c.kind)+'" aria-hidden="true" style="--x:'+x+'%;--y:'+y+'%;--w:'+w+'%;--h:'+h+'%;--monster-age:-'+Math.floor(age)+'ms">'+
-      '<div class="hm-body" style="--body-ratio:'+c.ghost.ratio+'"><div class="hm-death-pose">'+pixels+'</div></div></div>';
+      '<div class="hm-body" style="--body-ratio:'+c.ghost.ratio+'"><div class="hm-ghost-location" style="transform:'+(c.ghost.transform||'none')+'"><div class="hm-death-pose">'+pixels+'</div></div></div></div>';
   }
   // Tip and grip coordinates in the approved 384×512 foreground artwork.
   const tips={blade:[141,153],blade1:[141,144],blade2:[162,138],blade3:[141,147],
@@ -625,7 +644,7 @@ const HuntingMapView = (() => {
     const width=weapon.offsetWidth, height=weapon.offsetHeight;
     const kind=weapon.dataset.kind, stroke=strokes[kind] || strokes.sword;
     const heavy=c.hit.skill==='heavyStrike' || c.hit.skill==='rupture',miss=c.hit.result==='miss';
-    const [cx,cy]=bodyPoint(c.pose,c.kind,W,H),tip=tips[weapon.dataset.art] || tips.blade;
+    const [cx,cy]=movingBodyPoint(c,W,H,c.contact),tip=tips[weapon.dataset.art] || tips.blade;
     const gx=weapon.offsetLeft+width*238/384, gy=weapon.offsetTop+height*430/512;
     const bladeX=width*(tip[0]-238)/384,bladeY=height*(tip[1]-430)/512;
     // Keep the wrist low on the right. A close enemy meets the middle of the
@@ -746,6 +765,12 @@ const HuntingMapView = (() => {
   }
   function strikeTrail(c,weapon,impactAge,W,H,point){
     const enemy=c.hit.side==='enemy', t=Math.max(0,Math.min(1,(impactAge+windupFor)/windupFor));
+    if(enemy && MonsterMotion.mode(c.hit.skill)==='melee'){
+      if(t<.62)return '';
+      const here=movingBodyPoint(c,W,H,c.contact+impactAge);
+      return effect(here[0],here[1]+12,1,2+Math.min(3,Math.floor(t*4)),
+        'data-fx-travel="enemy" data-fx-kind="'+html(c.kind)+'" data-fx-scratch',c.hit.result==='miss'?-36:20);
+    }
     const kind=weapon?.dataset.kind,origin=enemy?point:[W*.96,H*.92],end=enemy?receiverPoint(c.hit,W,H):point;
     const travel=Math.min(1,t*t*1.1)*(c.hit.result==='miss'?.76:1);
     const dx=end[0]-origin[0],dy=end[1]-origin[1],length=Math.hypot(dx,dy) || 1;
@@ -753,7 +778,7 @@ const HuntingMapView = (() => {
     const attrs='data-fx-travel="'+c.hit.side+'" data-fx-kind="'+html(enemy?c.kind:kind)+'"';
     const frame=2+Math.min(3,Math.floor(t*4));
     if(!enemy)return effect(x,y,kind==='axe'?1:kind==='mace'?4:0,frame,attrs,angle);
-    const magic=c.kind==='moth' || c.kind==='tree' || c.kind==='elder';
+    const magic=MonsterMotion.mode(c.hit.skill)==='ranged';
     const crystal=c.kind==='golem', violet=c.kind==='moth';
     const light=magic?(violet?'violet':'moss'):crystal?'stone':'fire';
     let trail=effect(x,y,magic?0:1,frame,attrs,angle);
@@ -770,20 +795,21 @@ const HuntingMapView = (() => {
     return trail;
   }
   function receivedImpact(c,W,H,age,motion,pose){
-    const h=c.hit,[x,y]=receiverPoint(h,W,H),t=motion?Math.min(1,age/285):0;
-    const moth=c.kind==='moth',root=c.kind==='tree'||c.kind==='elder';
+    const h=c.hit,melee=MonsterMotion.mode(h.skill)==='melee',t=motion?Math.min(1,age/285):0;
+    const [x,y]=melee?[W*.86,H-Math.min(W*.055,22)]:receiverPoint(h,W,H);
+    const ranged=MonsterMotion.mode(h.skill)==='ranged',moth=ranged && c.kind==='moth',root=ranged && (c.kind==='tree'||c.kind==='elder');
     const color=moth?'violet':root?'moss':c.kind==='golem'?'stone':'fire';
-    const strong=pose==='critical-hurt',size=Math.min(W*(strong?.46:.37),strong?184:148);
+    const strong=pose==='critical-hurt',size=melee?Math.min(W*(strong?.22:.18),strong?92:76):Math.min(W*(strong?.46:.37),strong?184:148);
     const frame=motion?Math.min(3,Math.floor(t*4)):0;
     const attrs='data-fx-from="enemy" data-fx-unit="'+html(h.enemyId)+'" data-reaction-at="'+h.at+'" data-reaction="'+pose+'"';
     let fx=chip(x,y,size,frame,'impact',strong?-12:5,attrs);
-    if(!motion)return fx;
-    for(let i=0;i<4;i++){
+    if(!motion)return melee?'<span class="hm-melee-impact">'+fx+'</span>':fx;
+    for(let i=0;i<(melee?2:4);i++){
       const angle=(195+i*49)*Math.PI/180;
       const radius=size*(.18+.49*t);
       fx+=chip(x+Math.cos(angle)*radius,y+Math.sin(angle)*radius,size*(.34-.12*t),Math.min(3,frame+1),moth && i%2?'teal':color,i*28);
     }
-    return fx;
+    return melee?'<span class="hm-melee-impact">'+fx+'</span>':fx;
   }
   function hitText(label){
     const pieces=/^(.*?) (−?\d+)$/.exec(label);
@@ -803,11 +829,15 @@ const HuntingMapView = (() => {
     if(signalMapId && signalMapId!==(m.run?.id ?? m.last?.id)){clearHits();return;}
     const incoming=[],outgoing=[],badges=new Map(),effects=[],ghosts=[],reactions=new Map(),boundary=frames.length?[frames[0].time-now]:[];
     const arena=scene.querySelector('.hm-scene'),W=arena?.clientWidth,H=arena?.clientHeight, motion=motionEnabled();
+    if(motion)for(const c of signals)if(c.hit.side==='enemy' && c.motionEpoch===MonsterMotion.epoch){
+      const key=W+':'+H+':'+signals.filter(other=>other.hit.side==='enemy' && MonsterMotion.mode(other.hit.skill)==='melee' && Math.abs(other.contact-c.contact)<150).map(other=>other.key).join('|');
+      if(c.closeSize!==key){c.close=planMonster(c,W,H);c.closeSize=key;}
+    }
     let hand=null,ownSwing=false;
     for(const c of signals){
       const age=now-c.start, impactAge=now-c.contact;
       if(age<0){boundary.push(-age);continue;}
-      const h=c.hit,enemy=h.side==='enemy',point=bodyPoint(c.pose,c.kind,W,H),unit=scene.querySelector('[data-unit="'+CSS.escape(String(h.enemyId))+'"]');
+      const h=c.hit,enemy=h.side==='enemy',point=movingBodyPoint(c,W,H,enemy?now:c.contact),unit=scene.querySelector('[data-unit="'+CSS.escape(String(h.enemyId))+'"]');
       const moving=motion && c.motionEpoch===MonsterMotion.epoch;
       const skill=DiceCombat.enemySkills[h.skill]?.name || '공격';
       if(moving && !enemy && h.defeated){
@@ -838,7 +868,7 @@ const HuntingMapView = (() => {
           if(unit && !unit.hasAttribute('data-monster-hidden')){
             const actor=unit.querySelector('.hm-action-pose');
             actor.classList.add('hm-lunge');
-            MonsterMotion.attack(actor,c.kind,{key:c.key,at:h.at,age,contact:windupFor/lungeFor,boss:c.grade==='boss',miss:h.result==='miss'});
+            MonsterMotion.attack(actor,c.kind,{key:c.key,at:h.at,age,contact:windupFor/lungeFor,boss:c.grade==='boss',miss:h.result==='miss',move:h.skill,close:c.close});
             actor.dataset.monsterPhase=impactAge<0?'prepare':'recover';
             const sprite=unit.querySelector('.hm-sheet img');
             if(sprite && sprite.dataset.monsterKey!==c.key){

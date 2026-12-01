@@ -62,7 +62,8 @@ const HuntEffects=(()=>{
 
   // ── Where a result stands (FP1 §9.2, D24): the enemy's at its body height, the own just above the own readout
   // (CSS). Both stay below the top button band. The same calculation serves a running fight, a stopped screen and a
-  // restored one (M2): the enemy's place is its rest place, not where a lunge has carried it.
+  // restored one (M2). A live hit keeps its actual contact point; restoring a
+  // saved result uses the standing enemy, never replays the old approach.
   function measure(){
     const arena=arenaNode(),clearing=arena?.querySelector('.watch-report');
     if(!clearing||!clearing.offsetWidth){home=null;return;}
@@ -74,8 +75,8 @@ const HuntEffects=(()=>{
     const arena=arenaNode(),el=arena&&resultOf(arena,side),pos=home?.[side];
     if(!el||!pos||!el.textContent)return;
     const half=el.offsetWidth/2,tall=el.offsetHeight,floor=pos.height-tall-5;
-    const x=Math.max(half+6,Math.min(pos.width-half-6,pos.x));
-    const y=Math.max(Math.min(TOP,floor),Math.min(floor,pos.y));
+    const x=Math.max(half+6,Math.min(pos.width-half-6,Number(el.dataset.contactX ?? pos.x)));
+    const y=Math.max(Math.min(TOP,floor),Math.min(floor,Number(el.dataset.contactY ?? pos.y)));
     el.style.setProperty('--impact-x',x+'px');
     el.style.setProperty('--impact-y',y+'px');
   }
@@ -86,6 +87,8 @@ const HuntEffects=(()=>{
     const arena=arenaNode(),el=arena&&resultOf(arena,side);
     if(!el)return;
     el.textContent='';
+    delete el.dataset.contactX;delete el.dataset.contactY;
+    if(options.spot){el.dataset.contactX=options.spot[0];el.dataset.contactY=options.spot[1];}
     for(const name of ['data-word','data-critical','data-outcome','data-seq','role','aria-label','title'])el.removeAttribute(name);
     if(!result)return;
     if(result.tag){const tag=document.createElement('span');tag.className='watch-impact-tag';tag.textContent=result.tag;el.append(tag,' ');}
@@ -149,6 +152,7 @@ const HuntEffects=(()=>{
     const rest=HuntFP.foeBox(arena),f=foeFlight;
     if(!rest)return null;
     if(!f?.anim||time<f.start||time>=f.end||f.anim.playState==='idle')return rest;
+    if(f.close){const box=MonsterMotion.boxAt(f.close,time-f.start),a=arena.fpRest.at;return {...box,left:box.left+a.left,top:box.top+a.top,head:rest.head};}
     const keep=f.anim.currentTime;
     try{f.anim.currentTime=time-f.start;const r=(f.actor.querySelector('canvas,img')||f.actor).getBoundingClientRect();
       return {left:r.left,top:r.top,width:r.width,height:r.height,head:rest.head};}
@@ -161,13 +165,13 @@ const HuntEffects=(()=>{
     if(frames)handDo(arena,'swing',frames,LUNGE,skip,cue);
   }
   function approachStart(arena,cue,skip){
-    const actor=actorOf(arena,'enemy'),ap=HuntFP.approach(arena);
+    const actor=actorOf(arena,'enemy'),ap=HuntFP.approach(arena,cue.event);
     actor.style.transformOrigin=ap.origin;
     const kind=arena.querySelector('.watch-fighter.enemy')?.dataset.fpKind || 'boar';
     const anim=MonsterMotion.attack(actor,kind,{key:'forest-attack-'+cue.event.seq+'-'+cue.at,at:cue.event.at,age:skip,
-      contact:LEAD/LUNGE,boss:arena.fpRest.boss,tight:arena.fpRest.tight,miss:cue.event.check?.outcome==='miss'});
+      contact:LEAD/LUNGE,boss:arena.fpRest.boss,tight:arena.fpRest.tight,miss:cue.event.check?.outcome==='miss',move:cue.event.move,close:ap.close});
     if(anim){animations.add(anim);anim.finished.then(()=>animations.delete(anim),()=>animations.delete(anim));}
-    foeFlight={actor,anim,start:now()-skip,end:now()-skip+LUNGE};
+    foeFlight={actor,anim,close:ap.close,start:now()-skip,end:now()-skip+LUNGE};
     setTimeout(()=>{if(foeFlight?.anim===anim)actor.style.transformOrigin='';},LUNGE-skip+20);
     // An own swing already on its way lands on the enemy where the approach brings it at that contact.
     if(handBusy('swing')&&hand.cue&&hand.cue.at>now()&&hand.anim){
@@ -214,10 +218,11 @@ const HuntEffects=(()=>{
     animate(arena,[{transform:'translate(0,0)'},{transform:'translate(-4px,2px)'},{transform:'translate(4px,-2px)'},{transform:'translate(0,0)'}],{duration:160*SCALE});
   }
   // The own hit marker (A3) right of the own readout: a new hit restarts it, but not within 300ms of the last start.
-  function hurt(arena){
+  function hurt(arena,move){
     const node=hurtNode(arena),ring=guardNode(arena);
     ring?.getAnimations().forEach(a=>a.cancel());
     if(!node)return;
+    node.toggleAttribute('data-melee',MonsterMotion.mode(move)==='melee');
     if(node.dataset.play!==undefined&&now()-lastHurt<HURT_GAP){fpNote('hurtSkip');return;}
     fpNote(node.dataset.play!==undefined?'hurtRestart':'hurt');
     const started=lastHurt=now();
@@ -237,7 +242,9 @@ const HuntEffects=(()=>{
     const outcome=cue.event.check?.outcome,damage=side==='player'?cue.event.damage:cue.event.taken;
     arena.dataset[side+'Phase']='hit';
     arena.setAttribute('data-struck','');
-    show(target,cue.result,{seq:cue.event.seq,arrive:true});
+    const flight=target==='enemy' && motion && foeFlight?.close && cue.at>=foeFlight.start && cue.at<foeFlight.end?foeFlight:null;
+    const spot=flight?MonsterMotion.pointAt(flight.close,flight.close.center,cue.at-flight.start):null;
+    show(target,cue.result,{seq:cue.event.seq,arrive:true,spot});
     const meters={player:meterOf(arena,'player'),enemy:meterOf(arena,'enemy')};
     const before=Number(meters[target].getAttribute('aria-valuenow')),end=cue.hp[target];
     updateHealthMeter(meters[target],end,before,motion);
@@ -253,7 +260,7 @@ const HuntEffects=(()=>{
     if(target==='player'){
       // The enemy hit the player: the shield ring when guarded, otherwise the hit marker and a short shake of the weapon.
       if(guarded)ring(guardNode(arena),300);
-      else if(damage>0){hurt(arena);if(!handBusy())handDo(arena,'shake',[{transform:'none'},{transform:'translate(3%,5%) rotate(5deg)',offset:.3},{transform:'none'}],160);}
+      else if(damage>0){hurt(arena,cue.event.move);if(!handBusy())handDo(arena,'shake',[{transform:'none'},{transform:'translate(3%,5%) rotate(5deg)',offset:.3},{transform:'none'}],160);}
       if(kind&&cue.special&&!held)shake(arena);
       return;
     }
@@ -295,7 +302,7 @@ const HuntEffects=(()=>{
     // frame. The detached picture cannot roll, attack or acquire a health bar.
     if(picture.tagName==='CANVAS')art.getContext('2d').drawImage(picture,0,0);
     for(const attr of ['data-sprite','data-frame','data-monster-key'])art.removeAttribute(attr);
-    ghost.append(art);temp(ghost,arena,MonsterMotion.duration.death);
+    ghost.append(art);temp(ghost,arena.querySelector('.fp-monster-attack-clip')||arena,MonsterMotion.duration.death);
     const kind=arena.querySelector('.watch-fighter.enemy')?.dataset.fpKind || 'boar';
     MonsterMotion.reaction(ghost,'death',{key:'forest-death-'+time,at:eventAt,kind,boss:arena.fpRest?.boss});
     actor.dataset.monsterHidden='true';

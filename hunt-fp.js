@@ -140,6 +140,8 @@ const HuntFP = (() => {
     set('--fp-foe-x', px(x)); set('--fp-foot', px(foot)); set('--fp-foe-w', px(w)); set('--fp-foe-h', px(h));
     set('--fp-head', String(head));
     set('--fp-band-h', bandH + 'px');
+    set('--fp-monster-floor',Math.max(0,a.bottom-band.getBoundingClientRect().top+4)+'px');
+    set('--fp-monster-readout-right',Math.min(W,band.getBoundingClientRect().right-a.left+8)+'px');
     set('--fp-zone-left', Math.round(6 + bandWidth + 6) + 'px');
     // The own result on the low scene: up to 6px before the standing enemy (its picture's left tenth is clear), folded at spaces (D34).
     if (tight) set('--fp-mine-max', Math.max(60, Math.floor(foeLeft + w * .1 - 6 - 6)) + 'px');
@@ -297,10 +299,14 @@ const HuntFP = (() => {
     const tx = innerWidth + toGuard * 1.05 - g.x, ty = a.bottom - a.height * .2 - g.y;
     return 'translate(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px) rotate(-66deg) scale(1.05)';
   }
-  // Attack frames belong to MonsterMotion; only this scene's pivot is local.
-  function approach(arena) {
+  // The same close-contact geometry as the map, in this forest's coordinates.
+  function approach(arena,event) {
     const r = arena.fpRest;
-    return {origin:r.tight?'50% 100%':'50% 94%'};
+    const W=arena.clientWidth,H=arena.clientHeight,band=arena.querySelector('.player>.watch-readout').getBoundingClientRect();
+    const frontier=Math.min(H*.92,band.top-arena.getBoundingClientRect().top-18),pivot=r.tight?1:.94;
+    const close=MonsterMotion.closePlan(r.kind,{box:{left:r.x,top:r.y,width:r.w,height:r.h},W,H,frontier,
+      boss:r.boss,legacy:true,move:event?.move,miss:event?.check?.outcome==='miss',contact:.5,pivot});
+    return {origin:'50% '+pivot*100+'%',close};
   }
   // Where the enemy's result stands: the middle of its picture, at body height (not on the forecast line), the same
   // calculation running, stopped or restored (M2).

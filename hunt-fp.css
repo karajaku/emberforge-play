@@ -76,6 +76,8 @@
   width:100%; height:var(--fp-foe-h); max-width:none; max-height:none; scale:-1 1;
 }
 .watch-ground .watch-arena[data-fp] .fp-monster-reaction {position:relative;width:100%;height:var(--fp-foe-h);transform-origin:50% 94%}
+.watch-ground .watch-arena[data-fp] .fp-monster-attack-clip {position:absolute;inset:0;z-index:2;pointer-events:none;
+  clip-path:polygon(-12px -10px,calc(100% + 12px) -10px,calc(100% + 12px) 100%,var(--fp-monster-readout-right,52%) 100%,var(--fp-monster-readout-right,52%) calc(100% - var(--fp-monster-floor,60px)),-12px calc(100% - var(--fp-monster-floor,60px)))}
 .watch-ground .watch-arena[data-fp] [data-monster-ghost] {position:absolute;z-index:2;pointer-events:none;user-select:none}
 .watch-ground .watch-arena[data-fp] [data-monster-ghost] :is(img,canvas) {display:block;width:100%;height:100%;max-width:none;max-height:none;scale:-1 1;image-rendering:pixelated}
 .watch-ground .watch-arena[data-fp] .enemy .watch-actor[data-monster-hidden=true] {visibility:hidden}
@@ -108,6 +110,8 @@ body[data-motion="on"] .watch-ground .watch-arena[data-fp][data-fp-state="fight"
 }
 .watch-ground .watch-arena[data-fp-tight] .fp-hurt { width:85px; }
 .watch-ground .watch-arena[data-fp] .fp-hurt[data-play] { opacity:1; animation:fp-hurt-frames 300ms steps(4,end); }
+.watch-ground .watch-arena[data-fp] .fp-hurt[data-melee] {left:auto;right:10px;width:clamp(60px,22cqw,90px)}
+.watch-ground .watch-arena[data-fp] .fp-hurt[data-play][data-melee] {opacity:.76}
 @keyframes fp-hurt-frames { from { background-position-x:0%; } to { background-position-x:133.3333%; } }
 body[data-motion="off"] .watch-ground .watch-arena[data-fp] .fp-hurt,
 .watch-ground .watch-arena[data-fp-hurt-missing] .fp-hurt { display:none; }

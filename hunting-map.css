@@ -240,7 +240,8 @@ body:has(.watch-ground) #screen>[data-map-action="maps"] {position:absolute;inse
 /* The arena owns the pack and the player's foreground. Nested poses keep idle,
    attack, grade outline and formation movement independent of one another. */
 .hm-scene {container-type:size}
-.hm-pack {overflow:visible}
+.hm-pack {overflow:visible;clip-path:inset(-12px -12px 0 -12px)}
+.hm-mob:has(.hm-action-pose[data-monster-action]) {z-index:18!important}
 .hm-mob {container-type:size}
 .hm-body {position:absolute;top:50%;left:50%;translate:-50% -50%;width:min(100cqw,calc(100cqh * var(--body-ratio)));aspect-ratio:var(--body-ratio)}
 .hm-action-pose,.hm-react-pose,.hm-idle-pose,.hm-pixels {position:absolute;inset:0;transform-origin:50% 94%}
@@ -360,7 +361,8 @@ body[data-motion=on] .hunt-map[data-playing=true] .hm-weapon:not(.hm-swing):not(
 /* Attack and reaction own separate transforms; neither can erase the other. */
 .hm-action-pose[data-monster-action] .hm-idle-pose,.hm-react-pose[data-monster-pose] .hm-idle-pose {animation-play-state:paused!important}
 .hm-mob[data-monster-hidden=true] .hm-action-pose {visibility:hidden}
-.hm-monster-remains {position:absolute;inset:0;z-index:18;pointer-events:none;overflow:visible}
+.hm-monster-remains {position:absolute;inset:0;z-index:18;pointer-events:none;overflow:hidden}
+.hm-ghost-location {position:absolute;inset:0;transform-origin:50% 94%}
 .hm-monster-ghost {pointer-events:none;user-select:none}
 .hm-death-pose {position:absolute;inset:0;transform-origin:50% 94%;animation:hm-monster-fall 220ms linear both;animation-delay:var(--monster-age)}
 .hm-monster-ghost .hm-sheet img {animation:none!important;transform:translateX(-50%)}
@@ -393,6 +395,7 @@ body[data-motion=on] :is(.hm-incoming,.hm-outgoing) b {animation:hm-damage-rise 
 .hm-outgoing [data-secondary=true] {font-size:clamp(20px,6vw,24px);color:#fff5d9}
 .hm-outgoing b small {display:block;color:#fff0bc;font-size:10px}
 .hm-fx {position:absolute;inset:0;z-index:24;pointer-events:none}
+.hm-melee-impact {position:absolute;inset:0;overflow:hidden;opacity:.76;pointer-events:none}
 .hm-fx i {position:absolute;translate:-50% -50%;rotate:var(--fx-angle);width:clamp(80px,27cqw,115px);aspect-ratio:1;background:url("assets/impacts.png") no-repeat;background-size:800% 600%;image-rendering:pixelated;filter:drop-shadow(1px 2px 0 #342920)}
 .hm-fx [data-fx-from=enemy] {width:clamp(90px,30cqw,128px)}
 .hm-fx [data-fx-travel] {width:clamp(48px,20cqw,80px);opacity:.94}
