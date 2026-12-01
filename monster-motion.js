@@ -23,15 +23,45 @@ const MonsterMotion=(()=>{
   const faceAnchor=kind=>faces[kind]||faces.tree;
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const pixels=(x,y,scale=1,rotate=0)=>({x,y,scale,rotate});
-  const pixelPose=p=>'translate('+p.x.toFixed(3)+'px,'+p.y.toFixed(3)+'px) rotate('+p.rotate.toFixed(3)+'deg) scale('+p.scale.toFixed(4)+')';
+  function pixelPose(p,axis) {
+    if(axis!==undefined){
+      const angle=Math.atan(axis)*180/Math.PI;
+      // The two constant skews make the eye-to-foot line an unchanged axis at every keyframe.
+      return 'skewX('+angle.toFixed(6)+'deg) scaleX('+p.scale.toFixed(6)+') skewX('+(-angle).toFixed(6)+'deg)';
+    }
+    return 'translate('+p.x.toFixed(3)+'px,'+p.y.toFixed(3)+'px) rotate('+p.rotate.toFixed(3)+'deg) scale('+p.scale.toFixed(4)+')';
+  }
+  function visibleFaceScale(kind,box,origin,axis,W,peak) {
+    const [left,top,right,bottom]=faceRegions[kind]||faceRegions.tree;
+    const [fx,fy]=faceAnchor(kind);
+    const eyeCore=(edge,eye)=>eye+(edge-eye)*.60;
+    // The map clip allows 12px of bleed. Keep the eyes inside it and leave room for the jaw or wings.
+    const edge=8;
+    let limit=peak;
+    for(const u of [left,right])for(const v of [top,bottom]){
+      const x=box.left+eyeCore(u,fx)*box.width,y=box.top+eyeCore(v,fy)*box.height;
+      const delta=x-origin[0]-axis*(y-origin[1]);
+      if(delta>0)limit=Math.min(limit,1+Math.max(0,W+edge-x)/delta);
+      if(delta<0)limit=Math.min(limit,1+Math.max(0,x+edge)/-delta);
+    }
+    return limit;
+  }
   function closePlan(kind,{box,W,H,boss=false,legacy=false,peers=1,lane=0,miss=false,move='attack',contact=.45,pivot=.94,planted=false}={}){
     if(!box || !W || !H || (!planted && mode(move)==='legacy'))return null;
     const bounds=inkBounds[kind]||inkBounds.tree,center=[box.left+box.width*(bounds[0]+bounds[2])/2,box.top+box.height*(bounds[1]+bounds[3])/2];
-    const origin=[box.left+box.width*.5,box.top+box.height*pivot],ranged=mode(move)==='ranged';
+    const origin=[box.left+box.width*.5,box.top+box.height*pivot], range=mode(move), ranged=range==='ranged';
     const f=family(kind),[fx,fy]=faceAnchor(kind),face=[box.left+box.width*fx,box.top+box.height*fy];
-    let hit,draw,recover;
-    if(planted){
-      // The body can tilt about its existing ground point without crossing into another cell.
+    let hit,draw,recover,axis;
+    if(planted && range==='melee' && face[1]!==origin[1]){
+      axis=(face[0]-origin[0])/(face[1]-origin[1]);
+      const solo=boss?1.45:kind==='boar'?1.72:f==='flying'?1.58:1.64;
+      const emphasis=peers>1?Math.min(1.45,solo):solo;
+      const peak=visibleFaceScale(kind,box,origin,axis,W,miss?1+(emphasis-1)*.9:emphasis);
+      draw=pixels(0,0,.93);
+      hit=pixels(0,0,peak);
+      recover=pixels(0,0,1+(peak-1)*.23);
+    }else if(planted){
+      // Ranged skills and unclassified poses keep their smaller rooted tilt.
       const facing=origin[0]<W*.5 ? 1 : -1;
       const tilt=facing*(ranged?4:f==='heavy'?5:f==='flying'?6:8)*(boss?.8:1);
       draw=pixels(0,0,.96,-tilt*.65);
@@ -76,8 +106,8 @@ const MonsterMotion=(()=>{
       {offset:arrive,...hit},{offset:contact,...hit},{offset:held,...hit},
       {offset:.83,...recover},
       {offset:1,...pixels(0,0)}];
-    return {box,center,face,origin,mode:ranged?'ranged':'melee',states,
-      frames:states.map(p=>({offset:p.offset,transform:pixelPose(p)}))};
+    return {box,center,face,origin,mode:ranged?'ranged':'melee',axis,states,
+      frames:states.map(p=>({offset:p.offset,transform:pixelPose(p,axis)}))};
   }
   function sample(plan,age){
     if(!plan)return pixels(0,0);
@@ -89,15 +119,17 @@ const MonsterMotion=(()=>{
   }
   function pointAt(plan,point,age){
     if(!plan)return point;
-    const p=sample(plan,age),angle=p.rotate*Math.PI/180,dx=(point[0]-plan.origin[0])*p.scale,dy=(point[1]-plan.origin[1])*p.scale;
-    return [plan.origin[0]+p.x+dx*Math.cos(angle)-dy*Math.sin(angle),plan.origin[1]+p.y+dx*Math.sin(angle)+dy*Math.cos(angle)];
+    const p=sample(plan,age),[ox,oy]=plan.origin,dx=point[0]-ox,dy=point[1]-oy;
+    if(plan.axis!==undefined)return [ox+dx*p.scale+(1-p.scale)*plan.axis*dy,point[1]];
+    const angle=p.rotate*Math.PI/180,x=dx*p.scale,y=dy*p.scale;
+    return [ox+p.x+x*Math.cos(angle)-y*Math.sin(angle),oy+p.y+x*Math.sin(angle)+y*Math.cos(angle)];
   }
   function boxAt(plan,age){
     const b=plan.box,points=[[b.left,b.top],[b.left+b.width,b.top],[b.left,b.top+b.height],[b.left+b.width,b.top+b.height]].map(p=>pointAt(plan,p,age));
     const left=Math.min(...points.map(p=>p[0])),top=Math.min(...points.map(p=>p[1]));
     return {left,top,width:Math.max(...points.map(p=>p[0]))-left,height:Math.max(...points.map(p=>p[1]))-top};
   }
-  const transformAt=(plan,age)=>pixelPose(sample(plan,age));
+  const transformAt=(plan,age)=>pixelPose(sample(plan,age),plan?.axis);
   const pose=(x,y,r,sx=1,sy=sx)=>'translate('+x+'%,'+y+'%) rotate('+r+'deg) scale('+sx+','+sy+')';
   function attackFrames(kind,{contact=.45,boss=false,tight=false,miss=false,close}={}){
     if(close)return close.frames;
