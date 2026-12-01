@@ -85,6 +85,14 @@ const GameSound = (() => {
           [.06, .14, .23].forEach((offset, i) => hit(at + offset, 1.8 + i * .5, .35 - i * .08));
           tone(65, at + .08, .65, .13, "triangle");
         } else hit(at);
+      } else if (kind === "loot-drop") {
+        // Short ground contact, softer than a weapon hit.
+        tone(260,at,.07,.045,"triangle");tone(780,at+.018,.09,.025);
+      } else if (kind === "loot-gold") coins(at,2);
+      else if (kind === "loot-gear") {
+        [660,990,1320].forEach((hz,i)=>tone(hz,at+i*.035,.16,.035));
+      } else if (kind === "loot-ember") {
+        [784,1175,1568].forEach((hz,i)=>tone(hz,at+i*.045,.24,.04));
       } else if (kind === "chest") { hit(at, 0.55, 0.35); coins(at + .035, 17); }
       else if (kind === "coins") coins(at, 8);
       else if (kind === "dice") { [0,.09,.21,.36].forEach(dt=>hit(at+dt,.22,.18)); tone(680,at+.56,.07,.025); }

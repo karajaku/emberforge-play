@@ -47,20 +47,28 @@ body[data-motion=off] .hunt-map * {animation:none}
 body:has(.watch-ground) #screen>[data-map-action="maps"] {position:absolute;inset:auto auto 15% 3%;min-width:44px;min-height:44px;z-index:8}
 .hm-target {top:5%}
 @media(min-height:700px){.hm-target{top:12%}}
-/* Keep the pickup line outside the arena, aligned opposite the player's health. */
+/* The health and controls keep their places. Loot names use the open right
+   foreground; the actual objects fall from each defeated monster's own feet. */
 .hm-status-line {position:relative;display:flex;align-items:center;justify-content:space-between;min-height:30px}
 .hm-status-line .hm-player{flex:0 0 min(42%,170px)}
-.hunt-pickup-slot {pointer-events:none;user-select:none;display:flex;align-items:center;gap:3px;justify-content:flex-end;color:#ffe4a7}
-.hm-status-line .hunt-pickup-slot{margin-left:auto}
-.hunt-pickup {position:relative;display:grid;place-content:center;width:27px;height:27px;filter:drop-shadow(0 1px 2px #09150e);color:#f6dfac}
-.hunt-pickup[data-rarity="magic"]{color:#96d5ff;filter:drop-shadow(0 0 2px #348fd0)}
-.hunt-pickup[data-rarity="rare"]{color:#ffdc65;filter:drop-shadow(0 0 2px #c39025)}
-.hunt-pickup :is(.gear-portrait,.outfit-art,.ember-art,.control-art,svg){display:block;width:26px;height:26px;--art-size:26px;image-rendering:pixelated}
-.hunt-pickup b {position:absolute;right:-1px;bottom:-1px;font:700 10px/1 sans-serif;color:white;text-shadow:0 1px 2px black}
-.watch-ground>.hunt-pickup-slot {min-height:28px;margin:0 5px;align-self:end}
-.hunt-pickup .gear-portrait {scale:1.47}
-.hunt-pickup .outfit-art {scale:1.15}
-.hunt-pickup {overflow:hidden}
+.hunt-pickup-slot {pointer-events:none;user-select:none;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-end;gap:2px;color:#ffe4a7;text-shadow:0 1px 2px #09150e,1px 0 2px #09150e,-1px 0 2px #09150e}
+.hm-status-line .hunt-pickup-slot{position:absolute;right:0;bottom:0;width:56%;min-height:28px;max-height:76px}
+.hunt-pickup {position:relative;display:grid;grid-template-columns:25px minmax(0,1fr);align-items:center;gap:3px;min-height:25px;color:#fff0ca;text-align:left;font:700 12px/1.17 system-ui,sans-serif}
+.hunt-pickup[data-rarity="magic"],.hunt-loot-piece[data-rarity="magic"]{color:#a9ddff}
+.hunt-pickup[data-rarity="rare"],.hunt-loot-piece[data-rarity="rare"]{color:#ffe174}
+.hunt-pickup>i {display:grid;place-items:center;width:25px;height:25px;overflow:hidden;font-style:normal}
+.hunt-pickup>span {min-width:0;overflow-wrap:anywhere}
+.hunt-pickup :is(.gear-portrait,.outfit-art,.ember-art,.control-art,svg,img),.hunt-loot-piece :is(.gear-portrait,.outfit-art,.ember-art,.control-art,svg,img){display:block;width:26px;height:26px;--art-size:26px;object-fit:contain;image-rendering:pixelated}
+.watch-ground>.hunt-pickup-slot {min-height:28px;margin:0 5px;align-self:end;justify-self:end;width:56%;max-height:76px}
+.hunt-pickup .gear-portrait,.hunt-loot-piece .gear-portrait {scale:1.47}
+.hunt-pickup .outfit-art,.hunt-loot-piece .outfit-art {scale:1.15}
+.hunt-loot-coin {display:block;width:26px;height:26px;background:url("assets/hud/items.webp") 0 33.33333% / 400% 400% no-repeat;image-rendering:pixelated}
+.hunt-loot-drops {position:absolute;inset:0;z-index:25;pointer-events:none;user-select:none;overflow:visible}
+.hunt-loot-piece {position:absolute;display:grid;place-items:center;width:30px;height:30px;filter:drop-shadow(0 2px 1px #142019);will-change:transform,top,left;pointer-events:none}
+.hunt-loot-piece[data-rarity="magic"]{filter:drop-shadow(0 0 2px #488fd4)}
+.hunt-loot-piece[data-rarity="rare"]{filter:drop-shadow(0 0 2px #d99823)}
+.hunt-loot-piece>b {position:absolute;top:-12px;left:50%;translate:-50% 0;white-space:nowrap;font:800 12px/1 system-ui,sans-serif;color:#ffe394;text-shadow:0 1px 2px #142019,1px 0 2px #142019,-1px 0 2px #142019}
+@media(max-height:640px){.hunt-pickup{font-size:11px;grid-template-columns:22px minmax(0,1fr);min-height:23px}.hunt-pickup>i{width:22px;height:23px}.hm-status-line .hunt-pickup-slot{max-height:66px}.hunt-loot-piece>b{font-size:11px}}
 /* The arena owns the pack and the player's foreground. Nested poses keep idle,
    attack, grade outline and formation movement independent of one another. */
 .hm-scene {container-type:size}
@@ -241,3 +249,8 @@ body[data-motion=on] :is(.hm-incoming,.hm-outgoing) b {animation:hm-damage-rise 
 .hm-fx [data-fx-small=true] {width:clamp(37px,15cqw,66px)}
 .hm-fx [data-fx-kind=dagger][data-fx-from=player] {scale:.7 1.1}
 body[data-motion=off] .hunt-map :is(.hm-idle-pose,.hm-sheet img,.hm-action-pose,.hm-weapon,.hm-mob) {animation:none}
+
+/* Keep incoming hit text in its player column while loot occupies the right. */
+.hunt-map:has(.hunt-pickup) .hm-incoming {max-width:42%}
+
+.hunt-loot-piece[data-phase=fly]>b {visibility:hidden}

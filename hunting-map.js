@@ -226,6 +226,8 @@ const HuntingMap = (() => {
     // Settle the entire captured formation before advancing or spawning replacements.
     for(const unit of dead) {
       const gear=rollGear(run.tier,unit.grade,randomAt(run.seed,unit.id,11),randomAt(run.seed,unit.id,12));
+      const death=run.hits.findLast(h=>h.side==='player' && h.enemyId===unit.id && h.defeated);
+      if(death)Object.assign(death,{enemyKind:unit.kind,enemyGrade:unit.grade,lootIndex:gear?run.loot.length:null});
       if(gear) run.loot.push(gear);
       if(run.version>=2) run.defeatedIds.push(unit.id);
       if(unit.grade==="boss") {

@@ -2,6 +2,7 @@
 // Each command runs under the UI's save lock. A kill and its inventory receipt
 // commit together; the immutable equipment snapshot still governs this fight.
 const MapExpedition = (() => {
+  const delivery = typeof module !== "undefined" ? require("./loot-delivery.js") : LootDelivery;
   const actions = ["mapStart","mapStep","mapEvent","mapRetreat"];
   const positive = n => Number.isSafeInteger(n) && n > 0;
   const fail = message => ({ok:false,message});
@@ -10,7 +11,7 @@ const MapExpedition = (() => {
     const highest = Math.max(0, s.bladeForge?.cleared || 0, s.huntBest || 0);
     return {version:1,highest,tickets:0,best:{},run:null,last:null};
   }
-  function start(s, arg, random, deps) {
+  function start(s, arg, random, deps, t) {
     const map = status(s), w = s.hunting, tier = arg?.tier;
     if (s.hunt || s.artisanCache?.status === "pending" ||
       s.chests.some(c => c.source === "forest" && c.id === s.lastHunt?.chestId))
@@ -40,6 +41,8 @@ const MapExpedition = (() => {
     s.monsterHunt = {version:1};
     s.instantHuntLoot = {version:1};
     run.pickups = [];
+    run.delivery=delivery.create(run,deps.bladePrizeGold(tier,t));
+    s.lootDelivery={version:1};
     if (paid) map.tickets--;
     map.version = run.version;
     map.run = run;
@@ -49,7 +52,7 @@ const MapExpedition = (() => {
   function finish(s, map, run, retreat, t, random, deps) {
     const won = run.phase === "won" && !retreat;
     const previousBest = map.best[run.tier] ?? null;
-    let reward = {gold:0,...deps.rewards.summary(run.pickups)};
+    let reward = {gold:run.delivery?.paid || 0,...deps.rewards.summary(run.pickups),embers:run.delivery?.emberPaid?[run.delivery.emberN]:[]};
     if (won) {
       reward = deps.rewards.credit(s,run,random,t,deps);
       if (run.tier > map.highest) {
@@ -58,14 +61,15 @@ const MapExpedition = (() => {
       } else if (run.tier === map.highest && map.tickets < Number.MAX_SAFE_INTEGER) map.tickets++;
       map.best[run.tier] = Math.min(previousBest ?? Infinity,run.elapsed);
     }
+    const {clearPickups=[],...receipt}=reward;
     map.last = {id:run.id,tier:run.tier,won,retreated:retreat,elapsed:run.elapsed,kills:run.kills,
-      bossWins:run.bossWins,previousBest,...reward};
+      bossWins:run.bossWins,previousBest,...receipt};
     map.run = null;
     return {ok:true,message:won ? "지도 완주 · "+run.tier+"단계" : retreat ? "지도에서 철수했습니다." : "지도 사냥 패배",
-      kind:won ? "win" : "loss"};
+      kind:won ? "win" : "loss",clearPickups};
   }
   function perform(s, act, arg, t, random, deps) {
-    if (act === "mapStart") return start(s,arg,random,deps);
+    if (act === "mapStart") return start(s,arg,random,deps,t);
     const map = s.mapHunt, run = map?.run;
     if (!run || arg?.id !== run.id) return fail("종료된 지도입니다.");
     let next;
@@ -95,12 +99,38 @@ const MapExpedition = (() => {
       pickups = drops.map(drop => deps.rewards.pickup(s,next,drop,random));
     }
     next.pickups = (run.pickups || []).concat(pickups);
+    // Only newly confirmed kills publish effects. Catch-up equipment from old saves
+    // remains owned, but must never appear to drop from a different living monster.
+    const ledger={...(run.delivery || delivery.create(run,deps.bladePrizeGold(run.tier,t)))};
+    next.delivery=ledger;
+    s.lootDelivery={version:1};
+    const mapDrops=[];
+    if(act==="mapStep") {
+      const deaths=next.hits.filter(h=>h.side==="player" && h.defeated);
+      for(const [index,h] of deaths.entries()) {
+        const k=delivery.count(run)-ledger.startCount+index+1;
+        const amount=delivery.portion(ledger.budget,k,63-ledger.startCount)-ledger.paid;
+        const items=[{type:"gold",rarity:"normal",name:"골드",count:amount,icon:"coins"}];
+        ledger.paid+=amount;s.gold+=amount;
+        if(Number.isInteger(h.lootIndex))items.push(next.pickups[h.lootIndex]);
+        if(ledger.emberN && !ledger.emberPaid && ledger.startCount+k===ledger.emberAt) {
+          deps.ensureWallet(s).counts[ledger.emberN-1]++;
+          ledger.emberPaid=true;items.push(deps.rewards.ember(ledger.emberN));
+        }
+        mapDrops.push({mapId:next.id,enemyId:h.enemyId,at:h.at,cell:h.cell,
+          kind:h.enemyKind,grade:h.enemyGrade,items});
+      }
+    }
     s.instantHuntLoot ??= {version:1};
     const signals = act === "mapStep" ? {mapId:next.id,mapHits:next.hits} : {};
-    if (act === "mapRetreat" || next.phase === "won" || next.phase === "lost")
-      return {...finish(s,map,next,act === "mapRetreat",t,random,deps),mapPickups:pickups,...signals};
+    if (act === "mapRetreat" || next.phase === "won" || next.phase === "lost") {
+      const result=finish(s,map,next,act === "mapRetreat",t,random,deps);
+      if(mapDrops.length)mapDrops.at(-1).items.push(...result.clearPickups);
+      delete result.clearPickups;
+      return {...result,mapPickups:pickups,mapDrops,...signals};
+    }
     map.run = next;
-    return {ok:true,message:"",mapPickups:pickups,...signals};
+    return {ok:true,message:"",mapPickups:pickups,mapDrops,...signals};
   }
   return {actions,status,perform};
 })();

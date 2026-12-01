@@ -8,6 +8,7 @@ const SaveStore = (() => {
   const apprentice = typeof module !== "undefined" ? require("./apprentice.js") : Apprentice;
   const story = typeof module !== "undefined" ? require("./charcoal-story.js") : CharcoalStory;
   const shop = typeof module !== "undefined" ? require("./relic-shop.js") : RelicShop;
+  const delivery = typeof module !== "undefined" ? require("./loot-delivery.js") : LootDelivery;
   function saveKeys(current) {
     return { current, previous: current + ".previous", original: current + ".original" };
   }
@@ -124,6 +125,7 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.lootDelivery !== undefined) return 25;
     if (state?.mapHunt?.version === 3) return 24;
     if (state?.mapHunt?.version === 2) return 23;
     if (state?.instantHuntLoot !== undefined) return 22;
@@ -342,6 +344,7 @@ const SaveStore = (() => {
               Number.isSafeInteger(item.count) && item.count > 0 && (item.type === "ore" || item.count === 1)))
           throw fault("corrupt");
       }
+      if((data.lootDelivery || r.delivery !== undefined) && (!data.lootDelivery || !delivery.valid(r)))throw fault("corrupt");
       const build = r.hero?.bladeCombat;
       if (!build || !validEquipmentStats(build,true) || (build.affix && !validAffixCombat(build.affix)))
         throw fault("corrupt");
@@ -359,6 +362,9 @@ const SaveStore = (() => {
     let data;
     try { data = JSON.parse(raw); } catch { throw fault("corrupt"); }
     const instant = data?.instantHuntLoot;
+    if(data?.lootDelivery?.version > 1)throw fault("future");
+    if(data?.lootDelivery !== undefined && (!object(data.lootDelivery) || data.lootDelivery.version !== 1 ||
+        Object.keys(data.lootDelivery).length !== 1 || !data.instantHuntLoot || !data.mapHunt))throw fault("corrupt");
     if (instant?.version > 1) throw fault("future");
     if (instant !== undefined && (!object(instant) || instant.version !== 1 ||
         Object.keys(instant).length !== 1)) throw fault("corrupt");
