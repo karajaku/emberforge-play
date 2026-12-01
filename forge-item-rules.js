@@ -52,17 +52,58 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     return total;
   }
 
-  // Sum of C/p for each step, excluding drops and further resets (not an expected recovery bill).
-  // A finished workshop stage does not reopen after a reset, so this ignores marks.
-  function rebuildCost(type, item) {
-    let total = 0;
-    for (let level = 0; level < item.level; level++) {
-      const step = enhancementQuote(type, {...item, level});
-      total += step.cost * 100 / step.success;
-    }
-    return total;
+  const serial = item => Number(item.id.slice(1));
+  // What is worn once this entry is destroyed: the strongest spare of its kind, else a new iron item.
+  // An outfit slot is simply left empty, and a stored item changes nothing that is worn.
+  function successor(s, {id, type, wornSlot}) {
+    if (!wornSlot) return null;
+    if (type === "outfit") return {fate:"emptied", slot:wornSlot};
+    const rack = blades.state(s);
+    const spares = (type === "chest" ? blades.armors(s) : rack.items)
+      .filter(item => item.id !== id && item.id !== rack.deployed && item.id !== rack.extraDeployed)
+      .map(item => ({item, score:compareGear(s, item, type).score}))
+      .sort((a, b) => b.score - a.score || serial(a.item) - serial(b.item));
+    return spares.length ? {fate:"equipped", item:spares[0].item} : {fate:"granted"};
   }
 
+  // The destroyed item is removed, the next item is worn and every hunt reference follows, in one step.
+  function destroy(s, item, itemName) {
+    const entry = s.bladeForge && list(s).find(candidate => candidate.item === item);
+    if (!entry) return null;
+    const {type} = entry;
+    const rack = blades.state(s), kit = outfit.state(s);
+    const next = successor(s, entry);
+    const lost = itemName + " +" + item.level + " 소실";
+    const items = type === "outfit" ? kit.items : type === "chest" ? blades.armors(s) : rack.items;
+    items.splice(items.indexOf(item), 1);
+    let result;
+    if (!next) result = {fate:"lost", message:"보관 장비 " + lost + " · 강화 파괴"};
+    else if (next.fate === "emptied") {
+      delete kit.equipped[next.slot];
+      result = {fate:"emptied", slot:next.slot, message:lost + " · 강화 파괴"};
+    } else {
+      const armor = type === "chest";
+      const worn = next.item || blades.starter(armor ? "armor" : "blade",
+        (armor ? "a" + ++rack.armorSerial : "b" + ++rack.serial));
+      if (!next.item) items.push(worn);
+      rack[armor ? "armorEquipped" : "equipped"] = worn.id;
+      result = {fate:next.fate, nextId:worn.id,
+        message:lost + " → " + blades.name(worn) + " +" + worn.level + (next.item ? " 착용" : " 지급") + " · 강화 파괴"};
+    }
+    // A running hunt keeps fighting with the numbers it bound at its start; only its references move.
+    const key = type === "chest" ? "armorId" : "bladeId";
+    const wornId = type === "outfit" ? undefined : type === "chest" ? rack.armorEquipped : rack.equipped;
+    for (const holder of [s.hunt, s.mapHunt?.run?.hero]) {
+      if (!holder) continue;
+      if (wornId && holder[key] === item.id) {
+        holder[key] = wornId;
+        if (holder === s.hunt) result.huntRef = wornId;
+      }
+      if (holder.affixGearIds?.includes(item.id))
+        holder.affixGearIds = [...new Set(holder.affixGearIds.map(id => id === item.id ? wornId : id).filter(Boolean))];
+    }
+    return result;
+  }
   // Ways to pass this level without a destroy roll, as the rules stand for this item right now.
   function safePaths(type, item, wornSlot, permit, deployed) {
     const marks = type === "outfit" ? [] : [...new Set(item.marks || [])];
@@ -110,8 +151,13 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     const token = JSON.stringify([item, wornSlot, hunting, deployed, cost, success, value, ore, permitId, baseOdds, drop, destroy, economy.version,
       ...s.charms.map((count, i) => s.enabled[i] ? count : 0)]);
     // Present only while this level can reset the item; a 0% table leaves every screen as it was.
+    // Ranking the spares is only worth doing where a destroy can happen to something worn.
+    const after = destroy > 0 ? successor(s, entry) : null;
     const risk = destroy > 0 ? {
-      rebuildCost: rebuildCost(type, item),
+      // What a destroy leaves worn: a named spare, a new iron item, an empty slot, or null for a stored item.
+      after: after && {fate:after.fate, slot:after.slot, id:after.item?.id,
+        name:after.fate === "emptied" ? "" : blades.name(after.item || blades.starter(type === "chest" ? "armor" : "blade", "")),
+        level:after.item?.level ?? 0},
       noticeNeeded: !blades.riskNoticed(s),
       paths: safePaths(type, item, wornSlot, permitId !== undefined, deployed),
     } : null;
@@ -258,6 +304,6 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     return {ok:true, kind:"win", ore:q.ore, count:ids.size,
       message:ids.size.toLocaleString("ko-KR") + "개 분해 · 각인석 +" + q.ore.toLocaleString("ko-KR")};
   }
-  return {list, quote, act, hasPermitTarget, bulkList, bulkQuote, bulkSalvage};
+  return {list, quote, act, successor, destroy, hasPermitTarget, bulkList, bulkQuote, bulkSalvage};
 }
 if (typeof module !== "undefined") module.exports = createForgeItems;

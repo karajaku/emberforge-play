@@ -1,7 +1,7 @@
 /* A single first-person forest route. Its clock runs only while this scene is visible. */
 const HuntingMapView = (() => {
   let tier = 0, legacy = false, panel = '', playing = false, liveId = '', busy = false, stamp = 0, generation = 0;
-  let selectedResultId = '';
+  let selectedResultId = '', heroArt = null;
   let startPending = false;
   let discoveryBusy = false;
   let openingDiscovery = null;
@@ -1194,8 +1194,11 @@ const HuntingMapView = (() => {
       const cell=formed?' data-cell="'+e.cell+'" data-boss="'+(e.grade==='boss')+'" data-primary="'+(e.id===targetId)+'"':'';
       return '<div class="hm-mob" data-unit="'+html(e.id)+'" data-kind="'+html(e.kind)+'" data-grade="'+e.grade+'" data-fallen="'+(!e.hp)+'"'+cell+' data-front="'+(!!e.front)+'" style="--x:'+x+'%;--y:'+(y+advance)+'%;--w:'+(w-advance)+'%;--h:'+(h-advance)+'%;z-index:'+depth+'">'+creature(e,r.elapsed)+'</div>';
     }).join('');
+    // The run keeps the weapon picture it began with: a destroy at the forge moves its reference to the weapon
+    // worn next (FD2 §6.4), and that weapon's picture must not replace it mid-run.
     const original=Game.blades.state(s).items.find(item=>item.id===r.hero.bladeId) || Game.blades.current(s);
-    const art=BladeView.sprite({...original,weaponKind:r.hero.kind});
+    if(heroArt?.run!==r.id || heroArt.id===r.hero.bladeId) heroArt={run:r.id,id:r.hero.bladeId,art:BladeView.sprite({...original,weaponKind:r.hero.kind})};
+    const art=heroArt.art;
     return '<div class="hm-pack"'+(formed?' data-formation="'+r.version+'"':'')+'>'+mobs+'</div>'+(target?'<div class="hm-target"><b>'+html(target.name)+'</b> · '+html(grades[target.grade])+' Lv.'+r.tier+'<small>'+(!targetId?'접근 중':target.front?(threatRun(r)&&target.skillIn===1?'<b class="hm-skill-next">':'')+html(DiceCombat.enemySkills[target.skill]?.name || '기술')+' '+target.skillIn+'번 뒤'+(threatRun(r)&&target.skillIn===1?'</b>':''):'')+threats.map(e=>'<br>'+html(e.name)+' · '+Math.max(0,Math.ceil((e.nextAttack-r.elapsed)/1000))+'초 뒤 공격').join('')+'</small></div>':'')+
       '<div class="hm-foreground" aria-hidden="true"><img class="hm-weapon" style="--hm-breath-delay:-'+Math.round(performance.now())+'ms" data-art="'+html(art)+'" data-kind="'+html(r.hero.kind)+'" alt="" src="'+HuntFP.art(art)+'"></div><div class="hm-fx" aria-hidden="true"></div><div class="hm-outgoing'+(formed?' hm-cell-hits':'')+'" data-map-signals="enemy"></div>';
   }

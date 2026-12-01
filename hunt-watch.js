@@ -452,6 +452,20 @@ const HuntWatch=(()=>{
 
     return !h && !result ? '출발하면 상대를 발견합니다' : '';
   }
+  // The item whose grade colours the own name tag. A running fight shows the weapon that began it (its bound name,
+  // level, kind and picture), and a destroy at the forge moves the hunt's reference to the weapon worn next (FD2 §6.4).
+  // So the looked-up item is used only while it still is that weapon; afterwards the one remembered for this fight is,
+  // and with nothing remembered (a reload after the destroy) the name is drawn without a grade.
+  let boundGear = null;
+  function fightingGear(s, h, blade) {
+    const found = Game.blades.state(s).items.find(it => it.id === h.bladeId);
+    if (h.powerHeld || !h.blade) return found;
+    if (boundGear?.hunt === h.id) return boundGear.id === h.bladeId ? found : boundGear.item;
+    if (!found || Game.blades.name(found) !== blade.name || found.level !== blade.level ||
+        (found.weaponKind ?? 'sword') !== (blade.weaponKind ?? 'sword')) return null;
+    boundGear = {hunt:h.id, id:h.bladeId, item:structuredClone(found)};
+    return found;
+  }
   function view(s) {
     const h=s.hunt;
     const power=powerFor(s), powerHeld=!!h?.powerHeld;
@@ -484,7 +498,7 @@ const HuntWatch=(()=>{
     // with no fight on (a result, a defeat) the next hunt takes the gear worn now: the name tag and the picture then show
     // that gear, the one the forge shows as worn.
     const blade=h && !h.powerHeld ? Game.huntBlade(s,h) : {name:Game.blades.name(item),level:item.level,weaponKind:item.weaponKind,stage:Game.bladeStage({level:item.level,grade:0})};
-    const fightingItem = h?.bladeId ? Game.blades.state(s).items.find(it => it.id === h.bladeId) :
+    const fightingItem = h?.bladeId ? fightingGear(s,h,blade) :
       h ? null : item;
     const sprite=BladeView.sprite(blade,blade.stage || 0);
     const resultHealth=result?.health;

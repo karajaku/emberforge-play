@@ -150,7 +150,8 @@ const BladeRules = (() => {
   // Kept as an explicit per-level table for the existing diagnostic/test API.
   const destroyRates = Object.fromEntries(Array.from({length:9},(_,i)=>[i+11,5]));
   const destroyRate = item => Math.min(100-rate(item)-dropRate(item),destroyRates[item.level] || 0);
-  const riskNoticed = (s) => s.forgeRisk !== undefined;
+  // Version 2 is the notice for "a destroyed item is gone"; a version 1 record read the earlier rule.
+  const riskNoticed = (s) => s.forgeRisk?.version === 2;
   const income = (item) =>
     item && item.level >= 13
       ? Math.round(
@@ -164,6 +165,11 @@ const BladeRules = (() => {
   const salvageOre = item => 1 + item.mods.length;
   const armorRate = (s) => rate(currentArmor(s));
   const blade = (id, base, rank, level = 0) => ({ id, base, rank, level, grade: 0, mods: [] });
+  // The plain iron item a new game starts with; also handed out when a destroy leaves nothing to wear.
+  const starter = (type, id) => type === "armor" ? { ...blade(id, 0, 1), type: "armor" } : blade(id, 0, 1);
+  // Removes a destroyed item and settles what is worn next. Set by the forge rules, which can rank spares.
+  let finishDestroy = null;
+  const setDestroyFinisher = (finish) => { finishDestroy = finish; };
   function state(s) {
     if (!s.bladeForge) {
       const rank = Math.max(1, Math.min(60, s.huntBest || 0));
@@ -414,9 +420,13 @@ const BladeRules = (() => {
     if (outcome === "destroy") {
       if (!quote.destroy) return {ok:true, kind:"info", outcome:"hold", message:itemName + " +" + item.level + " 유지 · 파괴 방어" + spent};
       const from = item.level;
+      s.forgeRisk.breaks++;
+      // The item leaves the game here; nothing of it is kept or refunded.
+      const gone = finishDestroy?.(s, item, itemName);
+      if (gone) return {ok:true, kind:"loss", outcome:"destroy", from, ...gone};
+      // An item outside every rack (rule-level calculations) restarts at +0, as its iron replacement would.
       item.level = 0;
       delete item.work;
-      s.forgeRisk.breaks++;
       return {ok:true, kind:"loss", outcome:"destroy", from,
         message:itemName + " +" + from + " → +0 · 강화 파괴"};
     }
@@ -640,7 +650,7 @@ const BladeRules = (() => {
     caps,
     cost,
     rate,
-    destroyRate, destroyRates, dropRate, economy, riskNoticed,
+    destroyRate, destroyRates, dropRate, economy, riskNoticed, starter, setDestroyFinisher,
     income,
     salvageOre, enhance,
     armorRate,

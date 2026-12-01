@@ -9,6 +9,8 @@ const Game = (() => {
   const story = typeof module !== "undefined" ? require("./charcoal-story.js") : CharcoalStory;
   const craft = typeof module !== "undefined" ? require("./swordcraft.js") : Swordcraft;
   const forgeItems = createForge(blades, outfit, craft, price, (...args) => compareGear(...args));
+  // Every enhancement entry point ends a destroy through the same removal, hand-over and reference move.
+  blades.setDestroyFinisher(forgeItems.destroy);
   const finale = typeof module !== "undefined" ? require("./breakthrough.js") : Breakthrough;
   const dice = typeof module !== "undefined" ? require("./dice-combat.js") : DiceCombat;
   const power = typeof module !== "undefined" ? require("./combat-power.js") : CombatPower;
@@ -1398,6 +1400,8 @@ const Game = (() => {
       const done = success(result.message, result.kind);
       if (result.outcome) done.outcome = result.outcome;
       if (result.from !== undefined) done.from = result.from;
+      // A destroy says what became of the slot: lost, emptied, a spare equipped or iron granted.
+      for (const key of ["fate", "nextId", "slot"]) if (result[key] !== undefined) done[key] = result[key];
       return done;
     };
     if (act === "affixReroll" || act === "affixChoose") return af.cardAction(s, act, arg, random);
@@ -1455,7 +1459,9 @@ const Game = (() => {
     if (act === "forgeRiskAck") {
       // Confirms the one-time destroy notice. Nothing else changes, and repeating it is harmless.
       if (arg !== undefined) return fail("강화 파괴 안내를 다시 확인하세요.");
-      if (s.forgeRisk === undefined) s.forgeRisk = { version: 1, attempts: 0, breaks: 0 };
+      // A version 1 record confirmed the earlier rule (level reset only); its counters carry over.
+      if (s.forgeRisk?.version !== 2)
+        s.forgeRisk = { version: 2, attempts: s.forgeRisk?.attempts || 0, breaks: s.forgeRisk?.breaks || 0 };
       return { ok: true, message: "", kind: "info" };
     }
     if (["forgeItemEnhance", "forgeItemEquip", "forgeItemSell", "forgeItemSalvage"].includes(act)) {
@@ -1467,7 +1473,7 @@ const Game = (() => {
         const {item, type} = result;
         if (type === "blade") s.best = Math.max(s.best, item.level);
         if (type !== "outfit" && item.level === 20) endgame.record(s);
-        refreshHuntGear(s, item.id);
+        refreshHuntGear(s, result.huntRef ?? item.id);
       }
       return forged(result);
     }
@@ -1488,7 +1494,7 @@ const Game = (() => {
       if (act==="bladeEquip" && s.affixWallet) delete s.affixWallet.journeyId;
       const changedId=soulAction ? arg?.id : target.id;
       const changedStats=["bladeForge","bladeEtch","bladePolish","bladeWorkFinish","bladeFinalMove","soulTransfer","soulChoose","soulAscend"].includes(workshopAction) || act==="bladeArmor";
-      if (changedStats) refreshHuntGear(s, changedId);
+      if (changedStats) refreshHuntGear(s, result.huntRef ?? changedId);
       if (act==="bladeForge" || act==="bladeWorkFinish" || act==="bladeFinalMove") {
         s.best=Math.max(s.best,blades.current(s).level);
       }

@@ -892,6 +892,7 @@ body.ui-game:has(#shade:not([hidden])) #modalBody #toast { visibility:visible; }
 .forge-risk-scene > div { display:flex; justify-content:center; gap:8px; }
 .forge-risk-scene button { min-width:80px; min-height:44px; padding:6px 12px; font-size:14px; }
 .forge-risk-scene button:focus-visible { outline:3px solid #ffe6a5; outline-offset:2px; }
+.forge-risk-scene [data-forge-risk-ack][aria-disabled="true"] { opacity:.5; }
 .forge-risk-detail .line > span:first-child { white-space:nowrap; }
 .forge-detail-odds { white-space:nowrap; }
 /* TCR-2: the tower and its chests are one game scene. */

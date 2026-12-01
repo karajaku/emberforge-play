@@ -30,6 +30,10 @@
 .feedback-forge[data-repeat] .feedback-ring,
 .feedback-forge[data-repeat] .feedback-spark,
 .feedback-forge[data-repeat] > b { animation-duration: 620ms; }
+/* A destroy is over before the next item slides in (660 ms after the tap, the strike taking the first 180). */
+.feedback-forge[data-brief] .feedback-ring,
+.feedback-forge[data-brief] .feedback-spark,
+.feedback-forge[data-brief] > b { animation-duration: 420ms; }
 @keyframes feedback-ring { from { opacity: .9; transform: scale(.3); } to { opacity: 0; transform: scale(3); } }
 @keyframes feedback-particle { 0% { opacity: 0; transform: translate(0,0) scale(.4); } 8% { opacity: 1; } 48% { opacity: 1; transform: translate(var(--x),var(--y)) rotate(var(--spin)); } 100% { opacity: 0; transform: translate(var(--x),var(--fall)) rotate(var(--spin)) scale(.6); } }
 @keyframes feedback-label { 0% { opacity: 0; transform: translateY(8px); } 15%,65% { opacity: 1; } 100% { opacity: 0; transform: translateY(-12px); } }

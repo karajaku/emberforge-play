@@ -6,8 +6,10 @@ const ForgeItemView = (() => {
   let selected = "", position = 0, emptySlot = "", visible = [], shown = null;
   let selectionVersion = 0, pending = null;
   // The hammer ignores taps for a moment after a hit that changes what the next tap risks.
-  let holdUntil = 0, riskTarget = "";
-  const enterHoldMs = 800, destroyHoldMs = 1000;
+  let holdUntil = 0, riskTarget = "", ackFrom = 0, ackTimer = 0, vanish = null;
+  const enterHoldMs = 800, destroyHoldMs = 1000, tapHoldMs = 400;
+  // A destroy is shown on the picture of the item that is gone; the next item slides in when it ends.
+  const vanishContactMs = 180, vanishMs = 660, vanishSlideMs = 240;
 
   const slotName = key => Game.outfit.slots.find(slot => slot.key === key)?.name || "무기";
   const itemName = q => ItemDisplay.label(q.item);
@@ -111,12 +113,14 @@ const ForgeItemView = (() => {
 
   function hold(outcome, before, after) {
     // The scene notice's 확인 sits over the hammer, so a second tap right after it must not strike either.
-    const ms = (outcome === "destroy" || outcome === "drop") ? destroyHoldMs : outcome === "ack" || (outcome === "success" && !(before > 0) && after > 0) ? enterHoldMs : 0;
+    // Any hit that leaves the next one able to destroy the item pauses the hammer, whatever its own result was
+    // (a success into a risk level, or the last guard spent on a held result).
+    const ms = (outcome === "destroy" || outcome === "drop") ? destroyHoldMs : outcome === "ack" || (!(before > 0) && after > 0) ? enterHoldMs : 0;
     if (ms) holdUntil = Math.max(holdUntil, performance.now() + ms);
   }
   const held = () => performance.now() < holdUntil;
-  const keepTag = type => type === "outfit" ? "장비·속성 유지" : "옵션·특성 유지";
-  const average = gold => "약 " + fmt(Math.round(gold)) + " G";
+  // A tap during the hold keeps it going: only a hand that has paused strikes next.
+  function deferTap() { holdUntil = Math.max(holdUntil, performance.now() + tapHoldMs); }
   // Ways past this level with no destroy roll, each with what a failure costs.
   function safePaths(q) {
     const {paths} = q.risk, rows = [];
@@ -144,9 +148,27 @@ const ForgeItemView = (() => {
   };
   const pathList = rows => '<ul class="forge-risk-paths">' + rows.map(([name, text]) =>
     '<li><b>' + name + '</b><span>' + text + '</span></li>').join("") + '</ul>';
-  const huntingNote = q => q.hunting ? desc("지금 사냥에 쓰는 장비입니다. 파괴되면 진행 중인 전투에도 바로 반영됩니다.") : "";
-  const resetNote = q => '<p class="forge-risk-reset">파괴되면 강화 단계만 +0으로 돌아가고 장비는 남습니다. <b>' + keepTag(q.type) + '</b></p>';
-  const rebuildLine = q => line("다시 +" + q.item.level + "까지 참고 비용", '<span class="forge-risk-cost">' + average(q.risk.rebuildCost) + '</span>');
+  // A running hunt keeps the numbers it started with; a fight waiting on the power check is compared again.
+  const huntingNote = q => !q.hunting ? "" : desc(state.hunt?.powerHeld ?
+    "멈춘 전투에 쓰는 장비입니다. 파괴되면 바뀐 장비로 전투력을 다시 비교합니다." :
+    "지금 사냥에 쓰는 장비입니다. 파괴되어도 이번 사냥은 지금 능력치로 끝까지 싸우고, 다음 사냥부터 바뀐 장비로 싸웁니다.");
+  const resetNote = () => '<p class="forge-risk-reset">파괴되면 이 장비는 사라집니다. 돌려받는 것은 없습니다.</p>';
+  // What goes with the item, without its name: the level alone when it carries nothing else.
+  function lostParts({item, type}) {
+    const marks = type === "outfit" ? 0 : item.marks?.length || 0, lines = item.mods?.length || 0;
+    // The grade line is the one the item's summary already uses (item level or base grade, unique, corrupted).
+    const parts = [ItemDisplay.metadata(item), lines ? "옵션 " + fmt(lines) + "줄" : "", marks ? "특성 " + fmt(marks) + "개" : "",
+      item.grind?.length ? "연마" : "", item.luckUsed || item.lungUsed || item.soulChoice ? "영혼각인" : "",
+      item.inherited ? "전승 옵션" : ""].filter(Boolean);
+    return parts.length ? parts.join(" · ") : "강화 +" + item.level;
+  }
+  function lossLines(q) {
+    const {after} = q.risk;
+    const next = !after ? "" : after.fate === "emptied" ? "칸이 빕니다" :
+      escapeHtml(after.name) + " +" + after.level + (after.fate === "granted" ? " 지급" : "");
+    return line("잃는 것", '<span class="forge-risk-lost" data-tone="down">' + escapeHtml(lostParts(q)) + '</span>') +
+      (next ? line("파괴 뒤 착용", '<span class="forge-risk-after">' + next + '</span>') : "");
+  }
   // The risk block that leads the detail of a level that can reset the item.
   function riskDetail(q) {
     const rows = safePaths(q), {paths} = q.risk;
@@ -161,7 +183,7 @@ const ForgeItemView = (() => {
     const permit = paths.permit ?
       '<button class="action" data-forge-preview="permit">성공 보장 사용 · ' + fmt(q.baseCost) + ' G</button>' : "";
     return '<section class="forge-risk-detail" aria-label="강화 파괴">' +
-      line("강화 파괴", '<b data-tone="down">이번 강화 파괴 ' + pct(q.destroy) + '</b>') + resetNote(q) + rebuildLine(q) + desc("참고 비용은 하락과 추가 파괴를 제외한 단순합이며 실제 평균 복구 비용이 아닙니다.") +
+      line("강화 파괴", '<b data-tone="down">이번 강화 파괴 ' + pct(q.destroy) + '</b>') + resetNote() + lossLines(q) +
       line("보호 전 판정", oddsText(q.baseOdds)) + line("장착 보호",forgeGuardMode(state)) +
       (rows.length ? '<h3>파괴 없는 경로</h3>' + pathList(rows) + breakthrough + permit :
         '<p class="forge-risk-none"><b>파괴 없는 경로 없음</b> ' + noPathReason[paths.reason] + '</p>') + huntingNote(q) +
@@ -173,6 +195,7 @@ const ForgeItemView = (() => {
     if (archiveBlade || !layout.querySelector(".forge-slot-switch")) return;
     if (riskTarget && (riskTarget !== shown?.id || !shown?.risk?.noticeNeeded)) riskTarget = "";
     if (riskTarget) mountRiskNotice(layout);
+    else clearTimeout(ackTimer);
     layout.classList.add("forge-item-browser");
     const stage = layout.querySelector(".stage-side");
     const scene = stage.querySelector(".scene");
@@ -482,26 +505,89 @@ const ForgeItemView = (() => {
     if (!actions || !shown?.risk) return;
     actions.classList.add('forge-risk-open');
     for (const child of actions.children) { child.inert = true; child.setAttribute('aria-hidden','true'); }
+    const guards = state.charms[1];
+    // 확인 takes no tap, Enter or Space for a moment after the notice opens, so the hammer tap that opened it
+    // cannot also confirm it. It stays focusable and says so; 취소 and Esc answer at once.
+    const wait = ackFrom - performance.now();
     actions.insertAdjacentHTML('beforeend','<section class="forge-risk-scene" role="group" aria-label="강화 파괴 안내">' +
-      '<p><b>파괴 ' + pct(shown.destroy) + ' · 강화 단계 +0</b><span>장비·옵션은 남습니다. ' + (shown.drop ? '하락 시 한 단계 내려갑니다.' : shown.baseOdds.drop ? '하락은 보호됩니다.' : '') + '</span></p>' +
-      '<div><button class="action" data-forge-risk-cancel>취소</button><button class="primary" data-forge-risk-ack>확인</button></div></section>');
+      '<p><b>파괴 ' + pct(shown.destroy) + ' · 이 장비가 사라집니다</b><span>' +
+      (guards > 0 ? '대장장이의 가호 ' + fmt(guards) + '개 · 장착하면 막습니다' : '옵션·특성도 함께 사라집니다') + '</span></p>' +
+      '<div><button class="action" data-forge-risk-cancel>취소</button><button class="primary" data-forge-risk-ack' +
+      (wait > 0 ? ' aria-disabled="true"' : '') + '>확인</button></div></section>');
+    clearTimeout(ackTimer);
+    if (wait > 0) ackTimer = setTimeout(() => document.querySelector('#screen [data-forge-risk-ack]')?.removeAttribute('aria-disabled'), wait);
   }
+  const ackReady = () => performance.now() >= ackFrom;
   function closeRiskNotice() {
     riskTarget = '';
+    clearTimeout(ackTimer);
     render();
     el('screen').querySelector('.forge-strike')?.focus({preventScroll:true});
   }
   function openRiskNotice() {
     if (!shown?.risk || modal) return false;
     riskTarget = shown.id;
+    ackFrom = performance.now() + enterHoldMs;
     render();
     el('screen').querySelector('[data-forge-risk-cancel]')?.focus({preventScroll:true});
     return true;
   }
+  // What the forge shows once the selected item has been destroyed (FD2 §9.3): the item now worn in its place,
+  // the emptied slot, or for a stored item a neighbour of the same kind. A filter stays on while the target fits it.
+  function afterDestroy(s, result) {
+    if (!shown || !result) return;
+    const gone = shown, all = Game.forgeItems.list(s);
+    if (result.fate === "equipped" || result.fate === "granted") { selectItem(s, result.nextId); return; }
+    if (result.fate === "emptied") { selected = ""; emptySlot = result.slot; selectionVersion++; return; }
+    const same = all.filter(entry => entry.kind === gone.kind);
+    const inFilter = all.filter(matches), near = inFilter.filter(entry => entry.kind === gone.kind);
+    // The same-kind item that took the lost one's place in the list, else the one before it.
+    const pick = near.find(entry => inFilter.indexOf(entry) >= position) || near.at(-1) ||
+      same.find(entry => entry.wornSlot) || same[0];
+    if (pick) selectItem(s, pick.id);
+    else {
+      // Nothing of its kind is left: the list's own neighbour, outside the filter if the filter is now empty.
+      if (!inFilter.length) Object.assign(filter, defaults);
+      selectionVersion++;
+    }
+  }
+  const slide = () => document.querySelector("#screen .forge-item-browser .forge-slide-track > .forge-slide:not([aria-hidden])");
+  function endVanish() {
+    const active = vanish;
+    if (!active) return;
+    vanish = null;
+    clearTimeout(active.timer);
+    active.fade?.cancel();
+    active.outgoing.remove();
+    active.incoming.style.removeProperty("visibility");
+    return active;
+  }
+  // Called right after the redraw that followed a destroy: the gone item's slide goes back over the new one
+  // until the effect on it has ended. Returns the scene to play that effect on, or null when nothing was staged.
+  function stageVanish(outgoing) {
+    endVanish();
+    const track = document.querySelector("#screen .forge-item-browser .forge-slide-track");
+    const incoming = track?.firstElementChild;
+    if (!outgoing || !incoming || outgoing === incoming) return null;
+    cancelSwipe();
+    incoming.style.visibility = "hidden";
+    outgoing.removeAttribute("aria-hidden");
+    outgoing.style.removeProperty("transform");
+    track.prepend(outgoing);
+    const art = outgoing.querySelector(":scope > canvas, :scope > .outfit-art");
+    const fade = art?.animate([{opacity:1},{opacity:0}],{duration:200, delay:vanishContactMs, fill:"forwards", easing:"ease-out"});
+    const active = vanish = {outgoing, incoming, fade, timer:setTimeout(() => {
+      if (vanish !== active) return;
+      endVanish();
+      // The destroyed item is not carried out: the next one comes in over the cleared anvil.
+      if (track.isConnected && motionEnabled()) settle(track, track.clientWidth, null, vanishSlideMs);
+    }, vanishMs)};
+    return track.closest(".scene");
+  }
   document.addEventListener('keydown',event => {
     if (riskTarget && event.key === 'Escape') { event.preventDefault(); closeRiskNotice(); }
   });
-  return {view,selectSlot,selectItem,step,detailKey,strike,odds,hold,held,keepTag,decorate,equipButton,disposalButtons,modalContent,filterChange,preview,request,guard,detail,openRiskNotice,closeRiskNotice,filtering,cancelSwipe,
+  return {view,selectSlot,selectItem,step,detailKey,strike,odds,hold,held,deferTap,ackReady,afterDestroy,slide,stageVanish,endVanish,slotName,vanishMs,decorate,equipButton,disposalButtons,modalContent,filterChange,preview,request,guard,detail,openRiskNotice,closeRiskNotice,filtering,cancelSwipe,
     get riskOpen(){return Boolean(riskTarget);},
     get shown(){return shown;},get version(){return selectionVersion;},invalidate(){selectionVersion++;}};
 })();

@@ -471,9 +471,9 @@ const SaveStore = (() => {
         Object.keys(data.attackSpeed).length !== 1)) throw fault("corrupt");
     if (data?.attackSpeed === undefined && needsAttackSpeedMark(data)) throw fault(data?.hunt?.diceVersion > 3 ? "future" : "corrupt");
     const risk = data?.forgeRisk;
-    if (risk?.version > 1) throw fault("future");
+    if (risk?.version > 2) throw fault("future");
     if (risk !== undefined && (risk === null || typeof risk !== "object" || Array.isArray(risk) ||
-        Object.keys(risk).length !== 3 || risk.version !== 1 ||
+        Object.keys(risk).length !== 3 || ![1, 2].includes(risk.version) ||
         ![risk.attempts, risk.breaks].every(n => Number.isSafeInteger(n) && n >= 0) || risk.breaks > risk.attempts))
       throw fault("corrupt");
     if (outfit!==undefined && !game.outfit.valid(outfit)) throw fault("corrupt");

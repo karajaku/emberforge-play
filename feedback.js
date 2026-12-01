@@ -214,7 +214,8 @@ const Feedback = (() => {
     if (after < before) return "drop";
     return kind === "win" ? "success" : "hold";
   }
-  function play(kind, host, label = "", outcome = "win", repeating = false, promotedTo = 0, finale = false) {
+  // `endMs`: the whole effect ends this long after the call (a destroy, before the next item is shown).
+  function play(kind, host, label = "", outcome = "win", repeating = false, promotedTo = 0, finale = false, endMs = 0) {
     clear(kind === "forge");
     // A strike's hammer, sparks, ring and label start together one frame after this call, which is when the effect
     // node alone always started (on the next frame), but on a fixed clock: the time the browser takes to draw the
@@ -230,6 +231,7 @@ const Feedback = (() => {
     node.dataset.outcome = outcome;
     if (promotedTo) node.dataset.swordGrade = promotedTo;
     if (repeating) node.dataset.repeat = "true";
+    if (endMs) node.dataset.brief = "true";
     node.setAttribute("aria-hidden", "true");
     const left = Math.max(bounds.left + 120, Math.min(bounds.right - 120, x)), top = Math.max(105, Math.min(innerHeight - 130, y));
     node.style.left = left + "px";
@@ -267,7 +269,7 @@ const Feedback = (() => {
     if (label) { const text = document.createElement("b"); text.textContent = label; node.append(text); }
     document.body.append(node);
     if (at != null) for (const a of node.getAnimations?.({subtree: true}) || []) a.startTime = at;
-    timer = setTimeout(finish, 1550);
+    timer = setTimeout(finish, endMs || 1550);
   }
   return { play, clear, busy, onIdle, forgeOutcome, strikeMs, chestMs };
 })();

@@ -512,6 +512,8 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     const beforeHuntHealth = state.hunt && {...state.hunt};
     if (action === "huntStart" && arg && typeof arg === "object") arg = { ...arg, combat:arg.combat || Game.exploration.combat, affixRules:1 };
     const destroyBefore = action === "forgeItemEnhance" ? Game.forgeItems.quote(state,arg.id)?.destroy : 0;
+    // If this hit destroys the item, its own picture is where the destroy is shown (FD2 §9.3).
+    const goneSlide = action === "forgeItemEnhance" ? ForgeItemView.slide() : null;
     const priorOffer = state.affixWallet?.pending;
     const affixDisplayLabel=action==="affixUse" ? Game.affixList(state).find(x=>x.id===arg.id)?.label : "";
     const result = Game.perform(state, action, arg, undefined, undefined, pressedAt);
@@ -558,8 +560,10 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     autoCombat.refresh(false);
     if (result.ok && ["craftMove","bladeWorkMove"].includes(equivalent)) animationStart = performance.now();
     if (result.impact) huntStart = performance.now();
-    // A reset to +0 is named by the rules. `state.breaks` stays the older forge's own record.
+    // A destroy is named by the rules: the item is gone. `state.breaks` stays the older forge's own record.
     const destroyed = result.ok && result.outcome === "destroy";
+    // The forge turns to what took the gone item's place before the redraw below.
+    if (destroyed && forgeItemAction) ForgeItemView.afterDestroy(state, result);
     if (action !== "affixUse" && action !== "affixChoose" && result.ok && result.outcome) ForgeItemView.hold(result.outcome, destroyBefore,
       action === "forgeItemEnhance" ? Game.forgeItems.quote(state,arg.id)?.destroy : 0);
     const forgeAction = destroyed || action === "forgeItemEnhance" || forgeWornItem || [
@@ -670,10 +674,17 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     const sceneReceipt = result.ok && (action.startsWith("map") || (["huntChoose","artisanChoose"].includes(action) && current() === "forest" && phonePage("forest") === "hunt") || (["startTower","towerMode","pauseTower","resumeTower","stopTower","openTowerBatch"].includes(action) && current() === "tower"));
     if (!repeatGuard && (!["affixUse","affixChoose","affixReroll"].includes(action) || !result.ok) && action !== "temperStart" && !sceneReceipt && !(result.ok && ["openChest", "openTowerChests"].includes(action)) && !result.battle && !result.impact && result.message)
     {
-      // The rule's log line ends with the result's name; the notice titles it and says what the item keeps.
-      const kept = destroyed && ForgeItemView.keepTag(forgeItemAction ? Game.forgeItems.quote(state,arg.id)?.type : action.startsWith("outfit") ? "outfit" : "blade");
-      const text = destroyed ? result.message.replace(/ · 강화 파괴$/, "") + " · " + kept : result.message;
+      // The rule's log line ends with the result's name; the notice titles it and says what is gone and what is worn now.
+      const text = !destroyed ? result.message : result.message.replace(/ · 강화 파괴$/, "") +
+        (result.fate === "emptied" ? " · " + ForgeItemView.slotName(result.slot) + " 칸 비움" : "");
       notify(text + (guardDepleted ? " · 장착 가호 소진으로 연속 강화 종료" : shortOfGold ? " · 골드 부족으로 연속 강화 종료" : ""), result.promotion ? "forge-promotion" : forgeOutcome ? "forge-" + forgeOutcome : result.ok ? result.kind : "loss", forgeItemAction, destroyed ? "강화 파괴" : "");
+      // The notice holds two lines. If naming the spare needs a third, the scene's name tag names it instead.
+      const shortTail = destroyed && {equipped:"여벌 착용", granted:"순철 지급", emptied:"칸 비움"}[result.fate];
+      if (shortTail && el("noticeText").scrollHeight > el("noticeText").clientHeight + 1)
+        el("noticeMessage").textContent = text.split(/ → | · /)[0] + " · " + shortTail;
+      // A guard's last charge must not be cut off: the next hit is unprotected.
+      else if (/\(잔여 0개\)/.test(text) && el("noticeText").scrollHeight > el("noticeText").clientHeight + 1)
+        el("noticeMessage").textContent = "가호 소진 · " + text.split(" · ")[0];
     }
     if (result.ok && action !== "temperStart") {
       const stage = document.querySelector("#screen .scene");
@@ -685,12 +696,15 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
         const level = actionLevel();
         const promotedTo = result.promotion?.to;
         const label = promotedTo ? ItemDisplay.baseGrade({grade:promotedTo}) + " 승급" : action === "temper" ? (state.heat === 5 ? "정밀 타격" : "담금질 완료") :
-          destroyed ? "+0 · 강화 파괴" : state.breaks > breaksBefore ? "장비 파괴" : level > gearBefore ? "+" + fmt(level) + (action === "journeyForge" || action === "journeyBulk" ? " 재련 완료" : " 강화 성공") : level < gearBefore ? "+" + level + " · 하락" :
+          destroyed ? "파괴 · 소실" : state.breaks > breaksBefore ? "장비 파괴" : level > gearBefore ? "+" + fmt(level) + (action === "journeyForge" || action === "journeyBulk" ? " 재련 완료" : " 강화 성공") : level < gearBefore ? "+" + level + " · 하락" :
           result.kind === "win" ? "단조 완료" : "+" + level + " · 유지";
         const outcome = promotedTo ? "success" : forgeOutcome;
         // A finished process (+7·+9·+11) or a promotion winds the hammer up further (FP1 §9.3).
         const finale = !!promotedTo || ["craftFinish","craftInherit","bladeWorkFinish","bladeArmorWorkFinish"].includes(action);
-        if (animate) Feedback.play("forge", stage, label, outcome, repeatStrike, promotedTo, finale);
+        // A destroy plays on the gone item's own picture and ends before the next item slides in. Where that
+        // picture is not on screen, the picture that is must not look struck: only the sound and the notice tell it.
+        const goneScene = destroyed && animate && forgeItemAction ? ForgeItemView.stageVanish(goneSlide) : null;
+        if (animate && (!destroyed || goneScene)) Feedback.play("forge", goneScene || stage, label, outcome, repeatStrike, promotedTo, finale, goneScene ? ForgeItemView.vanishMs - 30 : 0); // gone a moment before the next item comes in
         sound(repeatStrike && outcome === "hold" ? "forge-repeat-hold" : "forge-" + outcome, animate ? Feedback.strikeMs / 1000 : 0);
       } else if (chest) {
         if (animate && !(current() === "forest" && state.lastChest?.huntLoot?.emberDrops?.length)) {
@@ -1813,9 +1827,11 @@ document.addEventListener("click", (e) => {
   if ("forgeReset" in d || d.forgeFilter) return ForgeItemView.filterChange(d.forgeFilter,d.filterValue);
   // Right after a hit that entered a risk level or reset the item, the hammer takes no tap.
   const hammer = b.closest("#screen") && (d.forgePreview === "risk" || d.forgeAction === "forgeItemEnhance");
-  if (hammer && ForgeItemView.held()) return;
+  if (hammer && ForgeItemView.held()) return ForgeItemView.deferTap();
   if (d.forgePreview) return ForgeItemView.preview(d.forgePreview,b);
   if ("forgeRiskCancel" in d) return ForgeItemView.closeRiskNotice();
+  // 확인 answers neither a tap nor Enter or Space until the notice has been up for a moment.
+  if ("forgeRiskAck" in d && !ForgeItemView.ackReady()) return;
   if ("forgeRiskAck" in d) return locked(() => {
     // Only the scene notice's own button confirms it; cancellation leaves it unread.
     if (!ForgeItemView.riskOpen) return;
