@@ -11,7 +11,7 @@ const MapRewards = (() => {
   const affixes = node ? require("./affix-craft.js") : AffixCraft;
 
   function describe(item, type) {
-    const result={type,rarity:blades.itemRarity(item).key,
+    const result={type,grade:item.grade,rarity:blades.itemRarity(item).key,
       name:blades.itemRarity(item).name+" · "+(type==="outfit"?outfit.name(item):blades.name(item)),count:1};
     if(type==="outfit") {result.kind=item.kind;result.icon="assets/outfit-atlas.webp";}
     else if(type==="armor")result.icon="assets/armor.png";

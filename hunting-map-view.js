@@ -53,10 +53,15 @@ const HuntingMapView = (() => {
     const {family,rank}=lootIdentity(item);
     return ' data-loot-family="'+family+'" data-loot-rank="'+rank+'" data-loot-focus="'+focus+'" data-loot-reduced="'+!motion+'"';
   }
-  function pickupLabel(item){
+  const gearPickup = item => ['gear','weapon','armor','outfit'].includes(item.type);
+  const gearRarity = {normal:'일반',magic:'매직',rare:'레어',unique:'유니크'};
+  function pickupLabel(item, compact=false){
     if(item.type==='gold')return '+'+fmt(item.count)+' G';
-    const grade=(['gear','weapon','armor','outfit'].includes(item.type)?{normal:'일반',magic:'매직',rare:'레어',unique:'유니크'}[item.rarity]:lootGrades[item.rarity]) || item.rarity || '';
-    return (grade&&!item.name.startsWith(grade+' · ')?grade+' · ':'')+item.name+' ×'+fmt(item.count||1);
+    const gear=gearPickup(item);
+    const rarity=(gear?gearRarity[item.rarity]:lootGrades[item.rarity]) || item.rarity || '';
+    const name=!compact&&rarity&&!item.name.startsWith(rarity+' · ')?rarity+' · '+item.name:item.name;
+    const level=gear?ItemDisplay.equipmentLevel(item):'';
+    return name+(level?' · '+level:'')+' ×'+fmt(item.count||1);
   }
   function atlas(x,y,extra=''){
     return '<i class="hunt-loot-atlas '+extra+'" aria-hidden="true" style="background-position:'+x*100/3+'% '+y*100/3+'%"></i>';
@@ -91,9 +96,11 @@ const HuntingMapView = (() => {
     if(focus)document.querySelector('[data-field-bag]')?.focus({preventScroll:true});
   }
   function bagItemText(item){
-    const grade=item.type==='ember'?lootGrades[item.rarity]:['gear','weapon','armor','outfit'].includes(item.type)?{normal:'일반',magic:'매직',rare:'레어',unique:'유니크'}[item.rarity]:'';
-    const name=grade&&item.name.startsWith(grade+' · ')?item.name.slice(grade.length+3):item.name;
-    return {name,grade};
+    const gear=gearPickup(item);
+    const rarity=item.type==='ember'?lootGrades[item.rarity]:gear?gearRarity[item.rarity]:'';
+    const name=rarity&&item.name.startsWith(rarity+' · ')?item.name.slice(rarity.length+3):item.name;
+    const meta=[gear?ItemDisplay.equipmentLevel(item):'',rarity].filter(Boolean).join(' · ');
+    return {name,meta};
   }
   function updateFieldBag(){
     const root=document.querySelector('.hunt-map,.watch-ground');
@@ -132,14 +139,14 @@ const HuntingMapView = (() => {
       if(signature!==fieldBagItemsSignature){
         const rows=new Map([...list.children].map(row=>[row.dataset.bagKey,row])),occurrences=new Map(),seen=new Set();
         bag.items.forEach((item,index)=>{
-          const identity=JSON.stringify([item.type,item.name,item.rarity,item.kind,item.n,item.icon]);
+          const identity=JSON.stringify([item.type,item.name,item.rarity,item.kind,item.n,item.icon,item.grade]);
           const occurrence=occurrences.get(identity)||0;occurrences.set(identity,occurrence+1);
           const key=identity+':'+occurrence;seen.add(key);
           let row=rows.get(key);
           if(!row){row=document.createElement('div');row.className='field-bag-item';row.dataset.bagKey=key;row.setAttribute('role','listitem');list.append(row);}
           row.dataset.bagItem=String(index);
-          const {name,grade}=bagItemText(item);
-          const content='<span class="field-bag-item-art" aria-hidden="true">'+pickupArt(item)+'</span><span class="field-bag-item-copy"><b>'+html(name)+'</b>'+(grade?'<small>'+html(grade)+'</small>':'')+'</span><strong>×'+fmt(item.count)+'</strong>';
+          const {name,meta}=bagItemText(item);
+          const content='<span class="field-bag-item-art" aria-hidden="true">'+pickupArt(item)+'</span><span class="field-bag-item-copy"><b>'+html(name)+'</b>'+(meta?'<small>'+html(meta)+'</small>':'')+'</span><strong>×'+fmt(item.count)+'</strong>';
           if(row.dataset.content!==content){row.innerHTML=content;row.dataset.content=content;}
           row.dataset.rarity=item.rarity||'';row.dataset.lootFamily=lootIdentity(item).family;
           row.setAttribute('aria-label',pickupLabel(item));
@@ -401,7 +408,7 @@ const HuntingMapView = (() => {
         if((motion?age>=dropFor:age>=0)||item.type==='gold'){
           const received=age>=pickupAt;
           if(d.finale&&!major){
-            materialNotes.push('<span class="hunt-loot-note hunt-loot-material-note" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(d.enemyId)+'" data-received="'+received+'" data-rarity="'+html(item.rarity)+'"'+data+' aria-label="'+html(pickupLabel(item)+' 획득')+'">'+html(item.type==='gold'?pickupLabel(item):item.name+' ×'+fmt(item.count||1))+'</span>');
+            materialNotes.push('<span class="hunt-loot-note hunt-loot-material-note" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(d.enemyId)+'" data-received="'+received+'" data-rarity="'+html(item.rarity)+'"'+data+' aria-label="'+html(pickupLabel(item)+' 획득')+'">'+html(pickupLabel(item,true))+'</span>');
             return;
           }
           const inline=d.finale&&major,below=false;
@@ -409,14 +416,14 @@ const HuntingMapView = (() => {
           const x=inline?caption[0]:clamp(land[0],layout.noteWidth/2+3,W-layout.noteWidth/2-3);
           let y=inline?caption[1]:land[1]-layout.size/2-(d.finale?4:major?24:8);
           if(received&&!d.finale){receivedNotes.push({item,unit:d.enemyId,focus});return;}
-          notes.push('<span class="hunt-loot-note'+(major?' hunt-loot-important':'')+'" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(d.enemyId)+'" data-received="'+received+'" data-rarity="'+html(item.rarity)+'"'+data+' data-below="'+below+'" data-inline="'+inline+'" aria-label="'+html(pickupLabel(item)+' 획득')+'" style="left:'+x+'px;top:'+y+'px;width:'+layout.noteWidth+'px">'+(layout.number?'<strong>'+layout.number+' · </strong>':'')+html(!major&&item.type!=='gold'?item.name+' ×'+fmt(item.count||1):pickupLabel(item))+'</span>');
+          notes.push('<span class="hunt-loot-note'+(major?' hunt-loot-important':'')+'" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(d.enemyId)+'" data-received="'+received+'" data-rarity="'+html(item.rarity)+'"'+data+' data-below="'+below+'" data-inline="'+inline+'" aria-label="'+html(pickupLabel(item)+' 획득')+'" style="left:'+x+'px;top:'+y+'px;width:'+layout.noteWidth+'px">'+(layout.number?'<strong>'+layout.number+' · </strong>':'')+html(pickupLabel(item,!major))+'</span>');
         }
       });
       if(materialNotes.length)materialCaptions.push('<div class="hunt-loot-material-caption" data-drop-unit="'+html(d.enemyId)+'" style="left:5px;top:80px;width:'+(d.legacy?W*.72-10:W-10)+'px">'+materialNotes.join('')+'</div>');
     }
     const grouped=new Map();
     for(const row of receivedNotes){
-      const key=[row.item.type,row.item.rarity,row.item.name].join('/'),prior=grouped.get(key);
+      const key=JSON.stringify([row.item.type,row.item.rarity,row.item.name,row.item.grade]),prior=grouped.get(key);
       if(prior)prior.item.count+=row.item.count;else grouped.set(key,{...row,item:{...row.item}});
     }
     const recent=[...grouped.values()].sort((a,b)=>Number(important(b.item))-Number(important(a.item)));
@@ -433,7 +440,7 @@ const HuntingMapView = (() => {
     const labels=[...host.querySelectorAll('.hunt-loot-note:not(.hunt-loot-material-note)')];
     const final=root.dataset.lootFinale==='true';
     const scene=host.getBoundingClientRect(),placed=[];
-    const obstacles=[...root.querySelectorAll('.hm-target,[data-hit-at],.hm-player,.hm-footer button,.hm-discovery-heading,.hm-discovery-slot,.watch-readout,.watch-start,.watch-home-actions>button,.watch-recent-loot,.watch-defeat')].map(el=>el.getBoundingClientRect());
+    const obstacles=[...root.querySelectorAll('.hm-target,[data-hit-at],.hm-player,.hm-footer button,.hm-discovery-heading,.hm-discovery-slot,.watch-readout,.watch-start,.watch-home-actions>button,.watch-recent-loot,.watch-defeat,.field-bag-button,[data-field-bag-gold]')].map(el=>el.getBoundingClientRect());
     const overlaps=(a,b)=>Math.min(a.right,b.right)>Math.max(a.left,b.left)+1&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+1;
     labels.sort((a,b)=>Number(important({type:b.dataset.pickup}))-Number(important({type:a.dataset.pickup})));
     for(const label of labels){

@@ -45,7 +45,7 @@ const BladeView = (() => {
     const odds = ForgeItemView.odds(quote);
     const main = ForgeItemView.strike(s,quote);
     return '<div class="columns forge-layout blade-layout"><div class="stage-side">' + switches("weapon") +
-      scene("forge", label(item), "", b.baseGradeNames[item.grade] + " · " + b.styles[style] + " 검술", sprite(item), 0, null, "", item) + '</div><section class="panel"><div class="stats">' +
+      scene("forge", label(item), "", ItemDisplay.equipmentLevel(item) + " · " + b.styles[style] + " 검술", sprite(item), 0, null, "", item) + '</div><section class="panel"><div class="stats">' +
       line("공격력", fmt(b.attack(item)) + next) + '<div class="forge-odds journey-odds">' + odds + "</div></div>" + main +
       '<div class="actions forge-support">' + openBtn("bladeStyles", icon("swords")+"검술") + go("forest", controlArt("hunt")+"숲 사냥", "action") +
       '<button class="round" data-open="' + ForgeItemView.detailKey(quote) + '" aria-label="무기 능력과 강화 조건">' + icon("circle-help") + "</button></div></section></div>";
@@ -57,7 +57,7 @@ const BladeView = (() => {
     const meter=done ? "<b>방어구 완성</b><span>숲 적용 +20</span>" : ForgeItemView.odds(quote);
     const button=ForgeItemView.strike(s,quote);
     return '<div class="columns forge-layout blade-layout"><div class="stage-side">'+switches("armor")+
-      scene("forge",label(item),"",b.baseGradeNames[item.grade]+" · 착용 방어력 "+fmt(stats.armorRating),"cuirass",0,null,"",item)+'</div><section class="panel"><div class="stats">'+
+      scene("forge",label(item),"",ItemDisplay.equipmentLevel(item)+" · 착용 방어력 "+fmt(stats.armorRating),"cuirass",0,null,"",item)+'</div><section class="panel"><div class="stats">'+
       readout+'<div class="forge-odds journey-odds">'+meter+'</div></div>'+button+'<div class="actions forge-support">'+
       openBtn("bladeStyles",icon("swords")+"검술")+go("forest",controlArt("hunt")+"숲 사냥","action")+
       '<button class="round" data-open="'+ForgeItemView.detailKey(quote)+'" aria-label="방어구 능력">'+icon("circle-help")+'</button></div></section></div>';
@@ -125,7 +125,7 @@ const BladeView = (() => {
     const firstProcess = item.level===7 && Swordcraft.stageIndex(item)===0;
     const choice = firstProcess ? line("일반 강화 → +8",fmt(Game.forgeItems.quote(s,item.id).cost)+" G · 성공 "+pct(b.rate(item))) +
       line((armor ? armorStageNames[0] : Swordcraft.stages[0].title)+" → +"+Swordcraft.stages[0].target,"연마 3회 후 마감") : "";
-    return line(armor ? "장착 방어구" : "장착 무기", GearGradeView.colored(item,label(item))) + (armor ? "" : line("한 방", hitLine(s,item))) + line("베이스 등급",b.baseGradeNames[item.grade]) + line("각인석 / 우두머리 인장",fmt(rack.ore)+"개 / "+fmt(rack.seals || 0)+"개") + choice + processes(s,item) +
+    return line(armor ? "장착 방어구" : "장착 무기", GearGradeView.colored(item,label(item))) + (armor ? "" : line("한 방", hitLine(s,item))) + line("장비 레벨",ItemDisplay.equipmentLevel(item)) + line("각인석 / 우두머리 인장",fmt(rack.ore)+"개 / "+fmt(rack.seals || 0)+"개") + choice + processes(s,item) +
       slots(item,true,rack.ore) + (available.length ? btn(prefix(item)+"Etch",icon("sparkles")+"무작위 각인 · 2석","","primary",rack.ore<2) +
         '<label for="bladeTarget">지정 각인</label><select id="bladeTarget">' + available.map(([key,def]) =>
           '<option value="'+key+'">'+sideLabel[def.side]+" · "+escapeHtml(def.name)+'</option>').join("") +

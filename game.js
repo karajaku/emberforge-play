@@ -79,7 +79,7 @@ const Game = (() => {
       [item]=blades.rollGear(s,monsters.itemLevel(h.rank),null,rng,[type],gift,100,true,row.materials,{rarity,source,monsterRules:true});
       if (item) { row.gearDrops.push(item); name=blades.name(item); icon=type==="armor"?"cuirass":"blade-"+(item.weaponKind||"sword"); }
     }
-    if (item) pickups.push({type:"gear",rarity:blades.itemRarity(item).key,name,count:1,icon});
+    if (item) pickups.push({type:"gear",grade:item.grade,rarity:blades.itemRarity(item).key,name,count:1,icon});
     else if (forge.ore>oreBefore) pickups.push({type:"material",rarity:"normal",name:"자동 분해 · 각인석",count:forge.ore-oreBefore,icon:"ore"});
   }
 
@@ -1552,7 +1552,7 @@ const Game = (() => {
         const from = s.weapon.grade, to = from + 1;
         if (to === 2) s.weapon.journeyTrait = Number(arg);
         s.weapon.grade = to;
-        return { ...success(grades[to] + " 승급 · " + name(s.weapon), "win"), promotion:{from,to} };
+        return { ...success(blades.equipmentLevelName(to) + " 승급 · " + name(s.weapon), "win"), promotion:{from,to} };
       }
       case "craftHuntLining": {
         if (!s._save || arg?.generation !== s._save.generation || arg.revision !== s._save.revision ||
@@ -2471,7 +2471,7 @@ const Game = (() => {
       case "dive": {
         if (s.dive || s.autoMine) return fail("진행 중인 탐사를 먼저 마치세요.");
         if (!canDive(s.weapon))
-          return fail("무기를 +19 이상 강화하거나 " + grades[1] + " 이상 무기를 장착하세요.");
+          return fail("무기를 +19 이상 강화하거나 " + blades.equipmentLevelName(1) + " 이상 무기를 장착하세요.");
         if (!s.tanks) return fail("산소통이 필요합니다.");
         s.tanks--;
         const oxygen = 100 + 10 * s.imprints.lung;
@@ -2503,7 +2503,7 @@ const Game = (() => {
       }
       case "autoMine": {
         if (s.dive || s.autoMine) return fail("진행 중인 탐사를 먼저 마치세요.");
-        if (!canDive(s.weapon)) return fail("무기를 +19 이상 강화하거나 " + grades[1] + " 이상 무기를 장착하세요.");
+        if (!canDive(s.weapon)) return fail("무기를 +19 이상 강화하거나 " + blades.equipmentLevelName(1) + " 이상 무기를 장착하세요.");
         const count = Number(arg);
         if (!Number.isInteger(count) || count < 1 || count > mining.maxTanks || count > s.tanks)
           return fail("보유 산소통 안에서 1~500개를 선택하세요.");
@@ -2785,7 +2785,7 @@ const Game = (() => {
           i = s.bag.findIndex((b) => !isJourneyGear(s, b) && b.level === l && b.grade === 3),
           idx = l - 20;
         if (s.rebirths < 2000 || a.grade !== 3 || idx < 0 || idx > 4 || i < 0)
-          return fail("환생 2,000회와 강화 단계가 같은 " + grades[3] + " 무기 2개가 필요합니다.");
+          return fail("환생 2,000회와 강화 단계가 같은 " + blades.equipmentLevelName(3) + " 무기 2개가 필요합니다.");
         const cost = [150e9, 300e9, 1e12, 2e12, 4e12][idx],
           stones = 10 * (idx + 1),
           souls = 5 * (idx + 1);

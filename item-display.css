@@ -10,6 +10,7 @@
 #shade :is(.loot-gear,.bag-slot,.item-readout) .gear-grade[data-rarity="magic"] { --rarity-ink:#a3dcff; color:var(--rarity-ink); }
 #shade :is(.loot-gear,.bag-slot,.item-readout) .gear-grade[data-rarity="rare"] { --rarity-ink:#ffda79; color:var(--rarity-ink); }
 #shade :is(.loot-gear,.bag-slot) .item-meta { color:#d2c9b6; }
+#shade .loot-missing .item-meta { color:#6b5a46; }
 .item-readout {
   min-width:0; margin:8px 0; padding:12px 8px; background:#090c0e;
   color:#ddd9cf; text-align:center; line-height:1.55; text-shadow:none;
@@ -50,6 +51,10 @@
 #emberStage .ember-scene-name .item-name { font-size:inherit; }
 #emberStage .ember-scene-name .item-meta { display:inline; font-size:inherit; }
 .forge-item-summary .item-meta { display:inline; font-size:inherit; color:inherit; }
+.forge-item-compact-level { display:none; }
+@media (max-height: 650px) {
+  .forge-bench-home .forge-item-compact-level { display:inline; }
+}
 .loot-name .item-meta { color:inherit; font-size:11px; }
 .listrow .item-meta { font-size:11px; }
 @media (max-width:350px) {

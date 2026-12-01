@@ -1,6 +1,9 @@
 "use strict";
 const HuntLoot = (() => {
   const baseGradeNames = ["베이스 I", "베이스 II", "베이스 III", "베이스 IV"];
+  function equipmentLevelName(grade) {
+    return Number.isInteger(grade) && grade >= 0 && grade < baseGradeNames.length ? "Lv." + (grade + 1) : "";
+  }
   const itemRarities = [
     {key:"rare", name:"레어", minLines:4},
     {key:"magic", name:"매직", minLines:1},
@@ -74,6 +77,6 @@ const HuntLoot = (() => {
   mod("suffix", "lastWard", "체력 절반 이하 피격 감소", small);
   mod("suffix", "retaliation", "반격 후 다음 피격 감소", small);
   const armorStageNames = ["흉갑 연마", "수문장의 내구 시험", "이중 담금질"];
-  return { baseGradeNames, itemRarity, baseGradeRules, dropOdds, rollGrade, armorDefs, armorStageNames };
+  return { baseGradeNames, equipmentLevelName, itemRarity, baseGradeRules, dropOdds, rollGrade, armorDefs, armorStageNames };
 })();
 if (typeof module !== "undefined") module.exports = HuntLoot;

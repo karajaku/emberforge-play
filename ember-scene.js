@@ -246,7 +246,7 @@ const EmberScene = (() => {
       EmberView.art(offer.n,24) + escapeHtml(Game.affixes.currency[offer.n-1]) + '</span><b>' +
       (offer.cards.length === 4 ? "보너스 카드 등장" : "새길 카드 선택") +
       '</b></header><div class="ember-scene-name"><strong>' + (item ? ItemDisplay.name(item) : "") +
-      '</strong><span>' + (removed ? "교체할 옵션 · " + escapeHtml(AffixView.summary(removed,item)) : "불씨 1개 사용 · 옵션 한 줄 추가") +
+      '</strong><span>' + (item ? ItemDisplay.meta(item) + " · " : "") + (removed ? "교체할 옵션 · " + escapeHtml(AffixView.summary(removed,item)) : "불씨 1개 사용 · 옵션 한 줄 추가") +
       '</span></div><div class="ember-scene-centre"><div class="ember-scene-gear">' +
       (item ? equipment(item,true) : "") + '</div></div><div class="ember-option-grid">' + cards +
       '</div><div class="ember-scene-info" role="status">' +

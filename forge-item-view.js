@@ -232,7 +232,8 @@ const ForgeItemView = (() => {
     // A weapon's interval and one hit open the summary (hand-over §7.5).
     const grade = (q.type === "blade" ? BladeView.hitMark(s,q.item) + " · " : "") + Game.blades.itemRarity(q.item).name + " · " + ItemDisplay.meta(q.item);
     const status = q.wornSlot ? (q.kind === "ring" ? slotName(q.wornSlot) + " 착용" : "착용 중") : (q.disposeBlocked ? "미착용 · " + q.disposeBlocked : "미착용");
-    return '<div class="forge-item-summary"><span>' + grade + ' · ' + status + '</span><span>전투력 <b>' +
+    return '<div class="forge-item-summary"><span>' + grade + ' · ' + status + '</span>' +
+      (ItemDisplay.equipmentLevel(q.item) ? '<span class="forge-item-compact-level">' + ItemDisplay.equipmentLevel(q.item) + '</span>' : '') + '<span>전투력 <b>' +
       fmt(c.score) + '</b> <i data-tone="' + (c.delta > 0 ? "up" : c.delta < 0 ? "down" : "same") + '">' +
       baseline + ' ' + delta + '</i></span><span class="forge-item-value">' + icon("coins") + '가치 <b>' + fmt(q.value) +
       ' G</b></span></div>';
@@ -392,10 +393,10 @@ const ForgeItemView = (() => {
     if(key==='forgeItem:permit'&&q){
       const eligible=q.permitApplies&&q.permitId;
       const enough=state.gold>=q.baseCost;
-      if(!eligible)return ['장인의 보증 사용 조건',line('선택 장비',GearGradeView.colored(q.item,itemName(q)))+
+      if(!eligible)return ['장인의 보증 사용 조건',line('선택 장비',ItemDisplay.name(q.item) + ItemDisplay.meta(q.item))+
         desc(q.enhanceBlocked||'일반 +3~+18 무기·흉갑 중 성공률 100% 미만인 적격 장비만 사용할 수 있습니다. 공정·마지막 돌파는 제외됩니다.')+
         desc('보증은 소모되지 않습니다. 대장간에서 다른 적격 장비를 선택해 상세를 확인하세요.')+'<button class="action" data-close>닫기</button>'];
-      return ['장인의 보증 사용',line('선택 장비',GearGradeView.colored(q.item,itemName(q)))+
+      return ['장인의 보증 사용',line('선택 장비',ItemDisplay.name(q.item) + ItemDisplay.meta(q.item))+
         line('강화 결과','+'+q.item.level+' → +'+(q.item.level+1)+' · 성공 보장')+
         (q.risk?line('보호 전 판정',oddsText(q.baseOdds)):'')+
         line('정상 강화비',fmt(q.baseCost)+' G'+(!enough?' · 골드 부족':''))+
@@ -407,18 +408,18 @@ const ForgeItemView = (() => {
       const baseline = Game.compareGear(state,q.item,"outfit").slot;
       const choices = q.equipTargets.map(({slot}) => {
         const c = Game.compareGear(state,q.item,"outfit",slot);
-        const current = c.current ? GearGradeView.colored(c.current,Game.outfit.name(c.current) + " +" + c.current.level) : "빈칸";
+        const current = c.current ? ItemDisplay.name(c.current) + ItemDisplay.meta(c.current) : "빈칸";
         const delta = (c.delta > 0 ? "+" : c.delta < 0 ? "−" : "") + fmt(Math.abs(c.delta));
         return '<button class="action forge-ring-choice" data-forge-action="forgeItemEquip" data-equip-slot="' + slot + '">' +
           '<b>' + slotName(slot) + (slot === baseline ? ' <small class="forge-ring-baseline">비교 기준</small>' : '') + '</b><span>' + current + '</span><small>전투력 차이 ' + delta + '</small></button>';
       });
-      return ["반지 착용 위치", line("착용할 반지",GearGradeView.colored(q.item,itemName(q))) +
+      return ["반지 착용 위치", line("착용할 반지",ItemDisplay.name(q.item) + ItemDisplay.meta(q.item)) +
         '<div class="forge-ring-choices">' + choices.join("") + '</div><button class="action" data-close>취소</button>'];
     }
     const sell = key === "forgeItem:sell";
     if (!q) return ["장비 확인", desc("대장간에서 장비를 다시 선택하세요.")];
     const verb = sell ? "판매" : "분해";
-    return ["장비 " + verb, line("선택한 장비",GearGradeView.colored(q.item,itemName(q))) +
+    return ["장비 " + verb, line("선택한 장비",ItemDisplay.name(q.item) + ItemDisplay.meta(q.item)) +
       line(sell ? "받는 골드" : "받는 각인석",sell ? fmt(q.value) + " G" : fmt(q.ore) + "개") +
       desc(q.disposeBlocked || "강화 단계와 옵션을 포함해 이 장비 한 개가 사라집니다.") +
       '<div class="forge-dialog-actions"><button class="action" data-close>취소</button><button class="primary" data-forge-action="' +

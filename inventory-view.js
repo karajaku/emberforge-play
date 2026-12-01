@@ -62,7 +62,8 @@ const GearCompareView = (() => {
       }).join(""), "gear-worn-stats");
     }
     return '<section class="gear-comparison"><div class="gear-baseline"><span>' + heading + '</span> <strong>' +
-      (current ? GearGradeView.colored(current,name) : "빈칸") + '</strong></div>' + body + '</section>';
+      (current ? GearGradeView.colored(current,name) : "빈칸") + '</strong>' +
+      (current ? ItemDisplay.meta(current) : "") + '</div>' + body + '</section>';
 
   }
   return {score, accessible, detail};
@@ -82,7 +83,7 @@ const InventoryView = (() => {
     const comparison = Game.compareGear(s, g, type === "weapon" ? "legacyWeapon" : "legacyArmor");
     const status = stored ? "" : deployed ? "배치" : type === "weapon" ? "기록 검" : "기록";
     return {
-      key, comparison, gearItem:g, legacy:true, itemType:type, compareLabel:stored || deployed ? "기록 검 기준" : "", rarity:Game.blades.itemRarity(g), baseGrade:Game.grades[g.grade], group: "gear", name: Game.name(g, type), mark: "+" + fmt(g.level),
+      key, comparison, gearItem:g, legacy:true, itemType:type, compareLabel:stored || deployed ? "기록 검 기준" : "", rarity:Game.blades.itemRarity(g), equipmentLevel:ItemDisplay.equipmentLevel(g), group: "gear", name: Game.name(g, type), mark: "+" + fmt(g.level),
       art: gearPortrait(g, type), status,
       detail() {
         const weapon = type === "weapon", journey = Game.isJourneyGear(s, g);
@@ -118,10 +119,10 @@ const InventoryView = (() => {
   function entries(s) {
     const bladeId = Game.blades.current(s).id, armorId = Game.blades.currentArmor(s).id;
     const items = [
-      ...Game.blades.state(s).items.map(item => ({gearItem:item, comparison:Game.compareGear(s,item,"blade"), key: "blade-"+item.id, group: "gear", name: Game.blades.name(item), rarity:Game.blades.itemRarity(item), baseGrade:Game.blades.baseGradeNames[item.grade], mark: "+"+(item.growthLevel ?? item.level),
+      ...Game.blades.state(s).items.map(item => ({gearItem:item, comparison:Game.compareGear(s,item,"blade"), key: "blade-"+item.id, group: "gear", name: Game.blades.name(item), rarity:Game.blades.itemRarity(item), equipmentLevel:ItemDisplay.equipmentLevel(item), mark: "+"+(item.growthLevel ?? item.level),
         wornSlot:item.id === bladeId ? "weapon" : "", id:item.id,
         art: BladeView.artwork(item), status: Game.endgame.info(s).deployed.includes(item.id) ? "배치" : item.ascended ? "초월" : item.id === bladeId ? "주력" : "", detail: () => BladeView.itemDetail(s,item)})),
-      ...Game.blades.armors(s).map(item => ({gearItem:item, comparison:Game.compareGear(s,item,"chest"), key:"huntarmor-"+item.id, group:"gear", name:Game.blades.name(item), rarity:Game.blades.itemRarity(item), baseGrade:Game.blades.baseGradeNames[item.grade], mark:"+"+item.level,
+      ...Game.blades.armors(s).map(item => ({gearItem:item, comparison:Game.compareGear(s,item,"chest"), key:"huntarmor-"+item.id, group:"gear", name:Game.blades.name(item), rarity:Game.blades.itemRarity(item), equipmentLevel:ItemDisplay.equipmentLevel(item), mark:"+"+item.level,
         wornSlot:item.id === armorId ? "chest" : "", id:item.id,
         art:BladeView.artwork(item), status:item.id===armorId?"장착":"", detail:()=>BladeView.armorDetail(s,item)})),
       ...OutfitView.entries(s),
@@ -153,7 +154,7 @@ const InventoryView = (() => {
     stack("fiber", "숲결 섬유", s.forestFiber, icon("trees"), "방어구의 숲 방호 안감을 제작하고 보강합니다.", openBtn("bladeArmorLining","안감 제작"));
     (s.towerFragments || [0,0,0]).forEach((count,i)=>stack("tower-fragment-"+i,["희미한","반짝이는","찬란한"][i]+" 탑 파편",count,icon("gem"),"탑 상자에서 얻은 "+["희미","반짝","찬란"][i]+" 등급 파편입니다. 사용처는 아직 없습니다.",go("tower","탑으로","action"),["희미","반짝","찬란"][i]+" 등급"));
     stack("tickets", "탑 입장권", s.tickets, icon("ticket"), "무한의 탑 1층에서 새 등반을 시작할 때 1장을 사용합니다. 2층 이상 이어가기는 무료입니다.", go("tower", "도전의 탑으로", "action"));
-    stack("stones", "전설 제련석", s.stones, icon("gem"), "베이스 IV 무기의 초월 합성에 사용합니다.", openBtn("fusion", "합성 재료 보기"));
+    stack("stones", "전설 제련석", s.stones, icon("gem"), "Lv.4 무기의 초월 합성에 사용합니다.", openBtn("fusion", "합성 재료 보기"));
     stack("marks", "길드 징표", s.marks, icon("castle"), "개인 길드 창설에 사용합니다.", openBtn("guild", "길드 열기"));
     stack("clues", "단조 단서", s.forgeClues, icon("book-open"), "단조 수첩에서 집중 강화와 최고점 복구에 사용합니다.", forgeButton("weapon", "대장간으로"));
     s.ore.forEach((count, i) => stack("ore-" + i, Game.oreNames[i], count, icon("gem"),
@@ -173,11 +174,11 @@ const InventoryView = (() => {
   }
 
   function baseMark(item) {
-    if (item?.gearItem) return '<small class="bag-base">' + ItemDisplay.meta(item.gearItem,{legacy:item.legacy,type:item.itemType}) + '</small>';
-    return item?.baseGrade ? '<small class="bag-base">' + item.baseGrade + '</small>' : "";
+    if (item?.gearItem) return '<small class="bag-base">' + ItemDisplay.meta(item.gearItem) + '</small>';
+    return item?.equipmentLevel ? '<small class="bag-base">' + item.equipmentLevel + '</small>' : "";
   }
   function tile(item, selection) {
-    const label = [item.rarity?.name, item.name, item.baseGrade, item.mark, item.status, item.affix, item.compareLabel,
+    const label = [item.rarity?.name, item.name, item.equipmentLevel, item.mark, item.status, item.affix, item.compareLabel,
       item.comparison && GearCompareView.accessible(item.comparison), selection?.blocked,
       selection?.inspect && selection.picked && "분해 대상으로 선택됨"].filter(Boolean).join(" ");
     const open = item.open || "inventory-" + item.key;
@@ -223,7 +224,7 @@ const InventoryView = (() => {
       const part = {shoulder:"어깨", legs:"다리"}[slot.key] || slot.name;
       const name = item?.name;
       const open = item ? item.open || "inventory-" + item.key : "outfit:slot:" + slot.key;
-      const label = [slot.name, item ? item.rarity.name + " " + item.name + " " + item.baseGrade + " " + item.mark : "빈칸", item?.affix, item?.comparison && GearCompareView.accessible(item.comparison)].filter(Boolean).join(" · ");
+      const label = [slot.name, item ? item.rarity.name + " " + item.name + " " + item.equipmentLevel + " " + item.mark : "빈칸", item?.affix, item?.comparison && GearCompareView.accessible(item.comparison)].filter(Boolean).join(" · ");
       return '<button class="bag-slot bag-worn-slot" data-slot="' + slot.key + '" data-empty="' + !item +
         '" data-open="' + escapeHtml(open) + '"' + GearGradeView.attribute(item?.rarity) +
         (item ? ' data-item-id="' + escapeHtml(item.id) + '"' : '') + ' aria-haspopup="dialog" aria-label="' + escapeHtml(label) + '">' +

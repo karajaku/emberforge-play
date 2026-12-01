@@ -42,8 +42,10 @@ const HuntLootView = (() => {
     const outfit = !!drop.kind;
     const name = outfit ? Game.outfit.name(item) : Game.blades.name(item);
     const art = outfit ? OutfitView.art(item.kind) : BladeView.artwork(item);
-    const label = ItemDisplay.name(item);
-    if (!owned) return '<span class="loot-gear loot-missing">'+art+'<b>'+label+'</b><small class="item-status">보관함에 없음</small></span>';
+    const hasEnhancement = Number.isFinite(item.growthLevel ?? item.level);
+    const label = ItemDisplay.name(item, {level:hasEnhancement});
+    if (!owned) return '<span class="loot-gear loot-missing">'+art+'<span class="loot-name"><b>'+label+'</b>'+
+      ItemDisplay.meta(item)+'</span><small class="item-status">보관함에 없음</small></span>';
 
     const comparison = Game.compareGear(s,item,owned.type);
     const delta = comparison.delta;
