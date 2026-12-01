@@ -125,6 +125,7 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.mapHunt?.version === game.mapRules.fixedFormationVersion) return 30;
     if (state?.mapHunt?.version === game.mapRules.discoveryRewardVersion) return 29;
     if (state?.itemLevelVersion === 1) return 28;
     if (state?.mapHunt?.version === game.mapRules.discoveryVersion || state?.mapHunt?.last?.supplyGold !== undefined) return 27;
@@ -333,7 +334,7 @@ const SaveStore = (() => {
   function validateMapHunt(data) {
     const m = data.mapHunt;
     const count = n => Number.isSafeInteger(n) && n >= 0;
-    if (m?.version > game.mapRules.discoveryRewardVersion || m?.run?.version > game.mapRules.discoveryRewardVersion) throw fault("future");
+    if (m?.version > game.mapRules.fixedFormationVersion || m?.run?.version > game.mapRules.fixedFormationVersion) throw fault("future");
     if (!object(m) || !Number.isInteger(m.version) || m.version < 1 || !count(m.highest) || !count(m.tickets) ||
         (m.version >= 2 && !data.instantHuntLoot) ||
         (m.version >= 4 && !data.lootDelivery) ||
@@ -374,6 +375,7 @@ const SaveStore = (() => {
         (item.itemLevel!==l.tier || data.itemLevelVersion!==1))) throw fault("corrupt");
     if (l !== null && (!object(l) || typeof l.id !== "string" || !count(l.tier) || !l.tier ||
         typeof l.won !== "boolean" || typeof l.retreated !== "boolean" || !count(l.elapsed) ||
+        (l.pathDistance!==undefined && (!Number.isFinite(l.pathDistance) || l.pathDistance<0 || l.pathDistance>60)) ||
         !count(l.gold) || (l.supplyGold!==undefined && (!count(l.supplyGold) || l.supplyGold<1 || l.bossWins<1)) ||
         (l.chestGold!==undefined && (!count(l.chestGold) || (l.chestGold>0 && l.bossWins<2))) ||
         !count(l.gold+(l.supplyGold ?? 0)+(l.chestGold ?? 0)) ||

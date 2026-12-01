@@ -26,7 +26,8 @@ const MapExpedition = (() => {
     const id = w.id + "-" + arg.serial;
     if (arg.finds !== undefined && ![1,2].includes(arg.finds)) return fail("발견 규칙을 확인하세요.");
     if (arg.itemLevelRules !== undefined && arg.itemLevelRules !== 1) return fail("장비 획득 규칙을 확인하세요.");
-    const version = arg.finds === 2 ? deps.rules.discoveryRewardVersion :
+    if (arg.fixedFormation !== undefined && (arg.fixedFormation !== 1 || arg.finds !== 2)) return fail("몬스터 대형 규칙을 확인하세요.");
+    const version = arg.fixedFormation === 1 ? deps.rules.fixedFormationVersion : arg.finds === 2 ? deps.rules.discoveryRewardVersion :
       arg.finds === 1 ? deps.rules.discoveryVersion : deps.rules.currentVersion;
     const run = deps.rules.create(tier, deps.snapshot(s), Math.floor(random()*4294967296) >>> 0, id, version);
     const source = w.free ? "free" : "purchased";
@@ -74,6 +75,7 @@ const MapExpedition = (() => {
     // Old maps remember taking the chest, but not its live-event payout.
     const chestGold=run.chestGold ?? (run.chests ? undefined : 0);
     map.last = {id:run.id,tier:run.tier,won,retreated:retreat,elapsed:run.elapsed,kills:run.kills,
+      ...(run.version===deps.rules.fixedFormationVersion?{pathDistance:deps.rules.approach(run).distance}:{}),
       ...(chestGold===undefined?{}:{chestGold}),
       ...(run.supplyGold===undefined?{}:{supplyGold:run.supplyGold}),
       bossWins:run.bossWins,previousBest,...receipt,bagItems:bag.mapItems(run,clearPickups),

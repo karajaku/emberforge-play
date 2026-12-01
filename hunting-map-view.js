@@ -8,7 +8,7 @@ const HuntingMapView = (() => {
   let discoveryClock = null, discoveryAnnouncement = null, discoveryTitleFocused = false;
   const discoveryWait = 7000;
   const discoveryRead = 6000;
-  let oldBoxes = new Map();
+  let oldBoxes = new Map(), approachTimer;
   const grades = {normal:'일반',magic:'매직',rare:'희귀',unique:'유니크',boss:'보스'};
   const units = {ore:'광석',fiber:'섬유',shards:'파편',seals:'인장'};
   const html = value => escapeHtml(String(value ?? ''));
@@ -510,7 +510,7 @@ const HuntingMapView = (() => {
       if(seenDrops.has(key)||!receipt.items?.some(item=>item.count>0))continue;
       seenDrops.add(key);if(seenDrops.size>4096)seenDrops.delete(seenDrops.values().next().value);
       const cue=signals.find(c=>c.hit.side==='player'&&c.hit.defeated&&c.hit.enemyId===receipt.enemyId&&c.hit.at===receipt.at);
-      const pose=cue?.pose||(Number.isInteger(receipt.cell)?cellPose(receipt.cell,receipt.grade==='boss'):slots[0]);
+      const pose=cue?.pose||(Number.isInteger(receipt.cell)?encounterPose(receipt.cell,receipt.grade==='boss',fixedApproach(shownRun || map.run)):slots[0]);
       const at=receipt.legacy?now:Math.max(now,cue?.contact||signals.at(-1)?.contact||now);
       const eventKey=[receipt.mapId,receipt.at??'legacy-'+receiptSerial].join(':');
       const drop={...receipt,pose,at,eventKey,sourceAt:receipt.at,items:receipt.items.filter(item=>item.count>0)};
@@ -552,13 +552,14 @@ const HuntingMapView = (() => {
     for(let i=0;i<hits.length;){
       const at=hits[i].at, contact=start+at-first+windup;
       const enemies=before?.enemies.map(e=>({...e}));
+      const approach=fixedApproach(before);
       let lostUnit=false;
       do {
         const h=hits[i++], key=[id,h.at,h.side,h.enemyId].join(':');
         if(signals.some(c=>c.key===key))continue;
         const e=enemies?.find(e=>e.id===h.enemyId);
         const index=before?.enemies.findIndex(e=>e.id===h.enemyId) ?? -1;
-        const pose=Number.isInteger(h.cell)?cellPose(h.cell,e?.grade==='boss'):slots[Math.max(0,index)] || slots[0];
+        const pose=Number.isInteger(h.cell)?encounterPose(h.cell,e?.grade==='boss',approach):slots[Math.max(0,index)] || slots[0];
         const combat=before?.hero.bladeCombat;
         const bleedOnly=h.damage>0 && (h.result==='miss' || h.result==='guard' ||
           (h.result==='blocked' && !(combat?.passesBlocks ?? combat?.blockedDamagePercent===40)));
@@ -970,6 +971,7 @@ const HuntingMapView = (() => {
     if(boundary.length)signalTimer=setTimeout(paintHits,Math.max(1,Math.ceil(Math.min(...boundary))));
   }
   function pause(keepHits=false) {
+    clearTimeout(approachTimer);
     HuntDepth.finish();
     playing=false;liveId='';generation++;
     stopDiscoveryClock(true);
@@ -1045,15 +1047,64 @@ const HuntingMapView = (() => {
     const row=Math.floor(cell/3),column=cell%3-1;
     return [50+column*[32,28,23][row],[3,30,52][row],[39,30,23][row],[44,34,25][row]];
   }
+  function fixedApproach(run) {
+    return run && run.version===Game.mapRules.fixedFormationVersion ? Game.mapRules.approach(run) : null;
+  }
+  function encounterPose(cell,boss,approach,distance=approach?.distance) {
+    if (!approach) return cellPose(cell,boss);
+    const row = Math.max(0, Math.floor(cell/3)-approach.row+(approach.distance-distance)/approach.spacing);
+    if (boss) {
+      const scale = 1/(1+row*.34);
+      return [50,12+48*(1-Math.exp(-row*.48)),73*scale,67*scale];
+    }
+    const col = cell%3;
+    if (row>=2) {
+      const [x,y,w,h] = cellPose(6+col);
+      const scale = 1/(1+(row-2)*.33);
+      return [50+(x-50)*scale,y+19*(1-scale),w*scale,h*scale];
+    }
+    const section = Math.floor(row);
+    const from = cellPose(section*3+col), to = cellPose((section+1)*3+col);
+    return from.map((n,i)=>n+(to[i]-n)*(row-section));
+  }
+  function projectFormation(scene,approach,distance,bob) {
+    scene.style.setProperty('--hm-walk-bob',(bob*1.8).toFixed(2)+'px');
+    for (const unit of scene.querySelectorAll('.hm-mob[data-cell]')) {
+      const [x,y,w,h]=encounterPose(Number(unit.dataset.cell),unit.dataset.boss==='true',approach,distance);
+      unit.style.setProperty('--x',x.toFixed(3)+'%');
+      unit.style.setProperty('--y',y.toFixed(3)+'%');
+      unit.style.setProperty('--w',w.toFixed(3)+'%');
+      unit.style.setProperty('--h',h.toFixed(3)+'%');
+    }
+  }
+  function syncSceneDepth() {
+    clearTimeout(approachTimer);
+    const scene=document.querySelector('.hunt-map'), id=scene?.dataset.pathRun ?? null;
+    const active=scene?.dataset.pathWalk==='true' && !modal && !panel && !document.hidden;
+    const distance=scene?.hasAttribute('data-path-distance') ? Number(scene.dataset.pathDistance) : null;
+    const approach=scene?.hasAttribute('data-approach-row') ? {
+      distance, row:Number(scene.dataset.approachRow), spacing:Number(scene.dataset.approachSpacing),
+    } : null;
+    // Keep the last fall and its ground contact visible before changing the viewpoint.
+    const hitContact=distance!==null && active && motionEnabled() && id===signalMapId && distance>HuntDepth.position
+      ? signals.findLast(c=>c.hit.defeated)?.contact : null;
+    const wait=hitContact==null ? 0 : hitContact+dropFor-performance.now();
+    if (!frames.length && wait>0) approachTimer=setTimeout(syncSceneDepth,Math.ceil(wait)+1);
+    const formation=distance===null ? undefined : {
+      distance,
+      project:approach ? (travel,bob)=>projectFormation(scene,approach,travel,bob) : null,
+    };
+    HuntDepth.sync(id,Number(scene?.dataset.pathKills ?? 0),active,frames.length>0 || wait>0,formation);
+  }
   function combat(s,r) {
-    const formed=r.version>=2;
+    const formed=r.version>=2, approach=fixedApproach(r);
     const targetId=Game.mapRules.formation(r).targetId;
     const target=r.enemies.find(e=>e.id===targetId) || r.enemies.find(e=>e.front);
     const threats=r.enemies.filter(e=>e.id!==target?.id&&e.front);
     const scene=document.querySelector('.hm-scene');
-    oldBoxes=scene?new Map([...scene.querySelectorAll('[data-unit]')].map(el=>[el.dataset.unit,el.getBoundingClientRect()])):new Map();
+    oldBoxes=scene && !approach?new Map([...scene.querySelectorAll('[data-unit]')].map(el=>[el.dataset.unit,el.getBoundingClientRect()])):new Map();
     const mobs=r.enemies.map((e,i)=>{
-      const [x,y,w,h]=formed?cellPose(e.cell,e.grade==='boss'):slots[i];
+      const [x,y,w,h]=formed?encounterPose(e.cell,e.grade==='boss',approach):slots[i];
       const advance=formed||e.front?0:Math.min(6,Math.max(0,(e.readyAt-r.elapsed)/650));
       const depth=formed?12-Math.floor(e.cell/3)*3:12-i;
       const cell=formed?' data-cell="'+e.cell+'" data-boss="'+(e.grade==='boss')+'" data-primary="'+(e.id===targetId)+'"':'';
@@ -1188,7 +1239,11 @@ const HuntingMapView = (() => {
     const find=event&&Game.mapRules.discovery(r);
     const active=r && playing && liveId===r.id;
     const pathRun = r || m.last;
-    const walk = active && !event && !r.enemies.some(enemy => enemy.grade === 'boss');
+    const approach = fixedApproach(r);
+    const distance = r ? approach?.distance : m.last?.pathDistance;
+    const path = (Number.isFinite(distance) ? ' data-path-distance="'+distance+'"' : '') +
+      (approach ? ' data-approach-row="'+approach.row+'" data-approach-spacing="'+approach.spacing+'"' : '');
+    const walk = active && !event && (approach || !r.enemies.some(enemy => enemy.grade === 'boss'));
     const supply=!find&&event==='food'?Math.min(r.maxHp-r.hp,Math.round(r.maxHp*.18*(Game.mapRules.preview(n).effects.some(e=>e.key==='wither')?.82:1))):0;
     const scene=r ? find?discoveryScene(find,r,active):event?'<div class="hm-stage"><img alt="" src="assets/hunt/exploration-'+(event==='food'?'supply':'chest-closed')+'.png"><h3>'+(event==='food'?'보급 발견':'상자 발견')+'</h3><p>'+(event==='food'?'체력 +'+supply+(Game.mapFoodAvailable(s)?' · 식량 +1':''):fmt(Math.max(1,Math.round(Game.bladePrizeGold(n)*.25)))+' G')+'</p></div>':combat(s,r)
       : m.last?receipt(m.last,m):'<div class="hm-stage"><img alt="" src="assets/hunt/boss-elder.webp"><h3>이끼숲 초입</h3><p>중간보스 둘 · 최종보스 하나</p></div>';
@@ -1198,7 +1253,7 @@ const HuntingMapView = (() => {
     const player=r||(receiptPlayer?.id===m.last?.id?receiptPlayer:null);
     const entry=n===1||n<=m.highest?'지도 없이':'지도 1장';
     const canRetry=!r&&Game.blades.state(s).cleared>=60;
-    return '<section class="hunt-map" data-playing="'+!!(active&&!find)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+(find?' data-discovery-mode':'')+'><header class="hm-heading"><h2>'+n+'단계 · 땅의 이끼숲</h2><small>'+(r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+'</small></header>'+
+    return '<section class="hunt-map" data-playing="'+!!(active&&!find)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(find?' data-discovery-mode':'')+'><header class="hm-heading"><h2>'+n+'단계 · 땅의 이끼숲</h2><small>'+(r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+'</small></header>'+
       '<div class="hm-tools" data-boss-retry="'+canRetry+'">'+btn(r?'effects':'select',r?'지도 효과':'지도 선택')+(r?btn('retreat','지도 포기'):canRetry?btn('legacy','우두머리 재도전'):'')+'</div>'+
       '<div class="hm-scene">'+scene+'</div><div class="hm-status-line"><div class="hm-incoming" data-map-signals="player"></div>'+(player?'<div class="hm-player">내 체력 '+Math.ceil(player.hp)+' / '+Math.ceil(player.maxHp)+meter(player.hp,player.maxHp)+'<small>'+(r?html(({heavy:'일격',counter:'반격',wound:'파열'})[r.hero.skill]||'공격')+' · '+Math.max(0,Math.ceil(((r.skillReady[r.hero.skill==='counter'?'counter':'heavyStrike']||r.nextPlayerAt)-r.elapsed)/1000))+'초 뒤':'전리품 획득')+'</small></div>':'')+
       pickupSlot()+'</div><footer class="hm-footer">'+(!r?'<small>'+entry+' · 식량 1 · 효과 '+Game.mapRules.preview(n).effects.length+'개</small>':'')+
@@ -1210,8 +1265,7 @@ const HuntingMapView = (() => {
   function afterRender() {
     updateFieldBag();
     const scene=document.querySelector('.hunt-map');
-    HuntDepth.sync(scene?.dataset.pathRun ?? null, Number(scene?.dataset.pathKills ?? 0),
-      scene?.dataset.pathWalk === 'true' && !modal && !panel && !document.hidden, frames.length > 0);
+    syncSceneDepth();
     if(discoveryTitleFocused)scene?.querySelector('#hm-discovery-title[tabindex]')?.focus({preventScroll:true});
     if(scene?.hasAttribute('data-discovery-mode') && !discoveryAnnouncement){
       discoveryAnnouncement=document.createElement('div');
@@ -1226,7 +1280,7 @@ const HuntingMapView = (() => {
       const button=side.getBoundingClientRect();
       foreground.style.setProperty('--hm-under',Math.max(0,button.top+button.height*.19-foreground.getBoundingClientRect().bottom)+'px');
     }
-    if(scene && playing && motionEnabled()){
+    if(scene && !scene.hasAttribute('data-approach-row') && playing && motionEnabled()){
       scene.querySelectorAll('[data-unit]').forEach(el=>{
         const now=el.getBoundingClientRect(),prior=oldBoxes.get(el.dataset.unit);
         const dx=prior?prior.x-now.x:0,dy=prior?prior.y-now.y:-14,scale=prior?prior.width/now.width:.7;
@@ -1329,7 +1383,7 @@ const HuntingMapView = (() => {
           if (prefs.sound) GameSound.unlock();
           GameMusic.unlock();
           const serial = state.hunting.serial + 1;
-          await act('mapStart',{tier:selection(m),serial,finds:2,itemLevelRules:1});
+          await act('mapStart',{tier:selection(m),serial,finds:2,itemLevelRules:1,fixedFormation:1});
           const started = Game.mapStatus(state).run;
           if (started && state.hunting.lastStart?.request === serial && allowed()) {
             play(started.id);

@@ -1,4 +1,4 @@
-/* Scenery shares the direction of the trail. Combat coordinates stay in screen space. */
+/* The trail can project a fixed encounter with the same camera. */
 const HuntDepth = (() => {
   const walkMs = 520;
   const trail = [
@@ -15,6 +15,7 @@ const HuntDepth = (() => {
   const propLayer = scenery.querySelector('[data-hunt-props]');
   let props = [];
   let route = null, position = 0, destination = 0, frame = 0;
+  let project = null, bob = 0, fixed = false;
   const clamp = (number, low, high) => Math.min(high, Math.max(low, number));
   const pixels = number => number.toFixed(2) + 'px';
 
@@ -40,10 +41,12 @@ const HuntDepth = (() => {
 
   function paint(distance, step = 0) {
     position = distance;
+    bob = step;
     scenery.dataset.huntPosition = distance.toFixed(2);
     const width = scenery.clientWidth, height = scenery.clientHeight;
-    layer(far, 1.018 + distance * .0021, distance * .06 + step * .18);
-    layer(ground, 1.024 + distance * .0048, distance * .18 + step);
+    layer(far, fixed ? 1.02 + distance * .0105 : 1.018 + distance * .0021, distance * .06 + step * .18);
+    if (fixed) HuntRoad.paint(ground, distance);
+    else layer(ground, 1.024 + distance * .0048, distance * .18 + step);
     for (const prop of props) {
       const depth = prop.distance - distance;
       const visible = clamp((depth + 6) / 4, 0, 1) * clamp((37 - depth) / 13, 0, 1);
@@ -56,6 +59,7 @@ const HuntDepth = (() => {
       prop.element.style.setProperty('--prop-top', pixels(y));
       prop.element.style.setProperty('--prop-scale', (.14 + 1.03 * scale).toFixed(4));
     }
+    project?.(position, bob);
   }
 
   function finish() {
@@ -90,14 +94,17 @@ const HuntDepth = (() => {
     return (segment * 4 + steps) * 5;
   }
 
-  function sync(id, kills, active, defer) {
+  function sync(id, kills, active, defer, formation) {
+    project = formation?.project ?? null;
+    fixed = Number.isFinite(formation?.distance);
+    ground.classList.toggle('hm-road-projected', fixed);
     if (id === null) {
       finish();
       route = null;
       return;
     }
     if (!props.length) mountProps();
-    const to = distanceForKills(kills);
+    const to = formation?.distance ?? distanceForKills(kills);
     if (route !== id || !active) {
       route = id;
       destination = to;
@@ -105,8 +112,9 @@ const HuntDepth = (() => {
     } else if (!motionEnabled()) {
       if (!defer) destination = to;
       finish();
-    } else if (!defer && to > destination) {
-      walk(to);
+    } else {
+      if (!defer && to > destination) walk(to);
+      project?.(position, bob);
     }
   }
 
@@ -114,5 +122,5 @@ const HuntDepth = (() => {
     if (route !== null && !frame) paint(position);
   }).observe(scenery);
 
-  return { sync, finish };
+  return { sync, finish, get position() { return position; } };
 })();

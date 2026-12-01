@@ -30,6 +30,10 @@ body.ui-game:has(.hunt-map) .hm-depth {display:block}
 .hm-depth-ground {
   background-image:url("assets/hunt/moss-march-ground.webp");
 }
+.hm-depth-ground.hm-road-projected {inset:0;transform:none}
+.hm-depth-ground.hm-road-projected.hm-road-ready {background-image:none}
+.hm-road-canvas {width:100%;height:100%;display:block;image-rendering:pixelated}
+.hm-depth-ground:not(.hm-road-projected) .hm-road-canvas {display:none}
 .hm-depth-props {isolation:isolate}
 .hm-depth-prop {
   position:absolute;
@@ -335,6 +339,7 @@ body[data-motion=on] .hunt-map[data-playing=true] :is([data-kind=tree],[data-kin
   width:var(--weapon-size);height:auto;aspect-ratio:3/4;max-width:none;
   transform:rotate(var(--rest));transform-origin:61.98% 83.98%;object-fit:fill;
 }
+.hunt-map[data-approach-row] .hm-foreground {translate:0 var(--hm-walk-bob,0px)}
 .hm-foreground > .hm-weapon:is([data-kind=axe],[data-kind=mace]) {--weapon-size:min(82cqw,92cqh,366px);--rest:-6deg}
 body[data-motion=on] .hunt-map[data-playing=true] .hm-weapon:not(.hm-swing):not([data-reaction]) {animation:hm-weapon-breath 2.6s ease-in-out infinite;animation-delay:var(--hm-breath-delay)}
 @keyframes hm-weapon-breath {50% {transform:translate(-.8%,-1.2%) rotate(var(--rest))}}
