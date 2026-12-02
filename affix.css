@@ -685,6 +685,22 @@ body[data-motion="on"] .watch-receipt:has(.ember-loot) .watch-receipt-head > * {
   gap: 8px;
   cursor: pointer;
 }
+/* ATC1 tier guide: this item's odds sit apart from the rules text; the disclosure shows it opens. */
+.ember-game-detail .tier-odds-own {
+  margin: 8px 0 2px;
+}
+.ember-game-detail .tier-odds > summary::before {
+  content: "▸";
+  font-size: 11px;
+}
+.ember-game-detail .tier-odds[open] > summary::before {
+  content: "▾";
+}
+.ember-game-detail .tier-odds ul {
+  margin: 8px 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
 #emberStage .ember-game-detail :is(.action, .primary, .mini, [data-affix-act]) {
   min-height: 44px;
   color: #fff1cf;

@@ -141,6 +141,9 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    // ATC1: affix tiers open on a ramp (affix-craft tierWeights). Earlier builds cap tiers at ceil(rank/6), so they would read a
+    // ramp tier as a corrupt line; the format mark makes them refuse the save as future instead.
+    if (state?.affixTierCurve === 1) return 37;
     // UC1-1: a hunt on the common rules (diceVersion 4). Earlier builds read its monster hunt as corrupt and would offer to
     // recover over it; the format mark makes them refuse it as future before they look at the hunt.
     if (state?.hunt?.diceVersion === 4 || state?.lastHunt?.diceVersion === 4) return 36;
@@ -422,6 +425,8 @@ const SaveStore = (() => {
     try { data = JSON.parse(raw); } catch { throw fault("corrupt"); }
     if (data?.itemLevelVersion > 1) throw fault("future");
     if (data?.itemLevelVersion !== undefined && data.itemLevelVersion !== 1) throw fault("corrupt");
+    if (data?.affixTierCurve > 1) throw fault("future");
+    if (data?.affixTierCurve !== undefined && data.affixTierCurve !== 1) throw fault("corrupt");
     const hunt=data?.lastHunt;
     const retreat=data?.fieldBagRetreat;
     if (retreat!==undefined && (!object(retreat) || typeof retreat.id!=="string" || !retreat.id ||
@@ -876,6 +881,8 @@ const SaveStore = (() => {
         const generation = mode === "reset" || !state._save ? id() : state._save.generation;
         // The last gate of the format-12 invariant: content of AS1-1 is never written without its mark.
         if (state.attackSpeed === undefined && needsAttackSpeedMark(state)) state = { ...state, attackSpeed: { version: 1 } };
+        // ATC1: every save of this build may hold a tier an earlier tier cap rejects, so all of them carry the mark.
+        if (state.affixTierCurve === undefined) state = { ...state, affixTierCurve: 1 };
         const value = { ...state, version: 2, _save: { format: saveFormat(state), revision: (state._save?.revision || 0) + 1,
           generation, savedAt: Date.now() } };
         const raw = JSON.stringify(value);

@@ -159,14 +159,17 @@ const AffixCraft = (() => {
     const key = available[integer(rng, 0, available.length - 1)];
     item.mods.push(rollMod(item, key, rng));
   }
+  // ATC1 (docs/affix-tier-curve.md §4): tier t unlocks at stage S_t = 6t−5 as before, but its weight ramps in over the
+  // `tierLead` stages before S_t. Integer form of (11−t)·clamp((r−S_t+L)/L, 0, 1), scaled by L. Stages clamp to 1–60.
+  const tierLead = 6;
+  const tierStage = (rank) => Math.min(60, Math.max(1, Math.trunc(Number(rank)) || 1));
+  function tierWeights(rank) {
+    const r = tierStage(rank);
+    return Array.from({ length: 10 }, (_, i) => (10 - i) * Math.min(tierLead, Math.max(0, r - (6 * i + 1) + tierLead)));
+  }
+  const tierCap = (rank) => tierWeights(rank).findLastIndex((w) => w > 0) + 1;
   function rollMod(item, key, rng) {
-    const max = Math.ceil(item.rank / 6);
-    const tier =
-      1 +
-      weighted(
-        Array.from({ length: max }, (_, i) => 10 - i),
-        rng,
-      );
+    const tier = 1 + weighted(tierWeights(item.rank), rng);
     const [lo, hi, scale] = bounds(key, tier);
     return { key, tier, value: integer(rng, lo, hi) / scale };
   }
@@ -292,7 +295,7 @@ const AffixCraft = (() => {
         const allowed = def.live ? pool(item, true) : pools[kinds.indexOf(kindOf(item))];
         if (
           !allowed.includes(mod.key) ||
-          mod.tier > Math.ceil(item.rank / 6) ||
+          mod.tier > tierCap(item.rank) ||
           mod.ascended !== undefined ||
           mod.migrationGrade !== undefined
         )
@@ -402,6 +405,8 @@ const AffixCraft = (() => {
     add,
     weighted,
     rollMod,
+    tierWeights,
+    tierCap,
     candidates,
     cardCandidates,
     effectiveValue,

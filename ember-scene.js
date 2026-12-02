@@ -136,6 +136,25 @@ const EmberScene = (() => {
         BladeView.soulActions(s, item) || desc("진행할 공정이 없습니다.")
     );
   }
+  // Tier odds read from the same weights the roll uses (affix-craft tierWeights), so the guide cannot drift from the rule.
+  function tierOdds(rank) {
+    const w = Game.affixes.tierWeights(rank), sum = w.reduce((a, b) => a + b, 0);
+    return w.map((v, i) => v ? "T" + (i + 1) + " " + Math.round((v / sum) * 1000) / 10 + "%" : "").filter(Boolean).join(" · ");
+  }
+  function tierGuide(entry, item) {
+    const stage = Math.min(60, Math.max(1, Math.trunc(Number(item?.rank)) || 1));
+    const own = item
+      ? '<p class="tier-odds-own"><b>이 장비</b> · 획득 ' + stage + "단계 · " + tierOdds(stage) + "</p>" +
+        (entry?.id?.startsWith("j:") ? "<p>기록 검은 지금 1단계 장비로 계산됩니다(개선 예정).</p>" : "")
+      : "";
+    const opens = Array.from({ length: 9 }, (_, i) => {
+      const t = i + 2, full = 6 * t - 5;
+      return "<li>T" + t + " · " + (full - 5) + "단계부터 · " + full + "단계에 최대</li>";
+    }).join("");
+    const stages = [1, 6, 12, 25, 30, 60].map((r) => "<li>" + r + "단계 · " + tierOdds(r) + "</li>").join("");
+    return own + '<details class="tier-odds"><summary>단계별 티어 확률</summary><p>높은 티어는 아래 단계부터 조금씩 나오고, 6단계에 걸쳐 확률이 오릅니다.</p><ul>' +
+      opens + "</ul><p>대표 단계의 확률</p><ul>" + stages + "</ul></details>";
+  }
   function detailBody(s, entry, key) {
     const item = entry?.item || (key === "affix:result" ? receipt?.item || receipt?.before : null);
     if (detail === "legacy") {
@@ -175,7 +194,8 @@ const EmberScene = (() => {
         (a, b) => Number(!!Game.affixes.defs[b].exclusiveSlot) - Number(!!Game.affixes.defs[a].exclusiveSlot),
       );
       return (
-        "<h2>불씨·티어 안내</h2><p>일반 단계 승리 20%, 우두머리 승리 40%로 불씨 1개를 발견합니다. 최초 1·2·3·5단계에서는 첫불씨·겹불씨·도약 불씨·별금 불씨를 한 번 받습니다.</p><p>시스템이 옵션 종류 → 티어 → 값을 무작위 결정합니다. T1이 최저, T10이 최고이며 해금된 티어 가중치는 10·9·8·7·6·5·4·3·2·1입니다.</p>" +
+        "<h2>불씨·티어 안내</h2><p>일반 단계 승리 20%, 우두머리 승리 40%로 불씨 1개를 발견합니다. 최초 1·2·3·5단계에서는 첫불씨·겹불씨·도약 불씨·별금 불씨를 한 번 받습니다.</p><p>시스템이 옵션 종류 → 티어 → 값을 무작위 결정합니다. T1이 최저, T10이 최고입니다. 장비를 얻은 사냥 단계가 높을수록 높은 티어가 나오며, 드롭과 세공은 같은 확률입니다.</p>" +
+        tierGuide(entry, item) +
         Game.affixes.currency
           .map(
             (name, i) =>
