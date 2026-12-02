@@ -1336,7 +1336,7 @@ function modalDataContent() {
       const relic = s.relics[s.equippedRelic];
       if (!relic) return ["유물 강화", desc("보관함에서 대표 유물을 지정하세요.") + go("bag/relics", "유물 보관함")];
       const inventory = RelicShop.scrolls.filter(item => RelicShop.owned(s, item));
-      return ["대표 유물 강화", line("레이드 공격력", "+" + relic.power + "%" + (relic.extraAttack ? " · 추가 +" + relic.extraAttack : "")) +
+      return ["대표 유물 강화", line("레이드 공격력", "+" + relic.power + "%" + (relic.extraAttack ? " · 추가 +" + fmt(shownDamage(relic.extraAttack)) : "")) +
         line("남은 강화 기회", (10 - relic.tries) + " / 10회") + line("복구 가능한 실패", relic.failures + "회") +
         row("별의 파편 강화", "기본 공격력 보너스 · 성공 60% · 수치 +30%",
           btn("polish", "파편 1개", "", "mini", !s.shards || relic.tries >= 10)) +
@@ -1400,8 +1400,8 @@ function modalDataContent() {
         "개인 길드",
         s.guild
           ? desc(s.guild.name + " · 대표 유물 효과가 적용됩니다.") +
-            line("레이드 공격력", fmt(Game.bladeAttributes(s, false, true).attack)) + line("제한", "10턴") +
-            desc("탑과 길드 표적은 다음 업데이트까지 이전 무기 수치로 싸웁니다.") +
+            line("레이드 공격력", fmt(shownDamage(Game.bladeAttributes(s, false, true).attack))) + line("제한", "10턴") +
+            desc(unitNote) +
             btn("raid", "일일 레이드 도전", "", "primary", s.guild.last === Game.day(Date.now()))
           : desc("길드 징표 10개와 30억 G로 개인 길드를 창설합니다.") +
             line("징표", s.marks + " / 10") +
@@ -1427,7 +1427,7 @@ function modalDataContent() {
       if (!s.hunt || s.hunt.exploration || Game.huntTimed(s.hunt)) return ["숲 사냥",
         desc("사냥 버튼을 짧게 누르면 이번 단계를 끝내고, 1초 꾹 누르면 다음 단계까지 이어서 사냥합니다. 사냥 중에 다시 누르면 멈춥니다.") +
         HuntWatch.exploreRules(s) +
-        line("공격 간격", "무기 종류와 공격속도 옵션이 정합니다 · 적은 2초마다") +
+        line("공격 간격", "무기 종류와 공격속도 옵션이 정합니다 · 우두머리 재도전의 적은 2초마다") +
         line("공격 굴림", "1은 빗나감 · 20은 치명타") +
         line("상처", "상처를 다 채우면 파열(단검 4개, 그 밖 3개)") +
         desc("양쪽이 자기 간격마다 공격하고, 타격 순간에 맞은 쪽 곁에 결과를 표시합니다. 공격 굴림과 기술 보정의 합이 방어 굴림으로 정한 목표 이상이면 명중하며, 명중한 공격에는 무기의 치명타 확률이 적용됩니다. 예고된 적 기술에는 방어 보정이 붙고 반격 검술은 보정이 더 큽니다. 굴림과 목표는 사냥을 중단한 뒤 사냥 구역에서 확인할 수 있습니다.") +

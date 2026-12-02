@@ -191,10 +191,12 @@ const HuntWatch=(()=>{
     const record = s.hunt || s.lastHunt, strikes = recentStrikes(record), roll = record?.lastDice;
     if (!strikes && !roll?.attackCheck) return '';
     function row(label, face, check, side, damage, bleed = 0) {
+      // PB1: the older-unit verdict reads in the new units — my blow in damage units, the enemy's in health units.
+      const shown = side === 'player' ? shownDamage : shownHealth;
       const total = face + check.bonus;
       return line('<span class="hunt-check-side">' + label + '</span>', 'd20 ' + face + (check.bonus ? ' + ' + check.bonus + ' = ' + total : '') +
         ' · 방어 d6 ' + check.defense + ' · 목표 ' + check.target + ' · ' +
-        checkLabel(check.outcome, side) + ' · 피해 ' + fmt(damage) + (bleed ? ' (출혈 ' + fmt(bleed) + ' 포함)' : ''));
+        checkLabel(check.outcome, side) + ' · 피해 ' + fmt(shown(damage)) + (bleed ? ' (출혈 ' + fmt(shown(bleed)) + ' 포함)' : ''));
     }
     const rows = strikes
       ? (strikes.player ? row('내 공격', strikes.player.check.roll, strikes.player.check, 'player', strikes.player.damage, strikes.player.bleed) : '') +
@@ -232,7 +234,7 @@ const HuntWatch=(()=>{
       let numbers;
       if (armor) {
         numbers = '흉갑 방어력 '+value(fmt(b.armorRating(current)),fmt(b.armorRating(item)))+' · 체력 '+
-          value(fmt(b.armorStats(s,current).hp),fmt(b.armorStats(s,item).hp));
+          value(fmt(shownHealth(b.armorStats(s,current).hp)),fmt(shownHealth(b.armorStats(s,item).hp)));
       } else {
         const worn = b.weaponStats(current), stats = b.weaponStats(item);
         numbers = value(BladeView.hitMark(s,current,"boss"),BladeView.hitMark(s,item,"boss"))+' · 치명타 '+
@@ -267,7 +269,7 @@ const HuntWatch=(()=>{
     if (!hit) return '';
     const enemy = Game.trail.enemy(last.territoryRank || last.rank, hit.kind);
     const attack = DiceCombat.enemySkills[hit.skill]?.name || '타격';
-    return '<small>최대 피격 · '+escapeHtml(enemy.name)+' '+attack+' −'+fmt(hit.taken)+' HP</small>';
+    return '<small>최대 피격 · '+escapeHtml(enemy.name)+' '+attack+' −'+fmt(shownHealth(hit.taken))+' HP</small>';
   }
   function huntStatus(s, held) {
     const motion = motionEnabled() ? '' : '<div class="watch-motion-hint"><button class="mini" data-motion-policy="full"><small>' +
@@ -277,7 +279,7 @@ const HuntWatch=(()=>{
     const rank = nextRank();
     const area = validRank(rank) && Game.blades.area(rank);
     const estimate = area && !s.hunt ? '<div class="watch-estimate" aria-label="' + rank + '단계 권장 장비와 승리 보상"><span>' +
-      (reward || held || lastRound ? rank + '단계 · ' : '') + '권장 공격 ' + fmt(Math.round(area.attack * Game.trail.depthScale(rank).hp)) + '</span><b>' + icon('coins') + '승리 ' + fmt(Game.bladePrizeGold(rank)) + ' G</b></div>' : '';
+      (reward || held || lastRound ? rank + '단계 · ' : '') + '권장 공격 ' + fmt(shownDamage(Math.round(area.attack * Game.trail.depthScale(rank).hp))) + '</span><b>' + icon('coins') + '승리 ' + fmt(Game.bladePrizeGold(rank)) + ' G</b></div>' : '';
     const training = task?.open && !task.ready ? '<small>수련 ' + task.needed + '단계 이상</small>' : '';
     return '<div class="watch-status">' + estimate + training + motion + '</div>';
   }

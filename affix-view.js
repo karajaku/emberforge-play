@@ -53,6 +53,8 @@ const AffixView = (() => {
     Game.affixes?.defs[key]?.unit ??
     (["P10", "S2", "S3", "S4", "S5", "S9", "S10", "S11", "S12", "plating"].includes(key) ? "%p" : "%");
   const number = (v) => Number(v).toLocaleString("ko-KR", { maximumFractionDigits: 2 });
+  // A flat option reads in the new units through the one conversion (PB1, web/unit-display.js); others as stored.
+  const amount = (key, v) => (typeof UnitDisplay !== "undefined" ? UnitDisplay.affix(key, v) : null) ?? number(v);
   function compatibility(key) {
     const def = Game.affixes?.defs[key];
     if (!def)
@@ -82,7 +84,7 @@ const AffixView = (() => {
     Game.affixes?.sideOf ? Game.affixes.sideOf(m) : optionDef(m).side === "prefix" ? "P" : "S";
   function value(m, item) {
     const v = item && Game.affixes?.effectiveValue ? Game.affixes.effectiveValue(item, m) : m.value;
-    return Number.isFinite(v) ? number(v) + units(m.key) : "—";
+    return Number.isFinite(v) ? amount(m.key, v) + units(m.key) : "—";
   }
   const slotNames = {
     weapon: "무기",
@@ -241,6 +243,7 @@ const AffixView = (() => {
     row,
     rows,
     units,
+    amount,
     marker,
     summary,
     link,

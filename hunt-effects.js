@@ -93,7 +93,10 @@ const HuntEffects=(()=>{
     if(!result)return;
     if(result.tag){const tag=document.createElement('span');tag.className='watch-impact-tag';tag.textContent=result.tag;el.append(tag,' ');}
     // Words are kept whole: a long result folds at its spaces only, a number never inside itself (D34).
-    String(result.word||HuntStrikes.damageLabel(result.amount,result.bleedOnly)).split(' ').forEach((part,i)=>{
+    // PB1: the old forest and the boss retry fight in the older units; the number reads in the new ones
+    // (web/unit-display.js) — a blow on me in health units, mine on the enemy in damage units.
+    const amount=typeof UnitDisplay==='undefined'?result.amount:result.side==='player'?UnitDisplay.health(result.amount):UnitDisplay.damage(result.amount);
+    String(result.word||HuntStrikes.damageLabel(amount,result.bleedOnly)).split(' ').forEach((part,i)=>{
       if(i)el.append(' ');const word=document.createElement('span');word.className='fp-nowrap';word.textContent=part;el.append(word);});
     if(result.word)el.setAttribute('data-word','');
     if(result.critical)el.setAttribute('data-critical','');

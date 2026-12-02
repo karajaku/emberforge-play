@@ -16,7 +16,7 @@ const MapBalance = (() => {
     {key:"hit.slopePer10", group:"tune", unit:"비율/10단계", meaning:"한 방 몫이 10단계마다 커지는 비율(난이도 기울기)", basis:"신규", range:[0,.05]},
     {key:"hp.killHits", group:"tune", unit:"타", meaning:"기준 장비가 일반 몬스터를 잡는 평균 평타 수", basis:"PB1 측정 환산", range:[3,6]},
     {key:"hp.slopePer10", group:"tune", unit:"비율/10단계", meaning:"처치 타수가 10단계마다 커지는 비율(난이도 기울기)", basis:"신규", range:[0,.05]},
-    {key:"boss.fightSeconds", group:"tune", unit:"초", meaning:"기준 장비의 첫 보스 전투 시간(지도 효과를 걸기 전). 효과를 건 예측은 화면 4에 나란히 보인다", basis:"지금 보스 체력 환산", range:[25,50]},
+    {key:"boss.fightSeconds", group:"tune", unit:"초", meaning:"기준 장비의 첫 보스 전투 시간(지도 효과를 걸기 전). 효과를 건 예측은 화면 4에 나란히 보인다", basis:"지금 보스 체력 환산. 범위 20~50은 PB1 R3에서 판 시간을 맞추려고 넓힘(PD 승인)", range:[20,50]},
     {key:"boss.secondRatio", group:"tune", unit:"배", meaning:"둘째 보스의 전투 시간 비", basis:"540 / 445", range:[1,2]},
     {key:"boss.thirdRatio", group:"tune", unit:"배", meaning:"셋째 보스의 전투 시간 비", basis:"670 / 445", range:[1,2]},
     {key:"windup.killRatio", group:"tune", unit:"배", meaning:"일반 몬스터의 첫 공격 준비 / 기준 장비의 한 마리 처치 시간", basis:"§1.4 가설", range:[1,3]},
@@ -32,6 +32,7 @@ const MapBalance = (() => {
     {key:"ref.smoothSpan", group:"locked", unit:"단계", meaning:"기준 장비 계단을 펴는 이동평균의 폭", basis:"베이스가 바뀌는 간격 5", reason:"계단의 폭에서 나오는 값"},
     {key:"effects.table", group:"locked", unit:"배", meaning:"지도 효과 아홉 가지의 표기 배수와 시작 단계(frailty −6%는 기준 체력의 0.94로 식 안에 있어 뺀다)", basis:"지금 코드의 값", reason:"효과의 내용은 콘텐츠다. 세기는 effects.offset으로 조절한다"},
     {key:"weapon.spread", group:"locked", unit:"비율", meaning:"도끼·철퇴·단검의 피해 폭(검은 1단계 블록에서 계산)", basis:"무기 규칙", reason:"무기 종류의 성격"},
+    {key:"weapon.single.dagger", group:"locked", unit:"%", meaning:"지도에서 단검 찌르기가 주 대상 한 마리에 주는 물리 피해 배율(한 번에 하나만 쳐서 한 줄 정리가 느린 것을 메운다)", basis:"지금 값 115%(weaponAreas.dagger)", reason:"단검 자신의 수치. 버전 10 지도에만 걸린다(PB1 R3, PD 승인 115~175%)"},
     {key:"counter.cap", group:"locked", unit:"회", meaning:"반격 충전의 상한", basis:"PB1", reason:"반격 규칙"},
     {key:"s1.life", group:"stage1", unit:"체력", meaning:"시작 장비의 내 체력", source:"조사(사용자, 2026-12-02)"},
     {key:"s1.hitMin", group:"stage1", unit:"피해", meaning:"시작 무기 평타의 최솟값", source:"조사"},
@@ -43,18 +44,22 @@ const MapBalance = (() => {
     {key:"s1.bossShare", group:"stage1", unit:"비율", meaning:"1단계 보스 평타 / 시작 장비 체력", source:"측정(PB1: 0.035 위기 24%, 0.04 34%, 0.05 74%)"},
   ]);
   // Rules the formulas lean on but nobody tunes: grade weights and the HT1 flask stay with their files.
-  const revisions = freeze([
-    // draft: the game refuses to admit a map on it (only the balance tool and tests may); a release drops the mark.
-    {id:1, draft:true, date:"2026-12-02", note:"BL1-1 미공개 초안(R4 식, 채택값 아님 — 첫 공개 전까지 식과 함께 바뀔 수 있다)", economy:"sword-raising-2026-11-30-guards", params:{
-      "ref.spendShare":.5, "ref.rampTier":5, "hit.bossShare":.025, "hit.skillCompress":.5, "hit.slopePer10":0,
-      "hp.killHits":4.2, "hp.slopePer10":0, "boss.fightSeconds":34, "boss.secondRatio":1.21, "boss.thirdRatio":1.5,
-      "windup.killRatio":1.5, "pack.capStart":4, "pack.capGrowth":1, "late.rate":.185, "late.span":20, "effects.offsetCount":.7, "effects.offsetSize":0, "skill.openShare":.15,
+  // PB1 (2026-12-02): the numbers the PD approved in gates A and B. Revision 1 carried them as an unpublished draft;
+  // revision 2 is the first published set and points at the same numbers, so the two can never drift apart.
+  const pb1 = {
+      "ref.spendShare":.5, "ref.rampTier":6, "hit.bossShare":.028, "hit.skillCompress":.5, "hit.slopePer10":0,
+      "hp.killHits":3.4, "hp.slopePer10":0, "boss.fightSeconds":26, "boss.secondRatio":1.21, "boss.thirdRatio":1.5,
+      "windup.killRatio":1.35, "pack.capStart":4, "pack.capGrowth":1, "late.rate":.185, "late.span":20, "effects.offsetCount":.7, "effects.offsetSize":0, "skill.openShare":.15,
       "hit.normalShare":.12, "windup.minSeconds":1.6, "ref.smoothSpan":5,
       "effects.table":{vitality:{m:1.08,from:10}, fatigue:{m:1.05,from:11}, might:{m:1.12,from:12}, fury:{m:.92,from:14}, elite:{m:1.12,from:15},
         wither:{m:.82,from:16}, champion:{m:1.12,from:17}, ambush:{m:.75,from:18}, ritual:{m:1.2,from:19}},
-      "weapon.spread":{axe:.30, mace:.16, dagger:.10}, "counter.cap":3,
+      "weapon.spread":{axe:.30, mace:.16, dagger:.10}, "weapon.single.dagger":155, "counter.cap":3,
       "s1.life":58, "s1.hitMin":6, "s1.hitMax":10, "s1.attacksPerSecond":1.45, "s1.killHits":1.75, "s1.enemyHit":8, "s1.openShare":0, "s1.bossShare":.04,
-    }},
+    };
+  const revisions = freeze([
+    // draft: the game refuses to admit a map on it (only the balance tool and tests may).
+    {id:1, draft:true, date:"2026-12-02", note:"PB1 관문 A 후보(미공개 초안, 공개되지 않음)", economy:"sword-raising-2026-11-30-guards", params:pb1},
+    {id:2, date:"2026-12-02", note:"PB1 첫 공개 개정(조사값 1단계, 관문 A·B·C 승인)", economy:"sword-raising-2026-11-30-guards", params:pb1},
   ]);
   const latest = () => revisions[revisions.length - 1].id;
   const revision = id => revisions.find(r => r.id === id) || null;

@@ -7,14 +7,22 @@ const EquipmentTooltip = (() => {
   const section = (body, cls, label) => body ? '<section class="' + cls + '" aria-label="' + label + '">' + body + '</section>' : '';
   const fold = (body, label = "비교·상세") => '<details class="equipment-details"><summary>' + escapeHtml(label) + '</summary><div class="equipment-details-body">' + body + '</div></details>';
 
-  function stats(comparison, type) {
+  // PB1 §7.1: a weapon's map numbers are the one weapon format (web/unit-display.js) — range, damage per second,
+  // attacks per second — instead of the older attack, one-hit and interval rows. Unit amounts read converted.
+  function weaponStats(s, item) {
+    const w = UnitDisplay.weaponOf(s, item);
+    return paragraph("지도", w.range + " · 초당 피해 " + w.dpsText) + paragraph("지도 공격", "초당 " + w.rateText + "회");
+  }
+  function stats(comparison, type, s, item) {
     // A comparison also includes options lost on swapping. They belong only in its folded table.
     const allowed = {
       blade:["attack","minDamage","maxDamage","critChance","interval","bossInterval"],
       chest:["armorRating","hp","defense","skillWard","lastWard","guardBonus"],
     }[type];
-    const rows = comparison.rows.filter(row => row.value && !row.key.startsWith("affix-") && !row.key.startsWith("total-") && (!allowed || allowed.includes(row.key)));
-    return rows.map(row => {
+    const weapon = type === "blade" && s && item;
+    const rows = comparison.rows.filter(row => row.value && !row.key.startsWith("affix-") && !row.key.startsWith("total-") && (!allowed || allowed.includes(row.key)) &&
+      !(weapon && ["attack","minDamage","maxDamage","interval"].includes(row.key))).map(UnitDisplay.row);
+    return (weapon ? weaponStats(s, item) : "") + rows.map(row => {
       if (row.key === "maxDamage") return "";
       if (row.key === "minDamage") {
         const high = rows.find(stat => stat.key === "maxDamage")?.value ?? row.value;
@@ -29,7 +37,10 @@ const EquipmentTooltip = (() => {
     const cells={sword:[0,1,2],dagger:[1],mace:[0,1,3,4],axe:[1,3,4,5,7]}[kind];
     const diagram=[6,7,8,3,4,5,0,1,2].map(c=>'<i'+(cells.includes(c)?' class="covered"':'')+'></i>').join('');
     const coverage={sword:"가장 가까운 줄",dagger:"가장 가까운 적",mace:"2×2",axe:"십자형"}[kind];
-    const amount=area.limit===1?'주 대상 물리 '+area.singlePercent+'%':'모두 같은 직격 피해 100%';
+    // PB1 R3: a version 10 map seals the dagger's single-target multiplier with its balance revision; the next
+    // entry uses the newest revision once it may be entered (web/map-balance.js `weapon.single.dagger`).
+    const eq=Game.mapEquations, sealed=kind==="dagger"&&Game.mapRules.unitAdmissible()?eq.revision(eq.latest())?.params["weapon.single.dagger"]:undefined;
+    const amount=area.limit===1?'주 대상 물리 '+(sealed ?? area.singlePercent)+'%':'모두 같은 직격 피해 100%';
     return '<div class="equipment-map-area"><span class="equipment-area-diagram" aria-hidden="true">'+diagram+'</span><div><b>지도 평타 · '+escapeHtml(area.name)+'</b><br>'+coverage+' · 최대 '+area.limit+'마리 · '+amount+'</div></div>';
   }
   function effects(item) {
@@ -62,7 +73,7 @@ const EquipmentTooltip = (() => {
     return '<article class="equipment-tooltip" data-type="' + type + '" data-item-id="' + escapeHtml(item.id || item.recordId || type) + '">' +
       (options.art ? '<div class="bag-detail-art equipment-art" aria-hidden="true">' + options.art + '</div>' : '') +
       '<div class="equipment-meta">' + escapeHtml(meta) + '</div>' +
-      section(stats(comparison,type),"equipment-stats","장비 수치") +
+      section(stats(comparison,type,s,item),"equipment-stats","장비 수치") +
       section((type==="blade"?mapArea(item):"") + (options.traits || "") + effects(item),"equipment-effects","장비 특성") +
       section(affixes(item),"equipment-affixes","접두·접미 옵션") +
       '<footer class="equipment-summary">' + GearCompareView.score(comparison) + '<span class="equipment-status">' + escapeHtml(options.status || (comparison.equipped ? "착용 중" : "미착용")) + '</span></footer>' + warning +

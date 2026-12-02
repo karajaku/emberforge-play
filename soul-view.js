@@ -79,10 +79,10 @@ const SoulView = (() => {
     if (!staged) return ["옵션 전승",line("전승받을 "+kind(item),identity(item)) +
       (item.inherited ? desc("이 장비는 이미 한 줄을 전승받았습니다.") : desc("같은 부위 재료로 빈자리에 한 줄을 전승합니다. 같은 종류의 옵션은 중복되지 않습니다.")) +
       (tokens.length ? tokens.map(t=>choice(t,item,"전승 재료 · 재굴림 범위",
-        open("transfer:"+item.id+":"+t.id,allowed.includes(t.key)?"미리보기":"자리 없음","mini",!ready || !allowed.includes(t.key)),"range",AffixView.compatibility(t.key).ranges[t.tier-1].join("~")+unit(t.key))).join("") : line(kind(item)+" 전승 재료","0개")) + open("targets:transfer","다른 장비 선택")];
+        open("transfer:"+item.id+":"+t.id,allowed.includes(t.key)?"미리보기":"자리 없음","mini",!ready || !allowed.includes(t.key)),"range",AffixView.compatibility(t.key).ranges[t.tier-1].map(v=>AffixView.amount(t.key,v)).join("~")+unit(t.key))).join("") : line(kind(item)+" 전승 재료","0개")) + open("targets:transfer","다른 장비 선택")];
     const tier = Math.min(staged.tier,Game.blades.maxTier(item.rank));
     return ["전승 미리보기",line("전승받을 "+kind(item),identity(item)) + line("쓸 재료",grade(staged.tier)+" "+AffixView.compatibility(staged.key).name) +
-      '<section class="item-readout">'+AffixView.row({...staged,tier},item,{mode:"range",range:AffixView.compatibility(staged.key).ranges[tier-1].join("~")+unit(staged.key)})+'</section>' +
+      '<section class="item-readout">'+AffixView.row({...staged,tier},item,{mode:"range",range:AffixView.compatibility(staged.key).ranges[tier-1].map(v=>AffixView.amount(staged.key,v)).join("~")+unit(staged.key)})+'</section>' +
       desc("재료 한 개를 소모합니다. 장비 하나가 받을 수 있는 전승은 한 줄입니다.") +
       soulAction("soulTransfer",{id:item.id,token:staged.id},"재료를 써서 전승",!ready || !allowed.includes(staged.key),"primary")];
   }

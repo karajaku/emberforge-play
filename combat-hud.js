@@ -5,6 +5,13 @@ function healthAmount(n) {
   const unit = n >= 100000000 ? 100000000 : 10000;
   return (Math.floor(n / unit * 10) / 10).toLocaleString("ko-KR") + (unit === 10000 ? "만" : "억");
 }
+// PB1: these meters belong to the modes that fight in the older units (tower, trial, old forest, boss retry).
+// The bar keeps the fight's own ratio; the numbers read in the researched units (web/unit-display.js) — my
+// health in health units, the enemy's in damage units.
+function meterAmount(side, n) {
+  if (typeof UnitDisplay === "undefined") return n;
+  return side === "player" ? UnitDisplay.health(n) : UnitDisplay.damage(n);
+}
 function healthMeter(side, name, hp, max, level = "", item = null) {
   const scale = "scaleX(" + hp / max + ")";
   const label = escapeHtml(level ? name + " " + level : name);
@@ -14,12 +21,13 @@ function healthMeter(side, name, hp, max, level = "", item = null) {
       '</span> <span class="hp-level">' + escapeHtml(level) + '</span></span>'
     : label;
   return '<div class="hp-meter" data-side="' + side + '" role="meter" aria-label="' + label +
-    (item ? " · " + Game.blades.itemRarity(item).name : "") + ' HP" aria-valuemin="0" aria-valuemax="' + max + '" aria-valuenow="' + hp + '">' +
+    (item ? " · " + Game.blades.itemRarity(item).name : "") + ' HP" aria-valuemin="0" aria-valuemax="' + max + '" aria-valuenow="' + hp +
+    '" aria-valuetext="' + healthAmount(meterAmount(side, hp)) + ' / ' + healthAmount(meterAmount(side, max)) + '">' +
     '<div class="hp-name">' + icon(side === "player" ? "shield" : "sword") + identity +
     '<b class="hp-loss" aria-hidden="true"></b></div>' +
     '<div class="hp-track"><i class="hp-trail" style="transform:' + scale + '"></i>' +
     '<i class="hp-fill" style="transform:' + scale + '"></i></div>' +
-    '<div class="hp-count"><small>HP</small> <strong>' + healthAmount(hp) + '</strong> / ' + healthAmount(max) + '</div></div>';
+    '<div class="hp-count"><small>HP</small> <strong>' + healthAmount(meterAmount(side, hp)) + '</strong> / ' + healthAmount(meterAmount(side, max)) + '</div></div>';
 }
 
 function combatHud(hp, max, enemyHp, enemyMax, enemy) {
@@ -29,16 +37,17 @@ function combatHud(hp, max, enemyHp, enemyMax, enemy) {
 
 // A hunt rerenders its scene after each input. Start its trail at the HP immediately before that hit.
 function updateHealthMeter(meter, hp, before, motion) {
-  const max = Number(meter.getAttribute("aria-valuemax"));
+  const max = Number(meter.getAttribute("aria-valuemax")), side = meter.dataset.side;
   meter.setAttribute("aria-valuenow", hp);
-  meter.querySelector(".hp-count strong").textContent = healthAmount(hp);
+  meter.setAttribute("aria-valuetext", healthAmount(meterAmount(side, hp)) + " / " + healthAmount(meterAmount(side, max)));
+  meter.querySelector(".hp-count strong").textContent = healthAmount(meterAmount(side, hp));
   const fill = meter.querySelector(".hp-fill"), trail = meter.querySelector(".hp-trail");
   const end = "scaleX(" + hp / max + ")";
   fill.style.transform = trail.style.transform = end;
   const lost = before - hp;
   if (lost <= 0) return;
   const badge = meter.querySelector(".hp-loss");
-  badge.textContent = "−" + healthAmount(lost);
+  badge.textContent = "−" + healthAmount(meterAmount(side, lost));
   if (!motion) return;
   const start = "scaleX(" + before / max + ")";
   for (const node of [fill, trail, badge]) for (const animation of node.getAnimations()) animation.cancel();

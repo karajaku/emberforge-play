@@ -479,11 +479,18 @@ const HuntingMap = (() => {
         h=battle(run,e);
         h.mapBasicOnly=true;
       }
-      h.mapWeaponArea=weaponArea(run.hero.kind);
+      // Version 10 seals the dagger's single-target multiplier with the balance revision (PB1 R3).
+      const area=weaponArea(run.hero.kind);
+      h.mapWeaponArea=hasUnits(run)&&run.hero.kind==="dagger"&&run.threat?.daggerSingle ? {...area,singlePercent:run.threat.daggerSingle} : area;
+      // Version 10: the wither effect scales the own heals inside the fight, where the fraction carries to the next
+      // hit. Taking a rounded-up share afterwards erased every one-point heal of the new units (PB1, found in gate A).
     }
+    // Version 10: the wither effect scales every heal inside the fight (own heals carry the fraction, a guard heal
+    // rounds on its expected value). Taking a rounded-up share afterwards erased the one-point heals of the new units.
+    if(hasUnits(run)) h.mapMend=fx(run,"wither");
     const {patch,event,secondaryDamage}=player?combat.playerAttack(h,run.elapsed,r,combat.defaults):combat.enemyAttack(h,run.elapsed,r);
     for (const key of ["skillReady","momentum","counter","fortified","lastMove","lastAttackAt",...(hasUnits(run)?["healCarry","counterCharges"]:[])]) if(key in patch) run[key]=patch[key];
-    run.hp=Math.max(0,Math.min(run.maxHp,patch.hp-(!has(run,"wither")?0:hasUnits(run)?Math.ceil((event.healed||0)*(1-fx(run,"wither"))-1e-9):Math.ceil((event.healed||0)*.18))));
+    run.hp=Math.max(0,Math.min(run.maxHp,patch.hp-(!has(run,"wither")?0:hasUnits(run)?0:Math.ceil((event.healed||0)*.18))));
     const hit={at:run.elapsed,side:player?"player":"enemy",enemyId:e.id,damage:player?event.damage:event.taken,
       critical:event.critical,skill:event.move,enemyName:e.name,defeated:!!event.defeated,result:event.check.outcome,
       ...(hasUnits(run)?{rolled:event.rolled}:{}),
@@ -509,7 +516,9 @@ const HuntingMap = (() => {
         const enemy=run.enemies.find(unit=>unit.id===id);
         const damage=Math.min(enemy.hp,secondaryDamage);
         enemy.hp-=damage;
-        const secondary={...hit,enemyId:id,enemyName:enemy.name,cell:enemy.cell,secondary:true,damage,defeated:!enemy.hp};
+        // Version 10 records each target's own rolled damage (the shared swing without the primary's bleeding).
+        const secondary={...hit,enemyId:id,enemyName:enemy.name,cell:enemy.cell,secondary:true,damage,defeated:!enemy.hp,
+          ...(hasUnits(run)?{rolled:secondaryDamage}:{})};
         run.hits.push(secondary);run.lastHit=secondary;
         if(!enemy.hp) dead.push(enemy);
       }

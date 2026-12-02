@@ -203,7 +203,7 @@ const EmberScene = (() => {
               desc(Game.affixes.defs[k].description || "") + '<div class="item-readout">' +
               Array.from({ length: 10 }, (_, i) => {
                 const [a, b, scale] = Game.affixes.bounds(k, i + 1);
-                return AffixView.row({key:k,tier:i+1},item,{mode:"range",range:"+" + a / scale + AffixView.units(k) + "~" + b / scale + AffixView.units(k)});
+                return AffixView.row({key:k,tier:i+1},item,{mode:"range",range:"+" + AffixView.amount(k, a / scale) + AffixView.units(k) + "~" + AffixView.amount(k, b / scale) + AffixView.units(k)});
               }).join("") +
               "</div></details>",
           )

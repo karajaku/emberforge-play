@@ -41,12 +41,14 @@ const SaveStore = (() => {
   }
   // `timed`: a hunt on the rule clock binds its kind values, checked by range so that a later build may
   // adjust the numbers while a hunt started on the old ones is still running (hand-over §4.3).
-  function validEquipmentStats(stats, timed = false) {
+  // units: a version 10 map hero, whose damage range is in the new units (a real number; PB1 converts attack × 8/30).
+  function validEquipmentStats(stats, timed = false, units = false) {
     const fields = ["minDamage","maxDamage","critChance","blockedDamagePercent","armorRating","outfitArmorRating"];
+    const whole = key => units && (key === "minDamage" || key === "maxDamage") ? Number.isFinite(stats[key]) : Number.isSafeInteger(stats[key]);
     if (!timed && fields.every(key => stats[key] === undefined)) return true;
     const passed = timed ? stats.blockedDamagePercent >= 25 && stats.blockedDamagePercent <= 40 :
       [25,40].includes(stats.blockedDamagePercent);
-    return fields.every(key => Number.isSafeInteger(stats[key]) && stats[key] >= 0) &&
+    return fields.every(key => whole(key) && stats[key] >= 0) &&
       stats.minDamage > 0 && stats.minDamage <= stats.attack && stats.attack <= stats.maxDamage &&
       stats.critChance <= 100 && passed &&
       stats.outfitArmorRating <= stats.armorRating && (!timed || validKindTraits(stats));
@@ -376,7 +378,7 @@ const SaveStore = (() => {
       if(r.foodPaid!==undefined && (typeof r.foodPaid!=="boolean" || r.supplies!==1))throw fault("corrupt");
       if(r.chestGold!==undefined && (!count(r.chestGold) || Boolean(r.chestGold)!==Boolean(r.chests)))throw fault("corrupt");
       const build = r.hero?.bladeCombat;
-      if (!build || !validEquipmentStats(build,true) || (build.affix && !validAffixCombat(build.affix)))
+      if (!build || !validEquipmentStats(build,true,r.version >= game.mapRules.unitVersion && !!build.units) || (build.affix && !validAffixCombat(build.affix)))
         throw fault("corrupt");
     }
     const l = m.last;

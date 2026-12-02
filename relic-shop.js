@@ -26,6 +26,12 @@ const RelicShop = (() => {
       item.recovery === 1 ? "실패 1회 복구" : "누적 실패 전부 복구";
     item.text = "성공 " + item.chance + "% · " + effect + (item.risk ? " · 유물 파괴 1%" : "");
   }
+  // PB1: a raid's flat attack reads in the researched units through the one conversion (web/unit-display.js);
+  // the stored and applied amounts stay in the older units. Without the module (rule tests) it passes through.
+  const shown = n => typeof UnitDisplay !== "undefined" ? UnitDisplay.damage(n) : n;
+  const fmt = n => Number(n).toLocaleString("ko-KR");
+  Object.defineProperty(catalog.find(item => item.id === "option"), "text", { enumerable: true,
+    get: () => "레이드 추가 공격력 +" + fmt(shown(50)) + "~" + fmt(shown(100)) + " 부여 · 유물당 한 번" });
   const find = id => catalog.find(item => item.id === String(id));
   function owned(s, item) {
     if (item.charm !== undefined) return s.charms[item.charm];
@@ -63,7 +69,7 @@ const RelicShop = (() => {
     adjust(s, item, -1);
     if (item.id === "option") {
       relic.extraAttack = 50 + Math.floor(random() * 51);
-      return ["레이드 추가 공격력 +" + relic.extraAttack, "win"];
+      return ["레이드 추가 공격력 +" + fmt(shown(relic.extraAttack)), "win"];
     }
     const risk = item.risk || 0;
     if (risk && random() * 100 < risk) {

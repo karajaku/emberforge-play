@@ -289,7 +289,7 @@ function craftWorkshop(s, bladeMode = false) {
         const example = { ...g, grind: w.passes || g.grind, level: at, marks: [...(g.marks || []), key] };
         const amount =
           key === "edge"
-            ? "완성 공격력 " + fmt(Game.stats({ ...s, weapon: example }).attack)
+            ? "완성 공격력 " + fmt(shownDamage(Game.stats({ ...s, weapon: example }).attack))
             : key === "ward"
               ? "보호 " + Swordcraft.wards(example) + "회"
               : "+" +

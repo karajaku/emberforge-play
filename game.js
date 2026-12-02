@@ -2560,8 +2560,10 @@ const Game = (() => {
         if (!s.shards) return fail("별의 파편이 부족합니다.");
         s.shards--;
         g.star = type === "armor" ? int(400, 1200) : int(200, 600);
+        // PB1: the notice reads in the researched units (web/unit-display.js); the stored amount is unchanged.
         return success(
-          "별의 제단 · " + (type === "armor" ? "체력" : "공격력") + " +" + g.star,
+          "별의 제단 · " + (type === "armor" ? "체력" : "공격력") + " +" +
+            (typeof UnitDisplay === "undefined" ? g.star : (type === "armor" ? UnitDisplay.health(g.star) : UnitDisplay.damage(g.star))).toLocaleString(),
           "win",
         );
       case "rebirth": {
@@ -2797,7 +2799,8 @@ const Game = (() => {
         s.gold += damage * 100;
         s.points += 200;
         if (s.relics.length < 20) addRelic(s, int(1, 4));
-        return success("레이드 피해 " + damage.toLocaleString() + " · 200 P 획득", "win");
+        // PB1: only the notice converts (web/unit-display.js); the gold paid stays on the older-unit damage.
+        return success("레이드 피해 " + (typeof UnitDisplay === "undefined" ? damage : UnitDisplay.damage(damage)).toLocaleString() + " · 200 P 획득", "win");
       }
       case "fuse": {
         if (isJourneyGear(s, s.weapon)) return fail("대표 검은 대장간에서 승급하세요.");

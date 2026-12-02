@@ -49,13 +49,27 @@ const GearCompareView = (() => {
       return itemRow(stat.label, HuntStrikes.interval(stat.value), change && stat.before ?
         '<span class="gear-equal">' + (change < 0 ? "−" : "+") + Math.abs(change) / 100 + '초</span>' : '<span class="gear-equal" aria-label="변화 없음">—</span>');
     }
-    const individual = itemRow(outfit ? "장비 전투력" : "전투력", number(score), difference(delta, "")) + rows.map(stat =>
+    // PB1 §7.1: a weapon leads with its damage per second and its change (the swap decision), then its map range
+    // and attacks per second in the one weapon format. Unit amounts read converted (web/unit-display.js).
+    const s = typeof state !== "undefined" ? state : null;
+    const weapon = type === "blade" && s && comparison.item;
+    let lead = "";
+    if (weapon) {
+      const next = UnitDisplay.weaponOf(s, comparison.item), now = current ? UnitDisplay.weaponOf(s, current) : null;
+      const change = now ? Math.round((next.dps - now.dps) * 10) / 10 : 0;
+      lead = itemRow("초당 피해", next.dpsText, change ? '<b data-tone="' + tone(change) + '">' + (change < 0 ? "−" : "+") + Math.abs(change).toFixed(1) + '</b>' : difference(0, "")) +
+        itemRow("지도 한 방", next.range, now && now.range !== next.range ? '<span class="gear-equal">' + now.range + '</span>' : difference(0, "")) +
+        itemRow("지도 공격", "초당 " + next.rateText + "회", now && now.rateText !== next.rateText ? '<span class="gear-equal">' + now.rateText + '회</span>' : difference(0, ""));
+    }
+    const shown = value => Number.isInteger(value) ? number(value) : value.toFixed(1);
+    const individual = itemRow(outfit ? "장비 전투력" : "전투력", number(score), difference(delta, "")) + lead + rows
+      .filter(stat => !(weapon && ["attack","minDamage","maxDamage","interval"].includes(stat.key))).map(UnitDisplay.row).map(stat =>
       stat.format === "interval" ? interval(stat) :
-      itemRow(stat.label, number(stat.value) + stat.unit, difference(stat.delta, stat.deltaUnit))).join("");
+      itemRow(stat.label, (stat.decimals ? stat.value.toFixed(1) : shown(stat.value)) + stat.unit, difference(stat.delta, stat.deltaUnit))).join("");
     let body = table(columns, individual, "gear-item-stats");
     if (totals.length) {
       const headings = equipped ? ["착용 합계", "현재"] : ["착용 합계", "현재", "교체 후", "증감"];
-      body += table(headings, totals.map(stat => {
+      body += table(headings, totals.map(UnitDisplay.row).map(stat => {
         const values = [number(stat.before) + stat.unit];
         if (!equipped) values.push(number(stat.value) + stat.unit, difference(stat.delta, stat.deltaUnit, true));
         return row(stat.label, values);
@@ -166,7 +180,7 @@ const InventoryView = (() => {
       items.push({ key: "relic-" + i, group: "relics", name: "새벽의 인장", mark: "+" + relic.power + "%",
         art: icon("star"), status: equipped ? "대표" : "",
         detail: () => line("레이드 공격력", "+" + relic.power + "%") +
-          (relic.extraAttack ? line("추가 공격력", "+" + relic.extraAttack) : "") +
+          (relic.extraAttack ? line("추가 공격력", "+" + fmt(shownDamage(relic.extraAttack))) : "") +
           line("남은 강화", (10 - relic.tries) + "회") + line("복구 가능한 실패", relic.failures + "회") +
           (equipped ? openBtn("relicWorkshop", "대표 유물 강화") : btn("relic", "대표 지정", i, "primary")) });
     });

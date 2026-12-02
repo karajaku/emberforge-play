@@ -100,12 +100,13 @@ const Apprentice = (() => {
       );
     }
     if (step === 0) {
-      const next = Game.nextEnhancementStats(s, "weapon");
+      // PB1: the worn blade in the one weapon format (web/unit-display.js); the older journey weapon is not it.
+      const blade = Game.blades.current(s);
       return forge(
-        "무기 강화에 성공하면 공격력이 " +
-          Game.stats(s).attack +
+        "무기 강화에 성공하면 초당 피해가 " +
+          UnitDisplay.weaponOf(s, blade).dpsText +
           " → " +
-          next.attack +
+          UnitDisplay.weaponOf(s, {...blade, level: blade.level + 1}).dpsText +
           "으로 오릅니다.",
       );
     }

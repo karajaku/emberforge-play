@@ -156,6 +156,7 @@ const MapEquations = (() => {
         bossHp1: row.HPb1 * late, bossHp2: row.HPb2 * late, bossHp3: row.HPb3 * late, windupMs,
         packCap: Math.min(8, Math.round(p["pack.capStart"] + p["pack.capGrowth"] * (tier - 1))), skill: p["hit.skillCompress"], effects: fx,
         // R4 §1.10.3: the share of regulars whose first attack is a skill, from the first-stage block over the same ramp.
+        daggerSingle: p["weapon.single.dagger"],
         open: p["s1.openShare"] + (p["skill.openShare"] - p["s1.openShare"]) * Math.min(1, (Math.min(60, tier) - 1) / (p["ref.rampTier"] - 1))};
     }
     return {

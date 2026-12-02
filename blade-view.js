@@ -25,10 +25,13 @@ const BladeView = (() => {
     const calc=place==="boss" ? AttackSpeedCombat.timing : AttackSpeedCombat.mapTiming;
     return calc(item.weaponKind ?? "sword",haste);
   }
+  // PB1: the map line is the one weapon format of the game (web/unit-display.js). The boss retry still fights in
+  // the older units at its own pace; only its numbers are shown converted.
   function hitLine(s,item,place="map") {
+    if (place!=="boss") return UnitDisplay.weapon(s,item);
     const stats=rules().weaponStats(item), pace=timing(s,item,place);
-    const [low,high]=HuntStrikes.hitRange(stats.minDamage,stats.maxDamage,pace.hitScale);
-    return (place==="boss"?"지정 보스 기본 ":"지도 기본 ")+HuntStrikes.interval(pace.interval)+"마다 "+(low===high?fmt(low):fmt(low)+"–"+fmt(high));
+    const [low,high]=HuntStrikes.hitRange(stats.minDamage,stats.maxDamage,pace.hitScale).map(UnitDisplay.damage);
+    return "지정 보스 기본 "+HuntStrikes.interval(pace.interval)+"마다 "+(low===high?fmt(low):fmt(low)+"–"+fmt(high));
   }
   const hitMark=(s,item,place)=>'<span class="gear-pace">'+hitLine(s,item,place)+'</span>';
   const artwork = item => '<span class="gear-portrait" aria-hidden="true" style="background-image:url(assets/' + sprite(item) + '-sheet.png)"></span>';
@@ -41,12 +44,12 @@ const BladeView = (() => {
   }
   function forge(s, quote) {
     const b = rules(), item = quote.item, style = b.state(s).style;
-        const next = item.level >= 20 ? "" : ' <span class="mint">→ ' + fmt(b.attack(item, item.level + 1)) + "</span>";
+        const next = item.level >= 20 ? "" : ' <span class="mint">→ ' + UnitDisplay.weaponOf(s, {...item, level:item.level + 1}).dpsText + "</span>";
     const odds = ForgeItemView.odds(quote);
     const main = ForgeItemView.strike(s,quote);
     return '<div class="columns forge-layout blade-layout"><div class="stage-side">' + switches("weapon") +
       scene("forge", label(item), "", [ItemDisplay.equipmentLevel(item) || ItemDisplay.baseGrade(item), b.styles[style] + " 검술"].filter(Boolean).join(" · "), sprite(item), 0, null, "", item) + '</div><section class="panel"><div class="stats">' +
-      line("공격력", fmt(b.attack(item)) + next) + '<div class="forge-odds journey-odds">' + odds + "</div></div>" + main +
+      line("초당 피해", UnitDisplay.weaponOf(s,item).dpsText + next) + '<div class="forge-odds journey-odds">' + odds + "</div></div>" + main +
       '<div class="actions forge-support">' + openBtn("bladeStyles", icon("swords")+"검술") + go("forest", controlArt("hunt")+"숲 사냥", "action") +
       '<button class="round" data-open="' + ForgeItemView.detailKey(quote) + '" aria-label="무기 능력과 강화 조건">' + icon("circle-help") + "</button></div></section></div>";
   }
@@ -73,7 +76,7 @@ const BladeView = (() => {
       traits:desc(escapeHtml(profile.trait) + (profile.trait2 ? "<br>" + escapeHtml(profile.trait2) : "")) +
         (item.base ? desc(escapeHtml(b.bases[item.base].trait)) : ""),
       details:GearGradeView.detail(item) + line("획득",item.itemLevel ? "사냥터 " + fmt(item.itemLevel) + "단계" : item.base ? "숲 " + item.rank + "단계" : "대장간 지급") +
-        line("+20 완성 공격력",fmt(b.attack(item,20))) + (extra.details || ""),
+        line("+20 완성","초당 피해 "+UnitDisplay.weaponOf(s,{...item,level:20}).dpsText) + (extra.details || ""),
       actions:equip, status:extra.status, warnings:extra.warnings,
     });
   }
@@ -158,7 +161,7 @@ const BladeView = (() => {
       return [label(target),armorDetail(s,target),b.itemRarity(target)];
     }
     return ["방어구 보관함",OutfitView.loadout() + line("흉갑",list.length+" / 120벌") + (Game.endgame.info(s).gift ? SoulView.open("lessons","첫 +20 선물 선택","primary") : "") + list.slice().reverse().map(it=>
-      row(GearGradeView.colored(it,label(it)),ItemDisplay.meta(it)+" · "+GearCompareView.score(Game.compareGear(s,it,"chest"))+" · 방어력 "+fmt(b.armorRating(it))+" · 체력 "+fmt(b.armorStats(s,it).hp)+(it.id===item.id?" · 장착 중":""),
+      row(GearGradeView.colored(it,label(it)),ItemDisplay.meta(it)+" · "+GearCompareView.score(Game.compareGear(s,it,"chest"))+" · 방어력 "+fmt(b.armorRating(it))+" · 체력 "+fmt(UnitDisplay.health(b.armorStats(s,it).hp))+(it.id===item.id?" · 장착 중":""),
         openBtn("bladeArmorItem-"+it.id,"살펴보기","mini"),"",artwork(it))).join("")+
       '<button class="action" data-archive-blade="armor">기록 방어구 대장간</button>'];
   }
@@ -183,15 +186,15 @@ const BladeView = (() => {
   function styles(s) {
     const b = rules(), st=b.skills(s), chosen=b.state(s).style, hints=styleHints(st.ruptureAt ?? 3);
     // One hit of each move with the worn weapon, beside its interval (hand-over §7.5).
-    const hit = HuntStrikes.hitValues(st, st.hitScale ?? 1), each = value => fmt(Math.round(value));
+    const hit = HuntStrikes.hitValues(st, st.hitScale ?? 1), each = value => fmt(UnitDisplay.damage(value));
     return Object.entries(b.styles).map(([key,name]) => {
       const special = st.ascension === key && Game.endgame.transform[key];
       return row(special ? name+" · "+special.name : name,special ? special.detail : hints[key],btn("bladeStyle",chosen===key?"선택됨":"선택",key,"mini",chosen===key));
     }).join("") +
-      line("지도 기본 간격", HuntStrikes.interval(timing(s,b.current(s),"map").interval)) +
+      line("지도 공격", "초당 " + UnitDisplay.weaponOf(s,b.current(s)).rateText + "회") +
       line("지정 보스 기본 간격", HuntStrikes.interval(timing(s,b.current(s),"boss").interval)) +
       line("일반 타격 / 기세 일격", each(hit.strike)+" / "+each(hit.heavy)) +
-      line("반격 / 파열", each(hit.counter)+" / "+each(hit.rupture)) + line("체력 / 상시 피해 감소",fmt(st.hp)+" / "+pct(st.defense)) +
+      line("반격 / 파열", each(hit.counter)+" / "+each(hit.rupture)) + line("체력 / 상시 피해 감소",fmt(UnitDisplay.health(st.hp))+" / "+pct(st.defense)) +
       line("착용 방어력",fmt(st.armorRating)) +
       (s.hunt ? desc("선택한 검술은 다음 사냥에 적용됩니다.") : "");
   }

@@ -8,6 +8,12 @@ const icon = (n) => {
 const escapeHtml = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;")
   .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 const fmt = (n) => Math.floor(n).toLocaleString("ko-KR");
+// PB1: player health and older-unit damage (the player's, an enemy's health) read in the researched units
+// through the one conversion (web/unit-display.js). Modes that still fight in the older units keep their bars'
+// true ratio; only the numbers change. Without the module (tests that load this file alone) numbers pass through.
+const shownHealth = (n) => typeof UnitDisplay !== "undefined" ? UnitDisplay.health(n) : n;
+const shownDamage = (n) => typeof UnitDisplay !== "undefined" ? UnitDisplay.damage(n) : n;
+const unitNote = "탑·길드·옛 숲은 숫자만 새 단위로 보이고 싸움의 빠르기와 결과는 지금 그대로입니다. 빠른 타격은 이번에 지도 사냥에만 들어갑니다.";
 const brief = (n) =>
   n >= 1e12 ? (n / 1e12).toFixed(1) + "조" : n >= 1e8 ? (n / 1e8).toFixed(1) + "억" : fmt(n);
 const pct = (n) => Number(n.toFixed(2)) + "%";
@@ -272,8 +278,8 @@ function swordOddsTable(level) {
 function liningCard(s, huntGear = false) {
   const level = s.huntLining, cost = Game.liningCosts[level];
   const stats = huntGear ? Game.blades.skills : Game.huntStats;
-  const hp = fmt(stats(s).hp);
-  const next = cost ? ' → ' + fmt(stats({ ...s, huntLining: level + 1 }).hp) : '';
+  const hp = fmt(shownHealth(stats(s).hp));
+  const next = cost ? ' → ' + fmt(shownHealth(stats({ ...s, huntLining: level + 1 }).hp)) : '';
   return '<section class="lining-card" aria-label="숲 방호 안감"><div><b>' + icon('shield') +
     '숲 방호 안감 ' + level + '/5</b><small>사냥 HP ' + hp + next + '</small><small>' +
     icon('trees') + '숲결 섬유 ' + fmt(s.forestFiber) + (cost ? ' / ' + cost + ' · 숲 승리 보물' : '') +
@@ -388,7 +394,7 @@ function forgeView(s) {
     '<button data-gear="' + id + '" aria-pressed="' + (gear === id) + '" class="' + (gear === id ? 'sel' : '') + '">' + icon(ic) + label + '</button>').join('') + '</div>';
   return '<div class="columns forge-layout"><div class="stage-side">' + switcher + scene("forge", Game.name(g, gear) + " +" + g.level,
     "", tier(g, gear), weapon ? "blade" + (Game.bladeStage(g) || "") : "cuirass", 0, null, "", g) + '</div><section class="panel">' +
-    '<div class="stats">' + line(weapon ? "공격력" : "체력", fmt(weapon ? stat.attack : stat.hp) + (hasNext ? ' <span class="mint">→ ' + fmt(weapon ? next.attack : next.hp) + '</span>' : '')) +
+    '<div class="stats">' + line(weapon ? "공격력" : "체력", fmt(weapon ? shownDamage(stat.attack) : shownHealth(stat.hp)) + (hasNext ? ' <span class="mint">→ ' + fmt(weapon ? shownDamage(next.attack) : shownHealth(next.hp)) + '</span>' : '')) +
     (journey ? '<div class="forge-odds journey-odds"><b>' + journey.heading + '</b>' +
       (hasNext && !g.finalTrial ? '<div class="odds-bar" aria-hidden="true"><i class="odds-success" style="width:' +
         pct(plan.success) + '"></i><i class="odds-hold" style="width:' + pct(100 - plan.success) + '"></i></div>' : '') +
@@ -745,10 +751,10 @@ function miningResult(s) {
 function towerView(s) {
   const run=s.trial, st=Game.bladeAttributes(s,true);
   return tabs([["infinite","무한의 탑"],["trial","시련의 탑"]],towerMode,"tower")+
-    metrics(metric("도전 층",run.floor+" F"),metric("공격력",fmt(st.attack)),metric("체력",fmt(st.hp)))+
+    metrics(metric("도전 층",run.floor+" F"),metric("공격력",fmt(shownDamage(st.attack))),metric("체력",fmt(shownHealth(st.hp))))+
     (run.choices.length?rewardView(s):btn("trial",icon("swords")+"시련 도전","","primary",run.done))+
     '<details><summary>시련 규칙</summary>'+desc("매 층 체력 회복 · 20턴 이내 승리 · 보상 3개 중 1개 선택. 매주 월요일 0시(한국 시간)에 초기화됩니다.")+
-    desc("탑과 길드 표적은 다음 업데이트까지 이전 무기 수치로 싸웁니다.")+'</details>'+openBtn("restart","1층부터 다시 도전");
+    desc(unitNote)+'</details>'+openBtn("restart","1층부터 다시 도전");
 }
 function towerRunView(s) {
   return desc("등반 결과와 보관한 상자는 무한의 탑 장면에서 확인합니다.")+go("tower","무한의 탑으로","action");
@@ -762,7 +768,7 @@ function rewardView(s) {
         btn(
           "reward",
           icon({ attack: "sword", hp: "shield", shards: "sparkles" }[c.type]) +
-            { attack: "공격력", hp: "체력", shards: "별의 파편" }[c.type] + " +" + fmt(c.amount),
+            { attack: "공격력", hp: "체력", shards: "별의 파편" }[c.type] + " +" + fmt(c.type === "attack" ? shownDamage(c.amount) : c.type === "hp" ? shownHealth(c.amount) : c.amount),
           i,
         ),
       )
@@ -774,12 +780,12 @@ function altarView(s) {
   return (
     metrics(
       metric("별의 파편", s.shards),
-      metric("무기 공격 옵션", "+" + s.weapon.star),
-      metric("방어구 체력 옵션", "+" + s.armor.star),
+      metric("무기 공격 옵션", "+" + fmt(shownDamage(s.weapon.star))),
+      metric("방어구 체력 옵션", "+" + fmt(shownHealth(s.armor.star))),
     ) +
     line("다시 새기기 비용", "별의 파편 1개") +
-    btn("altar", icon("sword") + "공격력 다시 새기기 · +200~600", "weapon", "primary", !s.shards) +
-    btn("altar", icon("shield") + "체력 다시 새기기 · +400~1,200", "armor", "action", !s.shards)
+    btn("altar", icon("sword") + "공격력 다시 새기기 · +" + fmt(shownDamage(200)) + "~" + fmt(shownDamage(600)), "weapon", "primary", !s.shards) +
+    btn("altar", icon("shield") + "체력 다시 새기기 · +" + fmt(shownHealth(400)) + "~" + fmt(shownHealth(1200)), "armor", "action", !s.shards)
   );
 }
 function zoneView(s, id) {
@@ -1053,9 +1059,9 @@ function towerRulesView(s) {
   return (
     '<details class="tower-rules"><summary>진행·상자 규칙</summary>' +
     "<p>공격력 " +
-    fmt(attributes.attack) +
+    fmt(shownDamage(attributes.attack)) +
     " · 체력 " +
-    fmt(attributes.hp) +
+    fmt(shownHealth(attributes.hp)) +
     "</p>" +
     "<p>1층에서 새 등반을 시작할 때만 입장권 1장. 2층 이상 이어가기는 무료입니다. " +
     "수동은 직접 한 층씩, 자동은 전투 과정을 보며 등반하고, 고속은 패배까지 즉시 정산합니다. " +
@@ -1082,15 +1088,16 @@ function towerRulesView(s) {
   );
 }
 function towerCombatView(combat, paused) {
-  const health = (label, hp, max, className) =>
+  // The enemy's health is in damage units, mine in health units; the bar keeps the fight's own ratio.
+  const health = (label, hp, max, className, shown = className === "enemy-health" ? shownDamage : shownHealth) =>
     '<div class="tower-live-health ' +
     className +
     '"><b>' +
     label +
     "</b><span>" +
-    fmt(Math.max(0, hp)) +
+    fmt(shown(Math.max(0, hp))) +
     " / " +
-    fmt(max) +
+    fmt(shown(max)) +
     '</span><div class="tower-live-bar"><i style="width:' +
     Math.max(0, Math.min(100, (hp / max) * 100)) +
     '%"></i></div></div>';
@@ -1104,13 +1111,13 @@ function towerCombatView(combat, paused) {
       ? '<span class="tower-live-hit enemy-hit">' +
         (combat.critical ? "치명 " : "") +
         "−" +
-        fmt(combat.damage) +
+        fmt(shownDamage(combat.damage)) +
         "</span>"
       : "";
   const playerHit =
     combat.phase === "counter" && combat.taken
       ? '<span class="tower-live-hit player-hit">−' +
-        fmt(combat.taken) +
+        fmt(shownHealth(combat.taken)) +
         "</span>"
       : "";
   return (
@@ -1137,7 +1144,7 @@ function towerCombatView(combat, paused) {
     playerHit +
     health("내 체력", combat.playerHp, combat.maxHp, "player-health") +
     (combat.phase === "counter" && combat.healed
-      ? '<span class="tower-live-heal">회복 +' + fmt(combat.healed) + "</span>"
+      ? '<span class="tower-live-heal">회복 +' + fmt(shownHealth(combat.healed)) + "</span>"
       : "") +
     "</div>"
   );

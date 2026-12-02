@@ -184,10 +184,10 @@ const AffixCombat = (() => {
     const damage = Math.min(enemyHp, uncappedDamage);
     return { damage, uncappedDamage, elemental: total > 0 ? (damage * element) / total : 0 };
   }
-  function heal(h, hp, amount) {
+  function heal(h, hp, amount, round = Math.round) {
     if (hp <= 0 || !amount) return 0;
     const bonus = hp <= h.maxHp / 2 ? h.bladeCombat.affix?.applied.PN105 || 0 : 0;
-    return Math.min(h.maxHp - hp, Math.round(amount * (1 + bonus / 100)));
+    return Math.min(h.maxHp - hp, round(amount * (1 + bonus / 100)));
   }
   function hitRecovery(h, hit, landed) {
     const a = h.bladeCombat.affix;

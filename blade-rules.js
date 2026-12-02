@@ -94,7 +94,7 @@ const BladeRules = (() => {
   const weaponProfiles = {
     // `trait` and `trait2` are the two lines of the weapon detail (hand-over §7.4). Deep wounds: the chance,
     // on a hit, of one more wound; the wording names the chance so that it cannot read as "always".
-    sword: {name:"한손검", trait:"일정한 타격 피해", power:1, spread:0, critChance:5, interval:2000},
+    sword: {name:"한손검", trait:"균형 잡힌 속도와 피해", power:1, spread:0, critChance:5, interval:2000},
     axe: {name:"도끼", trait:"강공 피해 +8%", trait2:"깊은 상처 · 맞힐 때 35% 확률로 상처 하나 더", power:1.01, spread:.30, critChance:5, heavyMultiplier:1.08, interval:2400, deepWounds:35},
     mace: {name:"철퇴", trait:"막힌 타격의 35% 전달", trait2:"깊은 상처 · 맞힐 때 45% 확률로 상처 하나 더", power:.96, spread:.16, critChance:3, blockedDamagePercent:35, passesBlocks:true,
       interval:2600, deepWounds:45},

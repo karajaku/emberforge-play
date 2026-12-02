@@ -345,7 +345,7 @@ body[data-motion=on] .hunt-map[data-playing=true] :is([data-kind=tree],[data-kin
 .hm-foreground > .hm-weapon:is([data-kind=axe],[data-kind=mace]) {--weapon-size:min(82cqw,92cqh,366px);--rest:-6deg}
 body[data-motion=on] .hunt-map[data-playing=true] .hm-weapon:not(.hm-swing):not([data-reaction]) {animation:hm-weapon-breath 2.6s ease-in-out infinite;animation-delay:var(--hm-breath-delay)}
 @keyframes hm-weapon-breath {50% {transform:translate(-.8%,-1.2%) rotate(var(--rest))}}
-.hm-swing {animation:hm-cut .30s both}
+.hm-swing {animation:hm-cut var(--hm-swing-ms,.30s) both}
 .hm-swing[data-strike=sword] {animation-name:hm-sweep}
 .hm-swing[data-strike=dagger] {animation-name:hm-thrust}
 .hm-swing[data-strike=mace] {animation-name:hm-slam}
@@ -537,7 +537,9 @@ body[data-motion=off] .hunt-map :is(.hm-idle-pose,.hm-sheet img,.hm-action-pose,
 /* The target's skill is the next attack. */
 .hm-target small .hm-skill-next {color:#ffb24e;font-weight:900}
 /* Entry sheet lines break between words on a 320px screen. */
-.hm-details :is([data-map-threat],[data-map-flask-rule]) {word-break:keep-all;text-wrap:balance}
+.hm-details :is([data-map-threat],[data-map-flask-rule],[data-map-weapon]) {word-break:keep-all;text-wrap:balance}
+/* PB1: the weapon line folds only between its three readings, never inside "초당 피해 11.6". */
+.hm-details [data-map-weapon] span {white-space:nowrap}
 
 /* MC1 continuous maps. The main button keeps its 55px box: its label and the 11px second
    line share the height, and the hold line is drawn over the bottom edge. */

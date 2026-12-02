@@ -18,7 +18,8 @@ const GameUI = (() => {
       if (nextHunt.bladeId !== weapon.id) return;
       const attack = document.createElement('small');
       attack.id = 'first-weapon-attack';
-      attack.textContent = '공격력 ' + fmt(nextHunt.attack);
+      // PB1: the one weapon format (web/unit-display.js) instead of the older attack number.
+      attack.textContent = UnitDisplay.weapon(s, weapon);
       target.dataset.firstWeaponGuide = 'forest';
       target.setAttribute('aria-label', '숲 사냥');
       target.setAttribute('aria-describedby', attack.id);

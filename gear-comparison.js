@@ -185,7 +185,7 @@ function createGearComparison({blades, outfit, endgame, craft, dice, stats, batt
         rows.push({key:"total-"+key,label:affixes.defs[key].name+" · 착용 합계",value,before,delta:round(value-before),unit:affixUnit(key),deltaUnit:affixUnit(key) === "%" ? "%p" : affixUnit(key)});
       }
     }
-    return {slot, current, equipped, score:candidate.score, currentScore:worn.score, delta:candidate.score - worn.score, rows};
+    return {slot, item, current, equipped, score:candidate.score, currentScore:worn.score, delta:candidate.score - worn.score, rows};
   };
 }
 

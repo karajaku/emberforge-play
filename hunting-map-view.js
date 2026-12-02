@@ -570,7 +570,12 @@ const HuntingMapView = (() => {
         const combat=before?.hero.bladeCombat;
         const bleedOnly=h.damage>0 && (h.result==='miss' || h.result==='guard' ||
           (h.result==='blocked' && !(combat?.passesBlocks ?? combat?.blockedDamagePercent===40)));
-        signals.push({key,hit:h,start:contact-windup,contact,pose,kind:e?.kind,grade:e?.grade,planted:!!approach,bleedOnly,motionEpoch:MonsterMotion.epoch,sounded:false});
+        // PB1 §7.1: the own swing lasts 40% of the own interval (never longer than before) and meets the
+        // enemy at the same 45% of its length, so a fast weapon leaves room for the reaction to a blow.
+        const own=h.side==='player' && !h.secondary;
+        const swing=own?Math.min(lungeFor,Math.round(.4*((before||map.run)?.hero.intervalMs || lungeFor/.4))):lungeFor;
+        const lead=windup?Math.round(swing*windupFor/lungeFor):0;
+        signals.push({key,hit:h,start:contact-(own?lead:windup),contact,swing,lead:own?lead:windup,shown:shownAmount(h,combat),pose,kind:e?.kind,grade:e?.grade,planted:!!approach,bleedOnly,motionEpoch:MonsterMotion.epoch,sounded:false});
         if(e && h.side==='player'){e.hp=Math.max(0,e.hp-h.damage);lostUnit ||= h.defeated;}
       } while(i<hits.length && hits[i].at===at);
       if(before){
@@ -615,15 +620,23 @@ const HuntingMapView = (() => {
     healAnnouncement.textContent=(list.some(h=>h.kind==='auto')?'회복약 자동 사용 · ':list.some(h=>h.kind==='potion')?'회복약 사용 · ':'')+
       '체력 '+fmt(total)+' 회복'+(drunk&&map.run?.potion?' · 남은 회복약 '+map.run.potion.charges+'개':'');
   }
-  function resultLabel(h){
-    if(h.result==='miss')return '빗나감';
-    if(h.result==='blocked')return (h.side==='enemy'?'방어':'막힘')+(h.damage?' −'+h.damage:'');
-    const critical=h.critical || h.result==='critical';
-    if(!h.damage)return (critical?'치명':'명중')+' · 피해 0';
-    return (critical?'치명 ':'')+'−'+h.damage;
+  // PB1 §7.1: a blow that fells its target (the enemy's or mine) shows what it rolled, not the health that
+  // was left. Version 10 records the rolled amount. A shared area hit copies the lead hit's record; without
+  // bleeding that is exactly its own rolled amount, with bleeding (wound style) only its capped amount is known.
+  function shownAmount(h,combat){
+    if(!Number.isInteger(h.rolled))return h.damage;
+    if(h.secondary)return combat && combat.style!=='wound'?h.rolled:h.damage;
+    return h.rolled;
   }
-  function restartPhase(element,klass,cue,age){
-    if(!element || age>=lungeFor || element.dataset.mapMotion===cue.key)return;
+  function resultLabel(h,amount=h.damage){
+    if(h.result==='miss')return '빗나감';
+    if(h.result==='blocked')return (h.side==='enemy'?'방어':'막힘')+(amount?' −'+amount:'');
+    const critical=h.critical || h.result==='critical';
+    if(!amount)return (critical?'치명':'명중')+' · 피해 0';
+    return (critical?'치명 ':'')+'−'+amount;
+  }
+  function restartPhase(element,klass,cue,age,duration=lungeFor){
+    if(!element || age>=duration || element.dataset.mapMotion===cue.key)return;
     element.dataset.mapMotion=cue.key;
     element.style.animationDelay='-'+Math.floor(age)+'ms';element.classList.add(klass);
   }
@@ -798,7 +811,8 @@ const HuntingMapView = (() => {
     return '<i aria-hidden="true" '+attributes+' data-fx-chip="'+palette+'" style="left:'+x.toFixed(1)+'px;top:'+y.toFixed(1)+'px;width:'+size.toFixed(1)+'px;--fx-angle:'+angle+'deg;background-position-x:'+frame*100/3+'%"></i>';
   }
   function strikeTrail(c,weapon,impactAge,W,H,point){
-    const enemy=c.hit.side==='enemy', t=Math.max(0,Math.min(1,(impactAge+windupFor)/windupFor));
+    const lead=enemy=>enemy?windupFor:(c.lead||windupFor);
+    const enemy=c.hit.side==='enemy', t=Math.max(0,Math.min(1,(impactAge+lead(enemy))/lead(enemy)));
     if(enemy && MonsterMotion.mode(c.hit.skill)==='melee'){
       if(t<.62)return '';
       const here=movingBodyPoint(c,W,H,c.contact+impactAge);
@@ -861,7 +875,7 @@ const HuntingMapView = (() => {
     for(let i=signals.length-1;i>=0;i--)if(now-signals[i].contact>=visibleFor)signals.splice(i,1);
     const m=Game.mapStatus(state);
     if(signalMapId && signalMapId!==(m.run?.id ?? m.last?.id)){clearHits();return;}
-    const incoming=[],outgoing=[],badges=new Map(),effects=[],ghosts=[],reactions=new Map(),boundary=frames.length?[frames[0].time-now]:[];
+    const incoming=[],outgoing=new Map(),badges=new Map(),effects=[],ghosts=[],reactions=new Map(),boundary=frames.length?[frames[0].time-now]:[];
     const arena=scene.querySelector('.hm-scene'),W=arena?.clientWidth,H=arena?.clientHeight, motion=motionEnabled();
     if(motion)for(const c of signals)if(c.hit.side==='enemy' && c.motionEpoch===MonsterMotion.epoch){
       const key=W+':'+H+':'+signals.filter(other=>other.hit.side==='enemy' && MonsterMotion.mode(other.hit.skill)==='melee' && Math.abs(other.contact-c.contact)<150).map(other=>other.key).join('|');
@@ -897,7 +911,7 @@ const HuntingMapView = (() => {
           boundary.push(duration-elapsed);
         }
       }
-      if(moving && age<lungeFor){
+      if(moving && age<(enemy?lungeFor:c.swing||lungeFor)){
         if(enemy){
           if(unit && !unit.hasAttribute('data-monster-hidden')){
             const actor=unit.querySelector('.hm-action-pose');
@@ -915,11 +929,15 @@ const HuntingMapView = (() => {
           }
         }
         else if(!h.secondary){
-          ownSwing=true;boundary.push(lungeFor-age);
+          // The recovery after the follow-through (65%) gives way to the reaction to an enemy blow (PB1 §7.1).
+          const swing=c.swing||lungeFor,through=Math.round(swing*.65);
+          if(age<through){ownSwing=true;boundary.push(through-age);}
+          else boundary.push(swing-age);
           const weapon=scene.querySelector('.hm-weapon');
-          if(weapon && weapon.dataset.mapMotion!==c.key){
+          if(weapon && weapon.dataset.mapMotion!==c.key && age<through){
             weapon.dataset.strike=Number.isInteger(h.cell)&&h.skill==='strike'?weapon.dataset.kind:'';
-            aim(weapon,c);restartPhase(weapon,'hm-swing',c,age);
+            weapon.style.setProperty('--hm-swing-ms',swing+'ms');
+            aim(weapon,c);restartPhase(weapon,'hm-swing',c,age,swing);
           }
         }
       }
@@ -945,12 +963,14 @@ const HuntingMapView = (() => {
           boundary.push(Math.min(24,duration-impactAge));
         }
       }
-      const label=resultLabel(h),critical=h.critical || h.result==='critical';
+      const label=resultLabel(h,c.shown),critical=h.critical || h.result==='critical';
       if(enemy){
         incoming.push('<span data-attack-from="'+html(h.enemyId)+'" data-hit-at="'+h.at+'">'+html(h.enemyName)+' · '+html(skill)+' <b data-critical="'+critical+'">'+hitText(label)+'</b></span>');
       }else if(scene.querySelector('.hm-pack')){
         const pos='left:'+point[0]+'px;top:'+point[1]+'px';
-        outgoing.push('<b data-hit-at="'+h.at+'"'+(Number.isInteger(h.cell)?' data-hit-cell="'+h.cell+'"':'')+' data-hit-unit="'+html(h.enemyId)+'" data-secondary="'+!!h.secondary+'" data-critical="'+critical+'" style="'+pos+'" aria-label="'+html(h.enemyName+' '+label)+'">'+hitText(label)+(h.defeated?'<small>격파</small>':'')+'</b>');
+        // PB1 §7.1: one number above one enemy, the newest; at 690 ms an older number would still be up.
+        const prior=outgoing.get(h.enemyId);
+        if(!prior || prior.contact<=c.contact)outgoing.set(h.enemyId,{contact:c.contact,html:'<b data-hit-at="'+h.at+'"'+(Number.isInteger(h.cell)?' data-hit-cell="'+h.cell+'"':'')+' data-hit-unit="'+html(h.enemyId)+'" data-secondary="'+!!h.secondary+'" data-critical="'+critical+'" style="'+pos+'" aria-label="'+html(h.enemyName+' '+label)+'">'+hitText(label)+(h.defeated?'<small>격파</small>':'')+'</b>'});
       }
       const life=motion?(enemy && h.result==='blocked'?235:markerFor):stillMarkerFor;
       if(pose && impactAge<life && scene.querySelector('.hm-pack')){
@@ -988,7 +1008,7 @@ const HuntingMapView = (() => {
     showHandReaction(scene,ownSwing?null:hand,now);
     scene.querySelectorAll('.hm-attacker-cue').forEach(el=>{el.textContent=badges.get(el.closest('[data-unit]').dataset.unit)||'';});
     let changedText=false;
-    for(const [selector,rows] of [['[data-map-signals="player"]',incoming],['[data-map-signals="enemy"]',outgoing],['.hm-fx',effects]]){
+    for(const [selector,rows] of [['[data-map-signals="player"]',incoming],['[data-map-signals="enemy"]',[...outgoing.values()].map(o=>o.html)],['.hm-fx',effects]]){
       const host=scene.querySelector(selector);
       if(host){
         const markup=rows.join('');
@@ -1053,9 +1073,35 @@ const HuntingMapView = (() => {
   const threatRun=r=>!!r?.potion && r.version>=Game.mapRules.threatVersion;
   const crisisShare=.25;
   // The basic blow of dice-combat.js before guard, wards and affixes: an estimate for the entry sheet.
-  function basicHit(attack,hero){
+  // Version 10 keeps the armour rating and moves the mitigation constant instead (PB1 §1.2: 8 → 23.448).
+  // Version 10 rounds a blow on its expected value (7.5 lands as 7 or 8 half the time each), so its sheet shows
+  // that expected value to one decimal; earlier versions round to the nearest whole point.
+  function basicHit(attack,hero,c=8,exact=false){
     const st=hero.bladeCombat||{},rating=st.armorRating||0;
-    return Math.round(attack*(1-(rating>0?Math.min(.5,rating/(rating+8*attack)):0))*(1-(st.defense||0)/100));
+    return (exact?n=>n:Math.round)(attack*(1-(rating>0?Math.min(.5,rating/(rating+c*attack)):0))*(1-(st.defense||0)/100));
+  }
+  // PB1: a map of version 10 fights in the researched units. The next entry is one when its balance revision
+  // may be entered (a draft is refused until gate C publishes it).
+  const unitRun=r=>!!r && r.version>=Game.mapRules.unitVersion;
+  const nextUnits=()=>Game.mapRules.unitAdmissible();
+  const fallsBy=new Set(['frailty','fury','wither','ambush']);
+  // The written multiplier of an effect (its label), and the strength the rules apply: version 10 seals the
+  // effective one (m^(1 − offset), web/map-equations.js); earlier versions use the written one.
+  const writtenOf=e=>1+(fallsBy.has(e.key)?-1:1)*e.value/100;
+  function effectsOf(r,tier){
+    if(unitRun(r))return r.threat.effects;
+    if(!r && nextUnits())return Game.mapEquations.effects(tier,Game.mapEquations.latest());
+    return null;
+  }
+  function mapEffect(r,key){
+    if(unitRun(r))return r.threat.effects?.[key] ?? 1;
+    const e=Game.mapRules.preview(r.tier).effects.find(e=>e.key===key);
+    return e?writtenOf(e):1;
+  }
+  // One effect line in the strength it really has (PB1 §12.6-2). An effect outside the formula keeps its label.
+  function effectLabel(e,sealed){
+    const m=sealed?.[e.key];
+    return m===undefined?e.label:e.label.replace(/[+−]\d+%/,UnitDisplay.effectPercent(m));
   }
   function flaskState(r){
     const p=r.potion,wait=Math.max(0,p.readyAt-r.elapsed);
@@ -1080,22 +1126,29 @@ const HuntingMapView = (() => {
   function threatLines(m,p,hero,selected){
     // The next entry uses the threat rules; a running older map never shows these lines.
     if(m.run && !threatRun(m.run))return '';
-    const rules=m.run?m.run.threat:Game.mapRules.threatAt(selected);
-    const maxHp=m.run?m.run.maxHp:Math.max(1,Math.round(hero.hp*(p.effects.length>=4?.94:1)));
-    const hit=basicHit(rules.normal*(p.effects.some(e=>e.key==='might')?1.12:1),hero);
-    return '<p data-map-threat>일반 한 방 약 '+fmt(hit)+' · 내 체력 '+fmt(maxHp)+' (약 '+Math.round(100*hit/maxHp)+'%)</p>'+
+    const units=m.run?unitRun(m.run):nextUnits();
+    const rules=m.run?m.run.threat:Game.mapRules.threatAt(selected,units?Game.mapRules.unitVersion:Game.mapRules.threatVersion);
+    // A preview's hero is the older-unit snapshot: its health converts once, as admission does.
+    const hp=units&&!m.run?UnitDisplay.health(hero.hp):hero.hp;
+    const maxHp=m.run?m.run.maxHp:Math.max(1,Math.round(hp*(p.effects.length>=4?.94:1)));
+    const might=units?(rules.effects?.might ?? 1):p.effects.some(e=>e.key==='might')?1.12:1;
+    const hit=basicHit(rules.normal*might,hero,units?(m.run?.hero.bladeCombat.units?.rating ?? UnitDisplay.units().rating):8,units);
+    return '<p data-map-threat>일반 한 방 약 '+(units?UnitDisplay.shortDecimal(hit):fmt(hit))+' · 내 체력 '+fmt(maxHp)+' (약 '+Math.round(100*hit/maxHp)+'%)</p>'+
       '<p data-map-flask-rule>회복약 시작 '+Game.mapRules.threatRules.start+' · 최대 '+rules.cap+' · 체력 '+Math.round(rules.auto*100)+'% 이하 자동 사용</p>';
   }
   function preview(s, m, selected) {
     const p=Game.mapRules.preview(selected),base=Game.mapRules.preview(1);
     const hero=m.run?.hero || Game.mapSnapshot(s);
+    const sealed=m.run?(threatRun(m.run)?effectsOf(m.run):null):effectsOf(null,selected);
+    const units=m.run?unitRun(m.run):nextUnits();
+    const weapon=units?(m.run?UnitDisplay.heroWeapon(m.run.hero):UnitDisplay.weaponOf(s,Game.blades.current(s))):null;
     const f=n=>Number(n.toFixed(3))+'%';
     const goldRule=m.run?.delivery?.version===1 ? '진행 중인 지도는 출발 때 정한 이전 골드 지급 규칙을 유지합니다. 다음 입장부터 적의 강함에 따른 골드를 받습니다.' :
       '처치 골드는 적의 체력·공격력·공격 간격과 지도 위험에 따라 달라지며, 처치 즉시 받습니다. 보급·상자 골드는 이 지도의 기준 보상에 비례합니다.';
     return '<p>'+selected+'단계 · '+(selected===1 || selected<=m.highest?'지도 없이 입장':'도전 지도 1장 사용')+' · 식량 1</p>'+threatLines(m,p,hero,selected)+'<p>최고 완주 '+m.highest+'단계 · '+(m.highest+1)+'단계 지도 '+m.tickets+'장</p>'+
-      '<p>출발 장비 기본 평타 '+HuntStrikes.interval(hero.intervalMs)+'</p>'+
+      (weapon?'<p data-map-weapon>출발 장비 '+UnitDisplay.text(weapon).split(' · ').concat('초당 '+weapon.rateText+'회').map(part=>'<span>'+part+'</span>').join(' · ')+'</p>':'<p>출발 장비 기본 평타 '+HuntStrikes.interval(hero.intervalMs)+'</p>')+
       '<p data-map-gold-rule>'+goldRule+'</p>'+
-      '<p>지도 효과 '+p.effects.length+'개</p><ul>'+p.effects.map(e=>'<li>'+html(e.label)+'</li>').join('')+'</ul>'+
+      '<p>지도 효과 '+p.effects.length+'개</p><ul>'+p.effects.map(e=>'<li>'+html(effectLabel(e,sealed))+'</li>').join('')+'</ul>'+
       '<p>처치당 장비 획득 확률</p><ul>'+Object.entries(p.odds).map(([id,o])=>'<li>'+html(grades[id] || id)+' · 희귀 이상 '+(p.effects.length?f(base.odds[id].rarePlus)+' → ':'')+f(o.rarePlus)+' · 유니크 '+(p.effects.length?f(base.odds[id].unique)+' → ':'')+f(o.unique)+'</li>').join('')+'</ul>';
   }
   function details(s,m) {
@@ -1205,12 +1258,34 @@ const HuntingMapView = (() => {
     const original=Game.blades.state(s).items.find(item=>item.id===r.hero.bladeId) || Game.blades.current(s);
     if(heroArt?.run!==r.id || heroArt.id===r.hero.bladeId) heroArt={run:r.id,id:r.hero.bladeId,art:BladeView.sprite({...original,weaponKind:r.hero.kind})};
     const art=heroArt.art;
-    return '<div class="hm-pack"'+(formed?' data-formation="'+r.version+'"':'')+'>'+mobs+'</div>'+(target?'<div class="hm-target"><b>'+html(target.name)+'</b> · '+html(grades[target.grade])+' Lv.'+r.tier+'<small>'+(!targetId?'접근 중':target.front?(threatRun(r)&&skillTurns(target)===1?'<b class="hm-skill-next">':'')+html(DiceCombat.enemySkills[target.skill]?.name || '기술')+' '+skillTurns(target)+'번 뒤'+(threatRun(r)&&skillTurns(target)===1?'</b>':''):'')+threats.map(e=>'<br>'+html(e.name)+' · '+Math.max(0,Math.ceil((e.nextAttack-r.elapsed)/1000))+'초 뒤 공격').join('')+'</small></div>':'')+
+    return '<div class="hm-pack"'+(formed?' data-formation="'+r.version+'"':'')+'>'+mobs+'</div>'+(target?'<div class="hm-target"><b>'+html(target.name)+'</b> · '+html(grades[target.grade])+' Lv.'+r.tier+'<small>'+(!targetId?'접근 중':target.front?(threatRun(r)&&skillTurns(target)===1?'<b class="hm-skill-next">':'')+html(DiceCombat.enemySkills[target.skill]?.name || '기술')+' '+skillTurns(target)+'번 뒤'+(threatRun(r)&&skillTurns(target)===1?'</b>':''):'')+threats.map(e=>'<br>'+threatLine(r,e)).join('')+'</small></div>':'')+
       '<div class="hm-foreground" aria-hidden="true"><img class="hm-weapon" style="--hm-breath-delay:-'+Math.round(performance.now())+'ms" data-art="'+html(art)+'" data-kind="'+html(r.hero.kind)+'" alt="" src="'+HuntFP.art(art)+'"></div><div class="hm-fx" aria-hidden="true"></div><div class="hm-outgoing'+(formed?' hm-cell-hits':'')+'" data-map-signals="enemy"></div>';
   }
   // Attacks left until the skill, counting the skill itself: the rules hold skillIn = that + 1 (hunting-map.js
   // passes skillIn-1 as the cooldown and an attack fires the skill when it reaches 0), so skillIn 2 means the next attack.
   function skillTurns(e){return Math.max(1,e.skillIn-1);}
+  // A front enemy that is not the target: its next blow in seconds, and the skill's name when that blow is
+  // the skill (PB1 §12.6-1, the same emphasis as the target's `1번 뒤`; no new element).
+  function threatLine(r,e){
+    const seconds=Math.max(0,Math.ceil((e.nextAttack-r.elapsed)/1000));
+    if(!threatRun(r) || skillTurns(e)!==1)return html(e.name)+' · '+seconds+'초 뒤 공격';
+    return html(e.name)+' · <b class="hm-skill-next" data-threat-unit="'+html(e.id)+'">'+seconds+'초 뒤 '+html(DiceCombat.enemySkills[e.skill]?.name || '기술')+'</b>';
+  }
+  // The own skill's wait (PB1 §7.1): version 10 counts own attacks, the word of the enemy's forecast.
+  // Same rule as AttackSpeedCombat.nextSkill ("nearer": up to half an interval early) and the momentum it needs.
+  function ownSkill(r){
+    const st=r.hero.bladeCombat,style=r.hero.skill;
+    if(!unitRun(r))
+      return html(({heavy:'일격',counter:'반격',wound:'파열'})[style]||'공격')+' · '+Math.max(0,Math.ceil(((r.skillReady[style==='counter'?'counter':'heavyStrike']||r.nextPlayerAt)-r.elapsed)/1000))+'초 뒤';
+    if(style==='counter')return '반격 · 충전 '+(r.counterCharges||0);
+    if(style==='wound'){
+      const t=r.enemies.find(e=>e.id===Game.mapRules.formation(r).targetId),need=st.ruptureAt??3;
+      return '파열 · 상처 '+Math.min(t?.wounds||0,need)+'/'+need;
+    }
+    const spacing=Math.max(1,Math.round(r.hero.intervalMs*mapEffect(r,'fatigue'))),half=r.hero.intervalMs/2;
+    const beats=Math.max(0,Math.floor((r.skillReady.heavyStrike-r.nextPlayerAt-half)/spacing)+1);
+    return '일격 · '+(Math.max(beats,2-(r.momentum??1))+1)+'번 뒤';
+  }
   // MC1 continuous maps (docs/map-continuous-hunt-design.md). The chain lives in this tab only:
   // a reload, a hidden tab or another screen leaves it off, and nothing enters by itself afterwards.
   // MapContinuous decides the next stage and the reason to stop; this screen owns the taps and the clock.
@@ -1309,7 +1384,7 @@ const HuntingMapView = (() => {
       if(prefs.sound)GameSound.unlock();
       GameMusic.unlock();
       const m=Game.mapStatus(state),ticket=stage>1 && stage>m.highest,serial=state.hunting.serial+1;
-      await act('mapStart',{tier:stage,serial,finds:2,itemLevelRules:1,fixedFormation:1,goldRules:1,earlyDamageRules:1,threatRules:1});
+      await act('mapStart',{tier:stage,serial,finds:2,itemLevelRules:1,fixedFormation:1,goldRules:1,earlyDamageRules:1,threatRules:1,...(nextUnits()?{unitRules:1}:{})});
       const started=Game.mapStatus(state).run;
       if(started && state.hunting.lastStart?.request===serial){
         if(chain)chain=MapContinuous.entered(chain,ticket);
@@ -1486,7 +1561,7 @@ const HuntingMapView = (() => {
     const path = (Number.isFinite(distance) ? ' data-path-distance="'+distance+'"' : '') +
       (approach ? ' data-approach-row="'+approach.row+'" data-approach-spacing="'+approach.spacing+'"' : '');
     const walk = active && !event && (approach || !r.enemies.some(enemy => enemy.grade === 'boss'));
-    const supply=!find&&event==='food'?Math.min(r.maxHp-r.hp,Math.round(r.maxHp*.18*(Game.mapRules.preview(n).effects.some(e=>e.key==='wither')?.82:1))):0;
+    const supply=!find&&event==='food'?Math.min(r.maxHp-r.hp,Math.round(r.maxHp*.18*mapEffect(r,'wither'))):0;
     const scene=r ? find?discoveryScene(find,r,active):event?'<div class="hm-stage"><img alt="" src="assets/hunt/exploration-'+(event==='food'?'supply':'chest-closed')+'.png"><h3>'+(event==='food'?'보급 발견':'상자 발견')+'</h3><p>'+(event==='food'?'체력 +'+supply+(Game.mapFoodAvailable(s)?' · 식량 +1':''):fmt(Math.max(1,Math.round(Game.bladePrizeGold(n)*.25)))+' G')+'</p></div>':combat(s,r)
       : m.last?receipt(m.last,m):'<div class="hm-stage"><img alt="" src="assets/hunt/boss-elder.webp"><h3>이끼숲 초입</h3><p>중간보스 둘 · 최종보스 하나</p></div>';
     const overlay=panel==='select'?details(s,m):panel==='effects'?'<div class="hm-details"><h2>지도 효과</h2>'+preview(s,m,n)+btn('close','돌아가기')+'</div>':panel==='boss'?'<div class="hm-details"><h2>재도전할 우두머리</h2><p>일반 둘과 선택한 보스 · 식량 1</p>'+[45,50,55,60].map((rank,i)=>btn('boss-'+i,html(Game.trail.enemy(rank,Game.trail.region(rank).boss).name))).join('')+btn('close','닫기')+'</div>':panel==='retreat'?'<div class="hm-details"><h2>지도를 포기할까요?</h2><p>이번 지도와 완주 보상을 포기합니다. 이미 주운 전리품은 보관합니다.</p>'+btn('close','계속 도전',true)+btn('confirm-retreat','지도 포기')+'</div>':'';
@@ -1499,7 +1574,7 @@ const HuntingMapView = (() => {
     const canRetry=!r&&Game.blades.state(s).cleared>=60;
     return '<section class="hunt-map" data-playing="'+!!(active&&!find)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(find?' data-discovery-mode':'')+'><header class="hm-heading"><h2>'+n+'단계 · 땅의 이끼숲</h2><small>'+(r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+'</small></header>'+
       '<div class="hm-tools" data-boss-retry="'+canRetry+'">'+btn(r?'effects':'select',r?'지도 효과':'지도 선택')+(r?btn('retreat','지도 포기'):canRetry?btn('legacy','우두머리 재도전'):'')+'</div>'+
-      '<div class="hm-scene">'+scene+'</div><div class="hm-status-line"><div class="hm-incoming" data-map-signals="player"></div>'+(player?'<div class="hm-player"'+(crisis?' data-crisis="true"':'')+'>내 체력 '+Math.ceil(player.hp)+' / '+Math.ceil(player.maxHp)+meter(player.hp,player.maxHp)+'<small>'+(r?html(({heavy:'일격',counter:'반격',wound:'파열'})[r.hero.skill]||'공격')+' · '+Math.max(0,Math.ceil(((r.skillReady[r.hero.skill==='counter'?'counter':'heavyStrike']||r.nextPlayerAt)-r.elapsed)/1000))+'초 뒤':'전리품 획득')+'</small></div>':'')+
+      '<div class="hm-scene">'+scene+'</div><div class="hm-status-line"><div class="hm-incoming" data-map-signals="player"></div>'+(player?'<div class="hm-player"'+(crisis?' data-crisis="true"':'')+'>내 체력 '+Math.ceil(player.hp)+' / '+Math.ceil(player.maxHp)+meter(player.hp,player.maxHp)+'<small>'+(r?ownSkill(r):'전리품 획득')+'</small></div>':'')+
       pickupSlot()+'</div><footer class="hm-footer">'+(!r?'<small>'+entry+' · 식량 1 · 효과 '+Game.mapRules.preview(n).effects.length+'개</small>':'')+
       '<div class="hm-actions">'+(find?discoveryAction+(potion?flask(r):''):(!event?go('forest/field',icon('hand-coins')+'배치 수익','hm-side'):'')+
         (r?(event&&active?btn('pass','지나가기')+btn('take',event==='food'?'보급 받기':'상자 열기',true):mainButton(active?'pause':'resume',active?'잠시 멈춤':'사냥 재개',active?(chain?'연속 사냥 중':''):chainHint())):

@@ -30,6 +30,15 @@ const AttackSpeedCombat = (() => {
     return { roll, defense, target, bonus, outcome };
   }
   const hits = check => check.outcome === "hit" || check.outcome === "critical";
+  // PB1 (version 10): small numbers of the new units are rounded so the expected value is exact — 7.65 is 8 with
+  // probability 0.65 — instead of to the nearest, which made a step of armour or a layer of bleeding vanish.
+  // An exact whole number never moves (the first stage's enemy blow stays 8).
+  function roundUnit(value, rng) {
+    const whole = Math.floor(value), part = value - whole;
+    if (part < 1e-9) return whole;
+    if (part > 1 - 1e-9) return whole + 1;
+    return whole + (rng() < part ? 1 : 0);
+  }
   const remainder = (value, step) => ((value % step) + step) % step;
 
   // Interval and hit scale of a weapon kind with an attack-speed percentage (§6.6).
@@ -204,7 +213,8 @@ const AttackSpeedCombat = (() => {
     if (skill === "heavyStrike") momentum = st.affix?.unique.includes("neck")?1:0;
     // Bleeding is settled for the time since the previous own attack; wounds are those before this attack.
     const elapsed = h.lastAttackAt == null ? h.interval : at - h.lastAttackAt;
-    const bleed = st.style === "wound" ? Math.round(layers(h.wounds || 0) * (st.affix?.bleedPower ?? st.rupture) * 0.14 * (elapsed / (baseInterval * pace))) : 0;
+    const bleedRaw = st.style === "wound" ? layers(h.wounds || 0) * (st.affix?.bleedPower ?? st.rupture) * 0.14 * (elapsed / (baseInterval * pace)) : 0;
+    const bleed = bleedRaw > 0 ? (unit ? roundUnit(bleedRaw, rng) : Math.round(bleedRaw)) : 0;
     const pierces = skill === "rupture" || (ascended && skill === "heavyStrike");
     const check = attackCheck(roll, dice.face(rng), 2, pierces ? 2 : 0);
     const landed = hits(check);
@@ -266,7 +276,8 @@ const AttackSpeedCombat = (() => {
     if (unit) {
       // A fixed heal on hit shrinks below one point in the new units; the fraction carries to the next hit.
       const flat = st.affix?.live && landed && hit.damage > 0 ? st.affix.live.SN10 || 0 : 0;
-      const owed = recovery - flat + flat * unit.health * unit.time + (healCarry || 0);
+      // A map may scale the own heals (the wither effect); the scaled fraction carries like the rest.
+      const owed = (recovery - flat + flat * unit.health * unit.time) * (h.mapMend ?? 1) + (healCarry || 0);
       recovery = Math.floor(owed);
       healCarry = owed - recovery;
     }
@@ -274,7 +285,7 @@ const AttackSpeedCombat = (() => {
       let percent = mods.recovery || 0;
       if (st.armorAscension === "vitality") percent += h.hp <= h.maxHp / 2 ? 10 : 4;
       percent=af.cap(percent,af.killRecovery(h),12);
-      recovery += h.maxHp * percent / 100;
+      recovery += h.maxHp * percent / 100 * (unit ? h.mapMend ?? 1 : 1);
     }
     const healed = af.heal(h,h.hp,recovery);
     const nextInterval = scheduledInterval(h, h.hp + healed);
@@ -333,11 +344,12 @@ const AttackSpeedCombat = (() => {
     let hit = incoming * (1 - reduction) * guard * (1 - st.defense / 100) * shield * (1 - skillWard / 100) * (1 - lastWard / 100) * wardFactor;
     hit=af.incoming(h,skill,incoming,guard,wardFactor,fortified?(1-(st.affix?.baseFortify||0)/100)*(ironCounter?.65:1):1,hit);
     const absorbed = armorEffect === "plating" ? Math.max(0, hit - h.maxHp * 0.15) * 0.5 : 0;
-    const rolled = Math.max(0, Math.round(hit - absorbed)), taken = Math.min(h.hp, rolled);
+    const rolled = unit ? roundUnit(Math.max(0, hit - absorbed), rng) : Math.max(0, Math.round(hit - absorbed)), taken = Math.min(h.hp, rolled);
     let percent = guarded ? mods.guard || 0 : 0;
     if (armorEffect === "bracing" && guarded) percent += 6;
     if (guarded && skill) percent=af.cap(percent,st.affix?.guardHeal||0,8);
-    const healed = af.heal(h,h.hp-taken,h.maxHp*percent/100);
+    // Version 10: the map's wither scales the guard heal here and the heal rounds on its expected value.
+    const healed = unit ? af.heal(h,h.hp-taken,h.maxHp*percent/100*(h.mapMend ?? 1),v=>roundUnit(v,rng)) : af.heal(h,h.hp-taken,h.maxHp*percent/100);
     const hp = Math.max(0, h.hp - taken + healed);
     return {
       event: { actor: "enemy", at, move: skill || "attack", check, damage: 0, bleed: 0, partial: false,
@@ -433,7 +445,7 @@ const AttackSpeedCombat = (() => {
   }
 
   return { id, diceVersion, baseInterval, kinds, enemyInterval, hasteCap, minInterval, encounterLimit, goblinEscape,
-    cooldown, attackCheck, rootBind, defaults, timing, mapTiming, bound, begin, rebind, hasNext, advance, upcoming, fireAt, step, playerAttack, enemyAttack, nextSkill,
+    cooldown, attackCheck, roundUnit, rootBind, defaults, timing, mapTiming, bound, begin, rebind, hasNext, advance, upcoming, fireAt, step, playerAttack, enemyAttack, nextSkill,
     powerVersion, samples, estimate };
 })();
 if (typeof module !== "undefined") module.exports = AttackSpeedCombat;
