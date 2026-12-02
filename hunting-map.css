@@ -113,6 +113,52 @@ body:has(.hunt-map) #pageNav {display:none}
 [data-field-bag-reader-host][data-compact=true] .field-bag-list {grid-row:2;display:flex;gap:14px;overflow:auto;touch-action:pan-x}
 [data-field-bag-reader-host][data-compact=true] .field-bag-item {flex:0 0 min(235px,100%);width:min(235px,100%);min-height:32px;padding:1px 0}
 [data-field-bag-reader-host][data-compact=true] .field-bag-empty {grid-row:2}
+/* RL1 recent loot rail (docs/recent-loot-rail.md §5). No plate, border or fill: each light sits on
+   the picture element itself, the same drop light as the loot on the ground. */
+.recent-loot-host {position:absolute;inset:0;z-index:25;pointer-events:none}
+.recent-loot-rail {position:absolute;inset:0;pointer-events:none}
+.recent-loot-rail[hidden] {display:none}
+.recent-loot-cell {position:absolute;width:28px;height:30px;display:grid;place-items:center;pointer-events:none}
+.recent-loot-art {display:grid;place-items:center;width:24px;height:24px}
+.recent-loot-art>:is(.gear-portrait,.outfit-art,.ember-art,.hunt-loot-atlas,img) {display:block;width:24px!important;height:24px!important;--ember-size:24px!important;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(1px 2px 1px #142019)}
+.recent-loot-cell[data-rl-interest=true] .recent-loot-art {width:28px;height:28px}
+.recent-loot-cell[data-rl-interest=true] .recent-loot-art>* {width:28px!important;height:28px!important;--ember-size:28px!important}
+/* The ground loot's grade lights (.hunt-loot-piece[data-loot-rank]) plus a 1px core of the same hue:
+   at 24-28px a thin blade otherwise loses its colour against the forest. */
+.recent-loot-cell[data-rl-family=gear][data-rl-rank="1"] .recent-loot-art>* {filter:drop-shadow(1px 2px 1px #142019) drop-shadow(0 0 1px #9fd2ff) drop-shadow(0 0 2px #488fd4)}
+.recent-loot-cell[data-rl-rank="2"]:not([data-rl-family=ember]) .recent-loot-art>* {filter:drop-shadow(1px 2px 1px #142019) drop-shadow(0 0 1px #ffd36a) drop-shadow(0 0 4px #d99823)}
+.recent-loot-cell[data-rl-rank="3"]:not([data-rl-family=ember]) .recent-loot-art>* {filter:drop-shadow(1px 2px 1px #142019) drop-shadow(0 0 1px #ffc395) drop-shadow(0 0 5px #ffb784) drop-shadow(0 0 1px #fff3d2)}
+.recent-loot-cell[data-rl-family=ember] .recent-loot-art>* {filter:drop-shadow(1px 2px 1px #142019) drop-shadow(0 0 2px var(--rl-light))}
+.recent-loot-cell[data-rl-family=ember][data-rl-rank="2"] .recent-loot-art>* {filter:drop-shadow(1px 2px 1px #142019) drop-shadow(0 0 4px var(--rl-light))}
+.recent-loot-cell[data-rl-family=ember][data-rl-rank="3"] .recent-loot-art>* {filter:drop-shadow(1px 2px 1px #142019) drop-shadow(0 0 5px var(--rl-light)) drop-shadow(0 0 1px #fff3d2)}
+/* One still frame of the approved impact sheet (row 5, frame 1: the star), its 24px centre at 12px. */
+.recent-loot-spark {position:absolute;right:-3px;top:-2px;width:12px;height:12px;background:url("assets/impacts.png") no-repeat -18px -210px/384px 288px;image-rendering:pixelated;pointer-events:none}
+.recent-loot-cell>b {position:absolute;font:900 10px/1 system-ui,sans-serif;color:#fff0ce;white-space:nowrap;text-shadow:0 1px 1px #09160b,1px 0 1px #09160b,-1px 0 1px #09160b,0 -1px 1px #09160b;pointer-events:none}
+.recent-loot-n {right:-1px;bottom:0;font-size:9px}
+.recent-loot-count {right:-3px;bottom:-1px}
+.recent-loot-cell[data-rl-family=ember] .recent-loot-count {top:-1px;bottom:auto}
+.recent-loot-count:empty {display:none}
+body[data-motion=on] .recent-loot-cell[data-rl-arrive] .recent-loot-art {animation:rl-arrive .6s ease-out both;animation-delay:var(--rl-arrive-age,0ms)}
+@keyframes rl-arrive {0% {scale:1.45;filter:brightness(1.9)} 100% {scale:1;filter:none}}
+/* My own hit results stand beside the rail, above my health (the only labels that give way). */
+.hunt-map[data-rail-shown] .hm-incoming {left:34px}
+/* RL1 §4: the rail's five filters, one row under the loot reader's heading. */
+.recent-loot-filters {grid-column:1;grid-row:2;display:flex;flex-wrap:wrap;gap:4px;padding-top:2px;pointer-events:auto}
+.recent-loot-filters[hidden] {display:none}
+.hunt-map .recent-loot-filters button {position:relative;flex:1 1 0;min-width:44px;min-height:44px;padding:2px 1px;border-radius:6px;font:800 11px/1.1 system-ui;color:#c9bd9c;background:linear-gradient(#2c3329ed,#1b211af2);box-shadow:0 2px #151d18}
+.hunt-map .recent-loot-filters button[aria-pressed=true] {border-color:#ce9f63;background:linear-gradient(#694c30,#3e3224);color:#fff1ce}
+.hunt-map .recent-loot-filters button[aria-pressed=true]::before {content:"✓";position:absolute;left:4px;top:2px;font:900 9px/1 system-ui;color:#ffe594}
+.hunt-map .recent-loot-filters button[data-rl-filter=unique][aria-pressed=true] {color:#ffd0a9}
+.hunt-map .recent-loot-filters button[data-rl-filter=rare][aria-pressed=true] {color:#ffe17a}
+.hunt-map .recent-loot-filters button[data-rl-filter=magic][aria-pressed=true] {color:#b8e3ff}
+.recent-loot-off {flex:1 0 100%;font:700 10px/12px system-ui;color:#e4d5b9;text-shadow:0 1px 2px #102016}
+.recent-loot-off[hidden] {display:none}
+.field-bag-reader[data-rl-filtered] {grid-template-rows:20px auto minmax(0,1fr)}
+[data-field-bag-reader-host][data-compact=true] .field-bag-reader[data-rl-filtered] {grid-template-rows:12px auto minmax(0,1fr)}
+.field-bag-reader[data-rl-filtered] :is(.field-bag-list,.field-bag-empty) {grid-row:3}
+/* The filter row lengthens the open reader over the enemy's name line; that line waits under it
+   instead of showing through the reader's soft shade (the heading and tools already do). */
+.hunt-map[data-field-bag-open=true]:has(.field-bag-reader[data-rl-filtered]:not([hidden])) .hm-target {visibility:hidden}
 .hm-heading {display:grid;justify-items:center;gap:2px}
 .hm-heading h2 {font-size:clamp(19px,5vw,26px);color:#ffe3a1}
 .hm-heading small,.hm-footer small,.hm-trophy small,.hm-details small {display:block;font-size:12px;color:#ebd6aa}
@@ -559,3 +605,4 @@ body[data-motion=on] .hm-primary[data-hold]::after {transform-origin:left;animat
 /* Entry sheet: the chain's way of advancing and its start for those who cannot hold a press. */
 .hm-chain-options {display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
 .hm-chain-options p {flex:1 0 100%;font-size:13px;line-height:1.3;word-break:keep-all;text-wrap:balance}
+.recent-loot-cell[data-rl-covered=true] {visibility:hidden}

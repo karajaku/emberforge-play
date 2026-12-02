@@ -22,6 +22,12 @@ const HuntingMapView = (() => {
   let fieldBagScroll={top:0,left:0};
   let fieldBagItemsSignature='';
   const fieldBagHosts=()=>'<div class="field-bag-dock-host" data-field-bag-dock-host></div><div class="field-bag-reader-host" data-field-bag-reader-host></div>';
+  // RL1 recent loot rail (docs/recent-loot-rail.md §5). The record is RecentLoot's; this screen only
+  // decides when a recorded row may be seen (when its flight reaches the bag) and where its cell stands.
+  const recentLog=RecentLoot.create(),railLedger=new Map(),railClaims=new Set();
+  let rail=null,railCells={cells:[],run:[]},railLayoutKey='',railTimer=0,railEdge=0;
+  const railCell=30,railLeft=4,railRight=32,railGap=8;
+  const railFilter=()=>RecentLoot.filter(prefs.recentLootFilter);
   const dropFor=240,flyAt=520,pickupAt=880,lifetime=2100;
   const pickupSlot=()=>'<div class="hunt-pickup-slot" data-hunt-pickups role="status" aria-live="polite" aria-atomic="true"></div>';
   const outfitKinds=new Set(['helm','shoulder','armor','legs','gloves','neck','ring','cloak']);
@@ -124,8 +130,9 @@ const HuntingMapView = (() => {
     if(!fieldBagReader){
       fieldBagReader=document.createElement('section');fieldBagReader.id='fieldBagReader';fieldBagReader.className='field-bag-reader';fieldBagReader.dataset.fieldBagReader='';
       fieldBagReader.setAttribute('aria-label','이번 사냥에서 획득한 전리품');
-      fieldBagReader.innerHTML='<div class="field-bag-reader-heading"><b>이번 사냥 전리품</b><small data-field-bag-status></small></div><button type="button" class="field-bag-close" data-field-bag-close aria-label="전리품 닫기">×</button><div class="field-bag-list" data-field-bag-list tabindex="0" role="list" aria-label="획득한 물건"></div><p class="field-bag-empty" data-field-bag-empty>아직 주운 물건 없음</p>';
+      fieldBagReader.innerHTML='<div class="field-bag-reader-heading"><b>이번 사냥 전리품</b><small data-field-bag-status></small></div><button type="button" class="field-bag-close" data-field-bag-close aria-label="전리품 닫기">×</button>'+railFilterRow()+'<div class="field-bag-list" data-field-bag-list tabindex="0" role="list" aria-label="획득한 물건"></div><p class="field-bag-empty" data-field-bag-empty>아직 주운 물건 없음</p>';
     }
+    syncRailFilters(isLegacy);
     const oldList=fieldBagReader.querySelector('[data-field-bag-list]');
     if(fieldBagReader.isConnected)fieldBagScroll={top:oldList.scrollTop,left:oldList.scrollLeft};
     if(fieldBagDock.parentElement!==dockHost)dockHost.replaceChildren(fieldBagDock);
@@ -174,6 +181,7 @@ const HuntingMapView = (() => {
     // Detached scroll containers can report zero until their measured header
     // slot exists again. Restore after placement and focus, not before them.
     list.scrollTop=fieldBagScroll.top;list.scrollLeft=fieldBagScroll.left;
+    if(rail&&!isLegacy)updateRail();
     refreshDiscoveryClock();
   }
   function placeFieldBag(root,isLegacy){
@@ -201,7 +209,10 @@ const HuntingMapView = (() => {
     if(heading){
       const h=heading.getBoundingClientRect(),bottom=tools?tools.getBoundingClientRect().bottom:h.bottom;
       const height=Math.max(44,bottom-h.top),host=root.querySelector('[data-field-bag-reader-host]');
-      host.style.top=h.top-bounds.top+'px';host.style.height=height+'px';host.dataset.compact=String(height<72);
+      // RL1 §4: the rail's filter row is added below the heading; the list keeps its own height.
+      const filters=!isLegacy&&fieldBagOpen?fieldBagReader?.querySelector('[data-rl-filters]'):null;
+      const extra=filters?filters.offsetHeight:0;
+      host.style.top=h.top-bounds.top+'px';host.style.height=height+extra+'px';host.dataset.compact=String(height<72);
     }
     if(isLegacy){
       const link=document.querySelector('#screen>[data-map-action="maps"]');
@@ -216,6 +227,205 @@ const HuntingMapView = (() => {
     button.dataset.received=String(receiving);
     button.style.setProperty('--receive-scale',receiving&&motion?1+Math.sin(age/240*Math.PI)*.2:1);
   }
+  // ---- RL1 recent loot rail -------------------------------------------------------------
+  function railFilterRow(){
+    return '<div class="recent-loot-filters" data-rl-filters role="group" aria-label="최근 획득 줄에 보일 것">'+
+      RecentLoot.categories.map(name=>'<button type="button" data-rl-filter="'+name+'" aria-pressed="false">'+RecentLoot.names[name]+'</button>').join('')+
+      '<small class="recent-loot-off" data-rl-off hidden>최근 줄 꺼짐</small></div>';
+  }
+  function syncRailFilters(isLegacy){
+    const row=fieldBagReader?.querySelector('[data-rl-filters]');
+    if(!row)return;
+    row.hidden=isLegacy;fieldBagReader.toggleAttribute('data-rl-filtered',!isLegacy);
+    const on=railFilter();
+    for(const button of row.querySelectorAll('[data-rl-filter]')){
+      const pressed=String(on.has(button.dataset.rlFilter));
+      if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
+    }
+    const off=row.querySelector('[data-rl-off]');
+    if(off.hidden!==(on.size>0))off.hidden=on.size>0;
+  }
+  // The bag's identity for one paid row (the ore of a full storage is stacked as 각인석).
+  function railKey(item){
+    if(item.type==='ember')return 'ember:'+item.n;
+    if(item.type==='ore')return 'material:각인석';
+    if(item.type==='material')return 'material:'+String(item.name).replace(/ \+1$/,'');
+    return [item.type,item.name,item.itemLevel??'',item.rarity].join('|');
+  }
+  // A row is seen when its own flight reaches the bag; without a flight (hidden page, reload,
+  // clear rewards, reduced motion) at once.
+  function railRevealAt(item,now){
+    if(!motionEnabled())return now;
+    const key=railKey(item);
+    for(const d of drops){
+      if(d.at+pickupAt<=now)continue;
+      for(let i=0;i<d.items.length;i++){
+        const claim=d.eventKey+':'+d.enemyId+':'+i;
+        if(railClaims.has(claim)||railKey(d.items[i])!==key)continue;
+        railClaims.add(claim);
+        return d.at+pickupAt;
+      }
+    }
+    return now;
+  }
+  function observeRecent(){
+    if(!document.querySelector('.hunt-map'))return;
+    const seeding=!recentLog.ready;
+    RecentLoot.observe(recentLog,Game.mapStatus(state),railFilter());
+    const now=performance.now(),live=new Set();
+    for(const entry of recentLog.entries){
+      live.add(entry.id);
+      let row=railLedger.get(entry.id);
+      if(!row){row={total:0,adds:[]};railLedger.set(entry.id,row);}
+      if(entry.count>row.total){row.adds.push({at:seeding?now:railRevealAt(entry.item,now),count:entry.count-row.total,quiet:seeding});row.total=entry.count;}
+    }
+    for(const id of railLedger.keys())if(!live.has(id))railLedger.delete(id);
+  }
+  function railShown(entry,now){
+    const row=railLedger.get(entry.id);
+    if(!row)return entry.count;
+    return row.adds.reduce((sum,add)=>sum+(add.at<=now?add.count:0),0);
+  }
+  // Fixed things the rail never covers (RL1 §5): the enemies' standing places, their name and
+  // forecast, the tools, my health, the bag, the bottom buttons and the result words.
+  function railObstacles(root,b){
+    const boxes=[...root.querySelectorAll('.hm-tools button,.hm-target,.hm-player,.field-bag-button,[data-field-bag-gold],.hm-footer button,.hm-footer>small,.hm-stage>*,.hm-discovery-heading,.hm-discovery-slot')]
+      .filter(el=>el.getClientRects().length).map(el=>el.getBoundingClientRect())
+      .map(r=>({left:r.left-b.left,top:r.top-b.top,right:r.right-b.left,bottom:r.bottom-b.top}));
+    const scene=root.querySelector('.hm-scene');
+    if(scene){
+      const s=scene.getBoundingClientRect(),W=scene.clientWidth,H=scene.clientHeight;
+      for(const unit of scene.querySelectorAll('.hm-pack>.hm-mob')){
+        let box;
+        if(unit.hasAttribute('data-cell')){
+          // The standing place of its formation cell, not a step of the approach or a lunge.
+          const [x,y,w,h]=cellPose(Number(unit.dataset.cell),unit.dataset.boss==='true'),[ratio]=bodies[unit.dataset.kind]||bodies.tree;
+          const height=Math.min(W*w/100/ratio,H*h/100),width=height*ratio;
+          box={left:W*x/100-width/2,top:H*(1-y/100-h/200)-height/2,width,height};
+        }else{
+          const r=unit.querySelector('.hm-body')?.getBoundingClientRect();
+          if(!r)continue;
+          box={left:r.left-s.left,top:r.top-s.top,width:r.width,height:r.height};
+        }
+        // Above the measured head of the picture there is only air (the same table as the bars).
+        const head=(bodies[unit.dataset.kind]||bodies.tree)[1]*box.height;
+        box.top+=head;box.height-=head;
+        boxes.push({left:box.left+s.left-b.left,top:box.top+s.top-b.top,right:box.left+box.width+s.left-b.left,bottom:box.top+box.height+s.top-b.top});
+      }
+    }
+    return boxes;
+  }
+  function railLayout(root){
+    const b=root.getBoundingClientRect(),rel=el=>{const r=el.getBoundingClientRect();return {top:r.top-b.top,bottom:r.bottom-b.top};};
+    const tools=root.querySelector('.hm-tools'),scene=root.querySelector('.hm-scene'),player=root.querySelector('.hm-player');
+    const floor=player?rel(player).top:Math.min(...[root.querySelector('.hm-status-line'),root.querySelector('.hm-footer')].filter(Boolean).map(el=>rel(el).top));
+    const top=(tools?rel(tools).bottom:scene?rel(scene).top:0)+railGap,bottom=floor-railGap;
+    const obstacles=railObstacles(root,b),cells=[];
+    for(let y=bottom-railCell;y>=top-.5;y-=railCell){
+      const cell={left:railLeft,right:railRight,top:y,bottom:y+railCell};
+      // One pixel of contact is enough to leave the cell empty and move on upward.
+      const blocked=obstacles.some(o=>Math.min(o.right,cell.right)>Math.max(o.left,cell.left)&&Math.min(o.bottom,cell.bottom)>Math.max(o.top,cell.top));
+      cells.push({top:y,blocked});
+    }
+    // The rail is one unbroken column: the lowest free run that holds the limit, else the longest.
+    const runs=[];
+    for(const cell of cells){
+      if(cell.blocked)runs.push([]);
+      else (runs.at(-1)||runs[runs.push([])-1]).push(cell);
+    }
+    const limit=railLimit(root),usable=runs.filter(run=>run.length);
+    const chosen=usable.find(run=>run.length>=limit)||usable.reduce((best,run)=>run.length>best.length?run:best,[]);
+    return {cells,run:chosen};
+  }
+  function railLimit(root){return root.clientWidth<340?railLimitNarrow:railLimitWide;}
+  const railLimitWide=12,railLimitNarrow=6;
+  function railKeyOf(root){
+    const units=[...root.querySelectorAll('.hm-pack>.hm-mob')].map(el=>el.dataset.unit+':'+(el.dataset.cell??'')).join(',');
+    const phase=root.querySelector('.hm-discovery')?'find':root.querySelector('.hm-pack')?'pack':root.querySelector('.hm-stage')?'stage:'+(root.querySelector('.hm-stage h3')?.textContent||''):'none';
+    return [root.clientWidth,root.clientHeight,innerWidth,innerHeight,units,phase,!!root.querySelector('.hm-player')].join('|');
+  }
+  function updateRail(){
+    clearTimeout(railTimer);
+    const root=document.querySelector('.hunt-map'),host=root?.querySelector('[data-recent-loot-host]');
+    if(!host){railEdge=0;return;}
+    if(!rail){
+      rail=document.createElement('div');rail.className='recent-loot-rail';rail.dataset.recentLoot='';rail.setAttribute('role','group');
+      rail.innerHTML='<ul class="hunt-pickup-slot" data-rl-names></ul>';
+    }
+    if(rail.parentElement!==host)host.replaceChildren(rail);
+    // Recount the free cells only when the screen size, the pack or the find changes (RL1 §5).
+    const key=railKeyOf(root);
+    if(key!==railLayoutKey){railLayoutKey=key;railCells=railLayout(root);rail.dataset.rlLayout=JSON.stringify({cells:railCells.cells.map(c=>[Math.round(c.top),c.blocked?1:0]),run:railCells.run.length,limit:railLimit(root)});}
+    const on=railFilter(),now=performance.now(),motion=motionEnabled();
+    const finding=[...root.querySelectorAll('.hm-discovery-slot')].some(slot=>slot.getBoundingClientRect().left-root.getBoundingClientRect().left<railRight);
+    // The win's loot shower owns the forest for its 2.1 s; the rail returns with what it brought.
+    const finale=drops.some(d=>d.finale&&now>=d.at&&now<d.at+lifetime);
+    const free=railCells.run,limit=Math.min(railLimit(root),free.length);
+    const shown={entries:recentLog.entries.map(entry=>({...entry,count:railShown(entry,now)})).filter(entry=>entry.count>0)};
+    const rows=on.size?RecentLoot.visible(shown,on,limit):[];
+    const hidden=!on.size||finding||finale||!rows.length;
+    rail.hidden=hidden;
+    root.toggleAttribute('data-rail-shown',!hidden);
+    railEdge=hidden?0:railRight+2;
+    const summary=RecentLoot.summary(rows);
+    if(rail.getAttribute('aria-label')!==summary)rail.setAttribute('aria-label',summary);
+    const names=rail.querySelector('[data-rl-names]'),namesHTML=rows.map(row=>'<li>'+html(pickupLabel({...row.item,count:row.count}))+'</li>').join('');
+    if(names.dataset.content!==namesHTML){names.innerHTML=namesHTML;names.dataset.content=namesHTML;}
+    // Existing cells keep their nodes (R1): only a new row is created, and the oldest leaves at the top.
+    const reader=fieldBagOpen?root.querySelector('[data-field-bag-reader-host]'):null,rootTop=root.getBoundingClientRect().top;
+    const readerBox=reader?{top:reader.getBoundingClientRect().top-rootTop,bottom:reader.getBoundingClientRect().bottom-rootTop}:null;
+    const existing=new Map([...rail.querySelectorAll('[data-rl-id]')].map(cell=>[cell.dataset.rlId,cell])),seen=new Set();
+    rows.forEach((row,index)=>{
+      const id=String(row.id),slot=free[rows.length-1-index];
+      seen.add(id);
+      let cell=existing.get(id);
+      if(!cell){
+        const item=row.item,{family,rank,light}=lootIdentity(item),unique=RecentLoot.category(item)==='unique';
+        const level=unique?3:family==='ember'?rank:family==='gear'?rank:0;
+        cell=document.createElement('span');cell.className='recent-loot-cell';cell.dataset.rlId=id;cell.setAttribute('aria-hidden','true');
+        cell.dataset.rlFamily=family;cell.dataset.rlRank=String(level);cell.dataset.rlInterest=String(RecentLoot.interest(item));
+        cell.style.setProperty('--rl-light',light);
+        cell.innerHTML='<span class="recent-loot-art">'+pickupArt(item)+'</span>'+(unique?'<i class="recent-loot-spark"></i>':'')+
+          (item.type==='ember'?'<b class="recent-loot-n">'+item.n+'</b>':'')+'<b class="recent-loot-count"></b>';
+        // A new rare or better row lights briefly when it arrives; reduced motion shows it still.
+        if(motion&&level>=2&&rows.length>0&&railLedger.get(row.ids.at(-1))?.adds.some(add=>!add.quiet&&now-add.at<1000))cell.dataset.rlArrive=String(now);
+        rail.append(cell);
+      }
+      const count=row.count>1?'×'+fmt(row.count):'';
+      const counter=cell.querySelector('.recent-loot-count');
+      if(counter.textContent!==count)counter.textContent=count;
+      const top=slot.top+'px';
+      if(cell.style.top!==top)cell.style.top=top;
+      cell.style.left=railLeft+'px';
+      // The open loot reader is drawn over the rail: a cell under it is covered, not seen through it.
+      const covered=String(!!readerBox&&slot.top<readerBox.bottom&&slot.top+railCell>readerBox.top);
+      if(cell.dataset.rlCovered!==covered)cell.dataset.rlCovered=covered;
+      if(cell.dataset.rlArrive){
+        const age=now-Number(cell.dataset.rlArrive);
+        if(age>1200||!motion)delete cell.dataset.rlArrive;
+        else cell.style.setProperty('--rl-arrive-age','-'+Math.round(age)+'ms');
+      }
+    });
+    for(const [id,cell] of existing)if(!seen.has(id))cell.remove();
+    // Wake at the next arrival at the bag.
+    const finaleEnd=drops.filter(d=>d.finale).map(d=>d.at+lifetime);
+    const next=Math.min(...[...[...railLedger.values()].flatMap(row=>row.adds.map(add=>add.at)),...finaleEnd,...drops.filter(d=>d.finale).map(d=>d.at)].filter(at=>at>now));
+    if(Number.isFinite(next))railTimer=setTimeout(updateRail,Math.max(1,Math.ceil(next-now)+1));
+  }
+  document.addEventListener('click',e=>{
+    const button=e.target.closest?.('[data-rl-filter]');
+    if(!button)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    const on=railFilter(),name=button.dataset.rlFilter;
+    if(on.has(name))on.delete(name);else on.add(name);
+    prefs.recentLootFilter=RecentLoot.categories.filter(category=>on.has(category));
+    savePrefs();
+    syncRailFilters(false);
+    // The row below the heading may have gained or lost the note.
+    const root=document.querySelector('.hunt-map');
+    if(root)placeFieldBag(root,false);
+    updateRail();
+  });
   function dropSound(group,phase){
     if(!prefs.sound)return;
     if(phase==='drop'){GameSound.play('loot-drop',0,true);return;}
@@ -350,6 +560,7 @@ const HuntingMapView = (() => {
     const motion=motionEnabled(),W=arena.clientWidth,H=arena.clientHeight;
     const health=root.querySelector('.hm-player,.player>.watch-readout')?.getBoundingClientRect(),bounds=arena.getBoundingClientRect();
     const protectedHealth=health?{left:health.left-bounds.left,right:health.right-bounds.left,top:health.top-bounds.top}:null;
+    const railSafe=railEdge?railEdge-(bounds.left-root.getBoundingClientRect().left):0;
     const receiver=lootReceiverPoint(arena,root),objects=[],notes=[],materialCaptions=[],receivedNotes=[],shadows=[],effects=[],audible=new Map(),focusGroups=new Map();
     for(const d of drops){
       if(now>=d.at+lifetime)continue;
@@ -415,7 +626,8 @@ const HuntingMapView = (() => {
           }
           const inline=d.finale&&major,below=false;
           const caption=layout.caption?rootPoint(layout.caption,arena,root):null;
-          const x=inline?caption[0]:clamp(land[0],layout.noteWidth/2+3,W-layout.noteWidth/2-3);
+          // A flying label passes beside the recent loot rail, never across it (RL1 §5).
+          const x=inline?caption[0]:clamp(land[0],Math.max(layout.noteWidth/2+3,railSafe+layout.noteWidth/2+2),W-layout.noteWidth/2-3);
           let y=inline?caption[1]:land[1]-layout.size/2-(d.finale?4:major?24:8);
           if(received&&!d.finale){receivedNotes.push({item,unit:d.enemyId,focus});return;}
           notes.push('<span class="hunt-loot-note'+(major?' hunt-loot-important':'')+'" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(d.enemyId)+'" data-received="'+received+'" data-rarity="'+html(item.rarity)+'"'+data+' data-below="'+below+'" data-inline="'+inline+'" aria-label="'+html(pickupLabel(item)+' 획득')+'" style="left:'+x+'px;top:'+y+'px;width:'+layout.noteWidth+'px">'+(layout.number?'<strong>'+layout.number+' · </strong>':'')+html(pickupLabel(item,!major))+'</span>');
@@ -519,9 +731,14 @@ const HuntingMapView = (() => {
       drops.push(drop);
     }
     paintPickups();
+    observeRecent();updateRail();
   }
   function clearPickups(){
     clearTimeout(pickupTimer);drops.length=0;lootContext=null;receiptPlayer=null;
+    // Without the flights, every row still waiting for the bag is seen at once.
+    railClaims.clear();
+    const now=performance.now();
+    for(const row of railLedger.values())for(const add of row.adds)if(add.at>now)add.at=now;
     document.querySelectorAll('[data-hunt-pickups],[data-loot-drops]').forEach(el=>el.replaceChildren());
     document.querySelectorAll('[data-loot-finale]').forEach(el=>delete el.dataset.lootFinale);
   }
@@ -898,6 +1115,14 @@ const HuntingMapView = (() => {
     }
     return melee?'<span class="hm-melee-impact">'+fx+'</span>':fx;
   }
+  // A damage number on the leftmost enemy stands beside the recent loot rail (RL1 §5, one way only).
+  function keepBesideRail(host,scene){
+    const safe=railEdge-(host.getBoundingClientRect().left-scene.getBoundingClientRect().left)+2;
+    for(const number of host.querySelectorAll(':scope>b')){
+      const x=parseFloat(number.style.left),half=number.offsetWidth/2;
+      if(x-half<safe)number.style.left=(safe+half)+'px';
+    }
+  }
   function hitText(label){
     const pieces=/^(.*?) (−?\d+)$/.exec(label);
     if(!pieces)return html(label);
@@ -1054,6 +1279,7 @@ const HuntingMapView = (() => {
         if(host.dataset.content!==markup){
           host.innerHTML=markup;host.dataset.content=markup;
           changedText||=host.matches('[data-map-signals]');
+          if(railEdge&&host.matches('[data-map-signals="enemy"]'))keepBesideRail(host,scene);
           if(motion && host.matches('[data-map-signals]')){
             for(const tag of host.querySelectorAll('[data-hit-at]')){
               const cue=signals.find(c=>c.hit.at===Number(tag.dataset.hitAt));
@@ -1618,10 +1844,11 @@ const HuntingMapView = (() => {
       '<div class="hm-actions">'+(find?discoveryAction+(potion?flask(r):''):(!event?go('forest/field',icon('hand-coins')+'배치 수익','hm-side'):'')+
         (r?(event&&active?btn('pass','지나가기')+btn('take',event==='food'?'보급 받기':'상자 열기',true):mainButton(active?'pause':'resume',active?'잠시 멈춤':'사냥 재개',active?(chain?'연속 사냥 중':''):chainHint())):
         resting?mainButton('chain-stop','연속 중지'):mainButton('start',controlArt('hunt')+n+'단계 입장',chainHint()))+(!event?(potion?flask(r):go('world/map',controlArt('compass')+'모험 지도','hm-side')):''))+
-      '</div></footer>'+overlay+fieldBagHosts()+'</section>';
+      '</div></footer>'+overlay+'<div class="recent-loot-host" data-recent-loot-host></div>'+fieldBagHosts()+'</section>';
   }
   function afterRender() {
     updateFieldBag();
+    observeRecent();updateRail();
     const scene=document.querySelector('.hunt-map');
     syncSceneDepth();
     if(discoveryTitleFocused)scene?.querySelector('#hm-discovery-title[tabindex]')?.focus({preventScroll:true});
