@@ -575,7 +575,7 @@ const HuntingMapView = (() => {
         const own=h.side==='player' && !h.secondary;
         const swing=own?Math.min(lungeFor,Math.round(.4*((before||map.run)?.hero.intervalMs || lungeFor/.4))):lungeFor;
         const lead=windup?Math.round(swing*windupFor/lungeFor):0;
-        signals.push({key,hit:h,start:contact-(own?lead:windup),contact,swing,lead:own?lead:windup,shown:shownAmount(h,combat),pose,kind:e?.kind,grade:e?.grade,planted:!!approach,bleedOnly,motionEpoch:MonsterMotion.epoch,sounded:false});
+        signals.push({key,hit:h,start:contact-(own?lead:windup),contact,swing,form:own?nextForm():0,lead:own?lead:windup,shown:shownAmount(h,combat),pose,kind:e?.kind,grade:e?.grade,planted:!!approach,bleedOnly,motionEpoch:MonsterMotion.epoch,sounded:false});
         if(e && h.side==='player'){e.hp=Math.max(0,e.hp-h.damage);lostUnit ||= h.defeated;}
       } while(i<hits.length && hits[i].at===at);
       if(before){
@@ -679,19 +679,56 @@ const HuntingMapView = (() => {
   // Tip and grip coordinates in the approved 384×512 foreground artwork.
   const tips={blade:[141,153],blade1:[141,144],blade2:[162,138],blade3:[141,147],
     'blade-axe':[287,207],'blade-dagger':[133,198],'blade-mace':[226,193]};
+  // The axe picture was drawn with its edge facing away from the enemy. Mirror it
+  // across its own shaft (through the grip, degrees on screen): the grip, the shaft
+  // and the silhouette stay where they were and only the edge turns to the enemy.
+  const mirrors={'blade-axe':74.4};
+  const mirrorTransform=art=>mirrors[art]==null?'':'rotate('+mirrors[art]+'deg) scaleY(-1) rotate('+(-mirrors[art])+'deg)';
+  function tipOf(art){
+    const tip=tips[art] || tips.blade, phi=mirrors[art];
+    if(phi==null)return tip;
+    const r=phi*Math.PI/180,ux=Math.cos(r),uy=Math.sin(r),vx=tip[0]-238,vy=tip[1]-430,along=vx*ux+vy*uy;
+    return [238+2*along*ux-vx,430+2*along*uy-vy];
+  }
+  // Three swings per weapon so a run of plain strikes does not repeat one motion:
+  // 0 the cut from the right, 1 the backhand from the left, 2 the blow from above.
+  // draw [x of width, y of height, degrees, scale] · pass [x, y of width, turn].
+  // Every form meets the same resolved enemy at the same 45% contact.
   const strokes={
-    sword: {draw:[.075,.10,19], pass:[-.035,-.01,-13], reach:1.50},
-    dagger:{draw:[.055,.065,11],pass:[-.075,-.055,-2],reach:1.39},
-    axe:   {draw:[.09,-.035,29],pass:[-.045,.025,-14],reach:1.53},
-    mace:  {draw:[.045,-.15,24],pass:[-.012,.07,-5],reach:1.48},
+    sword:[
+      {draw:[.075,.10,19,.96], pass:[-.035,-.01,-13], reach:1.50},
+      {draw:[-.05,.13,-30,.95],pass:[.05,-.03,15],    reach:1.50},
+      {draw:[.01,-.20,9,.88],  pass:[-.01,.09,-12],   reach:1.50},
+    ],
+    dagger:[
+      {draw:[.055,.065,11,.96],pass:[-.075,-.055,-2],reach:1.39},
+      {draw:[-.04,.09,-24,.95],pass:[.06,-.04,12],   reach:1.39},
+      {draw:[.03,.14,2,.88],   pass:[-.03,-.08,0],   reach:1.39},
+    ],
+    axe:[
+      {draw:[.09,-.035,29,.96],pass:[-.045,.025,-14],reach:1.53},
+      {draw:[-.05,.10,-26,.95],pass:[.05,-.02,14],   reach:1.53},
+      {draw:[.01,-.24,10,.86], pass:[-.01,.10,-12],  reach:1.53},
+    ],
+    mace:[
+      {draw:[.045,-.15,24,.96],pass:[-.012,.07,-5],  reach:1.48},
+      {draw:[-.05,.09,-28,.95],pass:[.05,-.03,13],   reach:1.48},
+      {draw:[0,-.09,13,.94],   pass:[-.04,.03,-16],  reach:1.48},
+    ],
   };
+  let lastForm=0;
+  // Presentation only: never the same form twice in a row, chosen once per blow.
+  function nextForm(){
+    lastForm=(lastForm+1+Math.floor(Math.random()*2))%3;
+    return lastForm;
+  }
   function aim(weapon,c){
     const scene=weapon.offsetParent,W=scene.clientWidth,H=scene.clientHeight;
     if(!W || !H)return;
     const width=weapon.offsetWidth, height=weapon.offsetHeight;
-    const kind=weapon.dataset.kind, stroke=strokes[kind] || strokes.sword;
+    const kind=weapon.dataset.kind, form=c.form || 0, stroke=(strokes[kind] || strokes.sword)[form];
     const heavy=c.hit.skill==='heavyStrike' || c.hit.skill==='rupture',miss=c.hit.result==='miss';
-    const [cx,cy]=movingBodyPoint(c,W,H,c.contact),tip=tips[weapon.dataset.art] || tips.blade;
+    const [cx,cy]=movingBodyPoint(c,W,H,c.contact),tip=tipOf(weapon.dataset.art);
     const gx=weapon.offsetLeft+width*238/384, gy=weapon.offsetTop+height*430/512;
     const bladeX=width*(tip[0]-238)/384,bladeY=height*(tip[1]-430)/512;
     // Keep the wrist low on the right. A close enemy meets the middle of the
@@ -716,11 +753,13 @@ const HuntingMapView = (() => {
       if(sword || wide===along)return transform+' scale('+wide.toFixed(3)+')';
       return transform+' rotate('+bladeAngle.toFixed(3)+'deg) scale('+along.toFixed(3)+','+wide.toFixed(3)+') rotate('+(-bladeAngle).toFixed(3)+'deg)';
     };
-    const [drawX,drawY,drawAngle]=stroke.draw,[passX,passY,turn]=stroke.pass;
-    const drawDepth=heavy?(sword ? .29 : drawY*1.75):drawY;
-    const draw=pose(width*(heavy?drawX*1.85:drawX),height*drawDepth,heavy?drawAngle+9:drawAngle,heavy ? .92 : .96);
+    const [drawX,drawY,drawAngle,drawScale]=stroke.draw,[passX,passY,turn]=stroke.pass;
+    // A heavy blow winds the same form farther back in its own direction.
+    const drawDepth=heavy?(sword && !form ? .29 : drawY*1.75):drawY;
+    const draw=pose(width*(heavy?drawX*1.85:drawX),height*drawDepth,heavy?drawAngle+Math.sign(drawAngle)*9:drawAngle,heavy ? drawScale-.04 : drawScale);
     const through=pose(dx+passX*width,dy+passY*width,angle+(miss?turn*.45:turn),reach-(miss ? .07 : .04),depth*(miss ? .94 : .975));
     weapon.dataset.swingStyle=miss?'miss':heavy?'heavy':'basic';
+    weapon.dataset.swingForm=form;
     weapon.style.setProperty('--hm-draw',draw);
     weapon.style.setProperty('--hm-contact',pose(dx,dy,angle,reach,depth));
     weapon.style.setProperty('--hm-through',through);
@@ -736,7 +775,7 @@ const HuntingMapView = (() => {
     return [W*.62,Math.min(H*.88,H-Math.min(W*.13,53)-20)];
   }
   function setGuardAngle(weapon,W,H){
-    const width=weapon.offsetWidth,height=weapon.offsetHeight,tip=tips[weapon.dataset.art] || tips.blade;
+    const width=weapon.offsetWidth,height=weapon.offsetHeight,tip=tipOf(weapon.dataset.art);
     const vx=(tip[0]-238)*width/384,vy=(tip[1]-430)*height/512, length=Math.hypot(vx,vy);
     if(!length)return;
     const gripX=weapon.offsetLeft+width*238/384,gripY=weapon.offsetTop+height*430/512;
@@ -1259,7 +1298,7 @@ const HuntingMapView = (() => {
     if(heroArt?.run!==r.id || heroArt.id===r.hero.bladeId) heroArt={run:r.id,id:r.hero.bladeId,art:BladeView.sprite({...original,weaponKind:r.hero.kind})};
     const art=heroArt.art;
     return '<div class="hm-pack"'+(formed?' data-formation="'+r.version+'"':'')+'>'+mobs+'</div>'+(target?'<div class="hm-target"><b>'+html(target.name)+'</b> · '+html(grades[target.grade])+' Lv.'+r.tier+'<small>'+(!targetId?'접근 중':target.front?(threatRun(r)&&skillTurns(target)===1?'<b class="hm-skill-next">':'')+html(DiceCombat.enemySkills[target.skill]?.name || '기술')+' '+skillTurns(target)+'번 뒤'+(threatRun(r)&&skillTurns(target)===1?'</b>':''):'')+threats.map(e=>'<br>'+threatLine(r,e)).join('')+'</small></div>':'')+
-      '<div class="hm-foreground" aria-hidden="true"><img class="hm-weapon" style="--hm-breath-delay:-'+Math.round(performance.now())+'ms" data-art="'+html(art)+'" data-kind="'+html(r.hero.kind)+'" alt="" src="'+HuntFP.art(art)+'"></div><div class="hm-fx" aria-hidden="true"></div><div class="hm-outgoing'+(formed?' hm-cell-hits':'')+'" data-map-signals="enemy"></div>';
+      '<div class="hm-foreground" aria-hidden="true"><img class="hm-weapon" style="--hm-breath-delay:-'+Math.round(performance.now())+'ms'+(mirrors[art]==null?'':';--hm-mirror:'+mirrorTransform(art))+'" data-art="'+html(art)+'" data-kind="'+html(r.hero.kind)+'" alt="" src="'+HuntFP.art(art)+'"></div><div class="hm-fx" aria-hidden="true"></div><div class="hm-outgoing'+(formed?' hm-cell-hits':'')+'" data-map-signals="enemy"></div>';
   }
   // Attacks left until the skill, counting the skill itself: the rules hold skillIn = that + 1 (hunting-map.js
   // passes skillIn-1 as the cooldown and an attack fires the skill when it reaches 0), so skillIn 2 means the next attack.

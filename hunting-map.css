@@ -339,12 +339,12 @@ body[data-motion=on] .hunt-map[data-playing=true] :is([data-kind=tree],[data-kin
   --weapon-size:min(105cqw,108cqh,454px);--rest:4deg;
   right:calc(-.36 * var(--weapon-size));bottom:calc(-.265 * var(--weapon-size));
   width:var(--weapon-size);height:auto;aspect-ratio:3/4;max-width:none;
-  transform:rotate(var(--rest));transform-origin:61.98% 83.98%;object-fit:fill;
+  transform:rotate(var(--rest)) var(--hm-mirror,);transform-origin:61.98% 83.98%;object-fit:fill;
 }
 .hunt-map[data-approach-row] .hm-foreground {translate:0 var(--hm-walk-bob,0px)}
 .hm-foreground > .hm-weapon:is([data-kind=axe],[data-kind=mace]) {--weapon-size:min(82cqw,92cqh,366px);--rest:-6deg}
 body[data-motion=on] .hunt-map[data-playing=true] .hm-weapon:not(.hm-swing):not([data-reaction]) {animation:hm-weapon-breath 2.6s ease-in-out infinite;animation-delay:var(--hm-breath-delay)}
-@keyframes hm-weapon-breath {50% {transform:translate(-.8%,-1.2%) rotate(var(--rest))}}
+@keyframes hm-weapon-breath {50% {transform:translate(-.8%,-1.2%) rotate(var(--rest)) var(--hm-mirror,)}}
 .hm-swing {animation:hm-cut var(--hm-swing-ms,.30s) both}
 .hm-swing[data-strike=sword] {animation-name:hm-sweep}
 .hm-swing[data-strike=dagger] {animation-name:hm-thrust}
@@ -353,39 +353,39 @@ body[data-motion=on] .hunt-map[data-playing=true] .hm-weapon:not(.hm-swing):not(
 /* The committed contact is at 135 ms for every weapon. The forearm draws
    back, the blade grows toward the viewer, then it travels past contact. */
 @keyframes hm-sweep {
-  0%{transform:rotate(var(--rest));animation-timing-function:ease-in}
-  25%{transform:var(--hm-draw);animation-timing-function:cubic-bezier(.15,.8,.2,1)}
-  45%{transform:var(--hm-contact)}
-  61%{transform:var(--hm-through);animation-timing-function:ease-out}
-  100%{transform:rotate(var(--rest))}
+  0%{transform:rotate(var(--rest)) var(--hm-mirror,);animation-timing-function:ease-in}
+  25%{transform:var(--hm-draw) var(--hm-mirror,);animation-timing-function:cubic-bezier(.15,.8,.2,1)}
+  45%{transform:var(--hm-contact) var(--hm-mirror,)}
+  61%{transform:var(--hm-through) var(--hm-mirror,);animation-timing-function:ease-out}
+  100%{transform:rotate(var(--rest)) var(--hm-mirror,)}
 }
 @keyframes hm-cut {
-  0%{transform:rotate(var(--rest));animation-timing-function:ease-in}
-  29%{transform:var(--hm-draw);animation-timing-function:cubic-bezier(.15,.8,.2,1)}
-  45%{transform:var(--hm-contact)}
-  65%{transform:var(--hm-through);animation-timing-function:ease-out}
-  100%{transform:rotate(var(--rest))}
+  0%{transform:rotate(var(--rest)) var(--hm-mirror,);animation-timing-function:ease-in}
+  29%{transform:var(--hm-draw) var(--hm-mirror,);animation-timing-function:cubic-bezier(.15,.8,.2,1)}
+  45%{transform:var(--hm-contact) var(--hm-mirror,)}
+  65%{transform:var(--hm-through) var(--hm-mirror,);animation-timing-function:ease-out}
+  100%{transform:rotate(var(--rest)) var(--hm-mirror,)}
 }
 @keyframes hm-thrust {
-  0%{transform:rotate(var(--rest));animation-timing-function:ease-in}
-  29%{transform:var(--hm-draw);animation-timing-function:cubic-bezier(.16,.8,.2,1)}
-  45%{transform:var(--hm-contact)}
-  54%{transform:var(--hm-through);animation-timing-function:ease-out}
-  100%{transform:rotate(var(--rest))}
+  0%{transform:rotate(var(--rest)) var(--hm-mirror,);animation-timing-function:ease-in}
+  29%{transform:var(--hm-draw) var(--hm-mirror,);animation-timing-function:cubic-bezier(.16,.8,.2,1)}
+  45%{transform:var(--hm-contact) var(--hm-mirror,)}
+  54%{transform:var(--hm-through) var(--hm-mirror,);animation-timing-function:ease-out}
+  100%{transform:rotate(var(--rest)) var(--hm-mirror,)}
 }
 @keyframes hm-slam {
-  0%{transform:rotate(var(--rest));animation-timing-function:ease-in}
-  30%{transform:var(--hm-draw);animation-timing-function:ease-in}
-  45%{transform:var(--hm-contact)}
-  68%{transform:var(--hm-through);animation-timing-function:ease-out}
-  100%{transform:rotate(var(--rest))}
+  0%{transform:rotate(var(--rest)) var(--hm-mirror,);animation-timing-function:ease-in}
+  30%{transform:var(--hm-draw) var(--hm-mirror,);animation-timing-function:ease-in}
+  45%{transform:var(--hm-contact) var(--hm-mirror,)}
+  68%{transform:var(--hm-through) var(--hm-mirror,);animation-timing-function:ease-out}
+  100%{transform:rotate(var(--rest)) var(--hm-mirror,)}
 }
 @keyframes hm-cleave {
-  0%{transform:rotate(var(--rest));animation-timing-function:ease-in}
-  24%{transform:var(--hm-draw);animation-timing-function:cubic-bezier(.2,.7,.2,1)}
-  45%{transform:var(--hm-contact)}
-  64%{transform:var(--hm-through);animation-timing-function:ease-out}
-  100%{transform:rotate(var(--rest))}
+  0%{transform:rotate(var(--rest)) var(--hm-mirror,);animation-timing-function:ease-in}
+  24%{transform:var(--hm-draw) var(--hm-mirror,);animation-timing-function:cubic-bezier(.2,.7,.2,1)}
+  45%{transform:var(--hm-contact) var(--hm-mirror,)}
+  64%{transform:var(--hm-through) var(--hm-mirror,);animation-timing-function:ease-out}
+  100%{transform:rotate(var(--rest)) var(--hm-mirror,)}
 }
 /* Receiver motion acts on the one worn weapon between swings. Contact at
    135 ms is shared by the enemy, the crossing weapon and its shield spark. */
@@ -395,25 +395,25 @@ body[data-motion=on] .hunt-map[data-playing=true] .hm-weapon:not(.hm-swing):not(
 }
 .hm-foreground > .hm-weapon[data-reaction=guard-break] {animation-name:hm-self-yield}
 @keyframes hm-self-guard {
-  0% {transform:rotate(var(--rest));animation-timing-function:cubic-bezier(.19,.76,.23,1)}
-  29%,70% {transform:var(--hm-braced)}
-  100% {transform:rotate(var(--rest))}
+  0% {transform:rotate(var(--rest)) var(--hm-mirror,);animation-timing-function:cubic-bezier(.19,.76,.23,1)}
+  29%,70% {transform:var(--hm-braced) var(--hm-mirror,)}
+  100% {transform:rotate(var(--rest)) var(--hm-mirror,)}
 }
 @keyframes hm-self-yield {
-  0% {transform:rotate(var(--rest));animation-timing-function:cubic-bezier(.19,.76,.23,1)}
-  29%,34% {transform:var(--hm-braced)}
-  53%,70% {transform:var(--hm-yield)}
-  100% {transform:rotate(var(--rest))}
+  0% {transform:rotate(var(--rest)) var(--hm-mirror,);animation-timing-function:cubic-bezier(.19,.76,.23,1)}
+  29%,34% {transform:var(--hm-braced) var(--hm-mirror,)}
+  53%,70% {transform:var(--hm-yield) var(--hm-mirror,)}
+  100% {transform:rotate(var(--rest)) var(--hm-mirror,)}
 }
 .hm-foreground > .hm-weapon:is([data-reaction=hurt],[data-reaction=critical-hurt]) {
   --shock-x:-3%;--shock-y:9%;--shock-turn:10deg;animation:hm-self-hurt 285ms both;animation-delay:var(--hm-react-age);
 }
 .hm-foreground > .hm-weapon[data-reaction=critical-hurt] {--shock-x:-5%;--shock-y:15%;--shock-turn:18deg}
 @keyframes hm-self-hurt {
-  0% {transform:rotate(var(--rest));animation-timing-function:cubic-bezier(.08,.84,.18,1)}
-  26%,40% {transform:translate(var(--shock-x),var(--shock-y)) rotate(calc(var(--rest) + var(--shock-turn))) scale(.94)}
-  69% {transform:translate(-2%,1%) rotate(calc(var(--rest) - 4deg))}
-  100% {transform:rotate(var(--rest))}
+  0% {transform:rotate(var(--rest)) var(--hm-mirror,);animation-timing-function:cubic-bezier(.08,.84,.18,1)}
+  26%,40% {transform:translate(var(--shock-x),var(--shock-y)) rotate(calc(var(--rest) + var(--shock-turn))) scale(.94) var(--hm-mirror,)}
+  69% {transform:translate(-2%,1%) rotate(calc(var(--rest) - 4deg)) var(--hm-mirror,)}
+  100% {transform:rotate(var(--rest)) var(--hm-mirror,)}
 }
 .hm-pack[data-recoil] {--jolt:-4px;animation:hm-hit-view 285ms both;animation-delay:var(--hm-react-age);transform-origin:50% 78%}
 .hm-pack[data-recoil=critical-hurt] {--jolt:-7px}
