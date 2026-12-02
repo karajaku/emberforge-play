@@ -621,7 +621,7 @@ function huntResult(last, chests) {
     title +
     "</b><small>" +
     // A fight on the rule clock records its rule time instead of turns (AS1-1 M5).
-    (last.diceVersion === 3 ? HuntStrikes.duration(last.duration) : last.turns + "턴") +
+    (last.diceVersion >= 3 ? HuntStrikes.duration(last.duration) : last.turns + "턴") +
     " · 받은 피해 " +
     last.damageTaken +
     " · 반격 " +

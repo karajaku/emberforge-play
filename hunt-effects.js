@@ -95,7 +95,9 @@ const HuntEffects=(()=>{
     // Words are kept whole: a long result folds at its spaces only, a number never inside itself (D34).
     // PB1: the old forest and the boss retry fight in the older units; the number reads in the new ones
     // (web/unit-display.js) — a blow on me in health units, mine on the enemy in damage units.
-    const amount=typeof UnitDisplay==='undefined'?result.amount:result.side==='player'?UnitDisplay.health(result.amount):UnitDisplay.damage(result.amount);
+    // UC1-1: a fight on the new rules already counts in these units; its number is drawn as the rules give it.
+    const raw=arena.dataset.rawUnits==='true';
+    const amount=raw||typeof UnitDisplay==='undefined'?result.amount:result.side==='player'?UnitDisplay.health(result.amount):UnitDisplay.damage(result.amount);
     String(result.word||HuntStrikes.damageLabel(amount,result.bleedOnly)).split(' ').forEach((part,i)=>{
       if(i)el.append(' ');const word=document.createElement('span');word.className='fp-nowrap';word.textContent=part;el.append(word);});
     if(result.word)el.setAttribute('data-word','');
@@ -147,9 +149,12 @@ const HuntEffects=(()=>{
   const handBusy=kind=>hand&&hand.until>now()&&(!kind||hand.kind===kind);
   function handDo(arena,kind,frames,duration,skip=0,cue=null){
     const anim=animate(actorOf(arena,'player'),frames,{duration},skip);
-    hand={kind,until:now()+duration-skip,anim,cue};
+    hand={kind,until:now()+duration-skip,start:now()-skip,duration,anim,cue};
     return anim;
   }
+  // UC1-1 (docs/unified-combat-design.md §2.7.1): an own swing of the new rules lasts 40% of the own interval (at most
+  // the shipped 300ms) and meets the enemy at the same share of its length. Older fights keep the shipped values.
+  const lungeOf=cue=>cue.swing||LUNGE, leadOf=cue=>cue.swing?Math.round(cue.swing*LEAD/LUNGE):LEAD;
   // The enemy picture's box at a real time: during its own approach, where the approach has it then (H3-2 ①).
   function bodyAt(arena,time){
     const rest=HuntFP.foeBox(arena),f=foeFlight;
@@ -165,7 +170,7 @@ const HuntEffects=(()=>{
     if(handBusy('guard')){hand.anim?.cancel();fpNote('guardCut',{seq:cue.event.seq});} // the guard ends, the swing takes over
     else if(handBusy('shake'))hand.anim?.cancel();
     const frames=HuntFP.swing(arena,cue.event,bodyAt(arena,cue.at));
-    if(frames)handDo(arena,'swing',frames,LUNGE,skip,cue);
+    if(frames)handDo(arena,'swing',frames,lungeOf(cue),skip,cue);
   }
   function approachStart(arena,cue,skip){
     const actor=actorOf(arena,'enemy'),ap=HuntFP.approach(arena,cue.event);
@@ -184,11 +189,15 @@ const HuntEffects=(()=>{
     if(cue.event.check?.outcome!=='blocked')return;
     // A guarded hit: the guard pose, unless the own swing is under way or the own next wind-up comes within 200ms of
     // the pose's start (D32). The shield ring and the word are drawn at the contact either way.
-    const next=cue.event.next?.playerAt;
-    if(handBusy('swing'))fpNote('guardSkip',{seq:cue.event.seq,why:'swing'});
-    else if(next!=null&&next-cue.event.at<GUARD_SKIP)fpNote('guardSkip',{seq:cue.event.seq,why:'soon'});
+    // UC1-1: on the new rules the own swing is skipped over only before its follow-through (65%), and the guard waits
+    // only for an own wind-up that would begin before this blow lands; a later wind-up cuts the guard after the block.
+    const next=cue.event.next?.playerAt,fast=!!cue.fastHand;
+    const swinging=handBusy('swing')&&(!fast||now()-hand.start<hand.duration*.65);
+    if(swinging)fpNote('guardSkip',{seq:cue.event.seq,why:'swing'});
+    else if(next!=null&&next-cue.event.at<(fast?cue.fastHand.lead:GUARD_SKIP))fpNote('guardSkip',{seq:cue.event.seq,why:'soon'});
     else{
       const pose=HuntFP.guard(arena);
+      if(fast&&handBusy('swing'))hand.anim?.cancel(); // the recovery gives way to the guard
       if(pose){handDo(arena,'guard',[{transform:'none',easing:'ease-out'},{transform:pose,offset:.26},{transform:pose,offset:.74,easing:'ease-in'},{transform:'none'}],GUARD_POSE,skip);fpNote('guard',{seq:cue.event.seq});}
     }
   }
@@ -201,7 +210,7 @@ const HuntEffects=(()=>{
     arena.dataset[side+'Phase']='windup'; // M1-b: each side has its own progress, there is no roll phase
     actor.dataset.attackAt=String(now()-skip);
     actor.dataset.attacking='true';
-    flights.push({side,until:now()+LUNGE-skip});
+    flights.push({side,until:now()+lungeOf(cue)-skip});
     if(side==='player')swingStart(arena,cue,skip);else approachStart(arena,cue,skip);
     if(cue.flare)flare(arena,side,cue,skip);
   }
@@ -315,11 +324,11 @@ const HuntEffects=(()=>{
   // One attack event. cue: { event, result, at (real time of the contact), hp:{player,enemy} after it,
   //   meet, special (a skill or heavy move), charge (an enemy skill), flare:{key,name,icon}|null, apply() }.
   function strike(cue){
-    const start=cue.at-LEAD-now();
-    if(start>=0)at(cue.at-LEAD,()=>windup(cue));
+    const lead=leadOf(cue),start=cue.at-lead-now();
+    if(start>=0)at(cue.at-lead,()=>windup(cue));
     else windup(cue,-start); // late: join the swing where it would be, the contact keeps its time
     at(cue.at,()=>contact(cue));
-    at(cue.at-LEAD+LUNGE,()=>rest(cue));
+    at(cue.at-lead+lungeOf(cue),()=>rest(cue));
   }
   // A fighter falls after the hit that ended it; the element stays for the rest of the encounter. A fallen enemy
   // stops its approach and the weapon is lowered out of sight; on a defeat the weapon drops out of the scene.

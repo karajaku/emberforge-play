@@ -58,8 +58,8 @@ const GearCompareView = (() => {
       const next = UnitDisplay.weaponOf(s, comparison.item), now = current ? UnitDisplay.weaponOf(s, current) : null;
       const change = now ? Math.round((next.dps - now.dps) * 10) / 10 : 0;
       lead = itemRow("초당 피해", next.dpsText, change ? '<b data-tone="' + tone(change) + '">' + (change < 0 ? "−" : "+") + Math.abs(change).toFixed(1) + '</b>' : difference(0, "")) +
-        itemRow("지도 한 방", next.range, now && now.range !== next.range ? '<span class="gear-equal">' + now.range + '</span>' : difference(0, "")) +
-        itemRow("지도 공격", "초당 " + next.rateText + "회", now && now.rateText !== next.rateText ? '<span class="gear-equal">' + now.rateText + '회</span>' : difference(0, ""));
+        itemRow("사냥 한 방", next.range, now && now.range !== next.range ? '<span class="gear-equal">' + now.range + '</span>' : difference(0, "")) +
+        itemRow("사냥 공격", "초당 " + next.rateText + "회", now && now.rateText !== next.rateText ? '<span class="gear-equal">' + now.rateText + '회</span>' : difference(0, ""));
     }
     const shown = value => Number.isInteger(value) ? number(value) : value.toFixed(1);
     const individual = itemRow(outfit ? "장비 전투력" : "전투력", number(score), difference(delta, "")) + lead + rows

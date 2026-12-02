@@ -11,12 +11,12 @@ const EquipmentTooltip = (() => {
   // attacks per second — instead of the older attack, one-hit and interval rows. Unit amounts read converted.
   function weaponStats(s, item) {
     const w = UnitDisplay.weaponOf(s, item);
-    return paragraph("지도", w.range + " · 초당 피해 " + w.dpsText) + paragraph("지도 공격", "초당 " + w.rateText + "회");
+    return paragraph("사냥", w.range + " · 초당 피해 " + w.dpsText) + paragraph("사냥 공격", "초당 " + w.rateText + "회");
   }
   function stats(comparison, type, s, item) {
     // A comparison also includes options lost on swapping. They belong only in its folded table.
     const allowed = {
-      blade:["attack","minDamage","maxDamage","critChance","interval","bossInterval"],
+      blade:["attack","minDamage","maxDamage","critChance","interval"],
       chest:["armorRating","hp","defense","skillWard","lastWard","guardBonus"],
     }[type];
     const weapon = type === "blade" && s && item;

@@ -34,6 +34,9 @@ const HuntTrail = (() => {
   }
   const pack = h => h.encounterVersion===1 ? h.encounters.map(e=>e.kind) : lineup(h.territoryRank || h.rank,h.bonusEncounter);
   const validEncounters = h => monsters.validEncounters(h,region(h.rank).pack);
+  // UC1-1: a hunt on the common rules (diceVersion 4) takes its enemies from the mode set, wired in by game.js.
+  let modeStats = null;
+  const useModeStats = fn => { modeStats = fn; };
   function opponent(rank, kind, journeyBattle = false) {
     if (journeyBattle) {
       const { enemyHp, enemyAttack } = journey.stageBalance(rank);
@@ -78,6 +81,11 @@ const HuntTrail = (() => {
         stats.hp = Math.round(a.enemyHp * 1.85);
         stats.attack = Math.round(a.enemyAttack * 1.6);
       }
+      if (h.modeBalance !== undefined) {
+        const own = modeStats?.(h);
+        if (!own) throw Error("No mode set for this hunt");
+        stats = {hp:own.hp, attack:own.attack};
+      }
       h.wounds=0; h.ruptured=false; h.firstHit=true; delete h.usedAffixSkill;
     } else stats=opponent(h.rank, h.enemyKind, h.journeyBattle === 1);
     h.enemyMax = h.enemyHp = stats.hp;
@@ -89,6 +97,6 @@ const HuntTrail = (() => {
   function awaitingNext(h) {
     return h?.trailVersion === 1 && (h.enemyHp === 0 || h.lastDice?.enemySkill === "escape" || h.ended === "escape");
   }
-  return { region, lineup, pack, validEncounters, enemy, opponent, depthScale, enter, awaitingNext };
+  return { region, lineup, pack, validEncounters, useModeStats, enemy, opponent, depthScale, enter, awaitingNext };
 })();
 if (typeof module !== "undefined") module.exports = HuntTrail;

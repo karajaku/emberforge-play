@@ -8,11 +8,12 @@ function healthAmount(n) {
 // PB1: these meters belong to the modes that fight in the older units (tower, trial, old forest, boss retry).
 // The bar keeps the fight's own ratio; the numbers read in the researched units (web/unit-display.js) — my
 // health in health units, the enemy's in damage units.
-function meterAmount(side, n) {
-  if (typeof UnitDisplay === "undefined") return n;
+// UC1-1: a meter of a fight on the new rules (`raw`) already counts in these units and is drawn as the rules give it.
+function meterAmount(side, n, raw = false) {
+  if (raw || typeof UnitDisplay === "undefined") return n;
   return side === "player" ? UnitDisplay.health(n) : UnitDisplay.damage(n);
 }
-function healthMeter(side, name, hp, max, level = "", item = null) {
+function healthMeter(side, name, hp, max, level = "", item = null, raw = false) {
   const scale = "scaleX(" + hp / max + ")";
   const label = escapeHtml(level ? name + " " + level : name);
   const title = item ? GearGradeView.colored(item,name) : escapeHtml(name);
@@ -20,14 +21,14 @@ function healthMeter(side, name, hp, max, level = "", item = null) {
     ? '<span class="hp-identity" title="' + label + '"><span class="hp-title">' + title +
       '</span> <span class="hp-level">' + escapeHtml(level) + '</span></span>'
     : label;
-  return '<div class="hp-meter" data-side="' + side + '" role="meter" aria-label="' + label +
+  return '<div class="hp-meter" data-side="' + side + '"' + (raw ? ' data-raw-units="true"' : '') + ' role="meter" aria-label="' + label +
     (item ? " · " + Game.blades.itemRarity(item).name : "") + ' HP" aria-valuemin="0" aria-valuemax="' + max + '" aria-valuenow="' + hp +
-    '" aria-valuetext="' + healthAmount(meterAmount(side, hp)) + ' / ' + healthAmount(meterAmount(side, max)) + '">' +
+    '" aria-valuetext="' + healthAmount(meterAmount(side, hp, raw)) + ' / ' + healthAmount(meterAmount(side, max, raw)) + '">' +
     '<div class="hp-name">' + icon(side === "player" ? "shield" : "sword") + identity +
     '<b class="hp-loss" aria-hidden="true"></b></div>' +
     '<div class="hp-track"><i class="hp-trail" style="transform:' + scale + '"></i>' +
     '<i class="hp-fill" style="transform:' + scale + '"></i></div>' +
-    '<div class="hp-count"><small>HP</small> <strong>' + healthAmount(meterAmount(side, hp)) + '</strong> / ' + healthAmount(meterAmount(side, max)) + '</div></div>';
+    '<div class="hp-count"><small>HP</small> <strong>' + healthAmount(meterAmount(side, hp, raw)) + '</strong> / ' + healthAmount(meterAmount(side, max, raw)) + '</div></div>';
 }
 
 function combatHud(hp, max, enemyHp, enemyMax, enemy) {
@@ -37,17 +38,17 @@ function combatHud(hp, max, enemyHp, enemyMax, enemy) {
 
 // A hunt rerenders its scene after each input. Start its trail at the HP immediately before that hit.
 function updateHealthMeter(meter, hp, before, motion) {
-  const max = Number(meter.getAttribute("aria-valuemax")), side = meter.dataset.side;
+  const max = Number(meter.getAttribute("aria-valuemax")), side = meter.dataset.side, raw = meter.dataset.rawUnits === "true";
   meter.setAttribute("aria-valuenow", hp);
-  meter.setAttribute("aria-valuetext", healthAmount(meterAmount(side, hp)) + " / " + healthAmount(meterAmount(side, max)));
-  meter.querySelector(".hp-count strong").textContent = healthAmount(meterAmount(side, hp));
+  meter.setAttribute("aria-valuetext", healthAmount(meterAmount(side, hp, raw)) + " / " + healthAmount(meterAmount(side, max, raw)));
+  meter.querySelector(".hp-count strong").textContent = healthAmount(meterAmount(side, hp, raw));
   const fill = meter.querySelector(".hp-fill"), trail = meter.querySelector(".hp-trail");
   const end = "scaleX(" + hp / max + ")";
   fill.style.transform = trail.style.transform = end;
   const lost = before - hp;
   if (lost <= 0) return;
   const badge = meter.querySelector(".hp-loss");
-  badge.textContent = "−" + healthAmount(meterAmount(side, lost));
+  badge.textContent = "−" + healthAmount(meterAmount(side, lost, raw));
   if (!motion) return;
   const start = "scaleX(" + before / max + ")";
   for (const node of [fill, trail, badge]) for (const animation of node.getAnimations()) animation.cancel();

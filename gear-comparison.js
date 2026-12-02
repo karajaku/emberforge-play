@@ -57,7 +57,6 @@ function createGearComparison({blades, outfit, endgame, craft, dice, stats, batt
         const hit = (key, label, value) => stat(key, label, Math.round(value), 0, "", {exact:value});
         const kind=item.weaponKind ?? "sword", haste=blades.skills(s,item).mods.haste || 0;
         stat("interval", "지도 기본 간격", gearPace.mapTiming(kind,haste).interval, 0, "", {format:"interval"});
-        stat("bossInterval", "지정 보스 기본 간격", gearPace.timing(kind,haste).interval, 0, "", {format:"interval"});
         stat("attack", "공격력", build.attack, 0);
         const [low, high] = gearHits.hitRange(build.minDamage, build.maxDamage, scale);
         stat("minDamage", "한 방 최소 피해", low, 0);

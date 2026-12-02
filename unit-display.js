@@ -53,8 +53,9 @@ const UnitDisplay = (() => {
     return line({attack: st.attack * (st.hitScale || 1), spread: st.spread || 0, interval: hero.intervalMs});
   }
   // The single weapon format of the forge, the bag, the comparison and the detail (§7.1): 지도 6–10 · 초당 피해 11.6.
-  const text = w => "지도 " + w.range + " · 초당 피해 " + w.dpsText;
-  const rate = w => "지도 초당 " + w.rateText + "회";
+  // UC1-1 (§2.7.1): the map and the boss retry fight with these numbers, so the word is `사냥` (dropped at UC1-5).
+  const text = w => "사냥 " + w.range + " · 초당 피해 " + w.dpsText;
+  const rate = w => "사냥 초당 " + w.rateText + "회";
   const weapon = (s, item) => text(weaponOf(s, item));
   // The health a worn chest gives on the map (round once, as the map's admission does).
   const armorHealth = hp => health(hp);

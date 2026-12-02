@@ -86,10 +86,11 @@ const AttackSpeedCombat = (() => {
     return Math.max(minInterval, Math.round((st.hitScale || 1) * baseInterval / (1 + percent / 100)));
   }
   // Put a freshly started forest hunt (HuntTrail.enter already ran for wave 0) on the rule clock.
-  function begin(h, bind = bound(h)) {
+  // UC1-1: a hunt on the common rules passes the hero's own interval and the mode set's enemy interval.
+  function begin(h, bind = bound(h), enemyMs = enemyInterval) {
     h.diceVersion = diceVersion;
     h.interval = bind.interval;
-    h.enemyInterval = enemyInterval;
+    h.enemyInterval = enemyMs;
     h.bladeCombat = { ...h.bladeCombat, hitScale: bind.hitScale };
     const first = Math.round(scheduledInterval(h) / 2);
     h.skillReady = { heavyStrike: first, counter: first }; // no cooldown: ready at the first attack

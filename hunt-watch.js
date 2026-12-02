@@ -192,7 +192,8 @@ const HuntWatch=(()=>{
     if (!strikes && !roll?.attackCheck) return '';
     function row(label, face, check, side, damage, bleed = 0) {
       // PB1: the older-unit verdict reads in the new units — my blow in damage units, the enemy's in health units.
-      const shown = side === 'player' ? shownDamage : shownHealth;
+      // UC1-1: a fight on the new rules already counts in them.
+      const shown = Game.huntUnitRules(record) ? n => n : side === 'player' ? shownDamage : shownHealth;
       const total = face + check.bonus;
       return line('<span class="hunt-check-side">' + label + '</span>', 'd20 ' + face + (check.bonus ? ' + ' + check.bonus + ' = ' + total : '') +
         ' · 방어 d6 ' + check.defense + ' · 목표 ' + check.target + ' · ' +
@@ -237,7 +238,7 @@ const HuntWatch=(()=>{
           value(fmt(shownHealth(b.armorStats(s,current).hp)),fmt(shownHealth(b.armorStats(s,item).hp)));
       } else {
         const worn = b.weaponStats(current), stats = b.weaponStats(item);
-        numbers = value(BladeView.hitMark(s,current,"boss"),BladeView.hitMark(s,item,"boss"))+' · 치명타 '+
+        numbers = value(BladeView.hitMark(s,current),BladeView.hitMark(s,item))+' · 치명타 '+
           value(pct(worn.critChance),pct(stats.critChance));
       }
       const mods = item.mods.map(m => escapeHtml(AffixView.summary(m,item)));
@@ -269,7 +270,7 @@ const HuntWatch=(()=>{
     if (!hit) return '';
     const enemy = Game.trail.enemy(last.territoryRank || last.rank, hit.kind);
     const attack = DiceCombat.enemySkills[hit.skill]?.name || '타격';
-    return '<small>최대 피격 · '+escapeHtml(enemy.name)+' '+attack+' −'+fmt(shownHealth(hit.taken))+' HP</small>';
+    return '<small>최대 피격 · '+escapeHtml(enemy.name)+' '+attack+' −'+fmt(Game.huntUnitRules(last) ? hit.taken : shownHealth(hit.taken))+' HP</small>';
   }
   function huntStatus(s, held) {
     const motion = motionEnabled() ? '' : '<div class="watch-motion-hint"><button class="mini" data-motion-policy="full"><small>' +
@@ -363,7 +364,13 @@ const HuntWatch=(()=>{
       // A fight on the rule clock counts wound marks against its bound kind value (the dagger's four).
       const need = style === "heavy" ? 2 : style === "wound" ? (timed ? st.ruptureAt ?? 3 : 3) : 1;
       let wait = '';
-      if (timed) {
+      if (Game.huntUnitRules(h)) {
+        // UC1-1 (§2.7.1): the new rules count the wait in own attacks, the map's word (`n번 뒤`). The heavy strike also
+        // needs its momentum; a riposte waits for a block, and its banked charges are shown instead.
+        const fire = style === "heavy" && h.skillReady ? AttackSpeedCombat.fireAt(h, key) : null;
+        const turns = fire ? Math.max(fire.beats, need - charge) : 0;
+        if (turns > 0) wait = (turns + 1) + "번 뒤";
+      } else if (timed) {
         // fireAt (hand-over §2.6): the own attack the wait ends on. It moves only on events; the seconds count down between them.
         const fire = style !== "wound" && h.skillReady ? AttackSpeedCombat.fireAt(h, key) : null;
         if (fire?.beats) wait = HuntStrikes.wait(fire.at, displayClock(h));
@@ -374,7 +381,8 @@ const HuntWatch=(()=>{
       const ready = !wait && charge >= need;
       const label = moveName(h, key);
       const fired = !motionEnabled() && (timed ? h.lastMove === key : h.lastDice?.skill === key);
-      const hint = fired ? "발동" : wait ? wait : ready ? "준비 완료" : style === "heavy" ? "기세 "+charge+"/2" :
+      const charges = Game.huntUnitRules(h) && style === "counter" ? h.counterCharges || 0 : 0;
+      const hint = fired ? "발동" : wait ? wait : ready ? (charges ? "충전 " + charges : "준비 완료") : style === "heavy" ? "기세 "+charge+"/2" :
         style === "wound" ? "상처 "+charge+"/"+need : "방어 대기";
       const meter = Array.from({length:need},(_,i)=>'<i'+(i < charge && !wait ? ' class="filled"' : '')+'></i>').join("");
       return '<div class="watch-skills"><span class="watch-skill" data-skill="'+key+'" data-ready="'+ready+'" aria-label="'+label+' · '+hint+'"><span class="watch-skill-heading">'+
@@ -470,6 +478,10 @@ const HuntWatch=(()=>{
   }
   function view(s) {
     const h=s.hunt;
+    // UC1-1 (§2.1.1, U12): ordinary old-forest hunts no longer start. The way of choosing them lives in this tab only,
+    // so a reload during a held retry left it on "next stage" and the watch offered one. With nothing in progress the
+    // watch keeps only the retry; a save that cannot retry is sent back to the maps by its main button below.
+    if (!h && !active && !pending() && mode !== 'challenge' && cleared(s) >= 60) { mode = 'challenge'; replayRank = 60; endgameRepeatSelected = true; }
     const power=powerFor(s), powerHeld=!!h?.powerHeld;
     // Discovery has its own noncombat composition; combat rendering below stays unchanged.
     const find = explorationFind(s);
@@ -509,11 +521,13 @@ const HuntWatch=(()=>{
       enemySkillState:result.lastDice.enemySkillState,
     } : lastRound?.id===result?.id ? lastRound : null);
     const hp=h?.hp??resultHealth?.hp??st.hp,max=h?.maxHp??resultHealth?.maxHp??st.hp;
+    // UC1-1: a fight (or its result) on the new rules counts in the units the screen shows; older fights convert.
+    const rawUnits = !!encounter && Game.huntUnitRules(encounter);
     const enemyHp=h?.enemyHp??resultHealth?.enemyHp??Math.round(Game.blades.area(rank).enemyHp * Game.trail.depthScale(rank).hp);
     const total=h?.enemyMax??resultHealth?.enemyMax??enemyHp;
     function fighter(side,label,level,asset,width,current,maxHp) {
       const elite = side === 'enemy' && enemy.elite;
-      const readout = '<div class="watch-readout">'+healthMeter(side,label,current,maxHp,level,side==='player' ? fightingItem : null)+
+      const readout = '<div class="watch-readout">'+healthMeter(side,label,current,maxHp,level,side==='player' ? fightingItem : null,rawUnits)+
         (side==='player'?skills(skillState):enemySkill(skillState))+'</div>';
       // FP1 S2: the own side is the worn weapon in the foreground, one approved picture, no hand (§9.2 "전경 무기").
       // Its wrapper cuts it off below the side buttons' middle; the hit marker and the shield stand beside the own readout.
@@ -536,7 +550,8 @@ const HuntWatch=(()=>{
     const retry = !held && Game.hasBossRetry(s,nextRank());
     const departure = active || held || finished ? '' : retry ? 'retry' : 'hunt';
     const stageLabel = result && nextRank() !== result.rank ? nextRank() + '단계 사냥' : '사냥';
-    const label = powerHeld ? power?.blocked !== false ? '대장간 준비' : '전투 시작' : active ? '사냥 중지' : finished ? '구역 선택' :
+    const closed = !held && !active && mode !== 'challenge';
+    const label = closed ? '지도 사냥으로' : powerHeld ? power?.blocked !== false ? '대장간 준비' : '전투 시작' : active ? '사냥 중지' : finished ? '구역 선택' :
       held ? '진행 재개' :
       empty ? '식량 부족' : retry ? '지원 재도전' : mode === 'challenge' ? '우두머리 재도전' : stageLabel;
     const detail = encounterHint(h,result,enemy,rank,pack);
@@ -547,23 +562,23 @@ const HuntWatch=(()=>{
     const fpState = defeated ? 'defeat' : !h && result ? 'receipt' : powerHeld ? 'held' : active ? 'fight' : h ? 'rest' : 'idle';
     const kit = h ? h.fieldKit : !result && targetRank ? Game.outfit.build(s) : null;
     const home = !active && (!encounter || location.hash === '#world');
-    const canToggle = !powerHeld && (active || (!finished && !empty));
+    const canToggle = !closed && !powerHeld && (active || (!finished && !empty));
     // A power hold never accepts the ordinary start/long-press gesture.
-    const control = powerHeld ? (power?.blocked === false ? 'data-power-resume' : 'data-power-prepare')+' data-hunt-id="'+escapeHtml(h.id)+'" data-hunt-wave="'+h.wave+'"' : canToggle ? 'data-watch="toggle"' : finished ? 'data-open="huntPlan"' : 'data-open="huntWallet"';
+    const control = closed ? 'data-map-action="maps"' : powerHeld ? (power?.blocked === false ? 'data-power-resume' : 'data-power-prepare')+' data-hunt-id="'+escapeHtml(h.id)+'" data-hunt-wave="'+h.wave+'"' : canToggle ? 'data-watch="toggle"' : finished ? 'data-open="huntPlan"' : 'data-open="huntWallet"';
     const fullKinds=[s.bladeForge.items.length>=120?'무기':'',s.bladeForge.armors.length>=120?'흉갑':''].filter(Boolean);
     const modeNote = fullKinds.length && !powerHeld ? '<span class="watch-start-mode watch-capacity-note">'+fullKinds.join('·')+' 보관함 가득 참<br>이번 드롭 자동 분해</span>' : powerHeld ? '<span class="watch-start-mode">'+(power?.blocked === false ? '준비 완료 · 직접 시작' : '같은 상대 보존')+'</span>' :
       canToggle ? '<span class="watch-start-mode">' +
       (active ? (run.continuous ? '연속 사냥 중' : '이번 단계 자동사냥') : '1초 누르면 연속 사냥') + '</span>' : '';
     const start = '<button class="primary watch-start' + (active ? ' watch-active' : '') + '" ' + control + '><span class="watch-start-label">' +
       controlArt(powerHeld && power?.blocked !== false ? "hammer" : !active && finished ? "compass" : "hunt") + label + '</span>' +
-      modeNote + foodBar(w, departure) + '</button>';
+      modeNote + (closed ? '' : foodBar(w, departure)) + '</button>';
     const controls = '<div class="watch-home-actions">' +
       (powerHeld ? '<button type="button" class="action" data-power-flee data-hunt-id="'+escapeHtml(h.id)+'" data-hunt-wave="'+h.wave+'">'+icon('arrow-left')+'<span>퇴각</span></button>' : go('forest/field', icon('hand-coins') + '<span>배치 수익</span>', 'action')) + start +
       go('world/map', controlArt('compass') + '<span>모험 지도</span>', 'action') + '</div>';
     return '<section class="watch-view watch-ground' + (home ? ' watch-home' : '') + '"' + (territory ? ' data-boss-territory="'+territory+'"' : '') + '><div class="watch-stage"><div class="watch-stage-intro">' +
       '<span class="watch-stage-name">'+(territory ? icon('crown')+'우두머리 영역' : icon('trees')+'사냥터')+'</span> · <b>'+rank+'단계'+'</b> <span class="trail-region">'+(trail?area.name:enemy.habitat)+'</span>'+(trail && encounter?'<span class="trail-wave">'+'조우 '+(wave+1)+' / '+pack.length+'</span>':'')+'<small class="watch-version">v'+UpdateNotice.version()+'</small>'+(h?.ripostes>0 && !h.journeyBattle && !h.bladeCombat?'<span class="watch-counter-status">승리 시 반격 +25%</span>':'')+
       (kit ? '<div class="outfit-enemy-line">' + OutfitView.encounterChip(terrain,enemy.kind,kit,!!h) + '</div>' : '') + '</div></div>' +
-      '<div class="scene watch-arena combat-hud" data-strikes data-fp data-fp-state="'+fpState+'"'+(enemyHp<=0?' data-fp-down':'')+(standing.length?' data-struck':'')+' data-region="'+area.id+'"'+(powerHeld?' data-power-held':'')+(power?' data-power-check':'')+'>'+fighter('player',blade.name,'+'+fmt(blade.level),sprite,128,hp,max)+fighter('enemy',unknown?'출발할 때 상대 발견':enemy.name,unknown?'':encounter?.encounterVersion===1?(enemy.gradeName || Game.monsters.grades[enemy.grade]?.name || '일반'):'Lv.'+rank,enemy.sprite||'boar',144,enemyHp,total)+
+      '<div class="scene watch-arena combat-hud" data-strikes data-fp'+(rawUnits?' data-raw-units="true"':'')+' data-fp-state="'+fpState+'"'+(enemyHp<=0?' data-fp-down':'')+(standing.length?' data-struck':'')+' data-region="'+area.id+'"'+(powerHeld?' data-power-held':'')+(power?' data-power-check':'')+'>'+fighter('player',blade.name,'+'+fmt(blade.level),sprite,128,hp,max)+fighter('enemy',unknown?'출발할 때 상대 발견':enemy.name,unknown?'':encounter?.encounterVersion===1?(enemy.gradeName || Game.monsters.grades[enemy.grade]?.name || '일반'):'Lv.'+rank,enemy.sprite||'boar',144,enemyHp,total)+
       powerReadout(s,power)+
       '<b class="watch-impact-number" data-impact-target="player"></b><b class="watch-impact-number" data-impact-target="enemy"></b>'+
       (!active && hasRecentCheck(s) ? openBtn('huntPlan',icon('compass')+'사냥 구역','watch-recent-loot watch-plan-link') : '')+
@@ -672,7 +687,12 @@ const HuntWatch=(()=>{
     const cue = (event, time, hp, apply) => {
       const foe = event.actor === 'player' ? 'enemy' : 'player';
       const near = at => at != null && Math.abs(at - event.at) < HuntEffects.meet;
+      // UC1-1: the new rules' own swing is 40% of the own interval (at most the shipped length), and the guard against a
+      // blocked blow yields only to the swing's part before contact.
+      const fast = Game.huntUnitRules(before) ? Math.min(HuntEffects.lunge, Math.round(.4 * before.interval)) : 0;
       HuntEffects.strike({event, result:HuntStrikes.result(event, strikeContext(before, event)), at:time, hp, apply,
+        ...(fast ? {fastHand:{lead:Math.round(fast * HuntEffects.lead / HuntEffects.lunge)}} : {}),
+        ...(fast && event.actor === 'player' ? {swing:fast} : {}),
         // M1-c: the other side's contact is closer than 150 ms, before or after this one.
         meet:timedHunt(before) && (near(before.lastStrikes?.[foe]?.at) || near(event.next?.[foe + 'At'])),
         special:event.actor === 'player' ? !['strike','block'].includes(event.move) : event.move !== 'attack',
@@ -844,7 +864,7 @@ const HuntWatch=(()=>{
           await act(null,'',undefined,undefined,()=>live(token)&&!state.hunt&&!pending()&&
             mode===selectedMode&&validRank(rank)&&state.hunting.id===wallet&&state.hunting.serial===serial&&
             (state.hunting.free>0||state.hunting.purchased>0)?
-            {action:'huntStart',arg:{rank,monsters:1,...(mode==='challenge'?{challenge:Game.blades.state(state).master}:{}),request:serial+1,combat:Game.exploration.combat,explore:Game.exploration.version,power:1,artisan:1,itemLevelRules:1}}:null);
+            {action:'huntStart',arg:{rank,monsters:1,...(mode==='challenge'?{challenge:Game.blades.state(state).master,...(Game.modeAdmissible('hunt')?{unitRules:1}:{})}:{}),request:serial+1,combat:Game.exploration.combat,explore:Game.exploration.version,power:1,artisan:1,itemLevelRules:1}}:null);
           // The legacy repeat runner is inactive; no second controller is armed.
           autoCombat.stop();
           if(storageError){stop('저장 상태를 확인해 주세요');return;}

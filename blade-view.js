@@ -25,13 +25,10 @@ const BladeView = (() => {
     const calc=place==="boss" ? AttackSpeedCombat.timing : AttackSpeedCombat.mapTiming;
     return calc(item.weaponKind ?? "sword",haste);
   }
-  // PB1: the map line is the one weapon format of the game (web/unit-display.js). The boss retry still fights in
-  // the older units at its own pace; only its numbers are shown converted.
-  function hitLine(s,item,place="map") {
-    if (place!=="boss") return UnitDisplay.weapon(s,item);
-    const stats=rules().weaponStats(item), pace=timing(s,item,place);
-    const [low,high]=HuntStrikes.hitRange(stats.minDamage,stats.maxDamage,pace.hitScale).map(UnitDisplay.damage);
-    return "지정 보스 기본 "+HuntStrikes.interval(pace.interval)+"마다 "+(low===high?fmt(low):fmt(low)+"–"+fmt(high));
+  // PB1: the one weapon format of the game (web/unit-display.js). UC1-1: the boss retry fights at the map's pace, so
+  // its own "지정 보스" line is gone.
+  function hitLine(s,item) {
+    return UnitDisplay.weapon(s,item);
   }
   const hitMark=(s,item,place)=>'<span class="gear-pace">'+hitLine(s,item,place)+'</span>';
   const artwork = item => '<span class="gear-portrait" aria-hidden="true" style="background-image:url(assets/' + sprite(item) + '-sheet.png)"></span>';
@@ -191,8 +188,7 @@ const BladeView = (() => {
       const special = st.ascension === key && Game.endgame.transform[key];
       return row(special ? name+" · "+special.name : name,special ? special.detail : hints[key],btn("bladeStyle",chosen===key?"선택됨":"선택",key,"mini",chosen===key));
     }).join("") +
-      line("지도 공격", "초당 " + UnitDisplay.weaponOf(s,b.current(s)).rateText + "회") +
-      line("지정 보스 기본 간격", HuntStrikes.interval(timing(s,b.current(s),"boss").interval)) +
+      line("사냥 공격", "초당 " + UnitDisplay.weaponOf(s,b.current(s)).rateText + "회") +
       line("일반 타격 / 기세 일격", each(hit.strike)+" / "+each(hit.heavy)) +
       line("반격 / 파열", each(hit.counter)+" / "+each(hit.rupture)) + line("체력 / 상시 피해 감소",fmt(UnitDisplay.health(st.hp))+" / "+pct(st.defense)) +
       line("착용 방어력",fmt(st.armorRating)) +

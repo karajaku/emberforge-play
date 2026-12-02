@@ -29,6 +29,9 @@ const Game = (() => {
   const mapRules = typeof module !== "undefined" ? require("./hunting-map.js") : HuntingMap;
   const mapBalance = typeof module !== "undefined" ? require("./map-balance.js") : MapBalance;
   const mapEquations = typeof module !== "undefined" ? require("./map-equations.js") : MapEquations;
+  const modeBalance = typeof module !== "undefined" ? require("./mode-balance.js") : ModeBalance;
+  const modeEquations = typeof module !== "undefined" ? require("./mode-equations.js") : ModeEquations;
+  const heroUnits = typeof module !== "undefined" ? require("./hero-units.js") : HeroUnits;
   const equipmentBalance = typeof module !== "undefined" ? require("./equipment-balance.js") : EquipmentBalance;
   const monsterGold = typeof module !== "undefined" ? require("./monster-gold-equations.js") : MonsterGoldEquations;
   const mapRewards = typeof module !== "undefined" ? require("./map-rewards.js") : MapRewards;
@@ -1068,7 +1071,16 @@ const Game = (() => {
   }
   // A hunt on the rule clock (diceVersion 3) binds the AS1-1 kind numbers; every other blade hunt keeps
   // the numbers shipped before it, also when it is bound again midway (hand-over §3, R9).
-  const onRuleClock = h => h?.diceVersion === asc.diceVersion;
+  // UC1-1 (docs/unified-combat-design.md §2.6): a boss retry started on the common rules (diceVersion 4) runs on the
+  // same clock with the map's hero in the researched units and enemies from the mode set.
+  const unitHuntVersion = 4;
+  const onRuleClock = h => h?.diceVersion === asc.diceVersion || h?.diceVersion === unitHuntVersion;
+  const onUnitRules = h => h?.diceVersion === unitHuntVersion;
+  // A draft mode set may be played by the balance tools and the tests only, like a draft map revision.
+  let modeDraftAllowed = false;
+  const modeAdmissible = mode => modeDraftAllowed || !modeBalance.revision(mode, modeBalance.latest(mode))?.draft;
+  const unitHuntHero = (s, id) => heroUnits.bind(mapSnapshot(s), api.modeEquations.hunt(id).units);
+  const unitBind = hero => ({ interval: hero.intervalMs, hitScale: hero.bladeCombat.hitScale });
   // Kind values a running encounter keeps when its weapon is bound again (hand-over §2.9).
   const kindTraits = ["hitScale", "woundGain", "ruptureAt", "deepWounds", "passesBlocks", "blockedDamagePercent"];
   function bindBladeCombat(s, h, item=af.battleWeapon(s), armor=blades.currentArmor(s), style=blades.state(s).style, prepared) {
@@ -1083,7 +1095,7 @@ const Game = (() => {
   }
   function refreshHuntGear(s, id) {
     const h = s.hunt;
-    if (!h?.bladeCombat || h.affixRules===1 || h.bladeId?.startsWith("j:") || h.powerHeld || !id || (id !== h.bladeId && id !== h.armorId)) return;
+    if (!h?.bladeCombat || h.affixRules===1 || onUnitRules(h) || h.bladeId?.startsWith("j:") || h.powerHeld || !id || (id !== h.bladeId && id !== h.armorId)) return;
     const weapon = blades.state(s).items.find(item => item.id === h.bladeId);
     const armor = blades.armors(s).find(item => item.id === h.armorId) || blades.currentArmor(s);
     const priorMax = h.maxHp;
@@ -1096,6 +1108,15 @@ const Game = (() => {
   }
   function preparedHunt(s) {
     const h = s.hunt, timed = onRuleClock(h);
+    if (onUnitRules(h)) {
+      // The gear worn now, bound by the same function as the map, on the hunt's own mode set.
+      const hero = unitHuntHero(s, h.modeBalance), ready = { ...h, bladeCombat: hero.bladeCombat, attack: hero.attack,
+        fieldKit: outfit.build(s, undefined, undefined, true), maxHp: hero.hp, hp: h.turn === 1 ? hero.hp : Math.min(h.hp, hero.hp),
+        blade: { ...h.blade, weaponKind: hero.kind } };
+      if (hero.lowHpIntervalMs !== undefined) ready.lowHpIntervalMs = hero.lowHpIntervalMs; else delete ready.lowHpIntervalMs;
+      asc.rebind(ready, unitBind(hero));
+      return ready;
+    }
     const bladeCombat = blades.skills(s, af.battleWeapon(s), undefined, undefined, undefined, !timed, h.balanceVersion === 1);
     const maxHp = bladeCombat.hp;
     const ready = { ...h, bladeCombat, fieldKit: outfit.build(s, undefined, undefined, h.balanceVersion === 1), maxHp,
@@ -2049,6 +2070,14 @@ const Game = (() => {
           return fail("장비 획득 규칙을 확인하세요.");
         if (challenge!==undefined && (!monsterRules || !Number.isInteger(challenge) || challenge<0 || challenge>3 || rank!==60 || (s.bladeForge?.cleared||0)<60))
           return fail("우두머리 재도전 조건을 확인하세요.");
+        // UC1-1: the retry on the common rules is asked for explicitly, like a version 10 map.
+        const unitRules = arg?.unitRules;
+        if (unitRules !== undefined && (unitRules !== 1 || challenge === undefined || arg.combat !== asc.id))
+          return fail("사냥 규칙을 확인하세요.");
+        if (unitRules === 1 && !modeAdmissible("hunt")) return fail("새 사냥 규칙이 아직 공개되지 않았습니다.");
+        // UC1-1 §2.1.1: once the map is open, an ordinary hunt in the old forest is not started any more (a hunt
+        // already running still finishes). Only the boss retry enters the old forest scene.
+        if (monsterRules && challenge === undefined && s.mapHunt) return fail("지도 사냥에서 진행하세요.");
         if (!Number.isSafeInteger(rank) || rank < 1 || rank > (monsterRules ? s.huntBest+1 : Math.min(60, s.huntBest + 1)))
           return fail("먼저 이전 지역을 토벌하세요.");
         if (w.free + w.purchased < 1)
@@ -2171,6 +2200,7 @@ const Game = (() => {
           s.hunt.diceVersion=timedBattle ? asc.diceVersion : d20Battle ? 2 : 1;s.hunt.skillVersion=1;s.hunt.skillCooldowns={heavyStrike:0,counter:0};
           s.hunt.enemySkillState={cooldown:enemy.first,interval:enemy.interval,power:enemy.power};
         }
+        let unitHero = null;
         if (trailBattle) {
           if (bladeBattle) {
             if (monsterRules) {
@@ -2203,15 +2233,24 @@ const Game = (() => {
             Object.assign(s.hunt,{encounterVersion:1,encounters,escapedWaves:[],bonusEncounter:encounters.some(e=>e.kind==="goblin"),
               ...(challenge!==undefined?{challenge}:{})});
           }
+          if (unitRules === 1) {
+            const id = modeBalance.latest("hunt");
+            unitHero = unitHuntHero(s, id);
+            Object.assign(s.hunt, { modeBalance: id, bladeCombat: unitHero.bladeCombat, attack: unitHero.attack,
+              hp: unitHero.hp, maxHp: unitHero.hp,
+              ...(unitHero.lowHpIntervalMs !== undefined ? { lowHpIntervalMs: unitHero.lowHpIntervalMs } : {}) });
+          }
           if (journeyBattle && rank % 5 === 0)
             s.hunt.armorDamageMultiplier = bossDamageMultiplier(s.armor.level, rank);
           trail.enter(s.hunt, 0);
           if (timedBattle) {
             // The rule clock replaces the turn counters; the power guard is part of these rules.
-            asc.begin(s.hunt);
+            if (unitHero) asc.begin(s.hunt, unitBind(unitHero), api.modeEquations.hunt(s.hunt.modeBalance).enemyIntervalMs);
+            else asc.begin(s.hunt);
             delete s.hunt.waveTurn;
             delete s.hunt.skillCooldowns;
             Object.assign(s.hunt, { elapsed: 0, attacks: 0, powerVersion: asc.powerVersion, skillVersion: 3 });
+            if (unitHero) Object.assign(s.hunt, { diceVersion: unitHuntVersion, healCarry: 0, counterCharges: 0 });
             holdStrongerOpponent(s);
             if (monsterRules) s.hunt.skillVersion=4;
           } else if (d20Battle && arg.power === power.version) {
@@ -2296,7 +2335,10 @@ const Game = (() => {
         const mapPickups=[];
         payConfirmedHuntKills(s,h,random,mapPickups);
         bindBladeCombat(s, h, af.battleWeapon(s), blades.currentArmor(s), ready.bladeCombat.style, ready.bladeCombat);
-        if (onRuleClock(h)) asc.rebind(h);
+        if (onUnitRules(h)) {
+          asc.rebind(h, { interval: ready.interval, hitScale: ready.bladeCombat.hitScale });
+          if (ready.lowHpIntervalMs !== undefined) h.lowHpIntervalMs = ready.lowHpIntervalMs; else delete h.lowHpIntervalMs;
+        } else if (onRuleClock(h)) asc.rebind(h);
         Object.assign(h, { fieldKit: ready.fieldKit, hp: ready.hp, maxHp: ready.maxHp });
         delete h.powerHeld;
         return {...success("같은 상대에게 도전합니다."), mapPickups};
@@ -2868,6 +2910,12 @@ const Game = (() => {
     huntEnemy,
     huntPower,
     huntTimed: onRuleClock,
+    huntUnitRules: onUnitRules,
+    unitHuntVersion,
+    modeBalance,
+    heroUnits,
+    allowDraftModeBalance: flag => { modeDraftAllowed = !!flag; },
+    modeAdmissible,
     huntOutcome,
     explorationPreview,
     artisanEligible,
@@ -2911,6 +2959,9 @@ const Game = (() => {
   // Version 10 maps read the balance formulas through the finished game API (BL1-1).
   api.mapEquations = mapEquations.create(api, equipmentBalance, mapBalance);
   mapRules.useEquations(api.mapEquations);
+  // UC1: modes on the common rules read the map's reference gear and units through the same instance.
+  api.modeEquations = modeEquations.create(api.mapEquations, mapRules, modeBalance, monsters.grades);
+  trail.useModeStats(h => api.modeEquations.huntEnemy(h.modeBalance, h.enemyKind, h.enemyGrade));
   return api;
 })();
 if (typeof module !== "undefined") module.exports = Game;

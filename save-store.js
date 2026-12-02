@@ -98,13 +98,27 @@ const SaveStore = (() => {
     return object(strikes) && Object.keys(strikes).every(key => key === "player" || key === "enemy") &&
       validStrike(strikes.player, "player", h, latest) && validStrike(strikes.enemy, "enemy", h, latest);
   }
-  // A running hunt on the rule clock (diceVersion 3, hand-over §4.2).
+  // UC1-1: a boss retry on the common rules (diceVersion 4). The hero and the enemy are worked out again from the
+  // hunt's mode set and compared; the fractions of the new units are checked by range.
+  function validUnitHunt(h) {
+    const tab = game.modeEquations.hunt(h.modeBalance), kind = h.blade?.weaponKind;
+    if (!tab || h.challenge === undefined || h.enemyInterval !== tab.enemyIntervalMs ||
+        !Number.isFinite(h.healCarry) || h.healCarry < 0 || h.healCarry >= 1 ||
+        !Number.isInteger(h.counterCharges) || h.counterCharges < 0 || h.counterCharges > tab.units.counterGain.cap ||
+        (h.lowHpIntervalMs !== undefined && (!Number.isInteger(h.lowHpIntervalMs) || h.lowHpIntervalMs < 1 || h.lowHpIntervalMs > h.interval)) ||
+        !Number.isFinite(h.attack) || !Number.isFinite(h.enemyAttack) || h.enemyAttack <= 0) return false;
+    if (JSON.stringify(h.bladeCombat.units) !== JSON.stringify(game.heroUnits.mark(kind, tab.units))) return false;
+    const own = game.modeEquations.huntEnemy(h.modeBalance, h.enemyKind, h.enemyGrade);
+    return !!own && h.enemyMax === own.hp && h.enemyAttack === own.attack;
+  }
+  // A running hunt on the rule clock (diceVersion 3, hand-over §4.2; version 4 above).
   function validTimedHunt(h) {
-    const whole = n => Number.isSafeInteger(n) && n >= 0, goblin = h.enemyKind === "goblin";
+    const whole = n => Number.isSafeInteger(n) && n >= 0, goblin = h.enemyKind === "goblin", unit = h.diceVersion === 4;
     if (h.waveTurn !== undefined || h.skillCooldowns !== undefined || h.lastDice !== undefined) return false;
+    if (unit ? !validUnitHunt(h) : h.modeBalance !== undefined || h.healCarry !== undefined || h.counterCharges !== undefined || h.lowHpIntervalMs !== undefined) return false;
     if (!whole(h.clock) || h.clock > 80000 || !whole(h.events) || !Number.isSafeInteger(h.turn) || h.turn < 1 ||
         !whole(h.elapsed) || !whole(h.attacks) ||
-        !Number.isInteger(h.interval) || h.interval < 1000 || h.interval > 2600 || h.enemyInterval !== 2000 ||
+        !Number.isInteger(h.interval) || h.interval < (unit ? 1 : 1000) || h.interval > 2600 || (!unit && h.enemyInterval !== 2000) ||
         !Number.isSafeInteger(h.playerAt) || h.playerAt < h.clock ||
         (goblin ? h.enemyAt !== null : !Number.isSafeInteger(h.enemyAt) || h.enemyAt < h.clock)) return false;
     const ready = h.skillReady, floor = -(h.wave + 1) * 82600, ceiling = h.clock + 9000 + h.interval;
@@ -119,7 +133,7 @@ const SaveStore = (() => {
   }
   // Without the format-12 mark a save holds nothing an earlier build cannot read (hand-over §4.1).
   function needsAttackSpeedMark(data) {
-    const fight = h => !!h && (h.diceVersion === 3 || h.powerVersion === 2 || h.duration !== undefined || h.attacks !== undefined ||
+    const fight = h => !!h && (h.diceVersion >= 3 || h.powerVersion === 2 || h.duration !== undefined || h.attacks !== undefined ||
       h.lastStrikes !== undefined || (object(h.bladeCombat) && (h.bladeCombat.mods?.haste !== undefined ||
         ![undefined, 25, 40].includes(h.bladeCombat.blockedDamagePercent))));
     return fight(data?.hunt) || fight(data?.lastHunt) ||
@@ -127,6 +141,9 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    // UC1-1: a hunt on the common rules (diceVersion 4). Earlier builds read its monster hunt as corrupt and would offer to
+    // recover over it; the format mark makes them refuse it as future before they look at the hunt.
+    if (state?.hunt?.diceVersion === 4 || state?.lastHunt?.diceVersion === 4) return 36;
     if (state?.mapHunt?.version === game.mapRules.unitVersion) return 35;
     if (state?.mapHunt?.version === game.mapRules.threatVersion) return 34;
     if (state?.mapHunt?.version === game.mapRules.earlyDamageVersion) return 33;
@@ -474,7 +491,7 @@ const SaveStore = (() => {
     if (data?.attackSpeed?.version > 1) throw fault("future");
     if (data?.attackSpeed !== undefined && (!object(data.attackSpeed) || data.attackSpeed.version !== 1 ||
         Object.keys(data.attackSpeed).length !== 1)) throw fault("corrupt");
-    if (data?.attackSpeed === undefined && needsAttackSpeedMark(data)) throw fault(data?.hunt?.diceVersion > 3 ? "future" : "corrupt");
+    if (data?.attackSpeed === undefined && needsAttackSpeedMark(data)) throw fault(data?.hunt?.diceVersion > 4 ? "future" : "corrupt");
     const risk = data?.forgeRisk;
     if (risk?.version > 2) throw fault("future");
     if (risk !== undefined && (risk === null || typeof risk !== "object" || Array.isArray(risk) ||
@@ -491,8 +508,9 @@ const SaveStore = (() => {
       if (h?.itemLevelRules !== undefined && (h.itemLevelRules !== 1 || data.itemLevelVersion !== 1 ||
           (h.encounterVersion !== 1 && h.exploration?.monsters !== 1))) throw fault("corrupt");
       if (h?.encounterVersion > 1) throw fault("future");
+      if (h?.diceVersion > 4) throw fault("future");
       if (h?.encounterVersion !== undefined) {
-        if (!hasMonsters || !validEncounterSnapshot(h) || h.trailVersion !== 1 || h.diceVersion !== 3 ||
+        if (!hasMonsters || !validEncounterSnapshot(h) || h.trailVersion !== 1 || ![3,4].includes(h.diceVersion) ||
             h.affixRules !== 1 || !Number.isInteger(h.wave) || h.wave < 0 || h.wave >= h.encounters.length ||
             h.enemyKind !== h.encounters[h.wave].kind || h.enemyGrade !== h.encounters[h.wave].grade ||
             h.escapedWaves.some(wave => wave > h.wave) ||
@@ -527,22 +545,23 @@ const SaveStore = (() => {
           (h.journeyForce !== undefined && !(Number.isFinite(h.journeyForce) && h.journeyForce > 0)) ||
           (h.journeyTrait !== undefined && ![0,1,2,3].includes(h.journeyTrait)))) throw fault("corrupt");
       if (h?.trailVersion > 1) throw fault("future");
-      if (h?.diceVersion > 3) throw fault("future");
+      if (h?.diceVersion > 4) throw fault("future");
       if (h?.powerVersion > 2) throw fault("future");
-      const timed = h?.diceVersion === 3;
-      if (h?.powerVersion !== undefined && (h !== data.hunt || h.powerVersion !== (timed ? 2 : 1) || ![2,3].includes(h.diceVersion))) throw fault("corrupt");
+      const timed = h?.diceVersion === 3 || h?.diceVersion === 4;
+      if (h?.diceVersion === 4 && h.encounterVersion !== 1) throw fault("corrupt");
+      if (h?.powerVersion !== undefined && (h !== data.hunt || h.powerVersion !== (timed ? 2 : 1) || ![2,3,4].includes(h.diceVersion))) throw fault("corrupt");
       if (h?.powerHeld !== undefined && (h.powerHeld !== true || h.powerVersion === undefined || (timed ? h.events !== 0 : h.waveTurn !== 1) ||
           h.enemyKind === "goblin" || h.enemyHp !== h.enemyMax || game.trail.awaitingNext(h))) throw fault("corrupt");
-      if ([2,3].includes(h?.diceVersion) && (h.trailVersion !== 1 || !object(h.bladeCombat))) throw fault("corrupt");
+      if ([2,3,4].includes(h?.diceVersion) && (h.trailVersion !== 1 || !object(h.bladeCombat))) throw fault("corrupt");
       if (timed && h === data.hunt && h.powerVersion !== 2) throw fault("corrupt");
       const skillVersion = modernHunt(h) ? 4 : h?.powerVersion !== undefined ? 3 : h?.trailVersion === 1 ? 2 : 1;
       if (h?.skillVersion > skillVersion) throw fault("future");
       if (h?.trailVersion !== undefined) {
-        if (h.trailVersion !== 1 || ![1,2,3].includes(h.diceVersion) || !stage(h.rank) || (!modernHunt(h) && h.rank > 60) ||
+        if (h.trailVersion !== 1 || ![1,2,3,4].includes(h.diceVersion) || !stage(h.rank) || (!modernHunt(h) && h.rank > 60) ||
             typeof h.bonusEncounter !== "boolean" || !Number.isInteger(h.wave)) throw fault("corrupt");
         if (h.territoryRank!==undefined && (!h.bladeCombat || h.rank!==60 || ![45,50,55,60].includes(h.territoryRank))) throw fault("corrupt");
         if (h.bladeCombat && (!data.bladeForge || !Object.hasOwn(game.blades.styles,h.bladeCombat.style) ||
-            !validEquipmentStats(h.bladeCombat, timed) ||
+            !validEquipmentStats(h.bladeCombat, timed, h.diceVersion === 4 && object(h.bladeCombat.units)) ||
             (h.bladeCombat.armorAscension !== undefined && (data.bladeForge.soul?.version!==2 || !Object.hasOwn(game.endgame.armorTransform,h.bladeCombat.armorAscension))) ||
             (h.bladeCombat.ascension !== undefined && !Object.hasOwn(game.blades.styles,h.bladeCombat.ascension)) ||
             !object(h.bladeCombat.mods) || !["attack","hp","defense","heavy","counter","rupture","strike","opening","finish"].every(k=>Number.isFinite(h.bladeCombat[k]) && h.bladeCombat[k]>=0) ||
@@ -562,7 +581,7 @@ const SaveStore = (() => {
       const heavyMax = h?.trailVersion === 1 ? 4 : 3;
       if(h?.skillCooldowns!==undefined&&(!object(h.skillCooldowns)||Object.entries(h.skillCooldowns).some(([key,n])=>!['heavyStrike','counter'].includes(key)||!Number.isInteger(n)||n<0||n>(key==='counter'?2:heavyMax))))throw fault("corrupt");
       if(h?.enemySkillState!==undefined&&(!object(h.enemySkillState)||!Number.isInteger(h.enemySkillState.cooldown)||h.enemySkillState.cooldown<0||h.enemySkillState.cooldown>4||![2,3,4].includes(h.enemySkillState.interval)||![2,3,4].includes(h.enemySkillState.power)))throw fault("corrupt");
-      if (h?.diceVersion !== undefined && ![1,2,3].includes(h.diceVersion)) throw fault("corrupt");
+      if (h?.diceVersion !== undefined && ![1,2,3,4].includes(h.diceVersion)) throw fault("corrupt");
       if (timed) {
         // The result of a fight on the rule clock keeps its rule time and own attacks in place of `turns`.
         if (h.lastDice !== undefined || (h === data.lastHunt && (h.turns !== undefined || !validStrikes(h, 80000) ||

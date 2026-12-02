@@ -6,6 +6,7 @@ const HuntingMap = (() => {
   const node = typeof module !== "undefined";
   const balance = node ? require("./equipment-balance.js") : EquipmentBalance;
   const combat = node ? require("./attack-speed-combat.js") : AttackSpeedCombat;
+  const heroUnits = node ? require("./hero-units.js") : HeroUnits;
   const trail = node ? require("./hunt-trail.js") : HuntTrail;
   const grades = ["normal","magic","rare","unique","boss"];
   const rarities = ["normal","magic","rare","unique"];
@@ -237,20 +238,9 @@ const HuntingMap = (() => {
   // mitigation constant moves instead. Damage stays fractional until the final hit is rounded.
   // The exact mark a version 10 hero carries; save checks compare against it.
   const unitsOf = revision => balanceOf().units(revision ?? balanceOf().latest());
-  const unitMark = (kind,u) => ({health:u.health,damage:u.damage,time:u.time,rating:u.rating,
-    counter:u.counter,counterGain:{...u.counterGain},spread:u.spread[kind] ?? 0});
-  function unitHero(snapshot,revision) {
-    const hero=JSON.parse(JSON.stringify(snapshot)), st=hero.bladeCombat, u=unitsOf(revision);
-    const spread=u.spread[hero.kind] ?? 0, a=st.attack*u.damage, scale=k=>st[k]*u.damage;
-    const hp=Math.max(1,Math.round(st.hp*u.health));
-    hero.bladeCombat={...st,attack:a,strike:scale("strike"),heavy:scale("heavy"),counter:scale("counter"),rupture:scale("rupture"),
-      minDamage:a*(1-spread),maxDamage:a*(1+spread),spread,hp,
-      ...(st.affix?{affix:{...st.affix,...(st.affix.bleedPower!==undefined?{bleedPower:st.affix.bleedPower*u.damage}:{})}}:{}),
-      units:unitMark(hero.kind,u)};
-    Object.assign(hero,{hp,attack:a,minDamage:a*(1-spread),maxDamage:a*(1+spread),intervalMs:Math.round(hero.intervalMs*u.time)});
-    if(hero.lowHpIntervalMs!==undefined) hero.lowHpIntervalMs=Math.round(hero.lowHpIntervalMs*u.time);
-    return hero;
-  }
+  // UC1: the conversion lives in web/hero-units.js, shared with every mode on the common rules.
+  const unitMark = (kind,u) => heroUnits.mark(kind,u);
+  const unitHero = (snapshot,revision) => heroUnits.bind(snapshot,unitsOf(revision));
   const hasThreat = run => run.version >= threatVersion;
   const earlyDamageWeight = run => run.version < earlyDamageVersion ? 0 : Math.max(0,(9-run.tier)/8);
   function monster(run,sequence,bossIndex=-1,gradeOverride) {
