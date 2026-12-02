@@ -125,6 +125,7 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.mapHunt?.version === game.mapRules.unitVersion) return 35;
     if (state?.mapHunt?.version === game.mapRules.threatVersion) return 34;
     if (state?.mapHunt?.version === game.mapRules.earlyDamageVersion) return 33;
     if (state?.lootDelivery?.version === 2) return 32;
@@ -338,7 +339,9 @@ const SaveStore = (() => {
   function validateMapHunt(data) {
     const m = data.mapHunt;
     const count = n => Number.isSafeInteger(n) && n >= 0;
-    if (m?.version > game.mapRules.threatVersion || m?.run?.version > game.mapRules.threatVersion) throw fault("future");
+    if (m?.version > game.mapRules.unitVersion || m?.run?.version > game.mapRules.unitVersion) throw fault("future");
+    // A balance revision this build does not know comes from a newer build: ask for the update.
+    if (Number.isSafeInteger(m?.run?.balance) && m.run.balance > game.mapBalance.latest()) throw fault("future");
     if (!object(m) || !Number.isInteger(m.version) || m.version < 1 || !count(m.highest) || !count(m.tickets) ||
         (m.version >= 2 && !data.instantHuntLoot) ||
         (m.version >= 4 && !data.lootDelivery) ||

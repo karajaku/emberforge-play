@@ -1205,9 +1205,12 @@ const HuntingMapView = (() => {
     const original=Game.blades.state(s).items.find(item=>item.id===r.hero.bladeId) || Game.blades.current(s);
     if(heroArt?.run!==r.id || heroArt.id===r.hero.bladeId) heroArt={run:r.id,id:r.hero.bladeId,art:BladeView.sprite({...original,weaponKind:r.hero.kind})};
     const art=heroArt.art;
-    return '<div class="hm-pack"'+(formed?' data-formation="'+r.version+'"':'')+'>'+mobs+'</div>'+(target?'<div class="hm-target"><b>'+html(target.name)+'</b> · '+html(grades[target.grade])+' Lv.'+r.tier+'<small>'+(!targetId?'접근 중':target.front?(threatRun(r)&&target.skillIn===1?'<b class="hm-skill-next">':'')+html(DiceCombat.enemySkills[target.skill]?.name || '기술')+' '+target.skillIn+'번 뒤'+(threatRun(r)&&target.skillIn===1?'</b>':''):'')+threats.map(e=>'<br>'+html(e.name)+' · '+Math.max(0,Math.ceil((e.nextAttack-r.elapsed)/1000))+'초 뒤 공격').join('')+'</small></div>':'')+
+    return '<div class="hm-pack"'+(formed?' data-formation="'+r.version+'"':'')+'>'+mobs+'</div>'+(target?'<div class="hm-target"><b>'+html(target.name)+'</b> · '+html(grades[target.grade])+' Lv.'+r.tier+'<small>'+(!targetId?'접근 중':target.front?(threatRun(r)&&skillTurns(target)===1?'<b class="hm-skill-next">':'')+html(DiceCombat.enemySkills[target.skill]?.name || '기술')+' '+skillTurns(target)+'번 뒤'+(threatRun(r)&&skillTurns(target)===1?'</b>':''):'')+threats.map(e=>'<br>'+html(e.name)+' · '+Math.max(0,Math.ceil((e.nextAttack-r.elapsed)/1000))+'초 뒤 공격').join('')+'</small></div>':'')+
       '<div class="hm-foreground" aria-hidden="true"><img class="hm-weapon" style="--hm-breath-delay:-'+Math.round(performance.now())+'ms" data-art="'+html(art)+'" data-kind="'+html(r.hero.kind)+'" alt="" src="'+HuntFP.art(art)+'"></div><div class="hm-fx" aria-hidden="true"></div><div class="hm-outgoing'+(formed?' hm-cell-hits':'')+'" data-map-signals="enemy"></div>';
   }
+  // Attacks left until the skill, counting the skill itself: the rules hold skillIn = that + 1 (hunting-map.js
+  // passes skillIn-1 as the cooldown and an attack fires the skill when it reaches 0), so skillIn 2 means the next attack.
+  function skillTurns(e){return Math.max(1,e.skillIn-1);}
   // MC1 continuous maps (docs/map-continuous-hunt-design.md). The chain lives in this tab only:
   // a reload, a hidden tab or another screen leaves it off, and nothing enters by itself afterwards.
   // MapContinuous decides the next stage and the reason to stop; this screen owns the taps and the clock.

@@ -27,6 +27,9 @@ const Game = (() => {
   const grades = blades.baseGradeNames;
   const live = typeof module !== "undefined" ? require("./live-data.js") : LiveData;
   const mapRules = typeof module !== "undefined" ? require("./hunting-map.js") : HuntingMap;
+  const mapBalance = typeof module !== "undefined" ? require("./map-balance.js") : MapBalance;
+  const mapEquations = typeof module !== "undefined" ? require("./map-equations.js") : MapEquations;
+  const equipmentBalance = typeof module !== "undefined" ? require("./equipment-balance.js") : EquipmentBalance;
   const monsterGold = typeof module !== "undefined" ? require("./monster-gold-equations.js") : MonsterGoldEquations;
   const mapRewards = typeof module !== "undefined" ? require("./map-rewards.js") : MapRewards;
   const bagReceipts = typeof module !== "undefined" ? require("./hunt-bag.js") : HuntBag;
@@ -2841,8 +2844,8 @@ const Game = (() => {
   function temperPosition(elapsed) {
     return 1 - Math.abs((elapsed % 1800) / 900 - 1);
   }
-  return {
-    monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, mapFoodAvailable, huntGoldTally, huntBag:bagReceipts.read,
+  const api = {
+    monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, mapBalance, mapFoodAvailable, huntGoldTally, huntBag:bagReceipts.read,
     validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status,
     monsters,affixes,validEmberOffer:af.validPending,affixQuote:af.quote,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,
     startSwordRecord, freshJourney, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold,
@@ -2902,5 +2905,9 @@ const Game = (() => {
     bosses,
     imprints,
   };
+  // Version 10 maps read the balance formulas through the finished game API (BL1-1).
+  api.mapEquations = mapEquations.create(api, equipmentBalance, mapBalance);
+  mapRules.useEquations(api.mapEquations);
+  return api;
 })();
 if (typeof module !== "undefined") module.exports = Game;

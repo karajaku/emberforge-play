@@ -32,7 +32,11 @@ const MapExpedition = (() => {
       return fail("초반 전투 규칙을 확인하세요.");
     if (arg.threatRules !== undefined && (arg.threatRules !== 1 || arg.earlyDamageRules !== 1))
       return fail("피격 규칙을 확인하세요.");
-    const version = arg.threatRules === 1 ? deps.rules.threatVersion : arg.earlyDamageRules === 1 ? deps.rules.earlyDamageVersion : arg.fixedFormation === 1 ? deps.rules.fixedFormationVersion :
+    if (arg.unitRules !== undefined && (arg.unitRules !== 1 || arg.threatRules !== 1))
+      return fail("전투 단위 규칙을 확인하세요.");
+    if (arg.unitRules === 1 && !deps.rules.unitAdmissible())
+      return fail("아직 공개되지 않은 전투 규칙입니다. 입장 자원은 소모하지 않았습니다.");
+    const version = arg.unitRules === 1 ? deps.rules.unitVersion : arg.threatRules === 1 ? deps.rules.threatVersion : arg.earlyDamageRules === 1 ? deps.rules.earlyDamageVersion : arg.fixedFormation === 1 ? deps.rules.fixedFormationVersion :
       arg.finds === 2 ? deps.rules.discoveryRewardVersion :
       arg.finds === 1 ? deps.rules.discoveryVersion : deps.rules.currentVersion;
     const run = deps.rules.create(tier, deps.snapshot(s), Math.floor(random()*4294967296) >>> 0, id, version);

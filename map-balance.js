@@ -1,0 +1,63 @@
+"use strict";
+// BL1-1 (docs/balance-equations-design.md §1.6–§1.8, §2): the map balance parameters. The game and the local
+// balance page read this one file. A published revision is never edited: a balance change adds a revision,
+// and a map in progress finishes on the revision it entered with. Data only.
+const MapBalance = (() => {
+  const freeze = value => {
+    if (value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); }
+    return value;
+  };
+  // group: tune (shown), locked (folded, with the reason), stage1 (the first stage block, with its source).
+  const definitions = freeze([
+    {key:"ref.spendShare", group:"tune", unit:"비율", meaning:"기준 장비가 누적 지도 골드 중 강화에 쓴 몫", basis:"HT1 기준 장비 정의", range:[.3,.8]},
+    {key:"ref.rampTier", group:"tune", unit:"단계", meaning:"1단계 블록에서 일반 식으로 넘어가는 단계(첫 강화의 절벽을 몇 단계에 나눠 펴는가)", basis:"HT1 기준점 1·5", range:[3,8], integer:true},
+    {key:"hit.bossShare", group:"tune", unit:"비율", meaning:"보스 평타 / 기준 장비 체력(보스 등급 가중 ×1.32 전)", basis:"HT1", range:[.02,.03]},
+    {key:"hit.skillCompress", group:"tune", unit:"비율", meaning:"일반 몬스터 기술 배수의 압축(1이면 원래 배수)", basis:"HT1", range:[.3,.6]},
+    {key:"hit.slopePer10", group:"tune", unit:"비율/10단계", meaning:"한 방 몫이 10단계마다 커지는 비율(난이도 기울기)", basis:"신규", range:[0,.05]},
+    {key:"hp.killHits", group:"tune", unit:"타", meaning:"기준 장비가 일반 몬스터를 잡는 평균 평타 수", basis:"PB1 측정 환산", range:[3,6]},
+    {key:"hp.slopePer10", group:"tune", unit:"비율/10단계", meaning:"처치 타수가 10단계마다 커지는 비율(난이도 기울기)", basis:"신규", range:[0,.05]},
+    {key:"boss.fightSeconds", group:"tune", unit:"초", meaning:"기준 장비의 첫 보스 전투 시간(지도 효과를 걸기 전). 효과를 건 예측은 화면 4에 나란히 보인다", basis:"지금 보스 체력 환산", range:[25,50]},
+    {key:"boss.secondRatio", group:"tune", unit:"배", meaning:"둘째 보스의 전투 시간 비", basis:"540 / 445", range:[1,2]},
+    {key:"boss.thirdRatio", group:"tune", unit:"배", meaning:"셋째 보스의 전투 시간 비", basis:"670 / 445", range:[1,2]},
+    {key:"windup.killRatio", group:"tune", unit:"배", meaning:"일반 몬스터의 첫 공격 준비 / 기준 장비의 한 마리 처치 시간", basis:"§1.4 가설", range:[1,3]},
+    {key:"pack.capStart", group:"tune", unit:"마리", meaning:"1단계 무리 크기 상한", basis:"조사값(무리 3)", range:[4,8], integer:true},
+    {key:"pack.capGrowth", group:"tune", unit:"마리/단계", meaning:"단계마다 무리 크기 상한이 느는 수(최대 8)", basis:"지금 값(8)", range:[0,2]},
+    {key:"late.rate", group:"tune", unit:"비율", meaning:"60단계 뒤 몬스터 성장의 세기", basis:"지금 depth(t)/depth(60)", range:[.1,.5]},
+        {key:"effects.offsetCount", group:"tune", unit:"비율", meaning:"맞는 횟수를 늘리는 지도 효과(기습·격노·몬스터 체력·매직 이상 체력·보스 체력·내 공격 간격)를 식이 상쇄하는 정도. 0이면 표기대로, 1이면 전부 상쇄. 실효 배수 = 표기 배수^(1 − 값)", basis:"BL1-1 측정: 상쇄 0에서 판당 46번(버전 9는 29번). 0.7에서 34~38번(R4)", range:[0,1]},
+    {key:"effects.offsetSize", group:"tune", unit:"비율", meaning:"한 번의 피해를 키우는 지도 효과(몬스터 공격력·기술 피해·회복량 감소)를 식이 상쇄하는 정도. 0이면 표기대로, 1이면 전부 상쇄", basis:"BL1-1 측정: 표기대로 두면 한 방의 분포가 버전 9와 1~2% 안에서 같다(R4)", range:[0,1]},
+    {key:"skill.openShare", group:"tune", unit:"비율", meaning:"일반 몬스터 가운데 첫 공격이 기술인 비율(종류의 순서와 별개로 더해진다). 맞는 횟수는 그대로이고 그 가운데 기술 한 방의 비중이 오른다. 1단계 블록의 0에서 이음 단계까지 같은 가중으로 이어 간다", basis:"BL1-1 측정: 버전 10의 일반 기술 한 방은 판당 1.3~1.7회(버전 9는 2.3~3.0회)이고 그 차이가 19단계 이상의 사망 부족분이다(R4)", range:[0,.3]},
+    {key:"late.span", group:"tune", unit:"단계", meaning:"60단계 뒤 성장이 한 번 두 배가 되는 길이", basis:"지금 depth", range:[10,40]},
+    {key:"hit.normalShare", group:"locked", unit:"비율", meaning:"일반 평타 / 기준 장비 체력", basis:"사용자 결정(2026-12-02)", reason:"사용자가 12%로 정했다"},
+    {key:"windup.minSeconds", group:"locked", unit:"초", meaning:"첫 공격 준비의 하한", basis:"지금 가장 빠른 첫 공격", reason:"예고를 읽을 시간의 하한"},
+    {key:"ref.smoothSpan", group:"locked", unit:"단계", meaning:"기준 장비 계단을 펴는 이동평균의 폭", basis:"베이스가 바뀌는 간격 5", reason:"계단의 폭에서 나오는 값"},
+    {key:"effects.table", group:"locked", unit:"배", meaning:"지도 효과 아홉 가지의 표기 배수와 시작 단계(frailty −6%는 기준 체력의 0.94로 식 안에 있어 뺀다)", basis:"지금 코드의 값", reason:"효과의 내용은 콘텐츠다. 세기는 effects.offset으로 조절한다"},
+    {key:"weapon.spread", group:"locked", unit:"비율", meaning:"도끼·철퇴·단검의 피해 폭(검은 1단계 블록에서 계산)", basis:"무기 규칙", reason:"무기 종류의 성격"},
+    {key:"counter.cap", group:"locked", unit:"회", meaning:"반격 충전의 상한", basis:"PB1", reason:"반격 규칙"},
+    {key:"s1.life", group:"stage1", unit:"체력", meaning:"시작 장비의 내 체력", source:"조사(사용자, 2026-12-02)"},
+    {key:"s1.hitMin", group:"stage1", unit:"피해", meaning:"시작 무기 평타의 최솟값", source:"조사"},
+    {key:"s1.hitMax", group:"stage1", unit:"피해", meaning:"시작 무기 평타의 최댓값", source:"조사"},
+    {key:"s1.attacksPerSecond", group:"stage1", unit:"회/초", meaning:"시작 무기의 초당 공격", source:"조사"},
+    {key:"s1.killHits", group:"stage1", unit:"타", meaning:"1단계 일반 몬스터를 잡는 평균 평타 수", source:"조사(두 번에 처치)"},
+    {key:"s1.enemyHit", group:"stage1", unit:"피해", meaning:"1단계 일반 몬스터의 평타", source:"조사"},
+    {key:"s1.openShare", group:"stage1", unit:"비율", meaning:"1단계 일반 몬스터 가운데 첫 공격이 기술인 비율(더해지는 몫)", source:"조사(1단계 일반 적은 한 방 8·느린 공격 그대로, PD R4 수정)"},
+    {key:"s1.bossShare", group:"stage1", unit:"비율", meaning:"1단계 보스 평타 / 시작 장비 체력", source:"측정(PB1: 0.035 위기 24%, 0.04 34%, 0.05 74%)"},
+  ]);
+  // Rules the formulas lean on but nobody tunes: grade weights and the HT1 flask stay with their files.
+  const revisions = freeze([
+    // draft: the game refuses to admit a map on it (only the balance tool and tests may); a release drops the mark.
+    {id:1, draft:true, date:"2026-12-02", note:"BL1-1 미공개 초안(R4 식, 채택값 아님 — 첫 공개 전까지 식과 함께 바뀔 수 있다)", economy:"sword-raising-2026-11-30-guards", params:{
+      "ref.spendShare":.5, "ref.rampTier":5, "hit.bossShare":.025, "hit.skillCompress":.5, "hit.slopePer10":0,
+      "hp.killHits":4.2, "hp.slopePer10":0, "boss.fightSeconds":34, "boss.secondRatio":1.21, "boss.thirdRatio":1.5,
+      "windup.killRatio":1.5, "pack.capStart":4, "pack.capGrowth":1, "late.rate":.185, "late.span":20, "effects.offsetCount":.7, "effects.offsetSize":0, "skill.openShare":.15,
+      "hit.normalShare":.12, "windup.minSeconds":1.6, "ref.smoothSpan":5,
+      "effects.table":{vitality:{m:1.08,from:10}, fatigue:{m:1.05,from:11}, might:{m:1.12,from:12}, fury:{m:.92,from:14}, elite:{m:1.12,from:15},
+        wither:{m:.82,from:16}, champion:{m:1.12,from:17}, ambush:{m:.75,from:18}, ritual:{m:1.2,from:19}},
+      "weapon.spread":{axe:.30, mace:.16, dagger:.10}, "counter.cap":3,
+      "s1.life":58, "s1.hitMin":6, "s1.hitMax":10, "s1.attacksPerSecond":1.45, "s1.killHits":1.75, "s1.enemyHit":8, "s1.openShare":0, "s1.bossShare":.04,
+    }},
+  ]);
+  const latest = () => revisions[revisions.length - 1].id;
+  const revision = id => revisions.find(r => r.id === id) || null;
+  return {definitions, revisions, latest, revision};
+})();
+if (typeof module !== "undefined") module.exports = MapBalance;

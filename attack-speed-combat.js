@@ -170,16 +170,26 @@ const AttackSpeedCombat = (() => {
     // "remainder" (revision 1, also `true`): time lost to the beat comes off the next cooldown. false: none.
     const beat = rules.beatCorrection === true ? "remainder" : rules.beatCorrection;
     const prev = h.lastAttackAt == null ? at - h.interval : h.lastAttackAt;
-    const rearm = (key, wait) => (beat === "nearer"
+    // PB1 maps fight in the researched time unit: cooldowns follow the faster own attack.
+    const unit = st.units, pace = unit?.time ?? 1;
+    const rearm = (key, base, wait = Math.round(base * pace)) => (beat === "nearer"
       ? (ready[key] - prev >= h.interval / 2 ? ready[key] : at) + wait
       : at + wait - (beat === "remainder" ? remainder(at - ready[key], h.interval) : 0));
     // A kind's own "deep wounds" chance joins the suffix chance in one roll (revision 2, §6.2).
     const woundChance = (mods.wounds || 0) + (st.deepWounds || 0);
     const extraWound = () => woundChance > 0 && rng() * 100 < woundChance;
+    let counterCharges = h.counterCharges;
     if (skill === "counter") {
       raw = st.counter;
-      ready.counter = rearm("counter", cooldown.counter);
-      counter = false;
+      // Charges: a block banks two or three ripostes, spent one per attack with no cooldown.
+      if (unit?.counter === "charges") {
+        counterCharges = Math.max(0, (counterCharges || 0) - 1);
+        ready.counter = at;
+        counter = counterCharges > 0;
+      } else {
+        ready.counter = rearm("counter", cooldown.counter);
+        counter = false;
+      }
     } else if (skill === "rupture") {
       raw = st.attack * (1+Math.min(120,st.affix?.live?.PN12||0)/100) + st.rupture * layers(wounds);
       if (ascended && !ruptured) raw *= .75;
@@ -194,7 +204,7 @@ const AttackSpeedCombat = (() => {
     if (skill === "heavyStrike") momentum = st.affix?.unique.includes("neck")?1:0;
     // Bleeding is settled for the time since the previous own attack; wounds are those before this attack.
     const elapsed = h.lastAttackAt == null ? h.interval : at - h.lastAttackAt;
-    const bleed = st.style === "wound" ? Math.round(layers(h.wounds || 0) * (st.affix?.bleedPower ?? st.rupture) * 0.14 * (elapsed / baseInterval)) : 0;
+    const bleed = st.style === "wound" ? Math.round(layers(h.wounds || 0) * (st.affix?.bleedPower ?? st.rupture) * 0.14 * (elapsed / (baseInterval * pace))) : 0;
     const pierces = skill === "rupture" || (ascended && skill === "heavyStrike");
     const check = attackCheck(roll, dice.face(rng), 2, pierces ? 2 : 0);
     const landed = hits(check);
@@ -213,7 +223,11 @@ const AttackSpeedCombat = (() => {
     }
     let critical = check.outcome === "critical";
     if (raw > 0 && st.minDamage !== undefined) {
-      if (st.maxDamage > st.minDamage) {
+      if (unit) {
+        // Every whole number of the range is equally likely: widen by half a point and round at the hit.
+        const a = st.attack, s = st.spread || 0;
+        raw *= (a * (1 - s) - 0.5 + (2 * a * s + 1) * rng()) / a;
+      } else if (st.maxDamage > st.minDamage) {
         const rolled = st.minDamage + Math.min(st.maxDamage - st.minDamage, Math.floor(rng() * (st.maxDamage - st.minDamage + 1)));
         raw *= rolled / st.attack;
       }
@@ -231,6 +245,8 @@ const AttackSpeedCombat = (() => {
     const mode = rules.skillHitScale;
     const scale = !skill || mode === true || hitScale === 1 ? hitScale :
       mode === "strike" && skillBase > 0 ? (skillBase - st.strike + st.strike * hitScale) / skillBase : 1;
+    if (unit && typeof elemental === "object")
+      elemental = {...elemental, flatPhysical: elemental.flatPhysical * unit.damage, flatElement: elemental.flatElement * unit.damage};
     let directProfile=elemental;
     const area = h.mapWeaponArea;
     if (area && !skill && landed && area.singlePercent !== 100) {
@@ -246,7 +262,14 @@ const AttackSpeedCombat = (() => {
     const sharesHit = area?.limit > 1 && !skill && hit.uncappedDamage > 0;
     const damage = Math.min(h.enemyHp, hit.damage + bleed);
     const defeated = damage >= h.enemyHp;
-    let recovery = af.hitRecovery(h,hit,landed);
+    let recovery = af.hitRecovery(h,hit,landed), healCarry = h.healCarry;
+    if (unit) {
+      // A fixed heal on hit shrinks below one point in the new units; the fraction carries to the next hit.
+      const flat = st.affix?.live && landed && hit.damage > 0 ? st.affix.live.SN10 || 0 : 0;
+      const owed = recovery - flat + flat * unit.health * unit.time + (healCarry || 0);
+      recovery = Math.floor(owed);
+      healCarry = owed - recovery;
+    }
     if (defeated) {
       let percent = mods.recovery || 0;
       if (st.armorAscension === "vitality") percent += h.hp <= h.maxHp / 2 ? 10 : 4;
@@ -259,8 +282,9 @@ const AttackSpeedCombat = (() => {
     return {
       ...(sharesHit ? {secondaryDamage:hit.uncappedDamage} : {}),
       event: { actor: "player", at, move: skill || "strike", check, damage, bleed, partial, critical, taken: 0, healed,
-        guarded: false, defeated: defeated ? "enemy" : null },
+        guarded: false, defeated: defeated ? "enemy" : null, ...(unit ? { rolled: hit.uncappedDamage + bleed } : {}) },
       patch: { enemyHp: h.enemyHp - damage, hp: h.hp + healed, wounds, ruptured, momentum, counter,
+        ...(unit ? { healCarry, counterCharges } : {}),
         ...(st.affix?.unique.includes("helm") || st.affix?.live?.PN103 ? {usedAffixSkill:!!(h.usedAffixSkill || skill)}:{}),
         firstHit: h.firstHit !== false && !landed && !partial, fortified, skillReady: ready,
         lastMove: skill || "strike", lastAttackAt: at, playerAt: at + nextInterval,
@@ -279,16 +303,21 @@ const AttackSpeedCombat = (() => {
     const roll = face20(rng);
     const check = attackCheck(roll, dice.face(rng), dice.replyDefenseBase(st.style, skill));
     const guarded = check.outcome === "blocked", landed = hits(check);
-    let momentum = h.momentum ?? 1, counter = !!h.counter;
+    let momentum = h.momentum ?? 1, counter = !!h.counter, counterCharges = h.counterCharges;
     const ready = { ...h.skillReady };
+    const unit = st.units, pace = unit?.time ?? 1;
     if (guarded) {
       counter = true;
+      if (unit?.counter === "charges") {
+        const gain = unit.counterGain;
+        counterCharges = Math.min(gain.cap, (counterCharges || 0) + gain.base + (rng() < gain.extraChance ? 1 : 0));
+      }
       momentum = Math.min(2, momentum + 1);
     }
     if (landed && skill === "dust") momentum = Math.max(0, momentum - 1);
     // Root prison: two seconds later, but between three and seven seconds from this hit (§6.2).
     if (landed && skill === "bind")
-      ready.heavyStrike = at + Math.min(rootBind.max, Math.max(rootBind.min, ready.heavyStrike - at + rootBind.delay));
+      ready.heavyStrike = at + Math.round(Math.min(rootBind.max * pace, Math.max(rootBind.min * pace, ready.heavyStrike - at + rootBind.delay * pace)));
     const amplified = (skill === "fang" && h.hp <= h.maxHp / 2) || (skill === "breath" && h.lastMove === "heavyStrike");
     const guard = landed ? 1 : guarded && skill === "crush" ? 0.5 * (1 - (st.guardBonus || 0) / 100) : 0;
     const incoming = h.enemyAttack * (skill ? state.power : 1) * (amplified ? 1.5 : 1) * (check.outcome === "critical" ? 1.5 : 1);
@@ -300,11 +329,11 @@ const AttackSpeedCombat = (() => {
     const armorEffect = st.armorAscension;
     const wardFactor = armorEffect === "skillWard" ? (skill ? 0.7 : 1.08) : 1;
     const rating = st.armorRating || 0;
-    const reduction = rating > 0 ? Math.min(.5, rating / (rating + 8 * incoming)) : 0;
+    const reduction = rating > 0 ? Math.min(.5, rating / (rating + (unit?.rating ?? 8) * incoming)) : 0;
     let hit = incoming * (1 - reduction) * guard * (1 - st.defense / 100) * shield * (1 - skillWard / 100) * (1 - lastWard / 100) * wardFactor;
     hit=af.incoming(h,skill,incoming,guard,wardFactor,fortified?(1-(st.affix?.baseFortify||0)/100)*(ironCounter?.65:1):1,hit);
     const absorbed = armorEffect === "plating" ? Math.max(0, hit - h.maxHp * 0.15) * 0.5 : 0;
-    const taken = Math.min(h.hp, Math.max(0, Math.round(hit - absorbed)));
+    const rolled = Math.max(0, Math.round(hit - absorbed)), taken = Math.min(h.hp, rolled);
     let percent = guarded ? mods.guard || 0 : 0;
     if (armorEffect === "bracing" && guarded) percent += 6;
     if (guarded && skill) percent=af.cap(percent,st.affix?.guardHeal||0,8);
@@ -312,8 +341,9 @@ const AttackSpeedCombat = (() => {
     const hp = Math.max(0, h.hp - taken + healed);
     return {
       event: { actor: "enemy", at, move: skill || "attack", check, damage: 0, bleed: 0, partial: false,
-        critical: check.outcome === "critical", taken, healed, guarded, amplified, defeated: hp ? null : "player" },
+        critical: check.outcome === "critical", taken, healed, guarded, amplified, defeated: hp ? null : "player", ...(unit ? { rolled } : {}) },
       patch: { hp, momentum, counter, fortified: fortified && !taken, skillReady: ready, enemySkillState: state,
+        ...(unit ? { counterCharges } : {}),
         enemyAt: at + h.enemyInterval, ...(hp ? {} : { ended: "player" }) },
     };
   }
@@ -403,7 +433,7 @@ const AttackSpeedCombat = (() => {
   }
 
   return { id, diceVersion, baseInterval, kinds, enemyInterval, hasteCap, minInterval, encounterLimit, goblinEscape,
-    cooldown, rootBind, defaults, timing, mapTiming, bound, begin, rebind, hasNext, advance, upcoming, fireAt, step, playerAttack, enemyAttack, nextSkill,
+    cooldown, attackCheck, rootBind, defaults, timing, mapTiming, bound, begin, rebind, hasNext, advance, upcoming, fireAt, step, playerAttack, enemyAttack, nextSkill,
     powerVersion, samples, estimate };
 })();
 if (typeof module !== "undefined") module.exports = AttackSpeedCombat;
