@@ -31,6 +31,7 @@ const RecentLoot = (() => {
     return null;
   }
   const gearKey = item => [item.type, item.name, item.itemLevel ?? "", item.rarity].join("|");
+  const validId = id => typeof id === "string" && /^[abg][1-9]\d*$/.test(id);
 
   function filter(value) {
     if (!Array.isArray(value)) return new Set(defaults);
@@ -64,12 +65,13 @@ const RecentLoot = (() => {
   }
   // Clear rewards = the closed bag minus what was already recorded from this run.
   function clearRewards(bag, seen) {
-    const stacks = new Map(), gear = new Map();
+    const stacks = new Map(), gear = new Map(), ids = new Set();
     for (const raw of seen) {
       const item = normalize(raw);
       if (!item) continue;
       const key = stackKey(item);
       if (key) stacks.set(key, (stacks.get(key) || 0) + item.count);
+      else if (validId(item.itemId)) ids.add(item.itemId);
       else gear.set(gearKey(item), (gear.get(gearKey(item)) || 0) + 1);
     }
     const rest = [];
@@ -81,11 +83,12 @@ const RecentLoot = (() => {
         const left = item.count - (stacks.get(key) || 0);
         stacks.set(key, Math.max(0, (stacks.get(key) || 0) - item.count));
         if (left > 0) rest.push({...item, count: left});
-      } else if ((gear.get(gearKey(item)) || 0) > 0) gear.set(gearKey(item), gear.get(gearKey(item)) - 1);
+      } else if (validId(item.itemId) && ids.has(item.itemId)) ids.delete(item.itemId);
+      else if ((gear.get(gearKey(item)) || 0) > 0) gear.set(gearKey(item), gear.get(gearKey(item)) - 1);
       else rest.push(item);
     }
     // Something seen is missing from the bag: skip the clear rather than add a wrong row (RL1 §3.2).
-    if ([...stacks.values(), ...gear.values()].some(n => n > 0)) return [];
+    if (ids.size || [...stacks.values(), ...gear.values()].some(n => n > 0)) return [];
     return rest;
   }
   // Compare this render's map state with the last one seen. Idempotent for an unchanged state.
@@ -145,6 +148,20 @@ const RecentLoot = (() => {
     const parts = categories.filter(c => counts[c]).map(c => names[c] + " " + counts[c]);
     return parts.length ? "최근 획득 · " + parts.join(" · ") : "최근 획득 없음";
   }
-  return {categories, defaults, capacity, names, filter, category, interest, create, observe, visible, summary, clearRewards};
+  // RL2: the owned item a rail cell refers to, or null when it was salvaged, sold or never numbered.
+  const slotTypes = {weapon: "blade", armor: "chest", outfit: "outfit"};
+  function owned(entries, item) {
+    if (!item || !validId(item.itemId) || !slotTypes[item.type]) return null;
+    return entries.find(entry => entry.id === item.itemId && entry.type === slotTypes[item.type]) || null;
+  }
+  // RL2 §R2-5: hunting continues only behind the detail opened from a rail cell.
+  // The exemption ends for good once the modal closes or changes, even if it later returns.
+  function detailGuard() { return {key: null}; }
+  function railOpened(guard, key) { guard.key = key || null; return guard; }
+  function exempt(guard, modal) {
+    if (guard.key && modal !== guard.key) guard.key = null;
+    return !!guard.key && modal === guard.key;
+  }
+  return {owned, detailGuard, railOpened, exempt, categories, defaults, capacity, names, filter, category, interest, create, observe, visible, summary, clearRewards};
 })();
 if (typeof module !== "undefined") module.exports = RecentLoot;

@@ -25,8 +25,9 @@ const HuntingMapView = (() => {
   // RL1 recent loot rail (docs/recent-loot-rail.md §5). The record is RecentLoot's; this screen only
   // decides when a recorded row may be seen (when its flight reaches the bag) and where its cell stands.
   const recentLog=RecentLoot.create(),railLedger=new Map(),railClaims=new Set();
-  let rail=null,railCells={cells:[],run:[]},railLayoutKey='',railTimer=0,railEdge=0;
-  const railCell=30,railLeft=4,railRight=32,railGap=8;
+  let rail=null,railCells={cells:[],floor:0,limit:0},railLayoutKey='',railTimer=0,railEdge=0,railFocus=null;
+  const railCell=44,railLeft=4,railRight=48;
+  const railGuard=RecentLoot.detailGuard();
   const railFilter=()=>RecentLoot.filter(prefs.recentLootFilter);
   const dropFor=240,flyAt=520,pickupAt=880,lifetime=2100;
   const pickupSlot=()=>'<div class="hunt-pickup-slot" data-hunt-pickups role="status" aria-live="polite" aria-atomic="true"></div>';
@@ -96,6 +97,7 @@ const HuntingMapView = (() => {
     if(list)fieldBagScroll={top:list.scrollTop,left:list.scrollLeft};
     const focus=document.activeElement;
     fieldBagFocus=focus&&(dock?.contains(focus)||reader?.contains(focus))?focus:null;
+    railFocus=focus&&rail?.contains(focus)?focus:null;
     discoveryTitleFocused=focus?.id==='hm-discovery-title';
   }
   function closeFieldBag(focus=false){
@@ -286,63 +288,39 @@ const HuntingMapView = (() => {
     if(!row)return entry.count;
     return row.adds.reduce((sum,add)=>sum+(add.at<=now?add.count:0),0);
   }
-  // Fixed things the rail never covers (RL1 §5): the enemies' standing places, their name and
-  // forecast, the tools, my health, the bag, the bottom buttons and the result words.
-  function railObstacles(root,b){
-    const boxes=[...root.querySelectorAll('.hm-tools button,.hm-target,.hm-player,.field-bag-button,[data-field-bag-gold],.hm-footer button,.hm-footer>small,.hm-stage>*,.hm-discovery-heading,.hm-discovery-slot')]
-      .filter(el=>el.getClientRects().length).map(el=>el.getBoundingClientRect())
-      .map(r=>({left:r.left-b.left,top:r.top-b.top,right:r.right-b.left,bottom:r.bottom-b.top}));
-    const scene=root.querySelector('.hm-scene');
-    if(scene){
-      const s=scene.getBoundingClientRect(),W=scene.clientWidth,H=scene.clientHeight;
-      for(const unit of scene.querySelectorAll('.hm-pack>.hm-mob')){
-        let box;
-        if(unit.hasAttribute('data-cell')){
-          // The standing place of its formation cell, not a step of the approach or a lunge.
-          const [x,y,w,h]=cellPose(Number(unit.dataset.cell),unit.dataset.boss==='true'),[ratio]=bodies[unit.dataset.kind]||bodies.tree;
-          const height=Math.min(W*w/100/ratio,H*h/100),width=height*ratio;
-          box={left:W*x/100-width/2,top:H*(1-y/100-h/200)-height/2,width,height};
-        }else{
-          const r=unit.querySelector('.hm-body')?.getBoundingClientRect();
-          if(!r)continue;
-          box={left:r.left-s.left,top:r.top-s.top,width:r.width,height:r.height};
-        }
-        // Above the measured head of the picture there is only air (the same table as the bars).
-        const head=(bodies[unit.dataset.kind]||bodies.tree)[1]*box.height;
-        box.top+=head;box.height-=head;
-        boxes.push({left:box.left+s.left-b.left,top:box.top+s.top-b.top,right:box.left+box.width+s.left-b.left,bottom:box.top+box.height+s.top-b.top});
-      }
-    }
-    return boxes;
-  }
+  // RL2 §R2-3: one fixed column of buttons over the forest. Its place depends on the screen size only:
+  // it is measured from the action row, whose top is the same in every hunt state, so a pack, a boss, a
+  // find or a result never moves it. The bottom clears my health where it stands highest (a lost map's
+  // result, above the entry line): 8px there, 27px (24px on a short screen) above it in a fight.
+  function railFloorGap(){return matchMedia('(max-height:640px)').matches?railFloorShort:railFloorTall;}
+  const railFloorTall=73,railFloorShort=62;
   function railLayout(root){
-    const b=root.getBoundingClientRect(),rel=el=>{const r=el.getBoundingClientRect();return {top:r.top-b.top,bottom:r.bottom-b.top};};
-    const tools=root.querySelector('.hm-tools'),scene=root.querySelector('.hm-scene'),player=root.querySelector('.hm-player');
-    const floor=player?rel(player).top:Math.min(...[root.querySelector('.hm-status-line'),root.querySelector('.hm-footer')].filter(Boolean).map(el=>rel(el).top));
-    const top=(tools?rel(tools).bottom:scene?rel(scene).top:0)+railGap,bottom=floor-railGap;
-    const obstacles=railObstacles(root,b),cells=[];
-    for(let y=bottom-railCell;y>=top-.5;y-=railCell){
-      const cell={left:railLeft,right:railRight,top:y,bottom:y+railCell};
-      // One pixel of contact is enough to leave the cell empty and move on upward.
-      const blocked=obstacles.some(o=>Math.min(o.right,cell.right)>Math.max(o.left,cell.left)&&Math.min(o.bottom,cell.bottom)>Math.max(o.top,cell.top));
-      cells.push({top:y,blocked});
-    }
-    // The rail is one unbroken column: the lowest free run that holds the limit, else the longest.
-    const runs=[];
-    for(const cell of cells){
-      if(cell.blocked)runs.push([]);
-      else (runs.at(-1)||runs[runs.push([])-1]).push(cell);
-    }
-    const limit=railLimit(root),usable=runs.filter(run=>run.length);
-    const chosen=usable.find(run=>run.length>=limit)||usable.reduce((best,run)=>run.length>best.length?run:best,[]);
-    return {cells,run:chosen};
+    const b=root.getBoundingClientRect(),actions=root.querySelector('.hm-actions')?.getBoundingClientRect();
+    const floor=Math.round((actions?actions.top-b.top:root.clientHeight-118)-railFloorGap());
+    const limit=railLimit(root);
+    return {cells:Array.from({length:limit},(_,i)=>({top:floor-(i+1)*railCell})),floor,limit};
   }
   function railLimit(root){return root.clientWidth<340?railLimitNarrow:railLimitWide;}
-  const railLimitWide=12,railLimitNarrow=6;
-  function railKeyOf(root){
-    const units=[...root.querySelectorAll('.hm-pack>.hm-mob')].map(el=>el.dataset.unit+':'+(el.dataset.cell??'')).join(',');
-    const phase=root.querySelector('.hm-discovery')?'find':root.querySelector('.hm-pack')?'pack':root.querySelector('.hm-stage')?'stage:'+(root.querySelector('.hm-stage h3')?.textContent||''):'none';
-    return [root.clientWidth,root.clientHeight,innerWidth,innerHeight,units,phase,!!root.querySelector('.hm-player')].join('|');
+  const railLimitWide=8,railLimitNarrow=5;
+  function railKeyOf(root){return [root.clientWidth,root.clientHeight,innerWidth,innerHeight].join('|');}
+  // What a press on this row does (RL2 §R2-4): the detail of the owned item, or a short note.
+  function railTarget(item){
+    if(!['weapon','armor','outfit'].includes(item.type))return {kind:'info'};
+    if(!item.itemId)return {kind:'unrecorded'};
+    const entry=RecentLoot.owned(Game.forgeItems.list(state),item);
+    return entry?{kind:'detail',key:ForgeItemView.detailKey(entry)}:{kind:'gone'};
+  }
+  const railSuffix={detail:' · 장비 상세',info:' · 정보',gone:' · 보관함에 없음',unrecorded:' · 상세 기록 없음'};
+  let railNoteTimer=0;
+  function railNote(cell,text){
+    const note=rail?.querySelector('[data-rl-note]'),root=document.querySelector('.hunt-map');
+    if(!note||!root)return;
+    clearTimeout(railNoteTimer);
+    note.textContent=text;note.hidden=false;
+    note.style.top=(parseFloat(cell.style.top)+railCell/2)+'px';
+    const slot=root.querySelector('[data-hunt-pickups]');
+    if(slot)slot.textContent=text;
+    railNoteTimer=setTimeout(()=>{note.hidden=true;},2500);
   }
   function updateRail(){
     clearTimeout(railTimer);
@@ -350,17 +328,17 @@ const HuntingMapView = (() => {
     if(!host){railEdge=0;return;}
     if(!rail){
       rail=document.createElement('div');rail.className='recent-loot-rail';rail.dataset.recentLoot='';rail.setAttribute('role','group');
-      rail.innerHTML='<ul class="hunt-pickup-slot" data-rl-names></ul>';
+      rail.innerHTML='<p class="recent-loot-note" data-rl-note hidden aria-hidden="true"></p>';
     }
     if(rail.parentElement!==host)host.replaceChildren(rail);
-    // Recount the free cells only when the screen size, the pack or the find changes (RL1 §5).
+    // Measured again only when the screen size changes (RL2 §R2-3).
     const key=railKeyOf(root);
-    if(key!==railLayoutKey){railLayoutKey=key;railCells=railLayout(root);rail.dataset.rlLayout=JSON.stringify({cells:railCells.cells.map(c=>[Math.round(c.top),c.blocked?1:0]),run:railCells.run.length,limit:railLimit(root)});}
+    if(key!==railLayoutKey){railLayoutKey=key;railCells=railLayout(root);rail.dataset.rlLayout=JSON.stringify({floor:Math.round(railCells.floor),limit:railCells.limit});}
     const on=railFilter(),now=performance.now(),motion=motionEnabled();
     const finding=[...root.querySelectorAll('.hm-discovery-slot')].some(slot=>slot.getBoundingClientRect().left-root.getBoundingClientRect().left<railRight);
     // The win's loot shower owns the forest for its 2.1 s; the rail returns with what it brought.
     const finale=drops.some(d=>d.finale&&now>=d.at&&now<d.at+lifetime);
-    const free=railCells.run,limit=Math.min(railLimit(root),free.length);
+    const free=railCells.cells,limit=free.length;
     const shown={entries:recentLog.entries.map(entry=>({...entry,count:railShown(entry,now)})).filter(entry=>entry.count>0)};
     const rows=on.size?RecentLoot.visible(shown,on,limit):[];
     const hidden=!on.size||finding||finale||!rows.length;
@@ -369,8 +347,6 @@ const HuntingMapView = (() => {
     railEdge=hidden?0:railRight+2;
     const summary=RecentLoot.summary(rows);
     if(rail.getAttribute('aria-label')!==summary)rail.setAttribute('aria-label',summary);
-    const names=rail.querySelector('[data-rl-names]'),namesHTML=rows.map(row=>'<li>'+html(pickupLabel({...row.item,count:row.count}))+'</li>').join('');
-    if(names.dataset.content!==namesHTML){names.innerHTML=namesHTML;names.dataset.content=namesHTML;}
     // Existing cells keep their nodes (R1): only a new row is created, and the oldest leaves at the top.
     const reader=fieldBagOpen?root.querySelector('[data-field-bag-reader-host]'):null,rootTop=root.getBoundingClientRect().top;
     const readerBox=reader?{top:reader.getBoundingClientRect().top-rootTop,bottom:reader.getBoundingClientRect().bottom-rootTop}:null;
@@ -382,18 +358,24 @@ const HuntingMapView = (() => {
       if(!cell){
         const item=row.item,{family,rank,light}=lootIdentity(item),unique=RecentLoot.category(item)==='unique';
         const level=unique?3:family==='ember'?rank:family==='gear'?rank:0;
-        cell=document.createElement('span');cell.className='recent-loot-cell';cell.dataset.rlId=id;cell.setAttribute('aria-hidden','true');
+        cell=document.createElement('button');cell.type='button';cell.className='recent-loot-cell';cell.dataset.rlId=id;
         cell.dataset.rlFamily=family;cell.dataset.rlRank=String(level);cell.dataset.rlInterest=String(RecentLoot.interest(item));
         cell.style.setProperty('--rl-light',light);
-        cell.innerHTML='<span class="recent-loot-art">'+pickupArt(item)+'</span>'+(unique?'<i class="recent-loot-spark"></i>':'')+
-          (item.type==='ember'?'<b class="recent-loot-n">'+item.n+'</b>':'')+'<b class="recent-loot-count"></b>';
+        cell.innerHTML='<span class="recent-loot-plate" aria-hidden="true"></span><span class="recent-loot-art" aria-hidden="true">'+pickupArt(item)+'</span>'+(unique?'<i class="recent-loot-spark" aria-hidden="true"></i>':'')+
+          (item.type==='ember'?'<b class="recent-loot-n" aria-hidden="true">'+item.n+'</b>':'')+'<b class="recent-loot-count" aria-hidden="true"></b><b class="recent-loot-gone" aria-hidden="true">없음</b>';
         // A new rare or better row lights briefly when it arrives; reduced motion shows it still.
         if(motion&&level>=2&&rows.length>0&&railLedger.get(row.ids.at(-1))?.adds.some(add=>!add.quiet&&now-add.at<1000))cell.dataset.rlArrive=String(now);
         rail.append(cell);
       }
+      cell.rlItem=row.item;cell.rlCount=row.count;
       const count=row.count>1?'×'+fmt(row.count):'';
       const counter=cell.querySelector('.recent-loot-count');
       if(counter.textContent!==count)counter.textContent=count;
+      // A salvaged or sold item stays in the column, dimmed and marked (RL2 §R2-4).
+      const target=railTarget(row.item),gone=String(target.kind==='gone');
+      if(cell.dataset.rlGone!==gone)cell.dataset.rlGone=gone;
+      const label=pickupLabel({...row.item,count:row.count})+railSuffix[target.kind];
+      if(cell.getAttribute('aria-label')!==label)cell.setAttribute('aria-label',label);
       const top=slot.top+'px';
       if(cell.style.top!==top)cell.style.top=top;
       cell.style.left=railLeft+'px';
@@ -407,11 +389,45 @@ const HuntingMapView = (() => {
       }
     });
     for(const [id,cell] of existing)if(!seen.has(id))cell.remove();
+    // Keyboard order: oldest (top) first, the newest last, just before the hunt's own buttons.
+    const order=rows.map(row=>rail.querySelector('[data-rl-id="'+row.id+'"]'));
+    if(order.some((cell,i)=>rail.querySelectorAll('[data-rl-id]')[i]!==cell))for(const cell of order)rail.append(cell);
+    if(railFocus?.isConnected&&rail.contains(railFocus)&&document.activeElement!==railFocus&&!modal)railFocus.focus({preventScroll:true});
+    railFocus=null;
+    keepBarsBesideRail(root);
     // Wake at the next arrival at the bag.
     const finaleEnd=drops.filter(d=>d.finale).map(d=>d.at+lifetime);
     const next=Math.min(...[...[...railLedger.values()].flatMap(row=>row.adds.map(add=>add.at)),...finaleEnd,...drops.filter(d=>d.finale).map(d=>d.at)].filter(at=>at>now));
     if(Number.isFinite(next))railTimer=setTimeout(updateRail,Math.max(1,Math.ceil(next-now)+1));
   }
+  // RL2 §R2-3 / C2: an enemy's health bar is read, so it stands beside the column, never under a plate.
+  function keepBarsBesideRail(root){
+    const bars=root.querySelectorAll('.hm-mob-hp');
+    if(!bars.length)return;
+    const b=root.getBoundingClientRect(),cells=railEdge?[...rail.querySelectorAll('.recent-loot-cell')].filter(c=>c.dataset.rlCovered!=='true'):[];
+    const top=cells.length?Math.min(...cells.map(c=>parseFloat(c.style.top))):Infinity,bottom=railCells.floor;
+    for(const bar of bars){
+      bar.style.removeProperty('margin-left');
+      if(!cells.length)continue;
+      const r=bar.getBoundingClientRect(),left=r.left-b.left;
+      if(left<railEdge&&r.bottom-b.top>top&&r.top-b.top<bottom)bar.style.marginLeft=(railEdge-left)+'px';
+    }
+  }
+  document.addEventListener('click',e=>{
+    const cell=e.target.closest?.('.recent-loot-cell');
+    if(!cell||!cell.rlItem)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    if(!ready||storageError||modal)return;
+    const target=railTarget(cell.rlItem);
+    if(target.kind==='detail'){
+      // RL2 §R2-5: only this detail lets the hunt continue behind it.
+      RecentLoot.railOpened(railGuard,target.key);
+      showModal(target.key,cell);
+      return;
+    }
+    railNote(cell,target.kind==='info'?pickupLabel({...cell.rlItem,count:cell.rlCount}):
+      target.kind==='gone'?'보관함에 없음 · 분해·판매한 장비':'상세 기록 없음');
+  });
   document.addEventListener('click',e=>{
     const button=e.target.closest?.('[data-rl-filter]');
     if(!button)return;
@@ -711,7 +727,7 @@ const HuntingMapView = (() => {
     else if(chainWait && !chainWait.timer)queueMicrotask(()=>refreshChainClock());
   }
   function receiveLoot(items,receipts){
-    if(document.hidden||storageError||current()!=='forest'||phonePage()!=='hunt')return;
+    if(document.hidden||storageError||modal||current()!=='forest'||phonePage()!=='hunt')return;
     const now=performance.now(),legacyContext=!Array.isArray(receipts),map=Game.mapStatus(state);
     const id=legacyContext?(state.hunt?.id||state.lastHunt?.id):(map.run?.id||map.last?.id);
     if(lootContext&&(lootContext.id!==id||lootContext.legacy!==legacyContext))clearPickups();
@@ -764,7 +780,7 @@ const HuntingMapView = (() => {
   }
   function receiveHits(id,hits,beforeRun){
     const map=Game.mapStatus(state);
-    if(!allowed() || (map.run?.id ?? map.last?.id)!==id)return;
+    if(!drawing() || (map.run?.id ?? map.last?.id)!==id)return;
     if(signalMapId!==id)clearHits();
     signalMapId=id;
     const start=Math.max(performance.now(),frames.at(-1)?.time || 0,signals.at(-1)?.start || 0);
@@ -816,7 +832,7 @@ const HuntingMapView = (() => {
   }
   function receiveHeals(id,list){
     const map=Game.mapStatus(state);
-    if(!allowed() || (map.run?.id ?? map.last?.id)!==id)return;
+    if(!drawing() || (map.run?.id ?? map.last?.id)!==id)return;
     if(signalMapId!==id)clearHits();
     signalMapId=id;
     const now=performance.now();
@@ -1321,7 +1337,10 @@ const HuntingMapView = (() => {
     return legacyHeld(s) || legacy && !Game.mapStatus(s).run || HuntWatch.active;
   }
   function legacyLink(s) { return legacyHeld(s)||HuntWatch.active?'':btn('maps','지도 사냥으로'); }
-  const allowed = () => ready && !storageError && !restarting && !document.hidden && current()==='forest' && phonePage()==='hunt' && !modal && !panel;
+  // RL2 §R2-5: the detail opened from a rail cell is the one modal the hunt continues behind.
+  const allowed = () => ready && !storageError && !restarting && !document.hidden && current()==='forest' && phonePage()==='hunt' && (!modal || RecentLoot.exempt(railGuard,modal)) && !panel;
+  // Pictures are not drawn behind any modal: the rail records the loot by comparing states.
+  const drawing = () => allowed() && !modal;
   function limits(m) {return Math.max(1,m.highest+(m.tickets>0?1:0));}
   function selection(m) {
     const resultId=m.last?.id || '';
@@ -1839,12 +1858,14 @@ const HuntingMapView = (() => {
     const canRetry=!r&&Game.blades.state(s).cleared>=60;
     return '<section class="hunt-map" data-playing="'+!!(active&&!find)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(find?' data-discovery-mode':'')+'><header class="hm-heading"><h2>'+n+'단계 · 땅의 이끼숲</h2><small>'+(r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+'</small></header>'+
       '<div class="hm-tools" data-boss-retry="'+canRetry+'">'+btn(r?'effects':'select',r?'지도 효과':'지도 선택')+(r?btn('retreat','지도 포기'):canRetry?btn('legacy','우두머리 재도전'):'')+'</div>'+
+      // RL2: the rail's buttons come after the tools and before the hunt's own buttons in keyboard order.
+      '<div class="recent-loot-host" data-recent-loot-host></div>'+
       '<div class="hm-scene">'+scene+'</div><div class="hm-status-line"><div class="hm-incoming" data-map-signals="player"></div>'+(player?'<div class="hm-player"'+(crisis?' data-crisis="true"':'')+'>내 체력 '+Math.ceil(player.hp)+' / '+Math.ceil(player.maxHp)+meter(player.hp,player.maxHp)+'<small>'+(r?ownSkill(r):'전리품 획득')+'</small></div>':'')+
       pickupSlot()+'</div><footer class="hm-footer">'+(!r?'<small>'+entry+' · 식량 1 · 효과 '+Game.mapRules.preview(n).effects.length+'개</small>':'')+
       '<div class="hm-actions">'+(find?discoveryAction+(potion?flask(r):''):(!event?go('forest/field',icon('hand-coins')+'배치 수익','hm-side'):'')+
         (r?(event&&active?btn('pass','지나가기')+btn('take',event==='food'?'보급 받기':'상자 열기',true):mainButton(active?'pause':'resume',active?'잠시 멈춤':'사냥 재개',active?(chain?'연속 사냥 중':''):chainHint())):
         resting?mainButton('chain-stop','연속 중지'):mainButton('start',controlArt('hunt')+n+'단계 입장',chainHint()))+(!event?(potion?flask(r):go('world/map',controlArt('compass')+'모험 지도','hm-side')):''))+
-      '</div></footer>'+overlay+'<div class="recent-loot-host" data-recent-loot-host></div>'+fieldBagHosts()+'</section>';
+      '</div></footer>'+overlay+fieldBagHosts()+'</section>';
   }
   function afterRender() {
     updateFieldBag();
@@ -1898,7 +1919,8 @@ const HuntingMapView = (() => {
     const r=Game.mapStatus(state).run;
     if(!r || r.id!==liveId){pause();return;}
     if(Game.mapRules.discovery(r))return;
-    if(!allowed()){pause();return;}
+    // A modal that stops the hunt (any but a rail detail) also redraws its buttons as stopped.
+    if(!allowed()){pause();render();return;}
     const token=generation,now=performance.now(),ms=Math.min(1000,Math.max(0,Math.round(now-stamp)));
     if(!ms)return;stamp=now;busy=true;
     try {
@@ -2068,5 +2090,7 @@ const HuntingMapView = (() => {
       case 'take':if(r?.event)await act('mapEvent',{id:r.id,event:r.event,choice:action,fixedFormation:1});return;
     }
   });
-  return {view,beforeRender,afterRender,refreshDiscoveryClock,refreshFieldBag:updateFieldBag,fieldBagHosts,pickupSlot,receiveLoot,receiveHits,receiveHeals,menuLink,usesLegacy,legacyLink,pause,get active(){return playing;}};
+  // RL2: ui.js tells every modal change, so a detail left even for a moment no longer keeps the hunt going.
+  const railDetail=key=>RecentLoot.exempt(railGuard,key);
+  return {railDetail,view,beforeRender,afterRender,refreshDiscoveryClock,refreshFieldBag:updateFieldBag,fieldBagHosts,pickupSlot,receiveLoot,receiveHits,receiveHeals,menuLink,usesLegacy,legacyLink,pause,get active(){return playing;}};
 })();

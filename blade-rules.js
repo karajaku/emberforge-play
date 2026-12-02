@@ -468,6 +468,8 @@ const BladeRules = (() => {
       case "bladeArmorSalvage": {
         const rack=armors(s), index=rack.findIndex(i=>i.id===arg);
         if (index<0 || arg===item.id || arg===s.hunt?.armorId || rack[index].soulChoice) return fail("전투·장착 중인 방어구는 분해할 수 없습니다.");
+        // Same guard as bulk salvage: a map run, running or stopped, keeps the armor it bound.
+        if (arg===s.mapHunt?.run?.hero?.armorId) return fail("사냥 중인 장비는 지도가 끝난 뒤 분해할 수 있습니다.");
         const ore=salvageOre(rack[index]);
         rack.splice(index,1);
         b.ore+=ore;
@@ -505,6 +507,7 @@ const BladeRules = (() => {
         const i = b.items.findIndex((x) => x.id === arg);
         if (i < 0 || arg === b.equipped || arg === s.hunt?.bladeId || deployed(arg) || b.items[i].soulChoice)
           return fail("전투·장착 중인 무기는 분해할 수 없습니다.");
+        if (arg === s.mapHunt?.run?.hero?.bladeId) return fail("사냥 중인 장비는 지도가 끝난 뒤 분해할 수 있습니다.");
         const n = salvageOre(b.items[i]);
         b.items.splice(i, 1);
         b.ore += n;

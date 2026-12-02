@@ -638,7 +638,9 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
       render();
       if (modal) {
         // Keep the receipt, keyboard focus and expanded comparisons stable between automatic turns.
-        if (!(automaticGuard || repeatGuard) || !HuntLootView.isReader(modal)) displayModal();
+        // RL2 §R2-5: the map keeps running behind a rail detail; its steps do not redraw the detail.
+        const mapBehindDetail = action.startsWith("map") && HuntingMapView.railDetail(modal);
+        if ((!(automaticGuard || repeatGuard) || !HuntLootView.isReader(modal)) && !mapBehindDetail) displayModal();
         if (result.ok && ["affixUse","affixReroll","affixChoose"].includes(action)) EmberScene.focus();
         if (action === "guard" && (modal === "forgeGuards" || modal === "guards")) {
           el("modalBody").querySelector('[data-act="guard"][data-arg="' + arg + '"]')?.focus({preventScroll:true});
@@ -1477,6 +1479,7 @@ function modalDataContent() {
 }
 function displayModal() {
   if (state?.affixWallet?.pending) modal = "affix:cards";
+  HuntingMapView.railDetail(modal); // RL2: a detail replaced by any other modal ends the hunt's exemption
   if (ready) HuntingMapView.refreshDiscoveryClock();
   if (EmberScene.isRoute(modal)) {
     el("shade").hidden=true;
@@ -1588,6 +1591,7 @@ function closeModal(focus = true) {
   ForgeItemView.invalidate();
   const provisionDialog = modal === "huntWallet" || modal === "daily";
   modal = "";
+  HuntingMapView.railDetail(modal);
   storyScene = null;
   battle = null;
   el("shade").hidden = true;

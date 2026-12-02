@@ -113,16 +113,19 @@ body:has(.hunt-map) #pageNav {display:none}
 [data-field-bag-reader-host][data-compact=true] .field-bag-list {grid-row:2;display:flex;gap:14px;overflow:auto;touch-action:pan-x}
 [data-field-bag-reader-host][data-compact=true] .field-bag-item {flex:0 0 min(235px,100%);width:min(235px,100%);min-height:32px;padding:1px 0}
 [data-field-bag-reader-host][data-compact=true] .field-bag-empty {grid-row:2}
-/* RL1 recent loot rail (docs/recent-loot-rail.md §5). No plate, border or fill: each light sits on
-   the picture element itself, the same drop light as the loot on the ground. */
+/* Recent loot rail (docs/recent-loot-rail.md RL1 §5, RL2 §R2-3). A fixed column of 44px buttons over the
+   forest. Each has a 32px plate in the loot reader's close-button family (a pressable thing may have a plate);
+   the grade stays a light on the picture itself, never the plate's colour. */
 .recent-loot-host {position:absolute;inset:0;z-index:25;pointer-events:none}
 .recent-loot-rail {position:absolute;inset:0;pointer-events:none}
 .recent-loot-rail[hidden] {display:none}
-.recent-loot-cell {position:absolute;width:28px;height:30px;display:grid;place-items:center;pointer-events:none}
-.recent-loot-art {display:grid;place-items:center;width:24px;height:24px}
-.recent-loot-art>:is(.gear-portrait,.outfit-art,.ember-art,.hunt-loot-atlas,img) {display:block;width:24px!important;height:24px!important;--ember-size:24px!important;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(1px 2px 1px #142019)}
-.recent-loot-cell[data-rl-interest=true] .recent-loot-art {width:28px;height:28px}
-.recent-loot-cell[data-rl-interest=true] .recent-loot-art>* {width:28px!important;height:28px!important;--ember-size:28px!important}
+.hunt-map button.recent-loot-cell {position:absolute;width:44px;height:44px;min-width:44px;min-height:44px;margin:0;padding:0;display:grid;place-items:center;
+  border:0;border-radius:0;background:none;box-shadow:none;pointer-events:auto;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.recent-loot-plate {position:absolute;left:6px;top:6px;width:32px;height:32px;box-sizing:border-box;border:1px solid #9d7d50;border-radius:6px;background:#16201cb3;transition:border-color .1s;pointer-events:none}
+.hunt-map button.recent-loot-cell:active .recent-loot-plate {border-color:#ce9f63}
+.hunt-map button.recent-loot-cell:focus-visible {outline:3px solid #ffe594;outline-offset:-3px}
+.recent-loot-art {position:relative;display:grid;place-items:center;width:28px;height:28px;pointer-events:none}
+.recent-loot-art>:is(.gear-portrait,.outfit-art,.ember-art,.hunt-loot-atlas,img) {display:block;width:28px!important;height:28px!important;--ember-size:28px!important;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(1px 2px 1px #142019)}
 /* The ground loot's grade lights (.hunt-loot-piece[data-loot-rank]) plus a 1px core of the same hue:
    at 24-28px a thin blade otherwise loses its colour against the forest. */
 .recent-loot-cell[data-rl-family=gear][data-rl-rank="1"] .recent-loot-art>* {filter:drop-shadow(1px 2px 1px #142019) drop-shadow(0 0 1px #9fd2ff) drop-shadow(0 0 2px #488fd4)}
@@ -132,16 +135,29 @@ body:has(.hunt-map) #pageNav {display:none}
 .recent-loot-cell[data-rl-family=ember][data-rl-rank="2"] .recent-loot-art>* {filter:drop-shadow(1px 2px 1px #142019) drop-shadow(0 0 4px var(--rl-light))}
 .recent-loot-cell[data-rl-family=ember][data-rl-rank="3"] .recent-loot-art>* {filter:drop-shadow(1px 2px 1px #142019) drop-shadow(0 0 5px var(--rl-light)) drop-shadow(0 0 1px #fff3d2)}
 /* One still frame of the approved impact sheet (row 5, frame 1: the star), its 24px centre at 12px. */
-.recent-loot-spark {position:absolute;right:-3px;top:-2px;width:12px;height:12px;background:url("assets/impacts.png") no-repeat -18px -210px/384px 288px;image-rendering:pixelated;pointer-events:none}
+.recent-loot-spark {position:absolute;right:3px;top:3px;width:12px;height:12px;background:url("assets/impacts.png") no-repeat -18px -210px/384px 288px;image-rendering:pixelated;pointer-events:none}
 .recent-loot-cell>b {position:absolute;font:900 10px/1 system-ui,sans-serif;color:#fff0ce;white-space:nowrap;text-shadow:0 1px 1px #09160b,1px 0 1px #09160b,-1px 0 1px #09160b,0 -1px 1px #09160b;pointer-events:none}
-.recent-loot-n {right:-1px;bottom:0;font-size:9px}
-.recent-loot-count {right:-3px;bottom:-1px}
-.recent-loot-cell[data-rl-family=ember] .recent-loot-count {top:-1px;bottom:auto}
+.recent-loot-n {right:5px;bottom:5px;font-size:9px}
+.recent-loot-count {right:3px;bottom:4px}
+.recent-loot-cell[data-rl-family=ember] .recent-loot-count {top:4px;bottom:auto}
+/* RL2 §R2-4: salvaged or sold — the plate stays pressable, the picture dims and loses its light. */
+.recent-loot-gone {display:none;left:5px;bottom:4px;font-size:9px!important;color:#e9d9b5!important}
+.recent-loot-cell[data-rl-gone=true] .recent-loot-gone {display:block}
+.recent-loot-cell[data-rl-gone=true] .recent-loot-art>* {opacity:.5;filter:drop-shadow(1px 2px 1px #142019)!important}
+.recent-loot-cell[data-rl-gone=true] .recent-loot-spark {display:none}
+/* The short answer of a press: words with a shadow beside the column, never a plate, never pressable. */
+.recent-loot-note {position:absolute;left:52px;margin:0;max-width:min(240px,70%);translate:0 -50%;font:800 12px/1.2 system-ui,sans-serif;color:#fff0ce;
+  text-shadow:0 1px 2px #09160b,1px 1px 2px #09160b,-1px -1px 2px #09160b;pointer-events:none}
+.recent-loot-note[hidden] {display:none}
 .recent-loot-count:empty {display:none}
 body[data-motion=on] .recent-loot-cell[data-rl-arrive] .recent-loot-art {animation:rl-arrive .6s ease-out both;animation-delay:var(--rl-arrive-age,0ms)}
 @keyframes rl-arrive {0% {scale:1.45;filter:brightness(1.9)} 100% {scale:1;filter:none}}
 /* My own hit results stand beside the rail, above my health (the only labels that give way). */
-.hunt-map[data-rail-shown] .hm-incoming {left:34px}
+.hunt-map[data-rail-shown] .hm-incoming {left:50px}
+/* RL2 C2 at 320: the enemy's name and forecast keep their centre and stop 2px short of the column (x 50). */
+.hunt-map[data-rail-shown] .hm-target {width:min(75%,250px,calc(100% - 100px))}
+/* The result words keep their centre and wrap inside x 50…(width − 50) while the column stands. */
+.hunt-map[data-rail-shown] .hm-stage {padding-inline:50px;text-align:center}
 /* RL1 §4: the rail's five filters, one row under the loot reader's heading. */
 .recent-loot-filters {grid-column:1;grid-row:2;display:flex;flex-wrap:wrap;gap:4px;padding-top:2px;pointer-events:auto}
 .recent-loot-filters[hidden] {display:none}
