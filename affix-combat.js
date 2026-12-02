@@ -127,6 +127,8 @@ const AffixCombat = (() => {
       opening,
       finish,
       hp: Math.round(hp * (has("cloak") ? 0.9 : 1)),
+      // HL1: the parts of this health, in the order above, so HeroLevel.rawHp can rebuild it for another level.
+      ...(hpBase ? { lifeParts: { flat: v("PN05"), bonus: hpBase.bonus + hpIncrement, lining: hpBase.lining, cloak: has("cloak") ? 0.9 : 1 } } : {}),
       armorRating: Math.round((stats.armorRating + v("PN03")) * factor("P9", 160)),
       defense: cap(stats.defense, v("P10"), 45),
       skillWard: cap(stats.skillWard, v("P11"), 30),

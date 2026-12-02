@@ -84,13 +84,14 @@ const HuntTrail = (() => {
       if (h.modeBalance !== undefined) {
         const own = modeStats?.(h);
         if (!own) throw Error("No mode set for this hunt");
-        stats = {hp:own.hp, attack:own.attack};
+        stats = {hp:own.hp, attack:own.attack, ...(own.power !== undefined ? {power:own.power} : {})};
       }
       h.wounds=0; h.ruptured=false; h.firstHit=true; delete h.usedAffixSkill;
     } else stats=opponent(h.rank, h.enemyKind, h.journeyBattle === 1);
     h.enemyMax = h.enemyHp = stats.hp;
     h.enemyAttack = stats.attack;
-    h.enemySkillState = { key: def.skill, cooldown: def.first, interval: def.interval, power: def.power };
+    // HL1 v5 §5.8.3: a mode set may re-solve a boss's skill power (after mitigation); otherwise the kind's own.
+    h.enemySkillState = { key: def.skill, cooldown: def.first, interval: def.interval, power: stats.power ?? def.power };
     h.last = def.name + " 출현";
     delete h.lastDice;
   }

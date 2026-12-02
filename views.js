@@ -845,7 +845,7 @@ function growthView(s, archivePage) {
       metric("환생 횟수", fmt(s.rebirths)),
       metric("영혼 포인트", fmt(s.souls)),
       metric("역대 최고 강화", "+" + s.best),
-    );
+    ) + heroLevelLine(s);
   const cards = {
     rebirth: card(
       "환생",
@@ -877,6 +877,16 @@ function growthView(s, archivePage) {
 }
 
 // TCR-2/TCR-3a: play, interruption and opening stay in the tower scene.
+// HL1 (docs/hero-level-design.md §6): the hero level's lasting bonuses in one line. Health is the level's own health
+// with the 'life' picks, before equipment options, in the units the screens show.
+function heroLevelLine(s) {
+  const H = Game.heroLevel, h = s.heroLevel && H.valid(s.heroLevel) ? s.heroLevel : H.fresh();
+  const parts = ["Lv." + h.level, "체력 " + fmt(shownHealth(H.baseHealth(h.level, h.counts.life))),
+    "공격 +" + Math.round(H.bonus.attack * 100 * h.counts.attack) + "%", "방어 +" + H.bonus.guard * h.counts.guard];
+  if (h.pending) parts.push("고를 능력 " + h.pending);
+  // Folds only between its readings on a 320px screen.
+  return '<div class="line hero-level-line"><span>영웅</span><strong>' + parts.map(p => "<i>" + p + "</i>").join(" · ") + "</strong></div>";
+}
 function towerIsSettling(run) {
   return !!run?.fastSettling || Array.isArray(run?.fastLoot);
 }

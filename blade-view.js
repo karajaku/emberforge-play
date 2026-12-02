@@ -53,7 +53,11 @@ const BladeView = (() => {
   function armor(s,quote) {
     const b=rules(), item=quote.item, stats=b.armorStats(s,item), done=item.level>=20;
 
-    const readout=line("흉갑 방어력",fmt(b.armorRating(item))+(done?"":' <span class="mint">→ '+fmt(b.armorRating(item,item.level+1))+'</span>'));
+    // HL1 v5 (HC9b): the chest's enhancement now grows its damage reduction (+2%p a level, capped) more than its rating,
+    // so the step shows both: the rating as before and, under it, the reduction this enhancement would give.
+    const guard=done?"":b.armorStats(s,item,item.level+1).defense;
+    const reduction='<small class="forge-step-sub">피해 감소 '+pct(stats.defense)+(done?"":' → <b>'+pct(guard)+'</b>')+'</small>';
+    const readout=line("흉갑 방어력",fmt(b.armorRating(item))+(done?"":' <span class="mint">→ '+fmt(b.armorRating(item,item.level+1))+'</span>')).replace(/<\/div>$/,reduction+'</div>');
     const meter=done ? "<b>방어구 완성</b><span>숲 적용 +20</span>" : ForgeItemView.odds(quote);
     const button=ForgeItemView.strike(s,quote);
     return '<div class="columns forge-layout blade-layout"><div class="stage-side">'+switches("armor")+
@@ -165,7 +169,7 @@ const BladeView = (() => {
       return [label(target),armorDetail(s,target),b.itemRarity(target)];
     }
     return ["방어구 보관함",OutfitView.loadout() + line("흉갑",list.length+" / 120벌") + (Game.endgame.info(s).gift ? SoulView.open("lessons","첫 +20 선물 선택","primary") : "") + list.slice().reverse().map(it=>
-      row(GearGradeView.colored(it,label(it)),ItemDisplay.meta(it)+" · "+GearCompareView.score(Game.compareGear(s,it,"chest"))+" · 방어력 "+fmt(b.armorRating(it))+" · 체력 "+fmt(UnitDisplay.health(b.armorStats(s,it).hp))+(it.id===item.id?" · 장착 중":""),
+      row(GearGradeView.colored(it,label(it)),ItemDisplay.meta(it)+" · "+GearCompareView.score(Game.compareGear(s,it,"chest"))+" · 방어력 "+fmt(b.armorRating(it))+" · 피해 감소 "+pct(b.armorStats(s,it).defense)+(it.id===item.id?" · 장착 중":""),
         openBtn("bladeArmorItem-"+it.id,"살펴보기","mini"),"",artwork(it))).join("")+
       '<button class="action" data-archive-blade="armor">기록 방어구 대장간</button>'];
   }

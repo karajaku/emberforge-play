@@ -4,7 +4,8 @@
 const MapExpedition = (() => {
   const delivery = typeof module !== "undefined" ? require("./loot-delivery.js") : LootDelivery;
   const bag = typeof module !== "undefined" ? require("./hunt-bag.js") : HuntBag;
-  const actions = ["mapStart","mapStep","mapEvent","mapRetreat","mapHeal"];
+  const heroLevel = typeof module !== "undefined" ? require("./hero-level.js") : HeroLevel;
+  const actions = ["mapStart","mapStep","mapEvent","mapRetreat","mapHeal","mapLevel","heroLevelPick"];
   const positive = n => Number.isSafeInteger(n) && n > 0;
   const fail = message => ({ok:false,message});
   function status(s) {
@@ -12,8 +13,24 @@ const MapExpedition = (() => {
     const highest = Math.max(0, s.bladeForge?.cleared || 0, s.huntBest || 0);
     return {version:1,highest,tickets:0,best:{},run:null,last:null};
   }
+  // HL1 §5.5 S2: while a version 11 map runs, the save's level is the map's (entry level plus the kills' pay).
+  function syncLevel(s, run, rules) {
+    const lv = rules.levelOf(run);
+    if (!lv) return;
+    s.heroLevel = {version:1, level:lv.level, xp:lv.xp, counts:lv.counts, pending:lv.pending};
+  }
+  // A pick left over from a closed map (won together with a level-up, or a retreat).
+  function pickOutside(s, arg) {
+    const h = s.heroLevel, choice = arg?.choice;
+    if (s.mapHunt?.run) return fail("진행 중인 지도에서 능력을 고르세요.");
+    if (!h || !heroLevel.valid(h) || h.pending < 1) return fail("고를 능력이 없습니다.");
+    if (!heroLevel.choices.includes(choice) || h.counts[choice] >= heroLevel.cap) return fail("고를 수 없는 능력입니다.");
+    s.heroLevel = {...h, counts:{...h.counts, [choice]:h.counts[choice] + 1}, pending:h.pending - 1};
+    return {ok:true, message:"", levelPick:choice};
+  }
   function start(s, arg, random, deps, t) {
     const map = status(s), w = s.hunting, tier = arg?.tier;
+    if (s.heroLevel?.pending > 0) return fail("레벨 업 능력을 먼저 고르세요.");
     if (s.hunt || s.artisanCache?.status === "pending" ||
       s.chests.some(c => c.source === "forest" && c.id === s.lastHunt?.chestId))
       return fail("이전 사냥을 먼저 정산하세요.");
@@ -36,10 +53,19 @@ const MapExpedition = (() => {
       return fail("전투 단위 규칙을 확인하세요.");
     if (arg.unitRules === 1 && !deps.rules.unitAdmissible())
       return fail("아직 공개되지 않은 전투 규칙입니다. 입장 자원은 소모하지 않았습니다.");
-    const version = arg.unitRules === 1 ? deps.rules.unitVersion : arg.threatRules === 1 ? deps.rules.threatVersion : arg.earlyDamageRules === 1 ? deps.rules.earlyDamageVersion : arg.fixedFormation === 1 ? deps.rules.fixedFormationVersion :
+    if (arg.levelRules !== undefined && (arg.levelRules !== 1 || arg.unitRules !== 1))
+      return fail("영웅 레벨 규칙을 확인하세요.");
+    // A save without a level record starts at level 1 (HL1 §5.6); the record is made when it first enters a map.
+    if (arg.levelRules === 1 && s.heroLevel !== undefined && !heroLevel.valid(s.heroLevel)) return fail("영웅 레벨 기록을 확인하세요.");
+    const version = arg.levelRules === 1 ? deps.rules.levelVersion : arg.unitRules === 1 ? deps.rules.unitVersion : arg.threatRules === 1 ? deps.rules.threatVersion : arg.earlyDamageRules === 1 ? deps.rules.earlyDamageVersion : arg.fixedFormation === 1 ? deps.rules.fixedFormationVersion :
       arg.finds === 2 ? deps.rules.discoveryRewardVersion :
       arg.finds === 1 ? deps.rules.discoveryVersion : deps.rules.currentVersion;
-    const run = deps.rules.create(tier, deps.snapshot(s), Math.floor(random()*4294967296) >>> 0, id, version);
+    // Version 11 seals the level-free hero and the entry level (HL1); version 10 keeps the shipped armour health.
+    const leveled = version >= deps.rules.levelVersion, h = s.heroLevel ?? heroLevel.fresh();
+    const snapshot = version >= deps.rules.unitVersion ?
+      deps.snapshot(s, {armorRule:leveled ? 2 : 1, heroLevel:heroLevel.BASE}) : deps.snapshot(s);
+    const run = deps.rules.create(tier, snapshot, Math.floor(random()*4294967296) >>> 0, id, version,
+      leveled ? {level:h.level, xp:h.xp, counts:{...h.counts}} : undefined);
     let rewardLedger;
     try{rewardLedger=delivery.create(run,deps.bladePrizeGold(tier,t),arg.goldRules===1?{goldRules:1,multiplier:deps.goldMultiplier(t)}:undefined);}
     catch{return fail("골드 보상 범위를 확인하세요. 입장 자원은 소모하지 않았습니다.");}
@@ -67,6 +93,8 @@ const MapExpedition = (() => {
     run.delivery=rewardLedger;
     s.lootDelivery={version:Math.max(s.lootDelivery?.version||1,rewardLedger.version)};
     if (paid) map.tickets--;
+    // HL1 §5.6: the level record is made when a save first enters a version 11 map.
+    if (leveled) s.heroLevel = {version:1, level:h.level, xp:h.xp, counts:{...h.counts}, pending:0};
     map.version = run.version;
     map.run = run;
     s.mapHunt = map;
@@ -74,6 +102,14 @@ const MapExpedition = (() => {
   }
   function finish(s, map, run, retreat, t, random, deps) {
     const won = run.phase === "won" && !retreat;
+    // HL1 §5.4: what the map paid stays; a loss at zero health on stage 20 or above takes 8% of the level's need.
+    let levelReceipt;
+    if (run.version >= deps.rules.levelVersion) {
+      syncLevel(s, run, deps.rules);
+      const h = s.heroLevel, start = run.levelStart, loss = run.phase === "lost" && !retreat ? heroLevel.loss(h, run.tier) : 0;
+      levelReceipt = {from:start.level, to:h.level, xpBefore:h.xp, xpAfter:h.xp - loss, loss, need:heroLevel.need(h.level)};
+      s.heroLevel = {...h, xp:h.xp - loss};
+    }
     const previousBest = map.best[run.tier] ?? null;
     let reward = {gold:run.delivery?.paid || 0,...deps.rewards.summary(run.pickups),embers:run.delivery?.emberPaid?[run.delivery.emberN]:[]};
     if (won) {
@@ -93,13 +129,15 @@ const MapExpedition = (() => {
       ...(run.supplyGold===undefined?{}:{supplyGold:run.supplyGold}),
       bossWins:run.bossWins,previousBest,...receipt,bagItems:bag.mapItems(run,clearPickups),
       ...(run.delivery?.version===2?{goldPolicy:2}:{}),
-      ...(run.supplies && run.foodPaid===undefined ? {bagPartial:true} : {})};
+      ...(run.supplies && run.foodPaid===undefined ? {bagPartial:true} : {}),
+      ...(levelReceipt ? {level:levelReceipt} : {})};
     map.run = null;
     return {ok:true,message:won ? "지도 완주 · "+run.tier+"단계" : retreat ? "지도에서 철수했습니다." : "지도 사냥 패배",
       kind:won ? "win" : "loss",clearPickups};
   }
   function perform(s, act, arg, t, random, deps) {
     if (act === "mapStart") return start(s,arg,random,deps,t);
+    if (act === "heroLevelPick") return pickOutside(s,arg);
     const map = s.mapHunt, stored = map?.run;
     if (!stored || arg?.id !== stored.id) return fail("종료된 지도입니다.");
     const run = arg.fixedFormation === 1 ? deps.rules.holdFormation(stored) : stored;
@@ -110,6 +148,10 @@ const MapExpedition = (() => {
       if (arg.elapsed !== run.elapsed) return fail("지도 시간이 갱신되었습니다.");
       next = deps.rules.heal(run);
       if (next === run) return fail("지금은 회복약을 쓸 수 없습니다.");
+    } else if (act === "mapLevel") {
+      if (arg.elapsed !== run.elapsed) return fail("지도 시간이 갱신되었습니다.");
+      next = deps.rules.pickLevel(run,arg.choice);
+      if (next === run) return fail("지금은 고를 수 없는 능력입니다.");
     } else if (act === "mapEvent") {
       if (run.phase !== "event" || arg.event !== run.event)
         return fail("이미 지나온 발견입니다.");
@@ -133,7 +175,7 @@ const MapExpedition = (() => {
     } else {
       if (arg.elapsed !== run.elapsed || !positive(arg.ms) || arg.ms > 1000) return fail("지도 시간이 갱신되었습니다.");
       next = deps.rules.step(run,arg.ms);
-      if (next === run) return fail("발견을 마친 뒤 사냥을 이어가세요.");
+      if (next === run) return fail(run.phase === "level" ? "능력을 고른 뒤 사냥을 이어가세요." : "발견을 마친 뒤 사냥을 이어가세요.");
     }
     // Refuse before equipment, progression, wallet or food commits on any new kill.
     if(act==="mapStep"){
@@ -187,6 +229,7 @@ const MapExpedition = (() => {
       return {...result,mapPickups:pickups,mapDrops,...signals};
     }
     map.run = next;
+    syncLevel(s, next, deps.rules);
     return {ok:true,message:"",mapPickups:pickups,mapDrops,...signals};
   }
   return {actions,status,perform};

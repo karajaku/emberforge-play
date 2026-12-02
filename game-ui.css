@@ -19,6 +19,10 @@
 .forge-step-stat { display:flex; align-items:center; justify-content:center; gap:5px; min-width:0; }
 .forge-step-stat > span { text-align:center; word-break:keep-all; }
 .forge-step-stat > strong { white-space:nowrap; }
+/* HL1 HC9b: the chest's damage reduction under its rating, on its own short line. */
+.forge-step-stat:has(> .forge-step-sub) { flex-wrap:wrap; row-gap:0; }
+.forge-step-stat > .forge-step-sub { order:3; flex-basis:100%; text-align:center; color:#e6dac2; font-size:12px; line-height:1.25; white-space:nowrap; font-variant-numeric:tabular-nums; text-shadow:0 1px 2px #000; }
+.forge-step-stat > .forge-step-sub b { color:#94e2b7; }
 .forge-item-browser .forge-step-stat .forge-help { position:static; flex:0 0 44px; }
 .forge-dispose-rail button:disabled { opacity:.7; }
 .forge-ring-choices { display:grid; gap:8px; margin:10px 0; }
@@ -32,6 +36,8 @@
   .forge-item-browser .forge-step-stat { flex-wrap:wrap; gap:1px 4px; position:relative; padding-inline-end:42px; }
   .forge-item-browser .forge-step-stat .forge-help { position:absolute; inset-inline-end:0; top:50%; transform:translateY(-50%); }
   .forge-item-browser .forge-step-stat > span { white-space:normal; }
+  /* HL1 HC9b: the reduction line fits the space the row already leaves, so the hammer row never moves (320×568). */
+  .forge-item-browser .forge-step-stat > .forge-step-sub { line-height:12px; margin-top:-2px; }
 }
 .forge-item-browser .scene .caption { left:0; right:0; bottom:0; padding:9px 4px 2px; background:linear-gradient(transparent,#1c1712bf 35%,#181512e0); pointer-events:none; }
 .forge-item-summary { display:flex; flex-wrap:wrap; justify-content:center; align-items:baseline; gap:1px 12px; color:#f5e7ce; font-size:13px; line-height:1.35; }
@@ -1005,3 +1011,7 @@ body[data-motion="on"] .tower-live-combat.phase-counter:has(.player-hit) canvas 
 }
 
 .tower-opening-result {text-align:center;}
+/* HL1: the hero level's line on the growth pages folds only between its readings. */
+.hero-level-line > span { flex:none; white-space:nowrap; }
+.hero-level-line > strong { text-align:right; text-wrap:balance; }
+.hero-level-line > strong i { font-style:normal; white-space:nowrap; }

@@ -17,7 +17,8 @@ const EquipmentTooltip = (() => {
     // A comparison also includes options lost on swapping. They belong only in its folded table.
     const allowed = {
       blade:["attack","minDamage","maxDamage","critChance","interval"],
-      chest:["armorRating","hp","defense","skillWard","lastWard","guardBonus"],
+      // HL1 (§6 갑옷 상세): the chest no longer gives health (the hero's level does), so its rows are rating and reduction.
+      chest:["armorRating","defense","skillWard","lastWard","guardBonus"],
     }[type];
     const weapon = type === "blade" && s && item;
     const rows = comparison.rows.filter(row => row.value && !row.key.startsWith("affix-") && !row.key.startsWith("total-") && (!allowed || allowed.includes(row.key)) &&

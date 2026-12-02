@@ -109,7 +109,8 @@ const SaveStore = (() => {
         !Number.isFinite(h.attack) || !Number.isFinite(h.enemyAttack) || h.enemyAttack <= 0) return false;
     if (JSON.stringify(h.bladeCombat.units) !== JSON.stringify(game.heroUnits.mark(kind, tab.units))) return false;
     const own = game.modeEquations.huntEnemy(h.modeBalance, h.enemyKind, h.enemyGrade);
-    return !!own && h.enemyMax === own.hp && h.enemyAttack === own.attack;
+    return !!own && h.enemyMax === own.hp && h.enemyAttack === own.attack &&
+      (h.enemySkillState === undefined || h.enemySkillState.power === (own.power ?? game.trail.enemy(1, h.enemyKind)?.power));
   }
   // A running hunt on the rule clock (diceVersion 3, hand-over §4.2; version 4 above).
   function validTimedHunt(h) {
@@ -141,6 +142,13 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    // HL1: the hero's level (and map version 11 with it). Earlier builds would drop the level and read a version 11 map
+    // as corrupt; the mark makes them refuse the save as future.
+    // v5 §5.8: a retry on hunt set 3 (a boss skill power that is not 2, 3 or 4) and a climb with a sealed tower ladder are
+    // HL1 too — a save that never entered a map has no level record, so these mark it on their own.
+    if (state?.heroLevel !== undefined || state?.mapHunt?.version >= game.mapRules.levelVersion ||
+        [state?.hunt, state?.lastHunt].some(h => h?.modeBalance > 2) ||
+        [state?.towerRun, state?.lastTowerRun].some(r => r?.ladder !== undefined)) return 38;
     // ATC1: affix tiers open on a ramp (affix-craft tierWeights). Earlier builds cap tiers at ceil(rank/6), so they would read a
     // ramp tier as a corrupt line; the format mark makes them refuse the save as future instead.
     if (state?.affixTierCurve === 1) return 37;
@@ -361,7 +369,7 @@ const SaveStore = (() => {
   function validateMapHunt(data) {
     const m = data.mapHunt;
     const count = n => Number.isSafeInteger(n) && n >= 0;
-    if (m?.version > game.mapRules.unitVersion || m?.run?.version > game.mapRules.unitVersion) throw fault("future");
+    if (m?.version > game.mapRules.lastVersion || m?.run?.version > game.mapRules.lastVersion) throw fault("future");
     // A balance revision this build does not know comes from a newer build: ask for the update.
     if (Number.isSafeInteger(m?.run?.balance) && m.run.balance > game.mapBalance.latest()) throw fault("future");
     if (!object(m) || !Number.isInteger(m.version) || m.version < 1 || !count(m.highest) || !count(m.tickets) ||
@@ -378,7 +386,7 @@ const SaveStore = (() => {
     if (m.run !== null) {
       const r = m.run, entry = data.hunting.lastStart;
       if (r?.delivery?.version > 2 || r?.delivery?.policyVersion > 1) throw fault("future");
-      if (!game.mapRules.validRun(r) || r.version !== m.version || !["combat","event"].includes(r.phase) || data.hunt ||
+      if (!game.mapRules.validRun(r) || r.version !== m.version || !["combat","event","level"].includes(r.phase) || data.hunt ||
           (r.itemLevelRules !== undefined && (r.itemLevelRules !== 1 || data.itemLevelVersion !== 1)) ||
           entry?.id !== r.id || entry.rank !== r.tier || r.tier > m.highest + 1)
         throw fault("corrupt");
@@ -397,6 +405,12 @@ const SaveStore = (() => {
       if (!count((r.delivery?.paid ?? 0)+(r.supplyGold ?? 0)+(r.chestGold ?? 0))) throw fault("corrupt");
       if(r.foodPaid!==undefined && (typeof r.foodPaid!=="boolean" || r.supplies!==1))throw fault("corrupt");
       if(r.chestGold!==undefined && (!count(r.chestGold) || Boolean(r.chestGold)!==Boolean(r.chests)))throw fault("corrupt");
+      // HL1 §5.5 S2: a version 11 map and the save's level are one record.
+      if (r.version >= game.mapRules.levelVersion) {
+        const lv = game.mapRules.levelOf(r), h = data.heroLevel;
+        if (!h || h.level !== lv.level || h.xp !== lv.xp || h.pending !== lv.pending ||
+            game.heroLevel.choices.some(k => h.counts[k] !== lv.counts[k])) throw fault("corrupt");
+      }
       const build = r.hero?.bladeCombat;
       if (!build || !validEquipmentStats(build,true,r.version >= game.mapRules.unitVersion && !!build.units) || (build.affix && !validAffixCombat(build.affix)))
         throw fault("corrupt");
@@ -443,6 +457,8 @@ const SaveStore = (() => {
     if (instant?.version > 1) throw fault("future");
     if (instant !== undefined && (!object(instant) || instant.version !== 1 ||
         Object.keys(instant).length !== 1)) throw fault("corrupt");
+    if (data?.heroLevel?.version > 1) throw fault("future");
+    if (data?.heroLevel !== undefined && !game.heroLevel.valid(data.heroLevel)) throw fault("corrupt");
     if (data?.mapHunt !== undefined) validateMapHunt(data);
     if (data?.heirloom !== undefined) throw fault("future");
     const balanceMarkers = [data?.balanceVersion, data?.hunt?.balanceVersion,
@@ -585,7 +601,9 @@ const SaveStore = (() => {
       if (h?.skillVersion !== undefined && h.skillVersion !== skillVersion) throw fault("corrupt");
       const heavyMax = h?.trailVersion === 1 ? 4 : 3;
       if(h?.skillCooldowns!==undefined&&(!object(h.skillCooldowns)||Object.entries(h.skillCooldowns).some(([key,n])=>!['heavyStrike','counter'].includes(key)||!Number.isInteger(n)||n<0||n>(key==='counter'?2:heavyMax))))throw fault("corrupt");
-      if(h?.enemySkillState!==undefined&&(!object(h.enemySkillState)||!Number.isInteger(h.enemySkillState.cooldown)||h.enemySkillState.cooldown<0||h.enemySkillState.cooldown>4||![2,3,4].includes(h.enemySkillState.interval)||![2,3,4].includes(h.enemySkillState.power)))throw fault("corrupt");
+      if(h?.enemySkillState!==undefined&&(!object(h.enemySkillState)||!Number.isInteger(h.enemySkillState.cooldown)||h.enemySkillState.cooldown<0||h.enemySkillState.cooldown>4||![2,3,4].includes(h.enemySkillState.interval)||
+        // HL1 v5 §5.8.3: a hunt on a mode set may carry a re-solved boss skill power; validUnitHunt compares it exactly.
+        !(h.modeBalance!==undefined ? Number.isFinite(h.enemySkillState.power)&&h.enemySkillState.power>=1&&h.enemySkillState.power<=4 : [2,3,4].includes(h.enemySkillState.power))))throw fault("corrupt");
       if (h?.diceVersion !== undefined && ![1,2,3,4].includes(h.diceVersion)) throw fault("corrupt");
       if (timed) {
         // The result of a fight on the rule clock keeps its rule time and own attacks in place of `turns`.
@@ -637,6 +655,15 @@ const SaveStore = (() => {
     if (data.towerFragments !== undefined && !validFragments(data.towerFragments)) throw fault("corrupt");
     if (data.towerSerial !== undefined && (!Number.isSafeInteger(data.towerSerial) || data.towerSerial < 1)) throw fault("corrupt");
     for (const run of [data.towerRun, data.lastTowerRun]) {
+      // HL1 v5.1 §5.8.4: a sealed tower ladder is exactly {set, progress}, a published tower set and a progress the
+      // save's map has reached (a progress is at least 1, so a save with no map stage allows 1).
+      const ladder = run?.ladder;
+      if (ladder !== undefined) {
+        if (object(ladder) && Number.isSafeInteger(ladder.set) && ladder.set > game.modeBalance.latest("tower")) throw fault("future");
+        const set = object(ladder) ? game.modeBalance.revision("tower", ladder.set) : null;
+        if (!object(ladder) || Object.keys(ladder).length !== 2 || !set || set.draft || !Number.isSafeInteger(ladder.progress) ||
+            ladder.progress < 1 || ladder.progress > Math.max(1, game.mapStatus(data).highest)) throw fault("corrupt");
+      }
       if (run?.liveRule > 1) throw fault("future");
       if (run?.liveRule !== undefined) {
         if (run.liveRule !== 1 || !Number.isInteger(run.seed) || run.seed < 0 || run.seed > 0xffffffff ||

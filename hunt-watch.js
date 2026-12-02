@@ -234,8 +234,9 @@ const HuntWatch=(()=>{
       const value = (before, after) => equipped || before === after ? after : before+' → '+after;
       let numbers;
       if (armor) {
-        numbers = '흉갑 방어력 '+value(fmt(b.armorRating(current)),fmt(b.armorRating(item)))+' · 체력 '+
-          value(fmt(shownHealth(b.armorStats(s,current).hp)),fmt(shownHealth(b.armorStats(s,item).hp)));
+        // HL1: health comes from the hero level now (armour rule 2); a chest is compared on what it still gives.
+        numbers = '흉갑 방어력 '+value(fmt(b.armorRating(current)),fmt(b.armorRating(item)))+' · 피해 감소 '+
+          value(pct(b.armorStats(s,current).defense),pct(b.armorStats(s,item).defense));
       } else {
         const worn = b.weaponStats(current), stats = b.weaponStats(item);
         numbers = value(BladeView.hitMark(s,current),BladeView.hitMark(s,item))+' · 치명타 '+

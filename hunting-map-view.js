@@ -8,6 +8,11 @@ const HuntingMapView = (() => {
   let discoveryClock = null, discoveryAnnouncement = null, discoveryTitleFocused = false;
   const discoveryWait = 7000;
   const discoveryRead = 6000;
+  // HL1 (docs/hero-level-design.md §6): a level-up row opens locked for 0.7 s (its fade-in); a press shows the chosen
+  // cell for 0.6 s, then the pick is made. The experience bar brightens for 0.3 s on a kill.
+  let levelOpen = null, levelChosen = null, levelFocused = '', levelLockTimer = 0, levelFocus = false, xpSeen = null, xpFlashAt = -1e9;
+  const levelTotals = new Map();
+  const levelLock = 700, levelShow = 600, xpFlash = 300;
   let oldBoxes = new Map(), approachTimer;
   const grades = {normal:'일반',magic:'매직',rare:'희귀',unique:'유니크',boss:'보스'};
   const units = {ore:'광석',fiber:'섬유',shards:'파편',seals:'인장'};
@@ -99,6 +104,7 @@ const HuntingMapView = (() => {
     fieldBagFocus=focus&&(dock?.contains(focus)||reader?.contains(focus))?focus:null;
     railFocus=focus&&rail?.contains(focus)?focus:null;
     discoveryTitleFocused=focus?.id==='hm-discovery-title';
+    levelFocused=focus?.id==='hm-level-title'?'#hm-level-title':focus?.dataset?.levelPick?'[data-level-pick="'+focus.dataset.levelPick+'"]':'';
   }
   function closeFieldBag(focus=false){
     fieldBagOpen=false;
@@ -335,6 +341,8 @@ const HuntingMapView = (() => {
     const key=railKeyOf(root);
     if(key!==railLayoutKey){railLayoutKey=key;railCells=railLayout(root);rail.dataset.rlLayout=JSON.stringify({floor:Math.round(railCells.floor),limit:railCells.limit});}
     const on=railFilter(),now=performance.now(),motion=motionEnabled();
+    // A discovery's three finds and a level-up's three cells (.hm-level-pick is also .hm-discovery-slot, HL1 PD) both
+    // stand where the rail would: the rule clock is stopped in both, so the rail has nothing new to show until a pick.
     const finding=[...root.querySelectorAll('.hm-discovery-slot')].some(slot=>slot.getBoundingClientRect().left-root.getBoundingClientRect().left<railRight);
     // The win's loot shower owns the forest for its 2.1 s; the rail returns with what it brought.
     const finale=drops.some(d=>d.finale&&now>=d.at&&now<d.at+lifetime);
@@ -715,7 +723,8 @@ const HuntingMapView = (() => {
     for(const group of groups.values())dropSound(group,'pickup');
     const hadDrops=drops.length>0;
     for(let i=drops.length-1;i>=0;i--)if(now>=drops[i].at+lifetime)drops.splice(i,1);
-    if(hadDrops&&!drops.length&&receiptPlayer&&!Game.mapStatus(state).run){receiptPlayer=null;render();return;}
+    // A pick left over from the map (HL1 §6 ①) waits for the loot shower, then takes the clearing.
+    if(hadDrops&&!drops.length&&(receiptPlayer||state.heroLevel?.pending>0)&&!Game.mapStatus(state).run){receiptPlayer=null;render();return;}
     const live=drops.filter(d=>now>=d.at);
     const slot=document.querySelector('[data-hunt-pickups]');
     if(slot){const text=live.flatMap(d=>d.items.map(pickupLabel)).join(' · ');if(slot.textContent!==text)slot.textContent=text;}
@@ -1390,7 +1399,7 @@ const HuntingMapView = (() => {
   function flaskState(r){
     const p=r.potion,wait=Math.max(0,p.readyAt-r.elapsed);
     // The rule clock stands still at a find: a wait started there cannot count down, so no seconds are promised.
-    return {charges:p.charges,wait,state:p.charges<1?'empty':wait>0?(r.phase==='event'?'held':'cooling'):r.hp>=r.maxHp?'full':'ready'};
+    return {charges:p.charges,wait,state:p.charges<1?'empty':wait>0?(r.phase==='event'||r.phase==='level'?'held':'cooling'):r.hp>=r.maxHp?'full':'ready'};
   }
   // The flask takes the compass button's place and its exact box: the hidden copy of that
   // button's content sizes it, so the row's other controls do not move on any font.
@@ -1624,7 +1633,8 @@ const HuntingMapView = (() => {
   }
   const chainLeft=(w,now=performance.now())=>Math.max(0,w.left-(w.startedAt===null?0:now-w.startedAt));
   // The rest between maps runs only on the open result screen, after its loot has been received.
-  const chainResting=()=>allowed() && !fieldBagOpen && !drops.length && !frames.length && !Game.mapStatus(state).run;
+  // A level-up pick left over from the map holds the rest (HL1 §6 ②): the rules refuse the entry until it is made.
+  const chainResting=()=>allowed() && !fieldBagOpen && !drops.length && !frames.length && !Game.mapStatus(state).run && !(state.heroLevel?.pending>0);
   function refreshChainClock(){
     const w=chainWait;
     if(!w)return;
@@ -1668,7 +1678,7 @@ const HuntingMapView = (() => {
       if(prefs.sound)GameSound.unlock();
       GameMusic.unlock();
       const m=Game.mapStatus(state),ticket=stage>1 && stage>m.highest,serial=state.hunting.serial+1;
-      await act('mapStart',{tier:stage,serial,finds:2,itemLevelRules:1,fixedFormation:1,goldRules:1,earlyDamageRules:1,threatRules:1,...(nextUnits()?{unitRules:1}:{})});
+      await act('mapStart',{tier:stage,serial,finds:2,itemLevelRules:1,fixedFormation:1,goldRules:1,earlyDamageRules:1,threatRules:1,...(nextUnits()?{unitRules:1,levelRules:1}:{})});
       const started=Game.mapStatus(state).run;
       if(started && state.hunting.lastStart?.request===serial){
         if(chain)chain=MapContinuous.entered(chain,ticket);
@@ -1711,7 +1721,118 @@ const HuntingMapView = (() => {
     return '<div class="hm-stage hm-trophy"><h3>'+last.tier+'단계 '+(last.won?'완주':last.retreated?'철수':'패배')+'</h3><b>'+time(last.elapsed)+'</b>'+
       (last.previousBest?'<small>이전 최고 '+time(last.previousBest)+'</small>':'')+
       (last.won&&last.tier===m.highest?'<small>'+m.highest+'단계 지도 없이 입장 · '+(m.highest+1)+'단계 지도 +1</small>':'')+
-      (last.won?'<small>획득 장비 '+last.gear.length+'개</small>':'<small>지도 진행 종료 · 주운 전리품 보관</small>')+chainLines(m)+'</div>';
+      (last.won?'<small>획득 장비 '+last.gear.length+'개</small>':'<small>지도 진행 종료 · 주운 전리품 보관</small>')+levelReceipt(last.level)+chainLines(m)+'</div>';
+  }
+  // HL1 §6: a stage-20 defeat names what it took; any map that raised the level names the levels.
+  function levelReceipt(lv) {
+    if(!lv)return '';
+    const H=Game.heroLevel,share=x=>Math.floor(100*x/lv.need)+'%';
+    if(lv.loss>0)return '<small data-level-receipt>경험치 −'+Math.round(H.penalty.share*100)+'% · Lv.'+lv.to+' '+share(lv.xpBefore)+' → '+share(lv.xpAfter)+'</small>';
+    return lv.to>lv.from?'<small data-level-receipt>Lv.'+lv.from+' → Lv.'+lv.to+'</small>':'';
+  }
+  // HL1: the level the screen shows. A version 11 map counts its own kills; otherwise the save's record.
+  function heroLevelNow(s,r) {
+    const lv=r?Game.mapRules.levelOf(r):null;
+    if(lv)return lv;
+    const H=Game.heroLevel,h=s.heroLevel;
+    return h&&H.valid(h)?h:H.fresh();
+  }
+  // The experience bar along the top of the bottom row: absolutely placed, so the buttons never move (HC8).
+  function xpBar(s,r) {
+    const H=Game.heroLevel,lv=heroLevelNow(s,r),share=Math.max(0,Math.min(100,Math.floor(100*lv.xp/H.need(lv.level))));
+    const age=performance.now()-xpFlashAt;
+    return '<div class="hm-xp" data-hero-xp role="progressbar" aria-label="경험치" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+share+
+      '" aria-valuetext="Lv.'+lv.level+' · '+share+'%"'+(age<xpFlash?' data-flash style="--hm-xp-age:-'+Math.round(age)+'ms"':'')+'><i style="width:'+share+'%"></i></div>';
+  }
+  // What a pick gives (§6 two lines). In a map: the rules' own pick on a copy of the run, so the screen shows the
+  // value the next swing uses (HC9). Outside: the next map's hero at the selected stage, built as admission builds it.
+  function levelOptions(s,r,tier) {
+    const H=Game.heroLevel,maps=Game.mapRules;
+    let lv,before,after;
+    if(r){
+      lv=maps.levelOf(r);
+      const read=run=>({attack:run.hero.bladeCombat.attack,life:run.maxHp,guard:run.hero.bladeCombat.armorRating});
+      before=read(r);after=choice=>read(maps.pickLevel(r,choice));
+    }else{
+      lv=s.heroLevel;
+      const revision=maps.revisionFor(maps.levelVersion),units=Game.mapEquations.units(revision);
+      const {lifeParts,...snapshot}=Game.mapSnapshot(s,{armorRule:2,heroLevel:H.BASE});
+      const bound=maps.unitHero(snapshot,revision),frail=maps.preview(tier).effects.length>=4?.94:1;
+      const read=counts=>{
+        const hero=H.applyMap(bound,lifeParts,lv.level,counts,units);
+        return {attack:hero.bladeCombat.attack,life:Math.max(1,Math.round(hero.hp*frail)),guard:hero.bladeCombat.armorRating};
+      };
+      before=read(lv.counts);after=choice=>read({...lv.counts,[choice]:lv.counts[choice]+1});
+    }
+    return H.choices.map(choice=>{
+      const capped=lv.counts[choice]>=H.cap;
+      return {choice,capped,before:before[choice],after:capped?before[choice]:after(choice)[choice]};
+    });
+  }
+  // The gains read the rules (HL1 v5: attack +4%, guard +25), so a retune never leaves the labels behind. Health's gain
+  // is the fight's own (the cell's 'after' − 'before', e.g. 95 → 99 is +4), not the raw pick (+12): the name and the
+  // line under it speak the same unit, as attack's and guard's do (PD release condition, design record 2026-12-03).
+  const levelNames={attack:['sword','공격',()=>'+'+Math.round(Game.heroLevel.bonus.attack*100)+'%'],life:['heart','체력',o=>'+'+fmt(o.after-o.before)],guard:['shield','방어',()=>'+'+Game.heroLevel.bonus.guard]};
+  const levelNumber={attack:v=>(Math.round(v*10)/10).toFixed(1),life:v=>fmt(v),guard:v=>fmt(Math.round(v))};
+  const levelKey=(s,r)=>r?r.id+':'+r.picks.length:'out:'+Game.heroLevel.sum(s.heroLevel.counts);
+  // The discovery's clearing and its row of three (design record: row bottom 8px over the health line, the rail
+  // hidden by the discovery's own test, the foreground weapon and blow numbers hidden, the enemies left standing).
+  function levelScene(s,r,tier) {
+    const lv=r?Game.mapRules.levelOf(r):s.heroLevel,key=levelKey(s,r),now=performance.now();
+    if(levelOpen?.key!==key){levelOpen={key,at:now};levelFocus=true;}
+    const age=now-levelOpen.at,locked=age<levelLock;
+    // `1/2`: the picks one stop asks for, counted from its first sight (a kill never lands while the stop stands).
+    const stop=r?r.id+':'+r.kills+':'+r.bossWins:'out:'+lv.level;
+    if(!levelTotals.has(stop)){if(levelTotals.size>16)levelTotals.clear();levelTotals.set(stop,lv.pending);}
+    const total=Math.max(lv.pending,levelTotals.get(stop)),step=total-lv.pending+1;
+    const chosen=levelChosen?.key===key?levelChosen.choice:null;
+    const cells=levelOptions(s,r,tier).map(o=>{
+      const [art,name,gainOf]=levelNames[o.choice],n=levelNumber[o.choice],gain=gainOf(o);
+      const word=o.choice==='life'?'최대 체력':name;
+      const label=o.capped?name+' 최대, 더 올릴 수 없음':name+' '+gain+', '+word+' '+n(o.before)+', 고르면 '+n(o.after);
+      const value=o.capped?n(o.before):(o.choice==='life'?'최대 ':'')+n(o.before)+' → <b>'+n(o.after)+'</b>';
+      return '<button type="button" class="hm-discovery-slot hm-level-pick" data-map-action="level-pick" data-level-pick="'+o.choice+'"'+
+        (o.capped?' disabled':' aria-disabled="'+(locked||chosen!==null)+'"'+(locked?' data-locked':''))+
+        (chosen!==null?' data-selected="'+(chosen===o.choice)+'"':'')+' aria-label="'+html(label)+'">'+
+        '<span class="hm-level-name">'+icon(art)+name+' '+(o.capped?'최대':gain)+'</span><span class="hm-level-value">'+value+'</span></button>';
+    }).join('');
+    return '<div class="hm-level" data-map-level="'+(r?'map':'outside')+'" style="--hm-level-age:-'+Math.round(age)+'ms">'+
+      '<header class="hm-discovery-heading"><h3 id="hm-level-title" tabindex="-1">레벨 업'+(total>1?' '+step+'/'+total:'')+' · Lv.'+lv.level+'</h3><p>능력 하나 고르기</p></header>'+
+      '<div class="hm-discovery-row" role="group" aria-labelledby="hm-level-title">'+cells+'</div></div>';
+  }
+  // The main button while the row stands: disabled, in the same box (§6). A chain's second line says what it waits for.
+  function levelWait(note='') {
+    return '<button data-map-action="level-wait" class="hm-primary" disabled>'+(note?'<span class="hm-main-label">능력 선택 중</span><small class="hm-chain-note">'+note+'</small>':'능력 선택 중')+'</button>';
+  }
+  function unlockLevel() {
+    document.querySelectorAll('[data-level-pick][data-locked]').forEach(button=>{
+      button.removeAttribute('data-locked');
+      if(!levelChosen)button.setAttribute('aria-disabled','false');
+    });
+  }
+  async function chooseLevel(choice) {
+    const m=Game.mapStatus(state),r=m.run?.phase==='level'?m.run:null;
+    if(levelChosen || !levelOpen || performance.now()-levelOpen.at<levelLock || !allowed())return;
+    if(!r && (m.run || !(state.heroLevel?.pending>0)))return;
+    const key=levelKey(state,r);
+    if(levelOpen.key!==key || !Game.heroLevel.choices.includes(choice) || heroLevelNow(state,r).counts[choice]>=Game.heroLevel.cap)return;
+    levelChosen={key,choice};render();
+    await new Promise(done=>setTimeout(done,levelShow));
+    try{
+      if(r){
+        const now=Game.mapStatus(state).run;
+        if(now?.id!==r.id || now.phase!=='level' || levelKey(state,now)!==key)return;
+        await act('mapLevel',{id:now.id,elapsed:now.elapsed,choice});
+        const after=Game.mapStatus(state).run;
+        // The fight resumes on its own after the pick (§6); a chain keeps going.
+        if(after?.id===r.id && after.phase!=='level' && allowed() && (!playing || liveId!==r.id))play(r.id);
+      }else if(!Game.mapStatus(state).run && state.heroLevel?.pending>0 && levelKey(state,null)===key){
+        await act('heroLevelPick',{choice});
+      }
+    }finally{
+      levelChosen=null;
+      render();
+    }
   }
   // The main button's second line: how to chain (until it has been done once) and that a chain runs.
   function mainButton(key,label,note=''){
@@ -1836,17 +1957,25 @@ const HuntingMapView = (() => {
     const resting=!r && !!chain && !!chainWait;
     const n=r?r.tier:resting?chainWait.next.tier:selection(m);
     const bossCount=r?.bossWins || 0;
-    const event=r?.event;
+    // HL1 §6: a level-up stops the fight before any discovery it brought; a pick left from a closed map
+    // waits on the entry clearing until the loot shower has landed.
+    const leveling=r?.phase==='level';
+    const picking=leveling || (!r && s.heroLevel?.pending>0 && Game.heroLevel.valid(s.heroLevel) && !drops.length && !frames.length);
+    const event=leveling?null:r?.event;
     const find=event&&Game.mapRules.discovery(r);
     const active=r && playing && liveId===r.id;
+    if(r && Game.mapRules.levelOf(r)){
+      if(xpSeen?.id===r.id && r.kills>xpSeen.kills)xpFlashAt=performance.now();
+      xpSeen={id:r.id,kills:r.kills};
+    }
     const pathRun = r || m.last;
     const approach = fixedApproach(r);
     const distance = r ? approach?.distance : m.last?.pathDistance;
     const path = (Number.isFinite(distance) ? ' data-path-distance="'+distance+'"' : '') +
       (approach ? ' data-approach-row="'+approach.row+'" data-approach-spacing="'+approach.spacing+'"' : '');
-    const walk = active && !event && (approach || !r.enemies.some(enemy => enemy.grade === 'boss'));
+    const walk = active && !event && !leveling && (approach || !r.enemies.some(enemy => enemy.grade === 'boss'));
     const supply=!find&&event==='food'?Math.min(r.maxHp-r.hp,Math.round(r.maxHp*.18*mapEffect(r,'wither'))):0;
-    const scene=r ? find?discoveryScene(find,r,active):event?'<div class="hm-stage"><img alt="" src="assets/hunt/exploration-'+(event==='food'?'supply':'chest-closed')+'.png"><h3>'+(event==='food'?'보급 발견':'상자 발견')+'</h3><p>'+(event==='food'?'체력 +'+supply+(Game.mapFoodAvailable(s)?' · 식량 +1':''):fmt(Math.max(1,Math.round(Game.bladePrizeGold(n)*.25)))+' G')+'</p></div>':combat(s,r)
+    const scene=picking ? (r?combat(s,r):'')+levelScene(s,r,n) : r ? find?discoveryScene(find,r,active):event?'<div class="hm-stage"><img alt="" src="assets/hunt/exploration-'+(event==='food'?'supply':'chest-closed')+'.png"><h3>'+(event==='food'?'보급 발견':'상자 발견')+'</h3><p>'+(event==='food'?'체력 +'+supply+(Game.mapFoodAvailable(s)?' · 식량 +1':''):fmt(Math.max(1,Math.round(Game.bladePrizeGold(n)*.25)))+' G')+'</p></div>':combat(s,r)
       : m.last?receipt(m.last,m):'<div class="hm-stage"><img alt="" src="assets/hunt/boss-elder.webp"><h3>이끼숲 초입</h3><p>중간보스 둘 · 최종보스 하나</p></div>';
     const overlay=panel==='select'?details(s,m):panel==='effects'?'<div class="hm-details"><h2>지도 효과</h2>'+preview(s,m,n)+btn('close','돌아가기')+'</div>':panel==='boss'?'<div class="hm-details"><h2>재도전할 우두머리</h2><p>일반 둘과 선택한 보스 · 식량 1</p>'+[45,50,55,60].map((rank,i)=>btn('boss-'+i,html(Game.trail.enemy(rank,Game.trail.region(rank).boss).name))).join('')+btn('close','닫기')+'</div>':panel==='retreat'?'<div class="hm-details"><h2>지도를 포기할까요?</h2><p>이번 지도와 완주 보상을 포기합니다. 이미 주운 전리품은 보관합니다.</p>'+btn('close','계속 도전',true)+btn('confirm-retreat','지도 포기')+'</div>':'';
     const discoveryAction=find && (find.selected!==null?(active?btn('pause','잠시 멈춤'):'')+btn('continue','사냥 계속',true):
@@ -1855,16 +1984,23 @@ const HuntingMapView = (() => {
     const entry=n===1||n<=m.highest?'지도 없이':'지도 1장';
     const potion=threatRun(r);
     const crisis=potion && r.hp>0 && r.hp<=r.maxHp*crisisShare;
+    const H=Game.heroLevel,heroLv=heroLevelNow(s,r);
+    // §5.4: a defeat from stage 20 takes experience; the entry line says so before the press.
+    const penalty=nextUnits() && n>=H.penalty.fromTier?'<span class="hm-entry-risk"><i> · </i>패배 시 경험치 −'+Math.round(H.penalty.share*100)+'%</span>':'';
+    const actions=picking ? go('forest/field',icon('hand-coins')+'배치 수익','hm-side')+
+        levelWait(r?(chain?'연속 사냥 중':''):(chain&&chainWait?'능력을 고르면 다음 판':''))+
+        (potion?flask(r):go('world/map',controlArt('compass')+'모험 지도','hm-side')) :
+      find?discoveryAction+(potion?flask(r):''):(!event?go('forest/field',icon('hand-coins')+'배치 수익','hm-side'):'')+
+        (r?(event&&active?btn('pass','지나가기')+btn('take',event==='food'?'보급 받기':'상자 열기',true):mainButton(active?'pause':'resume',active?'잠시 멈춤':'사냥 재개',active?(chain?'연속 사냥 중':''):chainHint())):
+        resting?mainButton('chain-stop','연속 중지'):mainButton('start',controlArt('hunt')+n+'단계 입장',chainHint()))+(!event?(potion?flask(r):go('world/map',controlArt('compass')+'모험 지도','hm-side')):'');
     const canRetry=!r&&Game.blades.state(s).cleared>=60;
-    return '<section class="hunt-map" data-playing="'+!!(active&&!find)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(find?' data-discovery-mode':'')+'><header class="hm-heading"><h2>'+n+'단계 · 땅의 이끼숲</h2><small>'+(r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+'</small></header>'+
+    return '<section class="hunt-map" data-playing="'+!!(active&&!find&&!picking)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(find?' data-discovery-mode':'')+(picking?' data-level-mode':'')+'><header class="hm-heading"><h2>'+n+'단계 · 땅의 이끼숲</h2><small>'+(r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+'</small></header>'+
       '<div class="hm-tools" data-boss-retry="'+canRetry+'">'+btn(r?'effects':'select',r?'지도 효과':'지도 선택')+(r?btn('retreat','지도 포기'):canRetry?btn('legacy','우두머리 재도전'):'')+'</div>'+
       // RL2: the rail's buttons come after the tools and before the hunt's own buttons in keyboard order.
       '<div class="recent-loot-host" data-recent-loot-host></div>'+
-      '<div class="hm-scene">'+scene+'</div><div class="hm-status-line"><div class="hm-incoming" data-map-signals="player"></div>'+(player?'<div class="hm-player"'+(crisis?' data-crisis="true"':'')+'>내 체력 '+Math.ceil(player.hp)+' / '+Math.ceil(player.maxHp)+meter(player.hp,player.maxHp)+'<small>'+(r?ownSkill(r):'전리품 획득')+'</small></div>':'')+
-      pickupSlot()+'</div><footer class="hm-footer">'+(!r?'<small>'+entry+' · 식량 1 · 효과 '+Game.mapRules.preview(n).effects.length+'개</small>':'')+
-      '<div class="hm-actions">'+(find?discoveryAction+(potion?flask(r):''):(!event?go('forest/field',icon('hand-coins')+'배치 수익','hm-side'):'')+
-        (r?(event&&active?btn('pass','지나가기')+btn('take',event==='food'?'보급 받기':'상자 열기',true):mainButton(active?'pause':'resume',active?'잠시 멈춤':'사냥 재개',active?(chain?'연속 사냥 중':''):chainHint())):
-        resting?mainButton('chain-stop','연속 중지'):mainButton('start',controlArt('hunt')+n+'단계 입장',chainHint()))+(!event?(potion?flask(r):go('world/map',controlArt('compass')+'모험 지도','hm-side')):''))+
+      '<div class="hm-scene">'+scene+'</div><div class="hm-status-line"><div class="hm-incoming" data-map-signals="player"></div>'+(player?'<div class="hm-player"'+(crisis?' data-crisis="true"':'')+'><b class="hm-lv">Lv.'+heroLv.level+'</b> · <span class="hm-hp-word">내 체력 </span>'+Math.ceil(player.hp)+' / '+Math.ceil(player.maxHp)+meter(player.hp,player.maxHp)+'<small>'+(r?ownSkill(r):'전리품 획득')+'</small></div>':'')+
+      pickupSlot()+'</div><footer class="hm-footer">'+(!r?'<small>Lv.'+heroLv.level+' · '+entry+' · 식량 1 · 효과 '+Game.mapRules.preview(n).effects.length+'개'+penalty+'</small>':'')+
+      '<div class="hm-actions">'+xpBar(s,r)+actions+
       '</div></footer>'+overlay+fieldBagHosts()+'</section>';
   }
   function afterRender() {
@@ -1897,6 +2033,21 @@ const HuntingMapView = (() => {
     paintHits();
     paintPickups();
     refreshDiscoveryClock();
+    // HL1: the level-up row unlocks after its 0.7 s; a new row takes the focus off the now-disabled main button,
+    // so the next Tab reaches the first cell (title → attack → health → guard).
+    clearTimeout(levelLockTimer);
+    if(levelOpen && scene?.querySelector('[data-level-pick][data-locked]'))
+      levelLockTimer=setTimeout(unlockLevel,Math.max(0,levelLock-(performance.now()-levelOpen.at))+1);
+    const levelTitle=scene?.querySelector('#hm-level-title');
+    // A keyboard pick that ends the stop hands the focus to the main button, which resumed in the same box.
+    if(!levelTitle){if(levelOpen && levelFocused)scene?.querySelector('.hm-actions .hm-primary:not(:disabled)')?.focus({preventScroll:true});levelOpen=null;levelFocus=false;}
+    else if(levelFocused && !levelFocus)scene.querySelector(levelFocused)?.focus({preventScroll:true});
+    else if(levelFocus){
+      levelFocus=false;
+      const focus=document.activeElement;
+      // Only a focus already in the hunt moves (a fresh page keeps none, so nothing is drawn around the title).
+      if(focus && scene.contains(focus) && !focus.closest('.recent-loot-rail,.field-bag-dock,.field-bag-reader'))levelTitle.focus({preventScroll:true});
+    }
     if(hold){
       const button=scene?.querySelector('button.hm-primary[data-map-action="'+hold.action+'"]');
       if(button){button.dataset.hold='';button.style.setProperty('--hm-hold-age','-'+Math.round(performance.now()-hold.since)+'ms');}
@@ -1918,7 +2069,8 @@ const HuntingMapView = (() => {
     if(!playing ||busy)return;
     const r=Game.mapStatus(state).run;
     if(!r || r.id!==liveId){pause();return;}
-    if(Game.mapRules.discovery(r))return;
+    // A discovery and a level-up (HL1) both stop the rule clock until the player chooses.
+    if(Game.mapRules.discovery(r) || r.phase==='level')return;
     // A modal that stops the hunt (any but a rail detail) also redraws its buttons as stopped.
     if(!allowed()){pause();render();return;}
     const token=generation,now=performance.now(),ms=Math.min(1000,Math.max(0,Math.round(now-stamp)));
@@ -2080,6 +2232,7 @@ const HuntingMapView = (() => {
         return;
       }
       case 'confirm-retreat':if(r){panel='';pause();await act('mapRetreat',{id:r.id,fixedFormation:1});retreatAsked=false;render();}return;
+      case 'level-pick':await chooseLevel(button.dataset.levelPick);return;
       case 'discover':await settleDiscovery(r,Number(button.dataset.discoverySlot),e.detail===0);return;
       case 'continue':await settleDiscovery(r,'continue');return;
       case 'pass':

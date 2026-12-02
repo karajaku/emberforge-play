@@ -32,6 +32,7 @@ const Game = (() => {
   const modeBalance = typeof module !== "undefined" ? require("./mode-balance.js") : ModeBalance;
   const modeEquations = typeof module !== "undefined" ? require("./mode-equations.js") : ModeEquations;
   const heroUnits = typeof module !== "undefined" ? require("./hero-units.js") : HeroUnits;
+  const heroLevel = typeof module !== "undefined" ? require("./hero-level.js") : HeroLevel;
   const equipmentBalance = typeof module !== "undefined" ? require("./equipment-balance.js") : EquipmentBalance;
   const monsterGold = typeof module !== "undefined" ? require("./monster-gold-equations.js") : MonsterGoldEquations;
   const mapRewards = typeof module !== "undefined" ? require("./map-rewards.js") : MapRewards;
@@ -55,9 +56,11 @@ const Game = (() => {
     if (!last) return null;
     return {amount:last.gold+(last.supplyGold||0)+(last.chestGold||0),partial:last.bossWins>=2 && last.chestGold===undefined};
   }
-  function mapSnapshot(s) {
+  // opts (HL1 §5.2.3): {armorRule, heroLevel}. A map seals the level-free hero (heroLevel BASE) and its health
+  // parts; HeroLevel.applyMap puts the level on it. The default is the current level on armour rule 2.
+  function mapSnapshot(s, opts = {}) {
     const item = af.battleWeapon(s);
-    const st = blades.skills(s, item, undefined, undefined, undefined, false, true);
+    const {lifeParts, ...st} = blades.skills(s, item, undefined, undefined, undefined, false, true, {...opts, parts:true});
     const kind = item.weaponKind || "sword";
     const haste = st.mods.haste || 0, lowHaste = st.affix?.applied.SN105 || 0;
     return { kind, skill: st.style, bladeId:item.id, armorId:blades.currentArmor(s).id,
@@ -65,7 +68,7 @@ const Game = (() => {
       maxDamage: st.maxDamage, defense: st.defense, critChance: st.critChance, haste,
       intervalMs: asc.mapTiming(kind, haste).interval,
       ...(lowHaste ? {lowHpIntervalMs:asc.mapTiming(kind, haste + lowHaste).interval} : {}),
-      bladeCombat: st, fieldKit: outfit.build(s) };
+      bladeCombat: st, fieldKit: outfit.build(s), ...(lifeParts ? {lifeParts} : {}) };
   }
 
   // Keep the admission stage, the item generation level and the reward source separate.
@@ -1213,11 +1216,21 @@ const Game = (() => {
     }
     return { turns, win: h.enemyHp === 0, timedOut: h.hp > 0 && h.enemyHp > 0, damage: enemyHp - h.enemyHp };
   }
-  function towerBattle(f, tr, attributes, random=Math.random, frames) {
+  // HL1 v5.1 §5.8.4: the map progress a tower ladder is priced at, and the ladder a climb seals (balanced common-rule
+  // gear only). The ladder changes how far a climb gets, never the chest ledger.
+  const towerProgress = s => Math.max(1, expeditions.status(s).highest);
+  function sealTowerLadder(s, attributes) {
+    return attributes.bladeCombat && attributes.balanceVersion === 1 ? {set: modeBalance.latest("tower"), progress: towerProgress(s)} : null;
+  }
+  const towerLadder = run => run?.ladder ? api.modeEquations.ladder("tower", run.ladder.set, run.ladder.progress) : null;
+  // ladder: modeEquations.ladder(...) or null. It applies to balanced tower floors and to trial floors only; the
+  // unbalanced ladder (40 + 6f, 8 + 0.45f) and the path without common-rule gear stay as they were.
+  function towerBattle(f, tr, attributes, random=Math.random, frames, ladder=null) {
     if (attributes.bladeCombat) {
       const balanced = attributes.balanceVersion === 1;
-      const hp = tr ? 65 + 10 * f : 40 + (balanced ? 9 : 6) * f;
-      const atk = tr ? Math.round(11 + 0.7 * f) : Math.round(8 + (balanced ? 0.68 : 0.45) * f);
+      const hp0 = tr ? 65 + 10 * f : 40 + (balanced ? 9 : 6) * f;
+      const atk0 = tr ? Math.round(11 + 0.7 * f) : Math.round(8 + (balanced ? 0.68 : 0.45) * f);
+      const {hp, attack: atk} = ladder && (tr || balanced) ? api.modeEquations.floor(ladder, hp0, atk0) : {hp: hp0, attack: atk0};
       return {f,hp:attributes.hp,attack:attributes.attack,enemyHp:hp,enemyAtk:atk,tr,
         ...bladeDuel(attributes,hp,atk,tr?20:60,random,["charge","bind","crush","dust"][(f-1)%4],frames)};
     }
@@ -1243,7 +1256,7 @@ const Game = (() => {
   }
   function beginTowerCombat(s, run) {
     const frames = run.attributes.bladeCombat ? [] : null;
-    const fight = towerBattle(s.tower, false, run.attributes, towerRandom(run), frames);
+    const fight = towerBattle(s.tower, false, run.attributes, towerRandom(run), frames, towerLadder(run));
     run.combat = { floor: s.tower, turn: 0, phase: "start", playerHp: fight.hp, maxHp: fight.hp,
       enemyHp: fight.enemyHp, enemyMax: fight.enemyHp, damage: 0, taken: 0, healed: 0, critical: false, fight, frames };
   }
@@ -1277,7 +1290,7 @@ const Game = (() => {
   function runFastTower(s, run, t) {
     run.fastLoot ||= [];
     for (let i = 0; i < fastTowerChunk; i++) {
-      const fight = run.combat?.fight || towerBattle(s.tower, false, run.attributes, towerRandom(run));
+      const fight = run.combat?.fight || towerBattle(s.tower, false, run.attributes, towerRandom(run), undefined, towerLadder(run));
       resolveTowerFloor(s, run, fight, t);
       if (!fight.win) return { ok: true, kind: "loss", battle: fight };
     }
@@ -2077,7 +2090,11 @@ const Game = (() => {
         if (unitRules === 1 && !modeAdmissible("hunt")) return fail("새 사냥 규칙이 아직 공개되지 않았습니다.");
         // UC1-1 §2.1.1: once the map is open, an ordinary hunt in the old forest is not started any more (a hunt
         // already running still finishes). Only the boss retry enters the old forest scene.
-        if (monsterRules && challenge === undefined && s.mapHunt) return fail("지도 사냥에서 진행하세요.");
+        // HL1 v5 D4 (PD 2026-12-03): once the map is open, no new forest hunt besides the boss retries, whatever rules the
+        // request names (a request without monsters: 1 slipped past the UC1-1 check). A save that never entered the map
+        // keeps its forest for now: the screen sends new players to the map (hunting-map-view.js usesLegacy), and closing
+        // it would rewrite the legacy forest tests — left to the PD (docs/hl1/gate-b-v5.md D4).
+        if (challenge === undefined && !hasBossRetry(s, rank) && s.mapHunt) return fail("지도 사냥에서 진행하세요.");
         if (!Number.isSafeInteger(rank) || rank < 1 || rank > (monsterRules ? s.huntBest+1 : Math.min(60, s.huntBest + 1)))
           return fail("먼저 이전 지역을 토벌하세요.");
         if (w.free + w.purchased < 1)
@@ -2656,6 +2673,8 @@ const Game = (() => {
           startFloor: s.tower, cleared: 0, chests: [], chestCounts: [0, 0, 0, 0], mode, paused: false,
           seed: Math.floor(random() * 4294967296) >>> 0, attributes: bladeAttributes(s),
           nextAt: t + towerPhaseMs, started: t, battle: null, combat: null };
+        const ladder = sealTowerLadder(s, run.attributes);
+        if (ladder) run.ladder = ladder;
         if (run.attributes.balanceVersion === 1) s.balanceVersion = 1;
         if (mode === "fast") return runFastTower(s, run, t);
         if (mode === "auto") beginTowerCombat(s, run);
@@ -2694,7 +2713,7 @@ const Game = (() => {
             advanceTowerCombat(s, run, t);
             return { ok: true, kind: s.towerRun ? "info" : "loss" };
           }
-          const fight = run.combat?.fight || towerBattle(s.tower, false, run.attributes, towerRandom(run));
+          const fight = run.combat?.fight || towerBattle(s.tower, false, run.attributes, towerRandom(run), undefined, towerLadder(run));
           resolveTowerFloor(s, run, fight, t);
           return { ok: true, kind: fight.win ? "win" : "loss", battle: fight };
         }
@@ -2730,7 +2749,11 @@ const Game = (() => {
         if (!tr && s.tower === 1 && !s.tickets) return fail("입장권이 필요합니다. 오늘의 출석 보상을 확인하세요.");
         if (!tr && s.tower === 1) s.tickets--;
         const f = tr ? trial.floor : s.tower;
-        const fight = towerBattle(f, tr, bladeAttributes(s, tr),random);
+        // One manual floor or a trial floor has no run: it is priced at the progress of this moment (v5.1 §5.8.4).
+        const attributes = bladeAttributes(s, tr);
+        const ladder = !attributes.bladeCombat ? null : tr ? api.modeEquations.ladder("trial", modeBalance.latest("trial"), towerProgress(s)) :
+          sealTowerLadder(s, attributes) && api.modeEquations.ladder("tower", modeBalance.latest("tower"), towerProgress(s));
+        const fight = towerBattle(f, tr, attributes, random, undefined, ladder || null);
         const { win, turns, timedOut } = fight;
         let message = f + "층 · " + turns + "턴 " + (win ? "승리" : timedOut ? "제한 초과 · 패배" : "패배");
         let chest;
@@ -2838,7 +2861,8 @@ const Game = (() => {
         const attributes=bladeAttributes(s,false,true);
         const damage=attributes.bladeCombat ? bladeDuel(attributes,1000000,Math.round(12+blades.state(s).cleared*.35),10,random,"crush").damage : attributes.attack*10;
         s.guild.raids++;
-        s.gold += damage * 100;
+        // HL1 v5 §5.8.5: the gold divides out the expected level's kill factor at the player's map progress.
+        s.gold += attributes.bladeCombat ? api.modeEquations.raidGold(modeBalance.latest("raid"), towerProgress(s), damage) : damage * 100;
         s.points += 200;
         if (s.relics.length < 20) addRelic(s, int(1, 4));
         // PB1: only the notice converts (web/unit-display.js); the gold paid stays on the older-unit damage.
@@ -2892,7 +2916,7 @@ const Game = (() => {
   const api = {
     monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, mapBalance, mapFoodAvailable, huntGoldTally, huntBag:bagReceipts.read,
     validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status,
-    monsters,affixes,validEmberOffer:af.validPending,affixQuote:af.quote,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,
+    monsters,affixes,validEmberOffer:af.validPending,affixQuote:af.quote,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladeDuel, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,
     startSwordRecord, freshJourney, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold,
     journeyProcessOptions: i => journey.processOptions[i],
     huntArea: journey.area, journeyTraits: journey.bladeTraits,
@@ -2955,12 +2979,13 @@ const Game = (() => {
     marketPrice,
     bosses,
     imprints,
+    heroLevel,
   };
   // Version 10 maps read the balance formulas through the finished game API (BL1-1).
   api.mapEquations = mapEquations.create(api, equipmentBalance, mapBalance);
   mapRules.useEquations(api.mapEquations);
   // UC1: modes on the common rules read the map's reference gear and units through the same instance.
-  api.modeEquations = modeEquations.create(api.mapEquations, mapRules, modeBalance, monsters.grades);
+  api.modeEquations = modeEquations.create(api.mapEquations, mapRules, modeBalance, monsters.grades, api);
   trail.useModeStats(h => api.modeEquations.huntEnemy(h.modeBalance, h.enemyKind, h.enemyGrade));
   return api;
 })();

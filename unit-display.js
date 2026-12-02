@@ -42,7 +42,8 @@ const UnitDisplay = (() => {
   // The weapon as the map binds it (game.js mapSnapshot): worn armour and outfit included.
   function weaponOf(s, item) {
     const G = host(), u = units();
-    const st = G.blades.skills(s, item), kind = item.weaponKind || "sword", haste = st.mods?.haste || 0;
+    // HL1 (C5): the item's own numbers, without the hero's level.
+    const st = G.blades.skills(s, item, undefined, undefined, undefined, false, true, {heroLevel: G.blades.levelBase}), kind = item.weaponKind || "sword", haste = st.mods?.haste || 0;
     const base = AttackSpeedCombat.mapTiming(kind, haste).interval;
     if (!u) return line({attack: st.attack * (st.hitScale || 1), spread: 0, interval: base});
     return line({attack: st.attack * u.damage * (st.hitScale || 1), spread: u.spread[kind] ?? 0, interval: Math.round(base * u.time)});

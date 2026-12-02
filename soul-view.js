@@ -46,7 +46,9 @@ const SoulView = (() => {
         (g.gift ? open("lessons","첫 +20 선물 선택","primary") : "") +
         open("offer", count ? "바칠 장비 고르기" : "환생 조건 보기",g.gift?"action":"primary") + (g.tokens.length ? open("targets:transfer","전승 재료 쓰기") : ""), "flame");
     }
-    return mark() + '<div class="soul-growth">' + body + open("archive","기록 검 성장","mini soul-archive") + "</div>";
+    // HL1: the hero level's lasting bonuses, one line over every growth page (views.js heroLevelLine).
+    const hero = typeof heroLevelLine === "function" ? heroLevelLine(s) : "";
+    return mark() + '<div class="soul-growth">' + hero + body + open("archive","기록 검 성장","mini soul-archive") + "</div>";
   }
   function skillLearn(s) {
     const g = Game.endgame.info(s);

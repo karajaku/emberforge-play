@@ -63,7 +63,8 @@ const GearCompareView = (() => {
     }
     const shown = value => Number.isInteger(value) ? number(value) : value.toFixed(1);
     const individual = itemRow(outfit ? "장비 전투력" : "전투력", number(score), difference(delta, "")) + lead + rows
-      .filter(stat => !(weapon && ["attack","minDamage","maxDamage","interval"].includes(stat.key))).map(UnitDisplay.row).map(stat =>
+      // HL1 (§6 갑옷 상세): a chest's table leaves out the hero's health, which the level gives and no chest changes.
+      .filter(stat => !(weapon && ["attack","minDamage","maxDamage","interval"].includes(stat.key)) && !(type === "chest" && stat.key === "hp")).map(UnitDisplay.row).map(stat =>
       stat.format === "interval" ? interval(stat) :
       itemRow(stat.label, (stat.decimals ? stat.value.toFixed(1) : shown(stat.value)) + stat.unit, difference(stat.delta, stat.deltaUnit))).join("");
     let body = table(columns, individual, "gear-item-stats");

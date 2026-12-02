@@ -33,6 +33,9 @@ const MapBalance = (() => {
     {key:"effects.table", group:"locked", unit:"배", meaning:"지도 효과 아홉 가지의 표기 배수와 시작 단계(frailty −6%는 기준 체력의 0.94로 식 안에 있어 뺀다)", basis:"지금 코드의 값", reason:"효과의 내용은 콘텐츠다. 세기는 effects.offset으로 조절한다"},
     {key:"weapon.spread", group:"locked", unit:"비율", meaning:"도끼·철퇴·단검의 피해 폭(검은 1단계 블록에서 계산)", basis:"무기 규칙", reason:"무기 종류의 성격"},
     {key:"weapon.single.dagger", group:"locked", unit:"%", meaning:"지도에서 단검 찌르기가 주 대상 한 마리에 주는 물리 피해 배율(한 번에 하나만 쳐서 한 줄 정리가 느린 것을 메운다)", basis:"지금 값 115%(weaponAreas.dagger)", reason:"단검 자신의 수치. 버전 10 지도에만 걸린다(PB1 R3, PD 승인 115~175%)"},
+    {key:"level.refShare", group:"tune", unit:"비율", meaning:"기준 플레이어가 그 단계 입장 레벨의 선택(차례 묶음) 가운데 몬스터 세기에 넣는 몫. 1이면 레벨대로 온 플레이어에게 개정판 2와 같은 위험", basis:"HL1 D9, v5 §5.7.4(시작 0.8, 관문 B v5 탐색으로 개정판 3 = 0.95)", range:[.5,1]},
+    {key:"armor.rule", group:"locked", unit:"규칙", meaning:"기준 장비의 체력 규칙. 1: 흉갑의 기본·강화 체력(개정판 1·2). 2: 체력은 영웅 레벨에서, 흉갑 강화는 방어등급 상향(HL1)", basis:"사용자 결정(2026-12-02)", reason:"규칙의 선택이다. 개정판 1·2는 1로 계산된다"},
+    {key:"hit.skillBasis", group:"locked", unit:"규칙", meaning:"기술·우두머리 기술 한 방의 배율을 정하는 기준. after: 단계마다 경감 뒤 ‘기술 한 방 / 평타 한 방’의 비가 체력 규칙 1의 마지막 공개 개정판과 같도록 다시 푼다(일반 skill, 우두머리 bossSkill). 없으면 경감 전 압축(hit.skillCompress) 하나", basis:"HL1 v5 §5.7.1(관문 B 1차: 기준 방어등급이 커져 큰 한 방이 무거워짐)", reason:"식의 선택이다. 개정판 1·2에는 없다"},
     {key:"counter.cap", group:"locked", unit:"회", meaning:"반격 충전의 상한", basis:"PB1", reason:"반격 규칙"},
     {key:"s1.life", group:"stage1", unit:"체력", meaning:"시작 장비의 내 체력", source:"조사(사용자, 2026-12-02)"},
     {key:"s1.hitMin", group:"stage1", unit:"피해", meaning:"시작 무기 평타의 최솟값", source:"조사"},
@@ -41,7 +44,7 @@ const MapBalance = (() => {
     {key:"s1.killHits", group:"stage1", unit:"타", meaning:"1단계 일반 몬스터를 잡는 평균 평타 수", source:"조사(두 번에 처치)"},
     {key:"s1.enemyHit", group:"stage1", unit:"피해", meaning:"1단계 일반 몬스터의 평타", source:"조사"},
     {key:"s1.openShare", group:"stage1", unit:"비율", meaning:"1단계 일반 몬스터 가운데 첫 공격이 기술인 비율(더해지는 몫)", source:"조사(1단계 일반 적은 한 방 8·느린 공격 그대로, PD R4 수정)"},
-    {key:"s1.bossShare", group:"stage1", unit:"비율", meaning:"1단계 보스 평타 / 시작 장비 체력", source:"측정(PB1: 0.035 위기 24%, 0.04 34%, 0.05 74%)"},
+    {key:"s1.bossShare", group:"stage1", unit:"비율", meaning:"1단계 보스 평타 / 시작 장비 체력", source:"측정(PB1: 0.035 위기 24%, 0.04 34%, 0.05 74%). 개정판 3은 0.055(HL1 v5 §5.7.3: 판 안 레벨업으로 1단계 위기가 줄어 다시 맞춤, 범위 0.04~0.065)"},
   ]);
   // Rules the formulas lean on but nobody tunes: grade weights and the HT1 flask stay with their files.
   // PB1 (2026-12-02): the numbers the PD approved in gates A and B. Revision 1 carried them as an unpublished draft;
@@ -60,6 +63,10 @@ const MapBalance = (() => {
     // draft: the game refuses to admit a map on it (only the balance tool and tests may).
     {id:1, draft:true, date:"2026-12-02", note:"PB1 관문 A 후보(미공개 초안, 공개되지 않음)", economy:"sword-raising-2026-11-30-guards", params:pb1},
     {id:2, date:"2026-12-02", note:"PB1 첫 공개 개정(조사값 1단계, 관문 A·B·C 승인)", economy:"sword-raising-2026-11-30-guards", params:pb1},
+    // HL1 (docs/hero-level-design.md §5.3 D9): the reference player carries its entry level. Map version 11 only.
+    // v5 §5.7 (unpublished, settled in place): ρ 0.95 (gate B v5 search, start 0.8), the first-stage boss share 0.055, big blows matched after mitigation.
+    {id:3, date:"2026-12-02", note:"HL1 영웅 레벨: 체력은 레벨에서, 기준 플레이어에 입장 레벨 묶음(ρ 0.95), 큰 한 방은 경감 뒤 비로", economy:"sword-raising-2026-11-30-guards",
+      params:{...pb1, "level.refShare":.95, "armor.rule":2, "s1.bossShare":.055, "hit.skillBasis":"after"}},
   ]);
   const latest = () => revisions[revisions.length - 1].id;
   const revision = id => revisions.find(r => r.id === id) || null;

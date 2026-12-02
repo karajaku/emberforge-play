@@ -5,6 +5,7 @@ const BladeRules = (() => {
   const affixes = typeof module !== "undefined" ? require("./affix-craft.js") : AffixCraft;
   const combat = typeof module !== "undefined" ? require("./affix-combat.js") : AffixCombat;
   const loot = typeof module !== "undefined" ? require("./hunt-loot.js") : HuntLoot;
+  const heroLevel = typeof module !== "undefined" ? require("./hero-level.js") : HeroLevel;
   const styles = { heavy: "강공", counter: "반격", wound: "상처" };
   const names = [
     "이끼철",
@@ -129,17 +130,28 @@ const BladeRules = (() => {
     return {attack:power, minDamage:power-spread, maxDamage:power+spread, critChance:profile.critChance};
   }
   const armorWeights = {armor:8, helm:4, shoulder:3, legs:5, gloves:2, cloak:2};
-  function armorRating(item, level=item.level ?? 0, balanced=true) {
-    const weight = armorWeights[item.type || item.kind];
+  // HL1 armour rule 2 (docs/hero-level-design.md §5.2.2): the chest armour lost its health, so its enhancement
+  // grows the rating faster. Rule 1 is the shipped formula, kept for the published balance revisions.
+  // v5 §5.7.2: rule 2 moves the chest's worth to its defence percentage (per level, capped) and keeps the rating
+  // growth small, so a big blow is not made heavier by a rating the map's monsters are re-solved against.
+  const chestGrowth = Object.freeze({1:{k:.08, m:1}, 2:{k:.12, m:1}});
+  const chestDefense = Object.freeze({1:{per:1.3, cap:32}, 2:{per:2, cap:40}});
+  // The rule a call without an explicit armorRule uses: 2 in the game. Tools and the regression tests that replay the
+  // shipped build switch to 1 to compare combat on the shipped hero (like HuntingMap.allowDraftBalance).
+  let defaultRule = 2;
+  const useArmorRule = rule => { if (![1, 2].includes(rule)) throw RangeError("Invalid armour rule"); defaultRule = rule; };
+  function armorRating(item, level=item.level ?? 0, balanced=true, armorRule=defaultRule) {
+    const kind = item.type || item.kind, weight = armorWeights[kind];
     if (!weight) return 0;
     const lift = balanced ? (1 + balance.tuning.ratingLift * balance.baseWeight(item.base)) * balance.itemLevelMultiplier(item.itemLevel) : 1;
-    return Math.round(weight * lift * (1 + .18*item.base + .12*item.grade) * (1 + .08*level)) + level;
+    const {k, m} = kind === "armor" ? chestGrowth[armorRule] : chestGrowth[1];
+    return Math.round(weight * lift * (1 + .18*item.base + .12*item.grade) * (1 + k*level)) + m*level;
   }
-  function outfitArmorRating(s, balanced=true) {
+  function outfitArmorRating(s, balanced=true, armorRule=defaultRule) {
     const kit = s.bladeForge?.outfit;
     if (!kit) return 0;
     const worn = new Set(Object.values(kit.equipped));
-    return kit.items.reduce((sum,item) => sum + (worn.has(item.id) ? armorRating(item, item.level, balanced) : 0), 0);
+    return kit.items.reduce((sum,item) => sum + (worn.has(item.id) ? armorRating(item, item.level, balanced, armorRule) : 0), 0);
   }
   const caps = (r) => (r <= 10 ? [1, 1] : r <= 20 ? [2, 1] : r <= 40 ? [2, 2] : r <= 50 ? [3, 2] : [3, 3]);
   const itemCaps = item => item.affixVersion===1 ? [3,3] : item.lootVersion === 1 ? loot.baseGradeRules[item.grade].caps : caps(item.rank);
@@ -216,18 +228,27 @@ const BladeRules = (() => {
     const health = 170 + 5 * armor.base + (4 + 0.25 * armor.base) * level;
     return health * (1 + balance.tuning.healthLift * balance.baseWeight(armor.base)) * balance.itemLevelMultiplier(armor.itemLevel);
   }
-  function armorStats(s, armor=currentArmor(s), level=armor.level, weapon=current(s), outfitRating, balanced=true) {
-    outfitRating ??= outfitArmorRating(s, balanced);
-    const baseHealth=armorHealth(armor, level, balanced);
+  // Rule 2: the hero's health comes from the level (HeroLevel), the chest armour keeps only its options.
+  const heroHealth = (armor, level, balanced, armorRule, lv) =>
+    armorRule === 2 ? heroLevel.baseHealth(lv.level, lv.counts.life) : armorHealth(armor, level, balanced);
+  function armorStats(s, armor=currentArmor(s), level=armor.level, weapon=current(s), outfitRating, balanced=true, armorRule=defaultRule, which="current") {
+    outfitRating ??= outfitArmorRating(s, balanced, armorRule);
+    const lv = heroLevel.resolve(s, which);
+    const baseHealth=heroHealth(armor, level, balanced, armorRule, lv);
     const healthBonus= value(armor,"vitality")+2*marks(armor,"edge")+craft.grindBonus(armor.grind,2);
     const hp=Math.round(baseHealth*(1+healthBonus/100)*(1+.04*(s.huntLining||0)));
-    const enhancedDefense=Math.round(level*1.3)+armor.grade*2+3*marks(weapon,"ward");
-    const baseDefense=armor.lootVersion===1 ? enhancedDefense : Math.min(32,enhancedDefense);
+    const chest=chestDefense[armorRule] ?? chestDefense[1];
+    const enhancedDefense=Math.round(level*chest.per)+armor.grade*2+3*marks(weapon,"ward");
+    const baseDefense=armor.lootVersion===1 ? enhancedDefense : Math.min(chest.cap,enhancedDefense);
     const defense=Math.min(45,baseDefense+Math.ceil(armor.base/3)+value(armor,"plating")+3*marks(armor,"ward"));
-    return {hp,defense,armorRating:armorRating(armor,level,balanced)+outfitRating, outfitArmorRating:outfitRating};
+    return {hp,defense,armorRating:armorRating(armor,level,balanced,armorRule)+outfitRating, outfitArmorRating:outfitRating};
   }
   // `legacy`: the kind numbers shipped before AS1-1 and none of the bound kind traits.
-  function skills(s, item=current(s), armor=currentArmor(s), style=state(s).style, outfitRating, legacy=false, balanced=true) {
+  // opts.parts: also return the health parts (lifeParts) — a map's snapshot seals them; stored fights do not carry them.
+  // opts (HL1 §5.2.3): armorRule 1 = the shipped armour health (published balance revisions), 2 = health from the
+  // level; heroLevel "current" (the save), HeroLevel.BASE (level 1, no picks: item scores, a map's bound hero) or {level, counts}.
+  function skills(s, item=current(s), armor=currentArmor(s), style=state(s).style, outfitRating, legacy=false, balanced=true, opts={}) {
+    const armorRule = opts.armorRule ?? defaultRule, lv = armorRule === 2 ? heroLevel.resolve(s, opts.heroLevel ?? "current") : heroLevel.BASE;
     const family = bases[item.base].family,
       weapon = weaponStats(item, item.level, legacy, balanced), a = weapon.attack;
     const profile = weaponProfile(item, legacy);
@@ -242,7 +263,7 @@ const BladeRules = (() => {
     const stats = {
       ...weapon,
       blockedDamagePercent: profile.blockedDamagePercent ?? 25,
-      ...armorStats(s,armor,armor.level,item,outfitRating,balanced),
+      ...armorStats(s,armor,armor.level,item,outfitRating,balanced,armorRule,lv),
       skillWard:value(armor,"skillWard"), lastWard:value(armor,"lastWard"),
       heavy: Math.round(a * 2.1 * pct("heavy") * (family === 2 ? 1.12 : 1) * (profile.heavyMultiplier ?? 1)),
       counter: Math.round(a * 2.8 * pct("counter") * (family === 3 ? 1.3 : 1) * (item.ascended?.style === "counter" ? 0.8 : 1)),
@@ -270,11 +291,16 @@ const BladeRules = (() => {
       stats.promotedTrait=item.journeyTrait;
       stats.journeyWork=work;
     }
-    return combat.apply(stats,[item,armor,...parts],{
-      base:armorHealth(armor, armor.level, balanced),
+    const hpBase = {
+      base:heroHealth(armor, armor.level, balanced, armorRule, lv),
       bonus:value(armor,"vitality")+2*marks(armor,"edge")+craft.grindBonus(armor.grind,2),
       lining:1+.04*(s.huntLining||0)
-    }, balanced);
+    };
+    const built = combat.apply(stats,[item,armor,...parts],hpBase,balanced);
+    if (armorRule !== 2) return built;
+    // The health parts the equipment adds (HL1 §5.2.1): the map seals them and HeroLevel.rawHp rebuilds the health.
+    const {lifeParts = {flat:0, bonus:hpBase.bonus, lining:hpBase.lining, cloak:1}, ...rest} = built;
+    return {...heroLevel.applyRaw(rest, lv.counts), hp:heroLevel.rawHp(lifeParts, lv.level, lv.counts.life), ...(opts.parts ? {lifeParts} : {})};
   }
   const anchors = [
     [1, 30, 32, 8, 420],
@@ -640,7 +666,7 @@ const BladeRules = (() => {
     );
   }
   return {
-    ...loot, armors, currentArmor, armorStats, armorRating, weaponKinds, weaponProfile, weaponStats, itemCaps,
+    ...loot, armors, currentArmor, armorStats, armorRating, useArmorRule, chestGrowth, chestDefense, levelBase: heroLevel.BASE, weaponKinds, weaponProfile, weaponStats, itemCaps,
     validItemLevel: balance.validItemLevel,
     styles,
     bases,

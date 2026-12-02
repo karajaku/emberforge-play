@@ -8,6 +8,7 @@ const HuntingMap = (() => {
   const combat = node ? require("./attack-speed-combat.js") : AttackSpeedCombat;
   const heroUnits = node ? require("./hero-units.js") : HeroUnits;
   const trail = node ? require("./hunt-trail.js") : HuntTrail;
+  const heroLevel = node ? require("./hero-level.js") : HeroLevel;
   const grades = ["normal","magic","rare","unique","boss"];
   const rarities = ["normal","magic","rare","unique"];
   const types = ["weapon","armor","outfit"];
@@ -31,12 +32,24 @@ const HuntingMap = (() => {
   // BL1-1 (docs/balance-equations-design.md): its units and monster numbers come from the formulas in
   // web/map-equations.js and a published revision of web/map-balance.js, wired in by game.js.
   const unitVersion = 10;
+  // HL1 (docs/hero-level-design.md §5.5): map version 11 pays experience for its kills. It seals the level-free
+  // hero (heroBase), its health parts and the entry level; HeroLevel.applyMap puts the level and the picks on it.
+  // A level-up stops the rule clock in phase "level" until the player picks a bonus.
+  const levelVersion = 11;
+  const lastVersion = levelVersion;
   let equations = null;
   const useEquations = provider => { equations = provider; };
   // A draft revision (web/map-balance.js) may be played by the balance tool and the tests only (PD, BL1-1 close).
   let draftsAllowed = false;
   const allowDraftBalance = on => { draftsAllowed = !!on; };
   const unitAdmissible = () => draftsAllowed || !balanceOf().revision(balanceOf().latest())?.draft;
+  // Version 10 stays on the last revision before HL1 (armour rule 1, no level); version 11 enters the latest.
+  function revisionFor(version) {
+    const b=balanceOf();
+    if (version >= levelVersion) return b.latest();
+    for (let id=b.latest(); id>=1; id--) if (b.revision(id) && !b.revision(id).params["armor.rule"]) return id;
+    return b.latest();
+  }
   const balanceOf = id => { if (!equations) throw Error("Map equations are not wired"); return equations; };
   // HT1 (docs/hunt-threat-design.md §6). Reference armour at the anchor stages is a fixed
   // table: tests recompute it from the economy, admission never does.
@@ -107,6 +120,11 @@ const HuntingMap = (() => {
   const bosses = [
     ["tusk","뿌리엄니 돌격대장"], ["golem","균열바위 수문장"], ["elder","이끼숲의 고목왕"],
   ];
+  // HL1 v5 §5.7.1: the mean skill power of the regulars a map draws (same weights as the draw) and of its three bosses,
+  // and the boss grade's attack weight (1 + 4 × 0.08). The balance formula solves the stage's skill multipliers with them.
+  const skillPowers = () => ({normal: packs.reduce((a,k)=>a+trail.enemy(1,k).power,0)/packs.length,
+    boss: bosses.reduce((a,[k])=>a+trail.enemy(1,k).power,0)/bosses.length});
+  const bossAttackWeight = 1+grades.indexOf("boss")*.08;
   const mods = [
     ["vitality","몬스터 체력 +8%",8,1], ["fatigue","내 공격 간격 +5%",5,2],
     ["might","몬스터 공격력 +12%",12,2], ["frailty","내 최대 체력 −6%",6,2],
@@ -404,12 +422,17 @@ const HuntingMap = (() => {
     e.readyAt+Math.round(enemyBeat(run)*(hasThreat(run)&&e.grade!=="boss"?run.threat.windup:1)*
     (1850+randomAt(run.seed,e.id,9)*950)*fx(run,"ambush"));
   const currentVersion = 4;
-  function create(tier,snapshot,seed,id,version=currentVersion) {
-    if (!int(version,1,unitVersion)||!validTier(tier)||!int(seed,0,uintMax)||!id||typeof id!=="string"||!obj(snapshot?.bladeCombat)||
+  function create(tier,whole,seed,id,version=currentVersion,levelStart) {
+    const {lifeParts,...snapshot}=whole ?? {};
+    if (!int(version,1,lastVersion)||!validTier(tier)||!int(seed,0,uintMax)||!id||typeof id!=="string"||!obj(snapshot?.bladeCombat)||
         !int(snapshot.hp,1)||!int(snapshot.intervalMs,100)) throw TypeError("Invalid map input");
-    const revision=version>=unitVersion ? balanceOf().latest() : undefined;
-    const hero=version>=unitVersion ? unitHero(snapshot,revision) : JSON.parse(JSON.stringify(snapshot));
-    const maxHp=Math.max(1,Math.round(hero.hp*(count(tier)>=4?.94:1)));
+    const leveled=version>=levelVersion;
+    if (leveled && (!heroLevel.validParts(lifeParts) || !validStart(levelStart))) throw TypeError("Invalid map level input");
+    const revision=version>=unitVersion ? revisionFor(version) : undefined;
+    const bound=version>=unitVersion ? unitHero(snapshot,revision) : JSON.parse(JSON.stringify(snapshot));
+    const start=leveled ? {level:levelStart.level,xp:levelStart.xp,counts:{...levelStart.counts}} : null;
+    const hero=leveled ? heroLevel.applyMap(bound,lifeParts,start.level,start.counts,unitsOf(revision)) : bound;
+    const maxHp=frailHp(tier,hero.hp);
     const run={version,...(version>=2?{defeatedIds:[]}:{}),id,tier,seed,rng:seed,hero,hp:maxHp,maxHp,phase:"combat",elapsed:0,kills:0,bossWins:0,
       nextPlayerAt:Math.round(hero.intervalMs/2),lastAttackAt:null,lastMove:null,momentum:1,counter:false,fortified:false,
       skillReady:{heavyStrike:0,counter:0},enemies:[],loot:[],supplies:0,chests:0,event:null,lastHit:null,hits:[]};
@@ -422,8 +445,29 @@ const HuntingMap = (() => {
       run.heals = [];
     }
     if (version >= unitVersion) Object.assign(run,{healCarry:0,counterCharges:0});
+    if (leveled) Object.assign(run,{heroBase:bound,lifeParts:{...lifeParts},levelStart:start,picks:[]});
     fill(run);advanceFront(run);
     return run;
+  }
+  const frailHp = (tier,hp) => Math.max(1,Math.round(hp*(count(tier)>=4?.94:1)));
+  // A map's entry level: no pending picks (admission refuses them), so every level so far has its pick.
+  const validStart = l => obj(l) && Object.keys(l).length===3 && int(l.level,1,1e6) && int(l.xp,0) && l.xp<heroLevel.need(l.level) &&
+    heroLevel.validCounts(l.counts) && heroLevel.sum(l.counts)===heroLevel.picksAt(l.level);
+  // The hero's level now: entry level plus what the kills so far paid. ups: the picks this map has earned.
+  function levelOf(run) {
+    if (!run || run.version<levelVersion) return null;
+    const start=run.levelStart, now=heroLevel.advance(start.level,start.xp,heroLevel.runXp(run.tier,run.kills,run.bossWins));
+    const ups=heroLevel.picksAt(now.level)-heroLevel.picksAt(start.level), counts={...start.counts};
+    for (const pick of run.picks) counts[pick]++;
+    return {level:now.level,xp:now.xp,ups,pending:ups-run.picks.length,counts};
+  }
+  // Rebuild the hero from the sealed level-free hero. A larger maximum fills the new room at once (D6).
+  function applyLevel(run) {
+    const lv=levelOf(run), before=run.maxHp;
+    run.hero=heroLevel.applyMap(run.heroBase,run.lifeParts,lv.level,lv.counts,unitsOf(run.balance));
+    run.maxHp=frailHp(run.tier,run.hero.hp);
+    run.hp=Math.min(run.maxHp,run.hp+Math.max(0,run.maxHp-before));
+    return lv;
   }
   function rng(run) {
     run.rng=(Math.imul(1664525,run.rng)+1013904223)>>>0;
@@ -433,7 +477,9 @@ const HuntingMap = (() => {
     const def=trail.enemy(1,e.kind);
     return {rank:run.tier,territoryRank:1,enemyKind:e.kind,enemyHp:e.hp,enemyMax:e.maxHp,enemyAttack:e.attack,
       enemySkillState:{key:e.skill,cooldown:e.skillIn-1,interval:def.interval,
-        power:(hasThreat(run)&&e.grade!=="boss"?1+(def.power-1)*run.threat.skill:def.power)*fx(run,"ritual")},
+        // Version 11 on a revision sized after mitigation (v5 §5.7.1): the boss skill takes the sealed bossSkill too.
+        power:(hasThreat(run)&&e.grade!=="boss"?1+(def.power-1)*run.threat.skill:
+          run.version>=levelVersion&&Number.isFinite(run.threat?.bossSkill)?1+(def.power-1)*run.threat.bossSkill:def.power)*fx(run,"ritual")},
       enemyInterval:attackInterval(run,e),interval:run.hero.intervalMs,lowHpIntervalMs:run.hero.lowHpIntervalMs,
       bladeCombat:run.hero.bladeCombat,fieldKit:run.hero.fieldKit,
       ...(hasUnits(run)?{healCarry:run.healCarry,counterCharges:run.counterCharges}:{}),
@@ -455,7 +501,7 @@ const HuntingMap = (() => {
     if(run.potion.charges<run.threat.cap) run.potion={...run.potion,charges:run.potion.charges+1};
   }
   function heal(origin) {
-    if(!hasThreat(origin) || !["combat","event"].includes(origin.phase)) return origin;
+    if(!hasThreat(origin) || !["combat","event","level"].includes(origin.phase)) return origin;
     const run=copy(origin);
     return drink(run,"potion") ? run : origin;
   }
@@ -548,9 +594,14 @@ const HuntingMap = (() => {
       if(amount>0){run.hp+=amount;run.heals.push({at:run.elapsed,kind:"rally",amount});}
     }
     if(run.phase==="combat"){fill(run);advanceFront(run,previousDistance);}
+    if(run.version>=levelVersion){
+      const lv=applyLevel(run);
+      // The clock stops on the kill; a discovery from the same kill waits behind the pick (run.event stays).
+      if(lv.pending>0 && ["combat","event"].includes(run.phase)) run.phase="level";
+    }
   }
   function copy(origin) {
-    return {...origin,...(origin.version>=2?{defeatedIds:[...origin.defeatedIds]}:{}),
+    return {...origin,...(origin.picks?{picks:[...origin.picks]}:{}),...(origin.version>=2?{defeatedIds:[...origin.defeatedIds]}:{}),
       skillReady:{...origin.skillReady},enemies:origin.enemies.map(e=>({...e})),loot:[...origin.loot],hits:[],
       ...(hasThreat(origin)?{potion:{...origin.potion,half:[...origin.potion.half]},heals:[]}:{})};
   }
@@ -603,6 +654,17 @@ const HuntingMap = (() => {
     run.findChoices={...run.findChoices,[kind]:receipt};
     return run;
   }
+  // HL1: one pick at a level-up. The next swing on either side uses the rebuilt hero; no time passes.
+  function pickLevel(origin,choice) {
+    if (origin.phase!=="level" || !heroLevel.choices.includes(choice)) return origin;
+    const lv=levelOf(origin);
+    if (lv.pending<1 || lv.counts[choice]>=heroLevel.cap) return origin;
+    const run=copy(origin);
+    run.picks.push(choice);
+    const now=applyLevel(run);
+    run.phase=now.pending>0 ? "level" : run.event ? "event" : "combat";
+    return run;
+  }
   function choose(origin,choice,foodPaid=false) {
     if (origin.phase!=="event") return origin;
     if (origin.version>=discoveryVersion) return chooseDiscovery(origin,choice,foodPaid);
@@ -635,10 +697,23 @@ const HuntingMap = (() => {
     }
     return true;
   }
+  // HL1 §5.5 S3: the hero is exactly the sealed level-free hero with the level the kills paid and the picks made.
+  function validLevel(r) {
+    const keys=["heroBase","lifeParts","levelStart","picks"];
+    if (r.version<levelVersion) return keys.every(k=>r[k]===undefined);
+    if (!obj(r.heroBase)||!obj(r.heroBase.bladeCombat)||!heroLevel.validParts(r.lifeParts)||!validStart(r.levelStart)||
+        !Array.isArray(r.picks)||!r.picks.every(p=>heroLevel.choices.includes(p))) return false;
+    const u=unitsOf(r.balance), lv=levelOf(r);
+    if (balanceOf().revision(r.balance)?.params["armor.rule"]!==2) return false;
+    if (r.heroBase.hp!==r.heroBase.bladeCombat.hp || r.heroBase.hp!==heroLevel.mapHp(r.lifeParts,1,0,u)) return false;
+    if (r.picks.length>lv.ups || heroLevel.choices.some(k=>lv.counts[k]>heroLevel.cap)) return false;
+    if (["combat","event","level"].includes(r.phase) && (r.phase==="level")!==(lv.pending>0)) return false;
+    return JSON.stringify(r.hero)===JSON.stringify(heroLevel.applyMap(r.heroBase,r.lifeParts,lv.level,lv.counts,u));
+  }
   function validRun(r) {
-    if (!obj(r)||!int(r.version,1,unitVersion)||typeof r.id!=="string"||!r.id||r.id.length>200||!validTier(r.tier)||
+    if (!obj(r)||!int(r.version,1,lastVersion)||typeof r.id!=="string"||!r.id||r.id.length>200||!validTier(r.tier)||
         !int(r.seed,0,uintMax)||!int(r.rng,0,uintMax)||!int(r.elapsed,0,1e13)||
-        !["combat","event","won","lost"].includes(r.phase)||!obj(r.hero?.bladeCombat)||!int(r.hero.intervalMs,100,60000)||
+        !["combat","event","won","lost",...(r.version>=levelVersion?["level"]:[])].includes(r.phase)||!obj(r.hero?.bladeCombat)||!int(r.hero.intervalMs,100,60000)||
         !int(r.hero.hp,1)||(hasUnits(r)&&(!Number.isFinite(r.healCarry)||r.healCarry<0||r.healCarry>=1||!int(r.balance,1)||!balanceOf().revision(r.balance)||
           !int(r.counterCharges,0,unitsOf(r.balance).counterGain.cap)))||
         (!hasUnits(r)&&(r.healCarry!==undefined||r.counterCharges!==undefined||r.balance!==undefined))||!int(r.maxHp,1)||!int(r.hp,0,r.maxHp)||!int(r.kills,0,60)||!int(r.bossWins,0,3)||
@@ -670,10 +745,13 @@ const HuntingMap = (() => {
       (r.version===1 || (int(h.cell,0,8)&&int(h.centerCell,0,8)&&typeof h.secondary==="boolean"&&
         (!h.secondary || (h.side==="player"&&h.skill==="strike"&&sharedResult(h)))));
     if (!(r.lastHit===null||hitOK(r.lastHit)) || !r.hits.every(hitOK)) return false;
+    // A level-up stop keeps the phase it interrupted: the fight (enemies stand) or a discovery (run.event).
+    const fighting = r.phase==="level" ? r.event===null : ["combat","lost"].includes(r.phase);
     if(r.kills<20*r.bossWins || r.kills>20*(r.bossWins+1) || (r.hp===0)!==(r.phase==="lost") ||
-        (r.phase==="won")!==(r.bossWins===3) || (["combat","lost"].includes(r.phase))!==(r.enemies.length>0) ||
+        (r.phase==="won")!==(r.bossWins===3) || fighting!==(r.enemies.length>0) ||
         (r.bossWins===0 && r.supplies!==0)||(r.bossWins<2 && r.chests!==0)) return false;
-    if(r.phase==="event"){
+    if (!validLevel(r)) return false;
+    if(r.phase==="event" || (r.phase==="level" && r.event!==null)){
       if(![1,2].includes(r.bossWins)||r.kills!==20*r.bossWins||r.event!==(r.bossWins===1?"food":"chest"))return false;
     }else if(r.event!==null)return false;
     if (!validDiscovery(r)) return false;
@@ -760,7 +838,8 @@ const HuntingMap = (() => {
       }
     return r.loot.length===cursor;
   }
-  return {currentVersion,discoveryVersion,discoveryRewardVersion,fixedFormationVersion,earlyDamageVersion,threatVersion,threatRules,unitVersion,useEquations,allowDraftBalance,unitAdmissible,approachMs,entryDelay,unitHero,gradeHp,gradeProfiles,threatAt,strikeFor,heal,hasFixedFormation,holdFormation,approach,create,preview,step,choose,validRun,rollGear,formation,weaponArea,
+  return {skillPowers,bossAttackWeight,enemyTurn:battle,currentVersion,discoveryVersion,discoveryRewardVersion,fixedFormationVersion,earlyDamageVersion,threatVersion,threatRules,unitVersion,
+    levelVersion,lastVersion,levelOf,pickLevel,revisionFor,useEquations,allowDraftBalance,unitAdmissible,approachMs,entryDelay,unitHero,gradeHp,gradeProfiles,threatAt,strikeFor,heal,hasFixedFormation,holdFormation,approach,create,preview,step,choose,validRun,rollGear,formation,weaponArea,
     discovery,discoveryTable,discoveryRewardTable,discoveryTiers,discoveryTiersAt,rewardProfiles,goldReferenceProfiles};
 })();
 if(typeof module!=="undefined")module.exports=HuntingMap;

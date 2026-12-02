@@ -24,7 +24,9 @@ const MapContinuous = (() => {
       if (item.type === "material" || item.type === "ember" || !grades.includes(item.rarity)) continue;
       items[item.rarity] += Number.isSafeInteger(item.count) && item.count > 0 ? item.count : 1;
     }
-    return {...chain, rounds: chain.rounds + 1, wins: chain.wins + Number(!!last.won), items, seen: last.id};
+    // HL1: the levels a map raised (version 11 receipts carry them; older maps raise none).
+    const levels = (chain.levels || 0) + Math.max(0, (last.level?.to ?? 0) - (last.level?.from ?? 0));
+    return {...chain, rounds: chain.rounds + 1, wins: chain.wins + Number(!!last.won), items, levels, seen: last.id};
   }
   // After a map closes: the next entry, or the reason to stop. A defeat never re-enters,
   // and a chain only spends free provisions; purchased ones stay for a deliberate tap.
@@ -53,6 +55,7 @@ const MapContinuous = (() => {
     if (!chain || !chain.rounds) return "";
     const fmt = n => Math.max(0, n).toLocaleString("ko-KR");
     const parts = ["연속 " + chain.rounds + "판", "완주 " + chain.wins, "골드 +" + fmt(gold - chain.gold0)];
+    if (chain.levels) parts.push("레벨 +" + chain.levels);
     if (chain.items.magic) parts.push("매직 " + chain.items.magic);
     if (chain.items.rare) parts.push("레어 " + chain.items.rare);
     if (chain.items.unique) parts.push("유니크 " + chain.items.unique);

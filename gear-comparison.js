@@ -48,7 +48,8 @@ function createGearComparison({blades, outfit, endgame, craft, dice, stats, batt
     } else {
       const weapon = type === "blade";
       // Isolate the selected part from affixes on the other equipped part.
-      const build = blades.skills(s, weapon ? item : starter, weapon ? starterArmor : item, "heavy", 0);
+      // HL1 (C5): an item's score leaves the hero's level out (level 1, no picks), so it does not move with the level.
+      const build = blades.skills(s, weapon ? item : starter, weapon ? starterArmor : item, "heavy", 0, false, true, {heroLevel: blades.levelBase});
       if (weapon) {
         // The rows show one hit of this weapon beside its interval: the item's two-second numbers times the
         // kind's hit scale. A skill adds the same amount over an ordinary strike for every kind, so only the
@@ -143,7 +144,7 @@ function createGearComparison({blades, outfit, endgame, craft, dice, stats, batt
     const view=type==="outfit"?{...s,bladeForge:{...rack,outfit:{...outfitState,equipped:{...outfitState.equipped,[slot]:item?.id}}}}:s;
     const weapon=type==="blade"?item:battleWeapon(s);
     const chest=type==="chest"?item:blades.currentArmor(s);
-    const stats=blades.skills(view,weapon,chest);
+    const stats=blades.skills(view,weapon,chest,undefined,undefined,false,true,{heroLevel: blades.levelBase});
     const known=stats.affix?.applied||{};
     const exposure=outfit.build(view,undefined,[weapon,chest]).exposure;
     const result = {P10:stats.defense,P11:stats.skillWard,P12:stats.lastWard,S1:stats.mods.haste||0,
