@@ -122,7 +122,7 @@ const OutfitView = (() => {
     const current = slotFor(s,item.id);
     const kinds = api().slots.filter(slot => slot.kind === item.kind);
     const targets = preferred ? kinds.filter(slot => slot.key === preferred) : kinds;
-    const base = api().quote(item);
+    const base = Game.blades.economy.scrolledQuote(s, api().quote(item));
     const q = Game.blades.economy.guardedQuote(s, base);
     const comparison = Game.compareGear(s,item,"outfit",preferred);
     let details = GearGradeView.detail(item), actions = "";

@@ -35,7 +35,7 @@ let huntStart = -1000,
   animationStart = -1000,
   lastFocus = null;
 let bagGearPendingResult = null;
-const allRoutes = ["forge", "world", "bag", "growth", ...Object.keys(zones)];
+const allRoutes = ["forge", "world", "bag", "shop", "growth", ...Object.keys(zones)];
 const current = () => {
   const [id, page] = location.hash.slice(1).split("/");
   if (id === "world" && !page) return "forest";
@@ -760,6 +760,16 @@ function nav(id) {
     if (fromMap) history.replaceState({ ...history.state, fromAdventureMap: true }, "");
   }
 }
+// ST1: the forge's guard window also equips the 10% scroll, with what one scroll saves on the item now on the bench (plan §4.1).
+function forgeScrollRow(s) {
+  const id = ForgeItemView.shown?.id;
+  const q = id ? Game.forgeItems.quote(s, id) : null;
+  const advice = ShopView.scrollAdvice(s, q, {label:"이 장비"});
+  return row("10% 주문서 ×" + fmt(s.scrolls), "성공률 ×1.1 · 시도마다 1장 · " + advice.text,
+    '<button type="button" class="mini guard-toggle' + (s.scrollOn ? ' active' : '') + '" data-act="scroll" aria-label="10% 주문서 ' +
+      (s.scrollOn ? '장착 해제' : '장착') + '" aria-pressed="' + !!s.scrollOn + '"' + (s.scrolls ? '' : ' disabled') + '>' +
+      (s.scrollOn ? '장착 해제' : '장착') + '</button>', "shop/scroll-forge-10");
+}
 function render() {
   const towerTrayScroll=document.querySelector(".tower-chest-tray")?.scrollLeft || 0;
   const towerActive=document.activeElement?.closest(".tower-play-scene button");
@@ -767,6 +777,8 @@ function render() {
   const towerFocusValue=towerFocusKey && towerActive.dataset[towerFocusKey];
   const towerRulesOpen=!!document.querySelector(".tower-rules[open]");
   if (!state) return;
+  // ST1: the board page left the adventure tab; its old address opens the shop (plan §8).
+  if (location.hash === "#world/board") history.replaceState(history.state, "", "#shop");
   InventoryView.beforeRender();
   ForgeItemView.cancelSwipe();
   HuntEffects.cancel();
@@ -787,8 +799,8 @@ function render() {
         '" ' +
         (parent === key ? 'aria-current="page"' : "") +
         ' data-go="' +
-        key +
-        '">' +
+        (key === "shop" ? ShopView.tabTarget() : key) +
+        '"' + (key === "shop" && dailyAvailable(state) ? ' data-alert aria-label="상점 · 오늘의 보급품 받을 수 있음"' : "") + '>' +
         controlArt(ic) +
         label +
         "</button>",
@@ -802,6 +814,7 @@ function render() {
     forge: ["대장간", "BLACKSMITH"],
     world: ["모험 지도", "WORLD MAP"],
     bag: [InventoryView.cleanupReviewing ? "분해 확인" : InventoryView.cleanupActive ? "장비 정리" : "보관함", "INVENTORY"],
+    shop: ["상점", "SHOP"],
     growth: ["성장 기록", "PROGRESSION"],
   };
   const [title, en] = titles[id] || zones[id];
@@ -826,38 +839,21 @@ function render() {
   if (id === "forge") view = GameUI.forge(state, forgeView(state));
   else if (id === "bag") view = InventoryView.view(state);
   else if (id === "growth") view = growthView(state);
+  else if (id === "shop") view = ShopView.view(state);
   else if (id === "forest" && phonePage(id) === "hunt") {
     view = HuntingMapView.usesLegacy(state)
       ? HuntWatch.view(state) + HuntingMapView.legacyLink(state)
       : HuntingMapView.view(state);
   }
   else if (zones[id]) view = zoneView(state, id);
-  else if (phonePage(id) === "board")
-    view = card("대장간 게시판",
-      row("오늘의 보급품", "하루 한 번 식량과 골드, 입장권, 가호 지급", openBtn("daily", "보상 확인", "mini")) +
-      row("포인트 상점", "플레이 1분마다 1 P 적립", openBtn("shop", "상점 열기", "mini"))
-    ) + orderView(state);
   else
     view =
       adventureMap(state) +
-      (phonePage(id) === "map" ? metrics(
+      metrics(
         metric("최고 진행", state.huntBest ? state.huntBest + "단계" : "첫 도전"),
         metric("탑 입장권", fmt(state.tickets) + "장"),
         metric("배치한 검", state.field.length + "자루"),
-      ) : section("대장간 게시판") +
-      '<div class="baggrid">' +
-      card(
-        "오늘의 보급품",
-        desc("하루 한 번 식량과 골드, 입장권, 가호를 받습니다.") + openBtn("daily", "출석 보상 확인"),
-        "gift",
-      ) +
-      card(
-        "포인트 상점",
-        desc("게임을 플레이한 시간 1분마다 1 P가 적립됩니다.") + openBtn("shop", "상점 열기"),
-        "coins",
-      ) +
-      "</div>" +
-      orderView(state));
+      );
   const screen = el("screen");
   const huntButtonFocused = document.activeElement?.matches(".watch-start");
   const mapActionFocus = document.activeElement?.dataset.mapAction;
@@ -1166,7 +1162,7 @@ function modalDataContent() {
               ),
             )
             .join("") +
-          (ordinary ? '<button type="button" class="action guard-return" data-close>대장간으로</button>' : row(
+          (ordinary ? forgeScrollRow(s) + '<button type="button" class="action guard-return" data-close>대장간으로</button>' : row(
             "10% 주문서 ×" + s.scrolls,
             "기본 성공률 ×1.1",
             btn(
@@ -1313,29 +1309,10 @@ function modalDataContent() {
         "심해 암시장",
         desc("시세는 한국 시간 0시, 8시, 16시에 갱신됩니다.") +
           Game.oreNames
-            .map((n, i) => line(n + " ×" + s.ore[i], brief(Game.marketPrice(i, Date.now())) + " G"))
+            .map((n, i) => line(n + " ×" + s.ore[i], brief(Game.marketPrice(i, Date.now(), s)) + " G"))
             .join("") +
           btn("market", "보유 광물 일괄 판매", "", "primary", !s.ore.some(Boolean)),
       ];
-    case "shop":
-    case "shopSell": {
-      const selling = modal === "shopSell";
-      const head = line("보유 포인트", fmt(s.points) + " P") +
-        '<div class="segment shop-modes">' + ["shop", "shopSell"].map((mode, i) =>
-          '<button data-open="' + mode + '" aria-pressed="' + (mode === modal) + '" class="' +
-          (mode === modal ? "sel" : "") + '">' + ["구매", "되팔기"][i] + '</button>').join("") + '</div>';
-      if (!selling) return ["포인트 상점", head + desc("플레이 1분마다 1 P 적립 · 유물 주문서는 보관함의 대표 유물에 사용합니다.") +
-        RelicShop.catalog.map(item => row(item.name, item.text +
-          (item.sell ? " · 보유 " + RelicShop.owned(s, item) + "개" : ""),
-          btn("shop", fmt(item.price) + " P", item.id, "mini", s.points < item.price || (item.id === "3" && s.relics.length >= 20)))).join("") +
-        go("bag/relics", "유물 보관함", "action")];
-      const stock = RelicShop.catalog.filter(item => item.sell && RelicShop.owned(s, item));
-      if (!stock.length) return ["포인트 상점", head + desc("판매할 가호나 유물 주문서가 없습니다.")];
-      return ["포인트 상점", head + '<label for="saleItem">판매할 품목</label><select id="saleItem"><option value="">품목 선택</option>' +
-        stock.map(item => '<option value="' + item.id + '">' + item.name + ' · 보유 ' + fmt(RelicShop.owned(s, item)) + '개</option>').join("") +
-        '</select><label for="saleCount">판매 수량</label><input id="saleCount" type="number" inputmode="numeric">' +
-        '<p id="saleQuote" class="desc" aria-live="polite"></p>' + btn("resell", "판매", "", "primary", true)];
-    }
     case "relicWorkshop": {
       const relic = s.relics[s.equippedRelic];
       if (!relic) return ["유물 강화", desc("보관함에서 대표 유물을 지정하세요.") + go("bag/relics", "유물 보관함")];
@@ -1348,11 +1325,11 @@ function modalDataContent() {
           const reason = RelicShop.restriction(relic, item);
           return row(item.name + " ×" + RelicShop.owned(s, item), item.text + (reason ? " · " + reason : ""),
             btn("relicScroll", "사용", item.id, "mini", !!reason));
-        }).join("") : desc("포인트 상점에서 유물 주문서를 구입할 수 있습니다.")) + openBtn("shop", "포인트 상점")];
+        }).join("") : desc("상점의 포인트 진열대에서 유물 주문서를 살 수 있습니다.")) + go("shop/points", "포인트 진열대", "action")];
     }
     case "autoMineSetup": {
       const max = Math.min(Game.mining.maxTanks, s.tanks);
-      const tankMs = Math.floor((100 + 10 * s.imprints.lung) / 10) * Game.mining.stepMs;
+      const tankMs = Math.floor(Game.diveOxygen(s) / 10) * Game.mining.stepMs;
       return ["자동 탐사 예약",
         line("보유 산소통", fmt(s.tanks) + "개") +
         line("자동 하강", "50 m마다 산소 10 · " + Game.mining.stepMs / 1000 + "초") +
@@ -1492,7 +1469,6 @@ function displayModal() {
   }
   EmberScene.hide();
   cancelForgePress();
-  const selectedSale = el("saleItem")?.value;
   const previousEquipment = el("modalBody").querySelector(".equipment-tooltip");
   const previousEquipmentKey = !el("shade").hidden && previousEquipment ? previousEquipment.dataset.type + ":" + previousEquipment.dataset.itemId : "";
   const [title, html, rarity] = modalData();
@@ -1515,11 +1491,6 @@ function displayModal() {
     button.soulQuote = soulQuote(state, JSON.parse(button.dataset.soulArg));
   bindOutfitQuotes(el("modalBody"));
   bindForgeRequests(el("modalBody"));
-  if (el("saleItem")) {
-    el("saleItem").value = selectedSale || "";
-    if (el("saleItem").selectedIndex < 0) el("saleItem").value = "";
-    updateSaleQuote(true);
-  }
   el("shade").hidden = false;
   const nextEquipment = el("modalBody").querySelector(".equipment-tooltip");
   if (nextEquipment && previousEquipmentKey !== nextEquipment.dataset.type + ":" + nextEquipment.dataset.itemId) {
@@ -1540,26 +1511,6 @@ function displayModal() {
   document.body.style.overflow = "hidden";
   syncLesson();
   syncMusic();
-}
-function updateSaleQuote(reset) {
-  const item = RelicShop.find(el("saleItem").value);
-  const amount = el("saleCount"), sell = el("modalBody").querySelector('[data-act="resell"]');
-  amount.disabled = !item;
-  if (!item) {
-    amount.value = "";
-    el("saleQuote").textContent = "";
-    sell.disabled = true;
-    return;
-  }
-  const step = Number.isInteger(item.sell) ? 1 : 2;
-  amount.min = amount.step = step;
-  amount.max = RelicShop.owned(state, item);
-  if (reset) amount.value = step;
-  const count = amount.valueAsNumber;
-  const valid = Number.isSafeInteger(count) && count >= step && count % step === 0 && count <= Number(amount.max);
-  el("saleQuote").textContent = "개당 " + item.sell + " P" + (step === 2 ? " · 2개 단위 판매" : "") +
-    (valid ? " · 받을 포인트 " + fmt(count * item.sell) + " P" : " · 판매 가능한 수량을 입력하세요.");
-  sell.disabled = !valid;
 }
 function showModal(key, trigger = document.activeElement) {
   if (!ready || storageError) return;
@@ -1875,6 +1826,7 @@ document.addEventListener("click", (e) => {
     return nav("forge");
   }
   if (d.go) return nav(d.go);
+  if (current() === "shop" && ShopView.click(d, state)) return;
   if (d.open?.startsWith("towerChest-")) {
     towerChestTier = Number(d.open.slice(11)); towerScreen = "chests"; towerMode = "infinite"; towerSceneError=""; closeModal(false);
     if (current() !== "tower") location.hash = "tower"; else render(); return;
@@ -1911,10 +1863,6 @@ document.addEventListener("click", (e) => {
       return act("openTowerBatch", {tier:towerChestTier, count:towerBatchSize, firstId:d.firstId});
     }
     if (d.act === "startTower") { b.disabled=true; return act("startTower",{mode:towerStartMode,expectedSerial:Number(d.towerSerial)}); }
-  if (d.act === "resell") {
-      b.disabled = true;
-      return act("resell", { id: el("saleItem").value, count: el("saleCount").valueAsNumber });
-    }
     if (d.act === "autoMine") return act("autoMine", el("autoTankCount").value);
     if (d.act === "reward" && modal === "battle") closeModal(false);
     if (d.act === "rebirth" && el("inheritChoice"))
@@ -1953,7 +1901,6 @@ document.addEventListener("click", (e) => {
   render();
 });
 document.addEventListener("change", (e) => {
-  if (e.target.id === "saleItem") updateSaleQuote(true);
   if (e.target.id === "lootRank") { modal = "bladeLoot-"+Number(e.target.value); displayModal(); el("lootRank").focus(); }
   if (e.target.id === "repeatRank") {
     huntPreviewRank = Number(e.target.value);
@@ -1962,7 +1909,6 @@ document.addEventListener("change", (e) => {
   }
 });
 document.addEventListener("input", (e) => {
-  if (e.target.id === "saleCount") return updateSaleQuote(false);
   if (e.target.id !== "musicVolume") return;
   prefs.musicVolume = Number(e.target.value) / 100;
   syncMusic();
@@ -2193,7 +2139,7 @@ function animate(now) {
 window.addEventListener("emberforge-rules-updated", () => {
   if (!ready || storageError) return;
   render();
-  if (["daily", "huntWallet", "risk", "shop", "shopSell"].includes(modal)) displayModal();
+  if (["daily", "huntWallet", "risk"].includes(modal)) displayModal();
 });
 el("brandIcon").innerHTML = icon("anvil");
 el("coinIcon").innerHTML = icon("coins");

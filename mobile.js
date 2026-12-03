@@ -2,7 +2,7 @@
 
 const phonePages = {
   forge: [["work", "강화"], ["craft", "제작"], ["training", "수련"], ["orders", "의뢰"]],
-  world: [["map", "지역 지도"], ["board", "게시판"]],
+  world: [["map", "지역 지도"]],
   forest: [["hunt", "토벌"], ["field", "배치 수익"]],
   bag: [["all", "전체"], ["gear", "장비"], ["items", "소지품"], ["relics", "유물"]],
   growth: [["rebirth", "환생"], ["imprint", "각인"], ["fusion", "초월"], ["guild", "길드"]],
@@ -20,9 +20,10 @@ function phoneDestination(id, page) {
 }
 function phonePageNav(id) {
   const bar = el("pageNav"), page = phonePage(id);
-  bar.hidden = !page;
+  // A place with a single page (the adventure map since ST1) shows no page row.
+  bar.hidden = !page || phonePages[id].length < 2;
   const destinations = id === "forest" && page === "hunt" ? go("world/map", "모험 지도", "page-link") : "";
-  bar.innerHTML = page ? phonePages[id].map(([key, title]) =>
+  bar.innerHTML = !bar.hidden ? phonePages[id].map(([key, title]) =>
     '<button data-go="' + phoneDestination(id, key) + '"' +
     (key === page || (id === "bag" && page === "stored" && key === "gear") ? ' aria-current="page"' : "") + ">" + title + "</button>").join("") + destinations : "";
 }

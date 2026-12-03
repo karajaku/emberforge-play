@@ -21,6 +21,24 @@ const EnhancementEconomy = (() => {
     return {...base, baseCost:base.cost, cost:god ? 0 : base.cost, drop, destroy,
       hold:100 - base.success - drop - destroy};
   }
+  // ST1: an equipped 10% forge scroll multiplies the table's success by 1.1 (cap 100).
+  // The added share comes out of "hold"; drop and destroy stay as the table has them.
+  // Screens and the strike read this one function, so the shown odds are the rolled odds.
+  function scrollActive(s, base) {
+    return !!(s.scrollOn && s.scrolls > 0 && base.success < 100);
+  }
+  function scrolledQuote(s, base) {
+    if (!scrollActive(s, base)) return {...base, scrolled:false};
+    const success = Math.min(100, Math.round(base.success * 110) / 100);
+    const out = {...base, success, scrolled:true};
+    if (base.hold !== undefined) out.hold = base.hold - (success - base.success);
+    return out;
+  }
+  function spendScroll(s) {
+    s.scrolls--;
+    if (!s.scrolls) s.scrollOn = false;
+    return " · 10% 주문서 −1 (잔여 " + s.scrolls.toLocaleString("ko-KR") + "장)";
+  }
   function rollOutcome(chances, roll) {
     if (roll < chances.success) return "success";
     if (chances.destroy > 0 && roll >= 100 - chances.destroy) return "destroy";
@@ -42,6 +60,6 @@ const EnhancementEconomy = (() => {
   function sale(level) {
     return Number.isInteger(level) && level >= 0 && level <= 20 ? sales[level] : 0;
   }
-  return Object.freeze({version,costs,successes,sales,quote,sale,activeGuards,guardedQuote,rollOutcome,spendGuard,blessings});
+  return Object.freeze({version,costs,successes,sales,quote,sale,activeGuards,guardedQuote,scrollActive,scrolledQuote,spendScroll,rollOutcome,spendGuard,blessings});
 })();
 if (typeof module !== "undefined") module.exports = EnhancementEconomy;

@@ -276,7 +276,7 @@ const InventoryView = (() => {
     let html = list.length ? grid(list) :
       desc(({stored: "보관 중인 무기가 없습니다.", items: "보유한 소지품이 없습니다.", relics: "보유한 유물이 없습니다."})[page]);
     if (page === "stored") html += line("보관 무기", s.bag.length + " / 20") + go("bag", "전체 보기", "action");
-    if (page === "relics") html += line("보관 유물", s.relics.length + " / 20") + openBtn("shop", "포인트 상점");
+    if (page === "relics") html += line("보관 유물", s.relics.length + " / 20") + go("shop/points", "포인트 진열대", "action");
     return html;
   }
 

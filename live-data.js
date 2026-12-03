@@ -7,6 +7,8 @@ const LiveData = (() => {
     },
     balance: {
       journeyDailyGold: 1000, journeyForestGold: 1400, journeyForgeBase: 100,
+      // ST1: journey saves sell ore at the old price ÷ this. Bound to goldShop.tank below (docs/shop-tab/plan.md §5.2).
+      journeyOreDivisor: 1000,
       dailyGold: 1000000, dailyTickets: 10, forestBaseGold: 800,
       // Indexed by current level. Sword tuples are success, drop, destruction. See reference/sword-raising-balance.md.
       swordRates: [
@@ -18,6 +20,8 @@ const LiveData = (() => {
       armorRates: [100,100,100,95,90,85,80,75,70,60,50,40,30,20,10,5,4,3,2,1],
     },
     shop: { 0: 20, 1: 10, 2: 60, 3: 30, steady: 30, balance: 40, gamble: 60, option: 50, fate: 100, white: 200, chaos: 4000, origin: 10000 },
+    // ST1 gold shop for journey-economy saves (docs/shop-tab/plan.md §5). Older saves keep their own price list in game.js.
+    goldShop: { scroll: 8000, tank: 8000 },
     events: [],
   };
   let current = defaults;
@@ -36,7 +40,24 @@ const LiveData = (() => {
     const ms = Date.parse(value);
     return Number.isFinite(ms) && new Date(ms).toISOString() === value;
   }
-  function validate(data) {
+  // Remote configs written before a key existed are completed from the defaults, never rejected for it.
+  function normalize(data) {
+    if (!data || typeof data !== "object" || Array.isArray(data)) return data;
+    const out = {...data};
+    if (!Object.hasOwn(out, "goldShop")) out.goldShop = {...defaults.goldShop};
+    if (out.balance && typeof out.balance === "object" && !Array.isArray(out.balance)) {
+      const balance = {...out.balance};
+      for (const key of Object.keys(defaults.balance)) if (!Object.hasOwn(balance, key)) balance[key] = defaults.balance[key];
+      out.balance = balance;
+    }
+    return out;
+  }
+  // A bought tank must never sell back for more than it cost, even at the best market and with fever (plan §5.2).
+  function tankRange(divisor) {
+    return {low:Math.ceil(7804570 / divisor), high:8000 + Math.floor(4025847 / divisor)};
+  }
+  function validate(input) {
+    const data = normalize(input);
     if (!keys(data, Object.keys(defaults)) || !keys(data.game, ["swords", "armors"]) ||
         ![data.game.swords, data.game.armors].every(list => Array.isArray(list) && list.length === 4 && Array.from(list).every(name)))
       throw new Error("검과 갑옷 이름을 확인하세요.");
@@ -56,6 +77,13 @@ const LiveData = (() => {
     if (!keys(data.shop, Object.keys(defaults.shop)) ||
         !Object.entries(data.shop).every(([id, price]) => number(price, id === "2" ? 30 : 1, 1000000)))
       throw new Error("상점 구매 가격을 확인하세요.");
+    if (!number(b.journeyOreDivisor, 600, 2000))
+      throw new Error("본편 광물 시세 나눗수(600~2,000)를 확인하세요.");
+    const tank = tankRange(b.journeyOreDivisor);
+    if (!keys(data.goldShop, Object.keys(defaults.goldShop)) || !number(data.goldShop.scroll, 5000, 9500) ||
+        !number(data.goldShop.tank, tank.low, tank.high))
+      throw new Error("골드 상점 가격을 확인하세요. 주문서 5,000~9,500 G, 산소통 " +
+        tank.low.toLocaleString("ko-KR") + "~" + tank.high.toLocaleString("ko-KR") + " G(광물 나눗수에 따라 달라짐)");
     if (!Array.isArray(data.events) || data.events.length > 24) throw new Error("이벤트는 최대 24개까지 등록할 수 있습니다.");
     const ids = new Set();
     for (const e of data.events) {
@@ -79,6 +107,6 @@ const LiveData = (() => {
   function forestGold(rank, time) {
     return rank * rank * current.balance.forestBaseGold * forestMultiplier(time);
   }
-  return { defaults, validate, forestMultiplier, forestGold, get current() { return current; }, apply(data) { current = validate(data); } };
+  return { defaults, normalize, validate, tankRange, forestMultiplier, forestGold, get current() { return current; }, apply(data) { current = validate(data); } };
 })();
 if (typeof module !== "undefined") module.exports = LiveData;

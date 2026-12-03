@@ -533,6 +533,28 @@ const Game = (() => {
     if (!s.bladeForge || (s.bladeForge.previousBest >= prior[0] && prior[1] >= bladeOrders[s.order][1])) return prior;
     return [...bladeOrders[s.order], order[2]];
   }
+  // ST1 gold shop (docs/shop-tab/plan.md §4). Journey saves read the live prices; older saves keep their old-unit list.
+  const goldShopItems = Object.freeze({
+    scroll: {name:"10% 주문서", unit:"장", legacy:1000000, give:(s, n) => { s.scrolls += n; }, owned:s => s.scrolls},
+    tank: {name:"산소통", unit:"개", legacy:10000000, give:(s, n) => { s.tanks += n; }, owned:s => s.tanks},
+  });
+  function goldShopPrice(s, id) {
+    const item = goldShopItems[id];
+    if (!item) return 0;
+    return s.journeyEconomy ? live.current.goldShop[id] : item.legacy;
+  }
+  function goldShopBuy(s, request) {
+    const id = request?.id, count = request?.count, item = goldShopItems[id];
+    if (!item || !Number.isSafeInteger(count) || count < 1 || count > 999)
+      return {ok:false, message:"품목과 수량을 확인하세요."};
+    const total = goldShopPrice(s, id) * count;
+    if (!Number.isSafeInteger(total)) return {ok:false, message:"품목과 수량을 확인하세요."};
+    if (s.gold < total)
+      return {ok:false, message:"골드 " + (total - s.gold).toLocaleString("ko-KR") + " G 부족"};
+    s.gold -= total;
+    item.give(s, count);
+    return {ok:true, kind:"win", message:item.name + " +" + count + " · 보유 " + item.owned(s).toLocaleString("ko-KR") + item.unit};
+  }
   function dailyGold(s) {
     return s.journeyEconomy ? live.current.balance.journeyDailyGold + 10 * Math.min(s.best, journey.limit) : live.current.balance.dailyGold;
   }
@@ -878,13 +900,33 @@ const Game = (() => {
       s.trial = freshTrial();
     }
   }
-  function miningLoot(depth, multiplier, random) {
+  // ST1 (docs/shop-tab/plan.md §4.2): a journey-economy save mines one tank at a time to 1,500 m, the lung imprint
+  // adds no air there, ore sells ÷ journeyOreDivisor and the god blessing never drops. Older saves keep every old rule.
+  const journeyMineDepth = 1500;
+  function diveOxygen(s) {
+    return s.journeyEconomy ? 100 : 100 + 10 * s.imprints.lung;
+  }
+  // Shop counter preview (plan §8): expected ore gold at the current market and expected blessings for one plain tank,
+  // using the same step depths, ore bands (miningLoot) and sale price (marketPrice) as the real dive.
+  function tankOutlook(s, t) {
+    const steps = Math.floor(diveOxygen(s) / 10);
+    let ore = 0;
+    for (let k = 1; k <= steps; k++) {
+      const top = Math.min(7, 1 + Math.floor(50 * k / 400));
+      let sum = 0;
+      for (let i = 0; i <= top; i++) sum += marketPrice(i, t, s);
+      ore += 2.5 * sum / (top + 1);
+    }
+    return { ore, charms: steps * 0.15, steps };
+  }
+  function miningLoot(depth, multiplier, random, journeyCharms = false) {
     const int = (a, b) => a + Math.floor(random() * (b - a + 1));
     const ore = Array(8).fill(0), charms = [0, 0, 0];
     const index = int(0, Math.min(7, 1 + Math.floor((depth - 1000) / 400)));
     ore[index] = int(1, 4) * multiplier;
     const shards = random() < 0.25 ? multiplier : 0;
-    if (random() < 0.15) charms[int(0, 2)] = multiplier;
+    // Both branches draw one number, so a seeded auto run consumes the same sequence.
+    if (random() < 0.15) charms[journeyCharms ? int(0, 1) : int(0, 2)] = multiplier;
     const marks = random() < 0.1 ? multiplier : 0;
     const stones = random() < 0.03 ? multiplier : 0;
     return { ore, charms, shards, marks, stones };
@@ -905,7 +947,7 @@ const Game = (() => {
     };
     while (job.completed < completed) {
       for (let step = 1; step <= job.steps; step++) {
-        const loot = miningLoot(1000 + step * 50, 1, random);
+        const loot = miningLoot(1000 + step * 50, 1, random, !!s.journeyEconomy);
         addMiningLoot(s, loot);
         addMiningLoot(job.loot, loot);
       }
@@ -2051,10 +2093,10 @@ const Game = (() => {
         s.charms[1] += 3;
         return success("출석 · 식량 " + hunting.daily + "개, " + dailyGold(s).toLocaleString("ko-KR") + " G, 입장권 5장, 산소통 1개, 가호 2종 각 3개", "win");
       case "tank":
-        if (s.gold < 10000000) return fail("산소통은 1,000만 G입니다.");
-        s.gold -= 10000000;
-        s.tanks++;
-        return success("산소통 1개 구입");
+      case "goldShop": {
+        const bought = goldShopBuy(s, act === "tank" ? {id:"tank", count:1} : arg);
+        return bought.ok ? success(bought.message, bought.kind) : bought;
+      }
       case "huntStart": {
         const w = s.hunting;
         const request = typeof arg === "object" && arg !== null ? arg.request : w.serial + 1;
@@ -2538,9 +2580,10 @@ const Game = (() => {
       }
       case "air": {
         if (s.dive?.fever) return fail("피버 탐사는 산소통 한 개로 진행합니다.");
+        if (s.journeyEconomy) return fail("여정 광산은 산소통 한 개로 " + journeyMineDepth.toLocaleString("ko-KR") + " m까지 탐사합니다.");
         if (!s.dive || !s.tanks) return fail("탐사 중에 여분 산소통을 사용할 수 있습니다.");
         s.tanks--;
-        s.dive.oxygen += 100 + 10 * s.imprints.lung;
+        s.dive.oxygen += diveOxygen(s);
         s.dive.capacity = Math.max(s.dive.capacity || 0, s.dive.oxygen);
         return success("산소통 연결 · 탐사를 이어갑니다.");
       }
@@ -2554,7 +2597,7 @@ const Game = (() => {
           return fail("무기를 +19 이상 강화하거나 " + grades[1] + " 이상 무기를 장착하세요.");
         if (!s.tanks) return fail("산소통이 필요합니다.");
         s.tanks--;
-        const oxygen = 100 + 10 * s.imprints.lung;
+        const oxygen = diveOxygen(s);
         const fever = s.fever >= mining.feverCost;
         if (fever) s.fever -= mining.feverCost;
         s.dive = { depth: 1000, oxygen, capacity: oxygen, fever };
@@ -2563,10 +2606,15 @@ const Game = (() => {
       case "mine": {
         if (!s.dive) return fail("먼저 탐사를 시작하세요.");
         const d = s.dive;
-        d.capacity ??= Math.max(d.oxygen, 100 + 10 * s.imprints.lung);
+        // PD C3: a dive saved below the journey limit under the older rules surfaces instead of mining deeper.
+        if (s.journeyEconomy && d.depth >= journeyMineDepth) {
+          s.dive = null;
+          return success("여정 광산 " + journeyMineDepth.toLocaleString("ko-KR") + " m · 지상 복귀");
+        }
+        d.capacity ??= Math.max(d.oxygen, diveOxygen(s));
         d.depth += 50;
         d.oxygen -= 10;
-        const loot = miningLoot(d.depth, d.fever ? mining.feverMultiplier : 1, random);
+        const loot = miningLoot(d.depth, d.fever ? mining.feverMultiplier : 1, random, !!s.journeyEconomy);
         addMiningLoot(s, loot);
         const i = loot.ore.findIndex(q => q > 0);
         const qty = loot.ore[i];
@@ -2575,7 +2623,7 @@ const Game = (() => {
         if (loot.charms.some(Boolean)) bonus += " · 가호 +" + loot.charms.reduce((a, b) => a + b, 0);
         if (loot.marks) bonus += " · 길드 징표 +" + loot.marks;
         if (loot.stones) bonus += " · 전설 제련석 +" + loot.stones;
-        if (d.oxygen <= 0) {
+        if (d.oxygen <= 0 || (s.journeyEconomy && d.depth >= journeyMineDepth)) {
           s.dive = null;
           bonus += " · 지상 복귀";
         }
@@ -2587,7 +2635,7 @@ const Game = (() => {
         const count = Number(arg);
         if (!Number.isInteger(count) || count < 1 || count > mining.maxTanks || count > s.tanks)
           return fail("보유 산소통 안에서 1~500개를 선택하세요.");
-        const steps = Math.floor((100 + 10 * s.imprints.lung) / 10);
+        const steps = Math.floor(diveOxygen(s) / 10);
         s.tanks -= count;
         s.autoMine = {
           total: count, limit: count, completed: 0, started: t,
@@ -2609,7 +2657,7 @@ const Game = (() => {
         return success("현재 산소통을 마치고 복귀 · 남은 " + refund + "개 반환");
       }
       case "market": {
-        const value = s.ore.reduce((n, q, i) => n + q * marketPrice(i, t), 0);
+        const value = s.ore.reduce((n, q, i) => n + q * marketPrice(i, t, s), 0);
         if (!value) return fail("판매할 광물이 없습니다.");
         s.gold += value;
         s.ore.fill(0);
@@ -2795,9 +2843,19 @@ const Game = (() => {
         s.trial = { ...freshTrial(), claimed: s.trial.claimed, best: s.trial.best };
         return success("1층부터 다시 도전합니다.");
       case "shop": {
-        const item = shop.find(arg);
-        if (!item || s.points < item.price) return fail("품목과 보유 포인트를 확인하세요.");
+        // ST1: the counter may buy several at once ({id, count}); a bare id stays one purchase.
+        const request = arg && typeof arg === "object" ? arg : {id:arg, count:1};
+        const item = shop.find(request.id), count = request.count;
+        if (!item || !Number.isSafeInteger(count) || count < 1 || count > 999 || (item.id === "3" && count !== 1))
+          return fail("품목과 수량을 확인하세요.");
+        const total = item.price * count;
+        if (!Number.isSafeInteger(total) || s.points < total) return fail("품목과 보유 포인트를 확인하세요.");
         if (item.id === "3" && s.relics.length >= 20) return fail("유물 보관함이 가득 찼습니다.");
+        if (count > 1) {
+          s.points -= total;
+          shop.adjust(s, item, count);
+          return success(item.name + " " + count + "개 구입", "win");
+        }
         s.points -= item.price;
         if (item.id === "3") {
           if (random() < 0.2) return success("이번 뽑기에서는 유물이 나오지 않았습니다.");
@@ -2906,9 +2964,10 @@ const Game = (() => {
     s.relics.push({ power: base, tries: 0, failures: 0 });
     if (s.equippedRelic < 0) s.equippedRelic = 0;
   }
-  function marketPrice(i, t) {
+  function marketPrice(i, t, s) {
     const period = Math.floor((t + 32400000) / 28800000);
-    return Math.round(orePrices[i] * (1.25 + 0.7 * Math.sin(period * 1.6 + i * 2.1)));
+    const price = orePrices[i] * (1.25 + 0.7 * Math.sin(period * 1.6 + i * 2.1));
+    return Math.round(s?.journeyEconomy ? price / live.current.balance.journeyOreDivisor : price);
   }
   function temperPosition(elapsed) {
     return 1 - Math.abs((elapsed % 1800) / 900 - 1);
@@ -2917,7 +2976,7 @@ const Game = (() => {
     monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, mapBalance, mapFoodAvailable, huntGoldTally, huntBag:bagReceipts.read,
     validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status,
     monsters,affixes,validEmberOffer:af.validPending,affixQuote:af.quote,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladeDuel, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,
-    startSwordRecord, freshJourney, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold,
+    startSwordRecord, freshJourney, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold, goldShopItems, goldShopPrice, diveOxygen, journeyMineDepth, tankOutlook,
     journeyProcessOptions: i => journey.processOptions[i],
     huntArea: journey.area, journeyTraits: journey.bladeTraits,
     migrateTraining,

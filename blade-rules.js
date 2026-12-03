@@ -431,6 +431,8 @@ const BladeRules = (() => {
   function enhance(s, item, base, itemName, rng, pay, useGuards = true) {
     if (item.finalTrial) return {ok:false, message:"진행 중인 마지막 돌파를 먼저 마치세요."};
     if (item.level >= 20) return {ok:false, message:"+20 완성 장비입니다."};
+    // ST1: an equipped 10% scroll joins every ordinary strike (not a guarantee, which passes useGuards=false).
+    if (useGuards) base = economy.scrolledQuote(s, base);
     const quote = useGuards ? economy.guardedQuote(s, base) : base;
     if (s.gold < quote.cost) return {ok:false, message:"강화 골드가 부족합니다."};
     const destroy = Math.max(0, Math.min(100 - base.success, base.destroy || 0));
@@ -440,7 +442,8 @@ const BladeRules = (() => {
       return {ok:false, code:"riskNotice", message:"강화 파괴 안내를 먼저 확인하세요."};
     pay(s, quote.cost);
     const outcome = economy.rollOutcome({success:base.success, drop, destroy}, rng() * 100);
-    const spent = useGuards ? economy.spendGuard(s, outcome) : "";
+    // The scroll is spent only by an attempt that rolled (gold paid, notice seen).
+    const spent = (useGuards ? economy.spendGuard(s, outcome) : "") + (base.scrolled ? economy.spendScroll(s) : "");
     const success = outcome === "success";
     if (quote.destroy > 0) s.forgeRisk.attempts++;
     if (outcome === "destroy") {

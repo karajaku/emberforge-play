@@ -96,6 +96,7 @@ const navItems = [
   ["forge", "대장간", "anvil"],
   ["world", "모험", "compass"],
   ["bag", "보관함", "bag"],
+  ["shop", "상점", "shop"],
   ["growth", "성장", "growth"],
 ];
 const GearGradeView = {
@@ -251,9 +252,12 @@ function forgeGuardButton(s, dialog = "forgeGuards") {
   const icons = ["leaf", "hammer", "star"];
   const cells = ["정령", "대장장이", "신"].map((name, i) =>
     '<span class="guard-stock"' + (active[i] ? ' data-equipped' : '') + '><img alt="" src="assets/' + icons[i] + '.png">' +
-    '<span class="guard-stock-text"><small>' + name + '</small><b>' + fmt(s.charms[i]) + '</b></span></span>').join("");
-  return '<button type="button" class="forge-guard-button"' + (s.charms.some(n => n >= 1000) ? ' data-wide' : '') + ' data-open="' + dialog + '" aria-haspopup="dialog" aria-label="강화 가호 · ' +
-    mode + ' · ' + full + '"><span class="guard-mode"><b>가호</b><small>' + mode + '</small></span>' + cells + '</button>';
+    '<span class="guard-stock-text"><small>' + name + '</small><b>' + fmt(s.charms[i]) + '</b></span></span>').join("") +
+    // ST1: the 10% scroll is the band's fourth cell (plan §4.1). Equipped reads like an equipped guard.
+    '<span class="guard-stock guard-scroll"' + (s.scrollOn && s.scrolls ? ' data-equipped' : '') + '><img alt="" src="assets/shop/scroll-forge-10.png">' +
+    '<span class="guard-stock-text"><small>주문서</small><b>' + fmt(s.scrolls) + '</b></span></span>';
+  return '<button type="button" class="forge-guard-button"' + (s.charms.some(n => n >= 1000) || s.scrolls >= 1000 ? ' data-wide' : '') + ' data-open="' + dialog + '" aria-haspopup="dialog" aria-label="강화 가호 · ' +
+    mode + ' · ' + full + ', 10% 주문서 ' + fmt(s.scrolls) + '장' + (s.scrollOn && s.scrolls ? ' 장착' : '') + '"><span class="guard-mode"><b>가호</b><small>' + mode + '</small></span>' + cells + '</button>';
 }
 function forgeChances(s, g) {
   if (g.level >= 20) return line("일반 강화", "최고 단계 도달");
@@ -339,7 +343,7 @@ function journeyDetails(s, type, plan) {
     html += '<button class="primary" data-act="journeyBulk" data-arg="' + type + '" data-level="' + plan.level +
       '" data-bulk="' + plan.bulk + '" data-bulk-cost="' + plan.bulkCost + '" data-bulk-success="' + plan.bulkSuccess +
       '">+' + fmt(plan.bulk) + '까지 재련<small>' + fmt(plan.bulkCost) + ' G · 성공 ' + pct(plan.bulkSuccess) + '</small></button>' +
-      desc('모아 재련은 목표 단계까지 한 번에 판정합니다.');
+      desc('모아 재련은 목표 단계까지 한 번에 판정합니다.') + (s.scrollOn && s.scrolls ? desc('주문서 미적용 · 기록 검 재련에는 10% 주문서를 쓰지 않습니다.') : '');
   }
   if (s.gold < plan.cost) html += line('부족한 골드', fmt(plan.cost - s.gold) + ' G') + go('forest', '숲에서 골드 벌기', 'action');
   return html;
@@ -724,15 +728,15 @@ function miningStatus(s) {
       '<div class="actions">' + openBtn("miningResult", "획득 내역") + openBtn("market", "심해 암시장") + '</div>';
   }
   return metrics(metric("산소통", fmt(s.tanks)), metric("수심", d ? fmt(d.depth) + " m" : "지상"),
-    metric("잔여 산소", d ? d.oxygen + gauge(d.oxygen, d.capacity || Math.max(d.oxygen, 100 + 10 * s.imprints.lung),
+    metric("잔여 산소", d ? d.oxygen + gauge(d.oxygen, d.capacity || Math.max(d.oxygen, Game.diveOxygen(s)),
       d.oxygen <= 20 ? "red" : "mint") : "—")) + feverBar +
     (d ? btn("mine", icon("pickaxe") + (d.fever ? "피버 ×10 · " : "") + "50 m 하강 · " + Math.ceil(d.oxygen / 10) + "회 남음", "", "primary")
       : btn("dive", fever >= rules.feverCost ? "피버 탐사 ×10 · 산소통 1개 + 피버 100" : "직접 탐사 · 산소통 1개", "", "primary", !allowed || !s.tanks)) +
     (!allowed && !d ? line("입장 조건", "무기 +19 또는 베이스 II 이상") : "") +
     '<div class="actions">' +
-    (d ? btn("air", "산소 보충", "", "action", d.fever || !s.tanks) + btn("surface", "지상 복귀")
+    (d ? (s.journeyEconomy ? "" : btn("air", "산소 보충", "", "action", d.fever || !s.tanks)) + btn("surface", "지상 복귀")
       : openBtn("autoMineSetup", "자동 탐사 예약")) +
-    btn("tank", "산소통 · 1,000만 G") + openBtn("market", "심해 암시장") +
+    btn("tank", "산소통 · " + fmt(Game.goldShopPrice(s, "tank")) + " G") + openBtn("market", "심해 암시장") +
     (s.lastAutoMine ? openBtn("miningResult", "최근 탐사 결과") : "") + '</div>';
 }
 function miningResult(s) {
@@ -831,7 +835,7 @@ function growthView(s, archivePage) {
     .map(([key, v]) =>
       row(
         v[0] + " Lv." + s.imprints[key],
-        { luck: "강화 성공률 +0.2%p", lung: "탐사 산소 +10", land: "사냥터 +1칸" }[key],
+        { luck: "강화 성공률 +0.2%p", lung: s.journeyEconomy ? "여정 광산에는 적용되지 않음" : "탐사 산소 +10", land: "사냥터 +1칸" }[key],
         btn(
           "imprint",
           s.imprints[key] >= v[3] ? "최대" : Game.imprintCost(s, key) + " P",

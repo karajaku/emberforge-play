@@ -144,12 +144,12 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     const productionCost = standardCost(type, item);
     const value = economy.sale(item.level);
     const ore = salvageOre(type, item);
-    const base = enhancementQuote(type, item);
+    const base = economy.scrolledQuote(s, enhancementQuote(type, item));
     const baseOdds = {success:base.success, hold:100-base.success-base.drop-base.destroy, drop:base.drop, destroy:base.destroy};
     const {cost, baseCost, success, drop, destroy, hold} = economy.guardedQuote(s, base);
     const permitId = s.artisanCache?.status === "claimed" && canUsePermit(s, entry) ? s.artisanCache.id : undefined;
     const token = JSON.stringify([item, wornSlot, hunting, deployed, cost, success, value, ore, permitId, baseOdds, drop, destroy, economy.version,
-      ...s.charms.map((count, i) => s.enabled[i] ? count : 0)]);
+      ...s.charms.map((count, i) => s.enabled[i] ? count : 0), base.scrolled ? s.scrolls : 0]);
     // Present only while this level can reset the item; a 0% table leaves every screen as it was.
     // Ranking the spares is only worth doing where a destroy can happen to something worn.
     const after = destroy > 0 ? successor(s, entry) : null;
@@ -161,7 +161,8 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
       noticeNeeded: !blades.riskNoticed(s),
       paths: safePaths(type, item, wornSlot, permitId !== undefined, deployed),
     } : null;
-    return {...entry, cost, baseCost, baseOdds, success, hold, drop, destroy, risk, hunting,
+    return {...entry, cost, baseCost, baseOdds, success, hold, drop, destroy, risk, hunting, scrolled:base.scrolled,
+      unscrolledSuccess:enhancementQuote(type, item).success,
       value, productionCost, ore, enhanceBlocked, disposeBlocked, equipBlocked, equipTargets, token,
       permitId, permitApplies: permitId !== undefined};
   }
