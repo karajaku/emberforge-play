@@ -53,7 +53,7 @@ function phoneStoryButton(s, place) {
     (who === "dani" ? "단이" : "연화") + "와 대화</button>";
 }
 function storyBook(s) {
-  const requirements = { bridge: "이끼숲 첫 토벌 후", home: "첫 토벌과 배치 수익 수령 후",
+  const requirements = { bridge: "첫 지도 완주 후", home: "첫 토벌과 배치 수익 수령 후",
     bundle: "첫 토벌과 배치 수익 수령 후", light: "첫 토벌·배치 수익 수령과 +20 달성 후", lesson: "첫 토벌·배치 수익 수령과 첫 환생 후" };
   function leaf(id) {
     const chapter = CharcoalStory.chapters[id];
@@ -65,9 +65,14 @@ function storyBook(s) {
       "</b><small>" + note + "</small></span></button>";
   }
   return ["이야기", CharcoalStory.volumes.map((volume, i) =>
-    '<h3 class="volume-title">' + (i + 1) + "장 · " + volume.title + "</h3>" +
+    '<h3 class="volume-title">' + (i + 1) + "권 · " + volume.title + "</h3>" +
     volume.scenes.map(leaf).join("")).join("") +
     storyButton("quiet", s.story.quiet ? "이야기·동료 대화 안내 켜기" : "이야기·동료 대화 안내 끄기")];
+}
+// The bridge's 2단계로 frames the stage-2 entrance only when that is the guide's goal too; otherwise the panel
+// and the frame would point at different things (OB1 design report), so the bridge closes onto the guide's goal.
+function bridgeToNext() {
+  return !state.rebirths && current() === "forest" && Apprentice.target(state, Date.now())?.id === "c1.next";
 }
 function storyPage() {
   const { id, replay, page, answer } = storyScene;
@@ -75,7 +80,8 @@ function storyPage() {
   const [art, who, text] = CharcoalStory.frame(id, page, answer, state.story.firstGift);
   const volume = CharcoalStory.volumes.find(v => v.scenes.includes(id));
   const next = page < chapter.pages - 1 ? "계속 듣기" : replay ? "이야기 목록" :
-    id === "intro" && !state.best ? "모루 앞으로" :
+    id === "intro" && !state.huntBest ? "숲으로" :
+    id === "bridge" && bridgeToNext() ? "2단계로" :
     id === "light" && !state.rebirths && (state.bladeForge ? state.best >= 20 : state.weapon.level === 20) ? "지금은 검 간직하기" : "돌아가기";
   const playerReply = id === "intro" && page === 0;
   let buttons = playerReply ?
@@ -96,12 +102,49 @@ function storyPage() {
     '<div class="story-foot"><small>' + volume.title + " · " + (page + 1) + " / " + chapter.pages +
     "</small>" + storyButton("skip", replay ? "목록으로" : "장면 건너뛰기", "textbtn") + "</div></div>"];
 }
+// OB1 R1 (design-review-v3): a window opens only once its pictures are decoded, so its first frame is never an
+// empty picture box (D6). Decoded scenes are remembered; without an Image (tests) or past the wait it opens anyway.
+const storyDecoded = new Set();
+let storyOpening = null;
+function storyPictures(id, answer) {
+  const chapter = CharcoalStory.chapters[id], art = new Set([chapter.cover]);
+  for (let page = 0; page < chapter.pages; page++)
+    try { art.add(CharcoalStory.frame(id, page, answer, state.story.firstGift)[0]); } catch {}
+  return [...art].filter(Boolean).map(storyPath);
+}
+function decodeStory(id, answer) {
+  const files = storyPictures(id, answer).filter(file => !storyDecoded.has(file));
+  if (!files.length || typeof Image !== "function") return null;
+  const wait = files.map(file => {
+    const img = new Image();
+    img.src = file;
+    return (img.decode ? img.decode() : Promise.resolve()).then(() => storyDecoded.add(file), () => {});
+  });
+  return Promise.race([Promise.all(wait), new Promise(done => setTimeout(done, 1500))]);
+}
 function startStory(id, fromBook = false) {
   if (!CharcoalStory.unlocked(state, id)) return;
   const page = state.story[id];
   const replay = page >= CharcoalStory.chapters[id].pages;
   // Any non-replay open, automatic or from the book, is not offered again this session.
   if (!replay) storyShown.add(id);
+  const loading = decodeStory(id, state.story.answer);
+  if (loading) {
+    const ticket = storyOpening = { id, fromBook };
+    loading.then(() => {
+      if (storyOpening !== ticket) return;
+      storyOpening = null;
+      // Something else took the screen meanwhile: offer the scene again at the next safe point of this session.
+      if (modal && modal !== "storyBook") { if (!replay) storyShown.delete(id); return; }
+      openStory(id, fromBook);
+    });
+    return;
+  }
+  openStory(id, fromBook);
+}
+function openStory(id, fromBook) {
+  const page = state.story[id];
+  const replay = page >= CharcoalStory.chapters[id].pages;
   storyScene = { id, fromBook, replay, page: replay ? 0 : page, answer: state.story.answer };
   showModal("storyScene");
   if (id === "home" && storyScene.page === 0) sound("bell");
@@ -131,7 +174,7 @@ function storySafePlace() {
   return place === "forest" && typeof phonePage === "function" && phonePage("forest") === "field";
 }
 function storyBlocked() {
-  if (!ready || storageError || !state || state.story.quiet || modal || storyHold || !storySafePlace()) return true;
+  if (!ready || storageError || !state || state.story.quiet || modal || storyHold || storyOpening || !storySafePlace()) return true;
   if (typeof InventoryView !== "undefined" && InventoryView.cleanupActive) return true;
   return !!(state.hunt || HuntWatch.active || repeatHunting.active || repeatHunting.summary?.unconfirmed || autoCombat.active ||
     (typeof forgePress !== "undefined" && forgePress) ||
@@ -155,7 +198,22 @@ function finishStory(session, action) {
   if (action === "unpack") return startStory("bundle", session.fromBook);
   if (action === "ritual" && !state.rebirths && (state.bladeForge ? state.best >= 20 : state.weapon.level === 20)) return state.bladeForge ? nav("growth/rebirth") : showModal("rebirth");
   if (session.fromBook) return showModal("storyBook");
-  if (pendingLocate) {
+  // OB1 §4·§10.2: the last intro page goes to the forest, the bridge one back to the stage-2 entrance.
+  // Locating only moves and marks the control; the player still presses it (food is spent by the player).
+  if (!session.replay && action === "next" && session.id === "intro" && !state.huntBest) {
+    pendingLocate = false;
+    return focusLesson();
+  }
+  // PD ③: 2단계로 only closes the window and frames 2단계 입장 on this page; the player presses it.
+  if (!session.replay && action === "next" && session.id === "bridge" && bridgeToNext()) {
+    pendingLocate = false;
+    lessonSpot = { place: "forest", selector: '[data-map-action="start"]' };
+    render();
+    const spot = el("screen").querySelector(".lesson-target");
+    spot?.setAttribute("aria-describedby", "lesson-action-hint");
+    return spot?.focus({ preventScroll: true });
+  }
+  if (pendingLocate || !session.replay && action === "next" && session.id === "bridge" && !state.rebirths) {
     pendingLocate = false;
     return focusLesson();
   }
@@ -188,6 +246,8 @@ function storyInput(action) {
       return;
     }
     if (action === "close") {
+      // R1 (plan v3.2 §19): the intro's × lands where 장면 건너뛰기 does — the forge stays, the panel names 숲 사냥
+      // and the window is not offered again. The unread page stays unread for the story book (ST1).
       if (!session.replay && id === "intro" && !state.story.introPresented) {
         state.story.introPresented = true;
         save();

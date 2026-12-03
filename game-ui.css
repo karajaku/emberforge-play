@@ -816,8 +816,7 @@ body.ui-game:has(#shade:not([hidden])) #modalBody #toast { visibility:visible; }
   border:1px solid #c9a45e; border-radius:10px; background:#26332fef; color:#f4ead4;
   text-align:left; line-height:1.15; box-shadow:0 2px 6px #0008; text-shadow:none;
 }
-.ui-game #apprentice .lesson-locate small { font-size:11px; color:#d3c196; white-space:nowrap; }
-.ui-game #apprentice .lesson-locate b { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; color:#ffe1a0; }
+/* OB1: the panel's parts are styled in onboarding.css. */
 .ui-game #apprentice .lesson-locate:focus-visible { outline:2px solid #ffe1a0; outline-offset:2px; }
 /* The long description is for assistive technology and the tutorial menu, not the play screen. */
 .ui-game #apprentice #lesson-action-hint {
@@ -873,9 +872,6 @@ body.ui-game:has(#shade:not([hidden])) #modalBody #toast { visibility:visible; }
   .journey-odds .guard-stock img {width:12px;height:12px;}
   .journey-odds .guard-stock small {font-size:10px;}
   .journey-odds .guard-stock b {font-size:12px;}
-  body:has(#screen > .forge-layout > #noticeSlot:not([hidden]) #toast.on:is(.forge-success,.forge-hold,.forge-drop,.forge-destroy)) #apprentice[data-place="forge"] {
-    visibility:hidden;
-  }
 }
 #shade button.guard-toggle, #shade button.guard-return {min-width:44px;min-height:44px;}
 #shade .guard-toggle[aria-pressed="true"] {color:#b9f5ce;border-color:#9bdcb8;}

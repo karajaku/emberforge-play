@@ -1,30 +1,18 @@
 /* Approved visual layout; ui.js owns rendering and durable actions. */
 const GameUI = (() => {
-  function guideFirstWeapon(s, layout) {
-    if (archiveBlade) return;
-    const weapon = Apprentice.firstWeapon(s);
-    const shown = ForgeItemView.shown;
-    if (!weapon || shown?.id !== weapon.id || shown.wornSlot !== 'weapon') return;
-
-    const target = weapon.level === 0
-      ? layout.querySelector('.forge-strike[data-forge-action="forgeItemEnhance"]')
-      : layout.querySelector('.forge-actions [data-go="forest"]');
-    if (!target?.matches('button:not(:disabled):not([inert])')) return;
-
-    if (weapon.level === 0) {
-      target.dataset.firstWeaponGuide = 'hammer';
-    } else {
-      const nextHunt = Game.mapSnapshot(s);
-      if (nextHunt.bladeId !== weapon.id) return;
-      const attack = document.createElement('small');
-      attack.id = 'first-weapon-attack';
-      // PB1: the one weapon format (web/unit-display.js) instead of the older attack number.
-      attack.textContent = UnitDisplay.weapon(s, weapon);
-      target.dataset.firstWeaponGuide = 'forest';
-      target.setAttribute('aria-label', '숲 사냥');
-      target.setAttribute('aria-describedby', attack.id);
-      target.append(attack);
-    }
+  // FW1's first-weapon guide is merged into the chapter panel and its gold frame (plan §11). The damage line under
+  // 숲 사냥 stays for chapter 1 while the worn weapon is in view; the fixed column widths keep the hammer still (D1).
+  function forestDamageLine(s, layout) {
+    if (archiveBlade || Apprentice.progress(s).finished) return;
+    const shown = ForgeItemView.shown, target = layout.querySelector('.forge-actions [data-go="forest"]');
+    if (!target || shown?.wornSlot !== 'weapon') return;
+    const text = (() => { try { return UnitDisplay.weaponOf(s, shown.item || Game.blades.current(s)).dpsText; } catch { return ''; } })();
+    if (!text) return;
+    const line = document.createElement('small');
+    line.id = 'first-weapon-attack';
+    line.textContent = '초당 ' + text;
+    target.setAttribute('aria-label', '숲 사냥 · 초당 피해 ' + text);
+    target.append(line);
   }
 
   function forge(s, html) {
@@ -67,7 +55,7 @@ const GameUI = (() => {
     } else support.classList.add('forge-actions--secondary');
     ForgeItemView.decorate(s,layout);
     EmberScene.home(s,layout);
-    guideFirstWeapon(s,layout);
+    forestDamageLine(s,layout);
     return template.innerHTML;
   };
   function shell() {
@@ -144,8 +132,85 @@ const GameUI = (() => {
         duel.innerHTML = icon('swords') + '<span>오늘의 시검</span>';
         stage.append(duel);
       }
+      reveal(stage);
     }
+    revealShell();
     const growth=document.querySelector('.progression-stage');if(growth)growth.innerHTML=icon('sparkles');
+  }
+  // OB1 progressive disclosure (plan §11) and the panel's cells (plan §6.2 v3.2, design-review-v3 R2·R4). A hidden
+  // control keeps its place in the grid or rail (so the hammer and the hunt button never move) and leaves the tab order
+  // and the accessibility tree. Visibility comes from the saved progress only.
+  function hide(node, cell = false) {
+    if (!node) return;
+    node.dataset.reveal = 'off';
+    node.inert = true;
+    node.setAttribute('aria-hidden', 'true');
+    if (cell) node.dataset.lessonCell = '';
+  }
+  function reveal(stage) {
+    const layout = stage.closest('.forge-layout');
+    let r;
+    try { r = Apprentice.reveal(state); } catch (error) { console.error(error); return; }
+    const chapter = Apprentice.progress(state);
+    const goal = typeof lessonGoal !== 'undefined' ? lessonGoal : null;
+    const actions = layout.querySelector('.forge-actions');
+    const rail = stage.querySelector('.ui-forge-rail:not(.forge-dispose-rail)');
+    const styleCell = actions?.querySelector(':scope > [data-open="bladeStyles"]');
+    const railStyle = rail?.querySelector('[data-open="bladeStyles"]');
+    const emberCell = actions?.querySelector(':scope > .ember-home-start');
+    // An ember picked on the bench turns the ember cell into 세공 · 세 번 멈춤 (D10). A pick that can no longer craft
+    // (the ember was spent, or it does not fit this piece) leaves a disabled button: that is not a pick, the panel returns.
+    const picking = !!emberCell?.matches('[data-affix-act]:not(:disabled),[data-home-risk]:not(:disabled)');
+    // Rails (§11 3·6~9). 오늘의 시검 has no other entrance, so it is never folded on 320 either (PD R10).
+    if (!r.affixRail) for (const node of stage.querySelectorAll(':is([data-open="bladeCraft"],[data-open="bladeArmorCraft"],[data-open^="affix:"]):not(.forge-first-process)'))
+      if (node.closest('.ui-forge-rail')) hide(node);
+    if (!r.bladeCollection) hide(rail?.querySelector('[data-open="bladeCollection"],[data-open="bladeArmorCollection"]'));
+    if (!r.orders) hide(rail?.querySelector('[data-go="forge/orders"]'));
+    if (!r.disposal) for (const node of stage.querySelectorAll('.forge-dispose-rail [data-forge-preview]')) hide(node);
+    if (!r.dailyBlade) hide(stage.querySelector('.ui-daily-duel'));
+    // The ember bench row (§11 1): hidden in place until the first ember, so the rows below keep their height.
+    if (!r.emberBench) hide(layout.querySelector('.ember-home'));
+    // Guards (§11 5) and the slot choices (§11 10).
+    if (!r.guards) hide(layout.querySelector('.forge-guard-button'));
+    if (!r.filters) for (const node of layout.querySelectorAll('.forge-slot-switch :is([data-open="outfit:forge"],[data-open="forgeItem:filter"])'))
+      hide(node);
+    if (!actions) return;
+    const panel = !!goal;
+    if (styleCell) {
+      // The worn piece in view: chapter 1 gives both cells to the panel (one cell row, two cells wide); later the panel
+      // takes the 검술 cell and 검술 moves to the end of the left rail when it is open (§13.1).
+      if (!chapter.finished) {
+        hide(styleCell, panel && !picking);
+        if (!picking) hide(emberCell, panel);
+      } else {
+        if (panel) {
+          if (r.style && rail) {
+            const moved = document.createElement('button');
+            moved.dataset.open = 'bladeStyles';
+            moved.setAttribute('aria-haspopup', 'dialog');
+            moved.innerHTML = icon('swords') + '<span>검술</span>';
+            rail.append(moved);
+          }
+          hide(styleCell, true);
+        } else if (!r.style) hide(styleCell);
+        if (!r.emberPick && !picking) hide(emberCell);
+      }
+    } else {
+      // An unworn piece in view: 착용 takes the first cell. Chapter 1 keeps a one-cell panel on the ember cell
+      // unless an ember is picked (the craft button stands there); later the panel steps aside (§13.1).
+      if (railStyle && !r.style) hide(railStyle);
+      if (!chapter.finished) { if (!picking) hide(emberCell, panel); }
+      else if (!r.emberPick && !picking) hide(emberCell);
+    }
+  }
+  // Outside the forge rails: the shop tab's red dot and the menu's old play guide (§11 11·13).
+  function revealShell() {
+    let r;
+    try { r = Apprentice.reveal(state); } catch { return; }
+    if (!r.shopDot) for (const node of document.querySelectorAll('#mobileNav [data-alert]')) {
+      node.removeAttribute('data-alert');
+      node.removeAttribute('aria-label');
+    }
   }
   // Safari may not synthesize click for a tap on non-interactive scene/HUD content.
   document.addEventListener('pointerdown',event=>{

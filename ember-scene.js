@@ -61,7 +61,8 @@ const EmberScene = (() => {
       const owned = s.affixWallet?.counts?.[i] || 0;
       const count = fmt(owned);
       const usable = owned > 0 && !Game.affixQuote(s, id, n).reason;
-      const attr = (homeTray ? 'data-home-ember' : 'data-ember-currency') + '="' + n +
+      // OB1 G7 (design-review-v3 R3): the bench ember is step one of the craft; the panel frames it by this name.
+      const attr = (homeTray ? 'data-goal-step="ember-pick" data-home-ember' : 'data-ember-currency') + '="' + n +
         '" aria-pressed="' + (selected === n) + '" aria-label="' + escapeHtml(name) + ' · 보유 ' +
         count + '개 · ' + (usable ? '세공 가능' : '세공 불가') + '"';
       const body = EmberView.art(n, homeTray ? 32 : 48) + (homeTray ? '<small>' :
@@ -323,7 +324,8 @@ const EmberScene = (() => {
       const side = Game.affixes.sideOf(mod) === "P" ? "접두" : "접미";
       const scope = cardEffects[mod.key]?.[0];
       const selected = index === cardIndex;
-      return button('data-ember-card="' + index + '" aria-pressed="' + selected + '"' +
+      // Step four of G7; the workshop itself draws no goal frame (its stops are timing presses).
+      return button('data-goal-step="ember-card" data-ember-card="' + index + '" aria-pressed="' + selected + '"' +
         (selected ? ' aria-describedby="emberCardDetail"' : ''),
         '<small>' + side + ' · T' + mod.tier + (used ? ' · 리롤 완료' : '') + '</small><b>' +
         escapeHtml(AffixView.modName(mod)) + '</b><strong>+' + escapeHtml(AffixView.value(mod,item)) + '</strong>' +
@@ -643,7 +645,7 @@ const EmberScene = (() => {
       const main = document.createElement("template");
       main.innerHTML = homeN
         ? button(
-            (homeN >= 9 ? "data-home-risk" : 'data-affix-act="affixUse"') +
+            'data-goal-step="ember-start" ' + (homeN >= 9 ? "data-home-risk" : 'data-affix-act="affixUse"') +
               ' data-affix-arg="' +
               escapeHtml(JSON.stringify(arg)) +
               '"' +

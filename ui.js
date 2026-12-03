@@ -207,7 +207,7 @@ function dismissToast() {
   toast.classList.remove("on");
   el("noticeSlot").hidden = true;
   syncLesson();
-  requestAnimationFrame(() => { fitNoticeRails(); placeLesson(); });
+  requestAnimationFrame(() => { fitNoticeRails(); placeLesson(); showLessonAlert(); });
   document.querySelectorAll(".has-notice").forEach(node => node.classList.remove("has-notice"));
 }
 // Bound side actions by the measured caption, including wrapped names and summaries.
@@ -876,11 +876,15 @@ function render() {
   HuntingMapView.afterRender();
   EmberView.afterRender();
   bindOutfitQuotes(screen);
+  // OB1 §5.3: fill apprentice.seen once and record the chapter-1 stage-2 entry; persist only when it changed.
+  if (ready && !storageError && Apprentice.ensureSeen(state)) save();
   renderLesson();
-  GameUI.shell();
+  GameUI.shell(); // applies the reveal rules and marks the cells the panel stands on (OB1 §6.2, §11)
+  markLessonTarget();
   observeNoticeRails();
   placeToast();
-  placeLesson(); // after rails and notice settle; toast frames re-place it below
+  syncLesson(); // after rails, cells and notice settle; toast frames re-place it below
+  showLessonAlert();
   autoStory();
   bindForgeRequests(screen);
   syncMusic();
@@ -899,11 +903,12 @@ function lessonHidden() {
     toast.matches(".on.forge-drop,.on.forge-destroy");
   if (!ready || !!storageError || !!modal || InventoryView.cleanupActive || lessonBusy() || forgeLoss) return true;
   const screen = el("screen");
-  if (screen.querySelector("[data-first-weapon-guide]")) return true;
-  // The first map entrance has its own target and food cost in the scene.
-  return current() === "forest" && phonePage() === "hunt" &&
-    !!screen.querySelector('.hunt-map:not(:has(.hm-details)) [data-map-action="start"]') &&
-    Apprentice.firstWeapon(state)?.level === 1;
+  // OB1 §6.2 (design-review-v3 R2): on the forge work page the panel only stands on the cells GameUI.shell gave it.
+  // None means the state rule hides it (an ember picked on the bench, or an unworn item after chapter 1).
+  if (screen.querySelector(".forge-control-layout .forge-actions") && !screen.querySelector(".forge-actions > [data-lesson-cell]"))
+    return true;
+  // The level row and a discovery ask for their own choice in the scene (plan §14).
+  return !!screen.querySelector(".hunt-map[data-level-mode], .hunt-map[data-discovery-mode]");
 }
 function syncLesson() {
   const host = el("apprentice");
@@ -912,9 +917,10 @@ function syncLesson() {
   host.inert = hide;
   placeLesson();
 }
-// AT2-R1 measured anchor. Only the coach moves; the hammer, hunt button and rails keep their places.
-// Forge: centred just under the slot pager (or filter row) between the side rails, below any notice.
-// Forest hunt page: centred just above the hunt button. Other pages keep the CSS corner placement.
+// OB1 panel placement (design-review-v3 §2 R2·R4·R8). Only the panel moves; the hammer, hunt button and rails keep
+// their places. Forge work page: exactly over the cells GameUI.shell reserved in the bottom row (two cells in chapter 1,
+// one otherwise). Map hunt page: centred above the main button, clear of the bag, the entry line and the health line.
+// Other pages keep the CSS corner placement.
 function placeLesson() {
   const lessonAvoid = ".watch-arena :is(.hp-meter,.watch-skills,.watch-enemy-skill," +
     ".watch-impact-number,.watch-report,.watch-reward,.watch-loot,.watch-recent-loot,.watch-status)";
@@ -928,15 +934,42 @@ function placeLesson() {
     host.style.setProperty("--lesson-x", Math.round(x) + "px");
     host.style.setProperty("--lesson-max", Math.max(44, Math.floor(max)) + "px");
   };
+  const frame = (place, left, top, width, height) => {
+    host.dataset.place = place;
+    host.style.setProperty("--lesson-left", Math.round(left) + "px");
+    host.style.setProperty("--lesson-y", Math.round(top) + "px");
+    host.style.setProperty("--lesson-w", Math.round(width) + "px");
+    host.style.setProperty("--lesson-h", Math.round(height) + "px");
+  };
   delete host.dataset.place;
   delete host.dataset.tight;
+  delete host.dataset.cells;
   if (host.hidden) return;
   const screen = el("screen");
+  const cells = [...screen.querySelectorAll(".forge-actions > [data-lesson-cell]")].map(box).filter(Boolean);
+  const primary = box(screen.querySelector(".hunt-map:not([data-level-mode]) .hm-actions .hm-primary"));
   const start = box(screen.querySelector(".watch-start"));
-  const pager = box(screen.querySelector(".forge-layout .forge-item-pager")) ||
-    box(screen.querySelector(".forge-layout .forge-slot-switch"));
   const cart = box(screen.querySelector('.watch-arena[data-find="cart"]:has([data-explore-choice])'));
-  if (cart) {
+  if (cells.length) {
+    const left = Math.min(...cells.map(r => r.left)), right = Math.max(...cells.map(r => r.right));
+    const top = Math.min(...cells.map(r => r.top)), bottom = Math.max(...cells.map(r => r.bottom));
+    host.dataset.cells = lessonGoal?.chapter?.finished ? "compact" : cells.length > 1 ? "2" : "1";
+    frame("forge", left, top, right - left, bottom - top);
+  } else if (primary) {
+    // R8: 172 px at 320, 220 px from 368 up; 50 px high (verb + line), or one 44 px line when it would cover the result.
+    const width = Math.min(220, innerWidth - 148), x = primary.left + primary.width / 2;
+    const left = x - width / 2, right = left + width;
+    const obstacles = [...screen.querySelectorAll(".hunt-map :is(.hm-footer > small, .field-bag-button, [data-field-bag-gold], .hm-player)")]
+      .map(box).filter(r => r && r.left < right && r.right > left && r.top < primary.top);
+    const floor = Math.min(primary.top, ...obstacles.map(r => r.top)) - 4;
+    const result = [...screen.querySelectorAll(".hunt-map .hm-scene :is(h3, p, .hm-stage > *:not(img))")].map(box)
+      .filter(r => r && r.left < right && r.right > left && r.bottom > floor - 50 && r.top < floor);
+    const tight = result.length > 0;
+    if (tight) host.dataset.tight = "true";
+    host.dataset.cells = "hunt";
+    const height = tight ? 44 : 50;
+    frame("hunt", left, floor - height, width, height);
+  } else if (cart) {
     set("forest", cart.left + 74, 140);
     host.style.setProperty("--lesson-y", Math.round(cart.top + 64) + "px");
   } else if (start) {
@@ -948,21 +981,6 @@ function placeLesson() {
     const tight = [...screen.querySelectorAll(lessonAvoid)].map(box)
       .some(r => r && r.left < right && r.right > left && r.top < floor && r.bottom > top);
     if (tight) host.dataset.tight = "true";
-  } else if (pager) {
-    const stage = box(screen.querySelector(".forge-layout .stage-side")) || box(screen);
-    let low = stage.left, high = stage.right;
-    for (const rail of screen.querySelectorAll(".forge-layout .ui-forge-rail")) {
-      const r = box(rail);
-      if (!r) continue;
-      if (r.left + r.width / 2 < stage.left + stage.width / 2) low = Math.max(low, r.right);
-      else high = Math.min(high, r.left);
-    }
-    const switcher = box(screen.querySelector(".forge-layout .forge-slot-switch"));
-    const notice = !el("noticeSlot").hidden && el("noticeSlot").closest("#screen") ? box(el("noticeSlot")) : null;
-    const top = Math.max(pager.bottom, switcher?.bottom || 0, notice?.bottom || 0) + 4;
-    set("forge", (low + high) / 2, high - low - 8);
-    // Floor, not round: rounding up can push the coach's bottom into the caption by a subpixel.
-    host.style.setProperty("--lesson-y", Math.floor(top) + "px");
   }
 }
 new ResizeObserver(() => placeLesson()).observe(el("screen"));
@@ -973,27 +991,107 @@ addEventListener("scroll", () => {
     lessonScrollFrame = requestAnimationFrame(() => { lessonScrollFrame = 0; placeLesson(); });
 }, { passive: true, capture: true });
 function clearLessonTarget() {
-  for (const node of document.querySelectorAll(".lesson-target")) node.classList.remove("lesson-target");
+  for (const node of document.querySelectorAll(".lesson-target")) node.classList.remove("lesson-target", "lesson-target-anchor");
   for (const node of document.querySelectorAll('[aria-describedby="lesson-action-hint"]'))
     if (!node.closest("#apprentice")) node.removeAttribute("aria-describedby");
 }
+// The gold frame is drawn by the target's own ::after (onboarding.css); a static control becomes its containing block.
+function frameLessonTarget(node) {
+  if (!node) return null;
+  node.classList.add("lesson-target");
+  if (getComputedStyle(node).position === "static") node.classList.add("lesson-target-anchor");
+  return node;
+}
+// Compact numbers keep six characters at 320 px (R4): 500,000 G → 50만 G.
+function lessonShort(text) {
+  return String(text || "").replace(/^([\d,]+) G$/, (all, n) => {
+    const v = Number(n.replace(/,/g, ""));
+    return v >= 1e4 ? Math.floor(v / 1e4) + "만 G" : all;
+  });
+}
+let lessonGoal = null;
 function renderLesson() {
   clearLessonTarget();
   const host = el("apprentice");
   let goal = null;
   try { goal = Apprentice.prompt(state); } // the prompt must never break the play screen
   catch (error) { console.error(error); }
+  lessonGoal = goal;
   document.body.dataset.lesson = goal ? "on" : "off";
   if (!goal) host.replaceChildren();
   else {
-    const count = (goal.step + 1) + "/" + Apprentice.lessons.length;
-    host.innerHTML = '<button class="lesson-locate" data-lesson="locate" aria-label="다음 목표 ' + count + " · " +
-      goal.title + " · " + goal.button + '" aria-describedby="lesson-action-hint"><small>다음 목표 ' + count +
-      "</small><b>" + goal.button + '</b></button><span id="lesson-action-hint">' + goal.text + "</span>";
+    // OB1 §6.2 + design-review-v3 R2·R4·R8: every part is written once; the cell mode set by placeLesson shows the
+    // parts that fit (two cells: chapter, verb, line, face · one cell or compact: verb and number · hunt: verb and line).
+    const hunt = current() === "forest";
+    const chapter = goal.chapter;
+    const head = chapter.finished ? "" : chapter.chapter + "장 " + chapter.title + " · " + chapter.done + "/" + chapter.total;
+    const verb = hunt ? goal.verbHunt : goal.verb;
+    const said = hunt ? goal.sayHunt : goal.say;
+    const who = hunt ? goal.whoHunt : goal.who;
+    const line = hunt ? (said || goal.fact) : (goal.fact || said);
+    const face = line && line === said && who ? who : "";
+    const number = chapter.finished ? lessonShort(goal.fact) : goal.fact || (chapter.done + "/" + chapter.total);
+    const label = [head, verb, line].filter(Boolean).join(" · ");
+    host.innerHTML = '<button class="lesson-locate" data-lesson="locate" data-goal="' + goal.id + '" aria-label="' +
+      escapeHtml(label) + '" aria-describedby="lesson-action-hint"' + (face ? ' data-face="' + face + '"' : "") + ">" +
+      (face ? '<img class="lesson-face" src="assets/story/' + face + '.webp" alt="">' : "") +
+      '<span class="lesson-words">' + (head ? '<small class="lesson-head">' + head + "</small>" : "") +
+      '<b class="lesson-verb">' + escapeHtml(verb) + "</b>" +
+      (line ? '<span class="lesson-line">' + escapeHtml(line) + "</span>" : "") +
+      (number ? '<span class="lesson-number">' + escapeHtml(number) + "</span>" : "") +
+      '</span></button><span id="lesson-action-hint">' + escapeHtml(goal.text) + "</span>";
     const top = document.querySelector("main")?.getBoundingClientRect().top;
     if (top >= 0) document.body.style.setProperty("--lesson-top", Math.round(top) + "px");
   }
   syncLesson();
+}
+// Chapter 1 marks its own control on the page in view without pressing it (plan §6.1 "자동"); later chapters only
+// mark it when the panel is pressed (§13.1). Runs after GameUI.shell so rails, the wear button and the cells exist.
+// When the control is not on this page, or not for the piece in view, the panel itself carries the frame.
+// A one-off frame a story asks for (PD ③: the bridge's 2단계로 frames 2단계 입장 and stays on the hunt page). It holds
+// until the player leaves that page or starts a run, whatever the guide's own goal is.
+let lessonSpot = null;
+function markLessonTarget() {
+  const screen = el("screen"), place = current();
+  const visible = node => node && node.getClientRects().length && !node.closest("[inert],[aria-hidden=true]") ? node : null;
+  if (lessonSpot) {
+    if (lessonSpot.place !== place || state.mapHunt?.run) lessonSpot = null;
+    else {
+      const spot = visible(screen.querySelector(lessonSpot.selector));
+      if (spot) return frameLessonTarget(spot);
+    }
+  }
+  const goal = lessonGoal;
+  if (!goal || goal.chapter.finished) return;
+  const shown = ForgeItemView.shown;
+  const panel = () => el("apprentice").querySelector(".lesson-locate");
+  let node = null;
+  if (place === "forge" && phonePage("forge") === "work") {
+    if (goal.id === "c1.equip") node = shown?.id === goal.item ? visible(screen.querySelector(".thumb-equip")) : null;
+    else if (goal.id === "c1.weapon" || goal.id === "c1.chest")
+      node = shown?.wornSlot === goal.slot ? visible(screen.querySelector(".forge-actions .forge-strike")) : null;
+    else if (goal.id === "c1.craft")
+      node = shown?.wornSlot === goal.slot ? visible(screen.querySelector('[data-goal-step="ember-start"]')) ||
+        visible(screen.querySelector('[data-goal-step="ember-pick"][data-home-ember="1"]')) : null;
+    else if (goal.spots?.forge) node = visible(screen.querySelector(goal.spots.forge));
+    if (!node) node = panel();
+  } else if (goal.route === place && goal.selector) node = visible(screen.querySelector(goal.selector));
+  frameLessonTarget(node);
+}
+// One-time notices of the reveal rules (plan §11): shown in the existing notice place on the forge work page, one at
+// a time and never over another notice. The first-ember notice carries no frame of its own (R3: G7 frames the bench).
+function showLessonAlert() {
+  if (!ready || storageError || modal || toast.classList.contains("on") || current() !== "forge" || phonePage("forge") !== "work") return;
+  let alerts = [];
+  try { alerts = Apprentice.alerts(state); } catch (error) { console.error(error); return; }
+  const alert = alerts[0];
+  if (!alert) return;
+  if (Apprentice.markSeen(state, alert.id)) save();
+  notify(alert.text, "info", false, alert.id === "reveal.guards" ? "가호" : "새 작업");
+  const screen = el("screen");
+  const flash = alert.id === "reveal.guards" ? screen.querySelector(".forge-guard-button") :
+    alert.id === "c1.end" && Apprentice.reveal(state).orders ? screen.querySelector('.ui-forge-rail [data-go="forge/orders"]') : null;
+  if (flash && !document.querySelector(".lesson-target")) frameLessonTarget(flash);
 }
 function lessonButton(action, label) {
   return '<button class="mini" data-lesson="' + action + '">' + label + "</button>";
@@ -1004,10 +1102,14 @@ function focusLesson() {
   // Never close a story to locate a goal; run the locate once the story closes normally.
   if (modal === "storyScene") { pendingLocate = true; return; }
   closeModal(false);
-  const n = Apprentice.next(state);
-  if (n < 0) return;
-  const tip = Apprentice.target(state, n);
-  if (tip.route === "forge") { archiveBlade = false; gear = "weapon"; forgeOutfitSlot = ""; ForgeItemView.selectSlot(state,"weapon"); }
+  const tip = Apprentice.target(state);
+  if (!tip) return;
+  if (tip.open === "intro") return startStory("intro");
+  if (tip.route === "forge") {
+    archiveBlade = false; gear = "weapon"; forgeOutfitSlot = "";
+    if (tip.item) ForgeItemView.selectItem(state, tip.item);
+    else ForgeItemView.selectSlot(state, tip.slot || "weapon");
+  }
   const destination = phoneLessonDestination(tip);
   if ((location.hash.slice(1) || "forge") !== destination) {
     pendingLessonFocus = true;
@@ -1016,36 +1118,34 @@ function focusLesson() {
   }
   render();
   if (modal === "storyScene") { pendingLocate = true; return; }
-  if (tip.open) showModal(tip.open);
-  const target = (tip.open ? el("modalBody") : el("screen")).querySelector(tip.selector);
-  target?.classList.add("lesson-target");
+  // Chapter 1 already framed the right step on this render (the bench ember or the craft button, the strike of the
+  // piece in view); otherwise frame the tip's own control. A frame on the panel itself does not count here.
+  const marked = el("screen").querySelector(".lesson-target");
+  const target = marked || frameLessonTarget(tip.selector ? el("screen").querySelector(tip.selector) : null);
+  if (target) el("apprentice").querySelector(".lesson-target")?.classList.remove("lesson-target", "lesson-target-anchor");
   target?.setAttribute("aria-describedby", "lesson-action-hint");
   target?.scrollIntoView({ block: "center" });
   target?.focus({ preventScroll: true });
 }
 function lessonMenu() {
+  const tip = Apprentice.target(state);
+  const progress = Apprentice.progress(state);
   const done = Apprentice.completed(state);
-  const step = Apprentice.next(state);
-  const tip = step >= 0 ? Apprentice.target(state, step) : null;
   const automatic = state.apprentice.auto !== false;
-  const notes = [
-    "대장간에서 검을 벼려 공격력을 올리세요.",
-    "지도에 입장해 적 무리를 처치하세요. 중간보스 둘과 최종보스를 잡으면 다음 단계 지도를 얻습니다.",
-    "모루를 초록 구간에서 두드려 골드를 받으세요. 일반 강화에는 확률 보너스도 붙습니다.",
-    "대장간 의뢰에서 목표 강화 단계를 확인하고 골드와 별의 파편을 받으세요.",
-    "+13 이상 여분 무기를 다른 무기로 교체한 뒤 무기함에서 배치하세요.",
-    "사냥터에서 모인 골드를 수령하세요. 회수한 검은 보관함에 있습니다.",
-  ];
+  const chapter = Apprentice.chapters[0];
+  const verb = tip ? (current() === "forest" ? tip.verbHunt : tip.verb) : "";
   return [
     "튜토리얼",
-    (tip ? row("다음 목표 · " + Apprentice.lessons[step][1], tip.text, "") +
-      (lessonBusy() ? desc("사냥을 마친 뒤 목표를 찾을 수 있습니다.") : lessonButton("locate", tip.button)) +
-      desc(automatic ? "다음 목표 버튼이 게임 화면에 자동으로 나옵니다." : "자동 안내를 껐습니다. 이 메뉴에서 목표를 찾을 수 있습니다.") +
-      lessonButton("auto", automatic ? "자동 안내 끄기" : "자동 안내 켜기") : desc("모든 수업을 마쳤습니다. 아래에서 다시 읽을 수 있습니다.")) +
-    "<details><summary>수업 다시 읽기</summary>" + Apprentice.lessons.map((lesson, i) =>
-      row(lesson[1], i === step ? tip.text : notes[i], done[i] ? icon("check") : "")
-    ).join("") + "</details>" +
-      (!archiveBlade ? "<details><summary>제작 설명</summary>" + BladeView.modal(state, "bladeGuide")[1] + "</details>" : ""),
+    (tip ? row("지금 할 일 · " + verb, tip.text, "") +
+      (lessonBusy() ? desc("사냥을 마친 뒤 목표를 찾을 수 있습니다.") : lessonButton("locate", "찾기")) : "") +
+    desc(automatic ? "다음 목표가 게임 화면에 자동으로 나옵니다." : "자동 안내를 껐습니다. 이 메뉴에서 목표를 찾을 수 있습니다.") +
+    lessonButton("auto", automatic ? "자동 안내 끄기" : "자동 안내 켜기") +
+    "<details" + (progress.finished ? "" : " open") + "><summary>" + chapter.no + "장 " + chapter.title + " · " +
+      progress.done + "/" + progress.total + "</summary>" +
+      Apprentice.lessons.map(([id, label], i) => row(label, "", done[i] ? icon("check") : "")).join("") +
+      desc(chapter.story + (progress.finished ? " 1장을 마쳤습니다." : " 장 끝: 2단계 지도로")) +
+    "</details>" +
+    (!archiveBlade ? "<details><summary>제작 설명</summary>" + BladeView.modal(state, "bladeGuide")[1] + "</details>" : ""),
   ];
 }
 const guardLabels = [
@@ -1550,6 +1650,8 @@ function closeModal(focus = true) {
   el("shade").hidden = true;
   if (ready) HuntingMapView.refreshDiscoveryClock();
   clearLessonTarget(); // a located goal ends when its dialog closes; no leftover outline or description
+  // OB1: the goal frame belongs to the page, not to a dialog: put it back (perform() closes a modal after render()).
+  if (ready && !storageError) markLessonTarget();
   placeToast();
   document.body.style.overflow = "";
   syncLesson();

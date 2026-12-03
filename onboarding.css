@@ -1,0 +1,116 @@
+/* OB1 chapter guide screen (docs/onboarding-story/plan.md §6.2, §11, §13.1; design-review-v3.md §2, §6).
+   Loaded last: the panel, the gold goal frame, cells hidden by the reveal rules and the 320 px two-column rails.
+   No new picture: the panel uses the shared control plate, the frame the level-up cell's gold edge
+   (assets/hud/level-pick-on.webp), the faces the story portraits. The planned chevrons-up pointer was left out: over
+   every measured target it covered the line above (the hunt entry line, the 불씨 세공대 label). */
+
+/* ---------- hidden by the reveal rules: the place stays, the control leaves ---------- */
+.ui-game [data-reveal="off"] { visibility:hidden !important; pointer-events:none !important; }
+
+
+/* ---------- the panel ---------- */
+.ui-game #apprentice:is([data-place="forge"],[data-place="hunt"]):not([hidden]) {
+  position:fixed; left:var(--lesson-left); top:var(--lesson-y); right:auto; bottom:auto;
+  width:var(--lesson-w); height:var(--lesson-h); max-width:none; transform:none; z-index:6;
+}
+.ui-game #apprentice:is([data-place="forge"],[data-place="hunt"]) .lesson-locate { width:100%; height:100%; max-width:none; }
+.ui-game #apprentice .lesson-locate {
+  display:grid; grid-template-columns:minmax(0,1fr); align-items:center; align-content:center; gap:6px;
+  min-width:44px; min-height:44px; padding:4px 8px; overflow:hidden;
+  border:1px solid #c9a45e; border-radius:9px; color:#f4ead4; text-align:left; line-height:1.15;
+  background:linear-gradient(#1f2925c4,#141a17dc),var(--control-plate) center/100% 100% no-repeat,#2d332b;
+  box-shadow:0 3px #141610,0 4px 8px #0008; text-shadow:0 1px 2px #000;
+}
+.ui-game #apprentice .lesson-locate:active { transform:translateY(2px); filter:brightness(1.1); }
+.ui-game #apprentice .lesson-locate:focus-visible { outline:2px solid #fff3c9; outline-offset:-4px; }
+.ui-game #apprentice .lesson-locate[data-face] { grid-template-columns:auto minmax(0,1fr); }
+.ui-game #apprentice .lesson-face {
+  display:block; width:40px; height:40px; border-radius:6px; object-fit:cover; image-rendering:pixelated;
+  border:1px solid #8f7448; background:#1b2320;
+}
+.ui-game #apprentice .lesson-words { display:grid; gap:1px; min-width:0; justify-items:start; }
+.ui-game #apprentice .lesson-words > * { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ui-game #apprentice .lesson-head { font-size:12px; color:#d3c196; }
+.ui-game #apprentice .lesson-verb { font-size:15px; font-weight:900; color:#ffe1a0; }
+.ui-game #apprentice .lesson-line { font-size:13px; color:#f4ead4; }
+.ui-game #apprentice .lesson-number { display:none; font-size:12px; font-weight:800; color:#ffe59b; font-variant-numeric:tabular-nums; }
+
+/* Two cells (chapter 1): chapter line, verb, then the number or the companion line on up to two lines. */
+.ui-game #apprentice[data-cells="2"] .lesson-locate { justify-items:stretch; text-align:left; }
+.ui-game #apprentice[data-cells="2"] .lesson-line {
+  white-space:normal; word-break:keep-all; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; line-height:1.2;
+}
+/* One cell (chapter 1, an unworn piece in view) and the compact cell after chapter 1: verb and number only. */
+.ui-game #apprentice:is([data-cells="1"],[data-cells="compact"]) .lesson-locate { grid-template-columns:minmax(0,1fr); padding:4px 3px; }
+.ui-game #apprentice:is([data-cells="1"],[data-cells="compact"]) :is(.lesson-face,.lesson-head,.lesson-line) { display:none; }
+.ui-game #apprentice:is([data-cells="1"],[data-cells="compact"]) .lesson-words { justify-items:center; text-align:center; }
+.ui-game #apprentice:is([data-cells="1"],[data-cells="compact"]) .lesson-number { display:block; white-space:normal; word-break:keep-all; line-height:1.2; }
+.ui-game #apprentice[data-cells="compact"] .lesson-verb { font-size:14px; }
+/* Hunt page (R8): verb and one line; a 28 px face from 360 px up; one 44 px line when the result needs the room. */
+.ui-game #apprentice[data-cells="hunt"] .lesson-locate { padding:3px 8px; gap:6px; }
+.ui-game #apprentice[data-cells="hunt"] .lesson-face { width:28px; height:28px; }
+.ui-game #apprentice[data-cells="hunt"] .lesson-head { display:none; }
+.ui-game #apprentice[data-cells="hunt"] .lesson-verb { font-size:14px; }
+.ui-game #apprentice[data-cells="hunt"] .lesson-line { font-size:12px; }
+.ui-game #apprentice[data-cells="hunt"][data-tight] :is(.lesson-line,.lesson-face) { display:none; }
+.ui-game #apprentice[data-cells="hunt"][data-tight] .lesson-locate { grid-template-columns:minmax(0,1fr); }
+.ui-game #apprentice[data-cells="hunt"] .lesson-words { justify-items:center; text-align:center; }
+.ui-game #apprentice[data-cells="hunt"] .lesson-locate[data-face] .lesson-words { justify-items:start; text-align:left; }
+/* Corner placement of other pages: verb and line, as before. */
+.ui-game #apprentice:not([data-place]) :is(.lesson-face,.lesson-number) { display:none; }
+.ui-game #apprentice:not([data-place]) .lesson-locate { grid-template-columns:minmax(0,1fr); padding:3px 10px; }
+.ui-game #apprentice:not([data-place]) .lesson-head { font-size:11px; }
+.ui-game #apprentice:not([data-place]) .lesson-verb { font-size:13px; }
+.ui-game #apprentice:not([data-place]) .lesson-line { font-size:11px; color:#d3c196; }
+
+@media (max-width:359px) {
+  .ui-game #apprentice .lesson-face { width:32px; height:32px; }
+  .ui-game #apprentice .lesson-verb { font-size:14px; }
+  .ui-game #apprentice .lesson-line { font-size:12px; }
+  .ui-game #apprentice .lesson-locate { gap:4px; padding:3px 5px; }
+  /* R8: no face on the 172 px hunt panel. */
+  .ui-game #apprentice[data-cells="hunt"] .lesson-face { display:none; }
+  .ui-game #apprentice[data-cells="hunt"] .lesson-locate[data-face] { grid-template-columns:minmax(0,1fr); }
+  .ui-game #apprentice[data-cells="hunt"] .lesson-locate[data-face] .lesson-words { justify-items:center; text-align:center; }
+}
+
+/* ---------- the gold goal frame (one control at a time) ---------- */
+.ui-game .lesson-target { outline:none; }
+.ui-game .lesson-target-anchor { position:relative; }
+.ui-game .lesson-target::before {
+  content:""; position:absolute; inset:0; z-index:3; pointer-events:none;
+  border:8px solid transparent; border-image:url("assets/hud/level-pick-on.webp") 48 / 8px stretch;
+}
+/* A bench ember is 44 px: a thinner edge keeps its count readable. */
+.ui-game .ember-home-item.lesson-target::before { border-width:5px; border-image-width:5px; }
+.ui-game #apprentice .lesson-target::before { inset:-1px; }
+body[data-motion="on"].ui-game .lesson-target::before { animation:goal-glow 1.4s ease-in-out infinite; }
+@keyframes goal-glow { 0%,100% { filter:brightness(1); } 50% { filter:brightness(1.55) drop-shadow(0 0 3px #ffd77e); } }
+/* ---------- the 숲 사냥 cell keeps its width with the damage line (D1) ---------- */
+.ui-game .forge-actions > [data-go="forest"] { min-width:0; overflow:hidden; }
+/* The same 69 px box as without the line (measured at 320/390/414), so the cell never changes size (D1). */
+.ui-game .forge-actions > [data-go="forest"]:has(#first-weapon-attack) { gap:1px; padding-block:3px; height:69px; }
+.ui-game .forge-actions > [data-go="forest"]:has(#first-weapon-attack) .control-art { --art-size:24px; }
+.ui-game .forge-actions #first-weapon-attack {
+  display:block; max-width:100%; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  color:#ffdf9e; font-size:10px; line-height:1.1;
+}
+
+/* ---------- 320 px rails (D9, PD R10): two columns over the item name, one row per side ----------
+   Folded here (each has a working way in on 320, measured in tools/qa-onboarding-screens.cjs): 무기함 (bag tab and
+   the item arrows), 분해 (bag tab), 검술 (hunt menu > 사냥 규칙 > 검술과 능력 확인). 옵션 제작, 의뢰, 오늘의 시검 and 판매 stay. */
+@media (max-width:359px) {
+  .ui-game .forge-layout .ui-forge-rail.notice-bounded {
+    display:grid; grid-template-columns:repeat(2,46px); grid-auto-rows:44px; align-content:start; gap:4px;
+    width:100px; padding:0 2px 1px;
+  }
+  .ui-game .forge-layout .ui-forge-rail.notice-bounded > :is(button,.ui-daily-duel) {
+    width:46px; min-width:44px; height:44px; min-height:44px; margin:0; padding:2px 1px; gap:1px;
+  }
+  .ui-game .forge-layout .ui-forge-rail.notice-bounded svg { width:16px; height:16px; }
+  .ui-game .forge-layout .ui-forge-rail.notice-bounded span { font-size:10px; line-height:1.1; white-space:nowrap; letter-spacing:-.3px; }
+  .ui-game .forge-layout .ui-forge-rail.notice-bounded .order-menu-track { width:28px; }
+  .ui-game .forge-layout .ui-forge-rail.notice-bounded > [data-reveal="off"],
+  .ui-game .forge-layout .ui-forge-rail > :is([data-open="bladeCollection"],[data-open="bladeArmorCollection"],[data-open="bladeStyles"]),
+  .ui-game .forge-layout .forge-dispose-rail > [data-forge-preview="salvage"] { display:none; }
+}

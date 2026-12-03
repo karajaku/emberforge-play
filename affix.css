@@ -1032,7 +1032,8 @@ body[data-ember-scene] #mobileNav {
 }
 
 .forge-bench-home .forge-actions {
-  grid-template-columns: 0.8fr 1.4fr 1fr 0.8fr;
+  /* OB1 D1: minmax(0, …) so no label (the 숲 사냥 damage line, a long cost) widens a column and moves the hammer. */
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.8fr);
   gap: 4px;
 }
 .forge-bench-home .ember-home-forge {
@@ -1279,9 +1280,6 @@ body[data-motion="on"]
 }
 
 @media (max-height: 650px) {
-  body:has(.forge-bench-home) #apprentice[data-place="forge"]:not([hidden]) {
-    top: calc(env(safe-area-inset-top) + 106px);
-  }
   .forge-bench-home .forge-item-pager {
     left: calc(50% + 76px);
     top: 6px;

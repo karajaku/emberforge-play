@@ -3,7 +3,7 @@
 const CharcoalStory = (() => {
   const names = { dani: "수레꾼 단이", yeonhwa: "대장장이 연화" };
   const chapters = {
-    intro: { title: "비에 젖은 손님", pages: 3, cover: "rain" },
+    intro: { title: "비에 젖은 손님", pages: 2, cover: "rain" },
     bridge: { title: "돌다리에 남은 것", pages: 2, cover: "willow" },
     home: { title: "돌아오는 소리", pages: 2, cover: "home" },
     bundle: { title: "수레에 실린 망치", pages: 3, cover: "tools" },
@@ -25,24 +25,24 @@ const CharcoalStory = (() => {
     if (id === "light") return s.best >= 20 || s.weapon.level === 20 || s.rebirths > 0;
     return id === "lesson" && s.rebirths > 0;
   }
-  function lessonsDone(s) {
-    const lessons = typeof Apprentice !== "undefined" ? Apprentice : require("./apprentice.js");
-    return lessons.completed(s);
-  }
+  const guide = () => (typeof Apprentice !== "undefined" ? Apprentice : require("./apprentice.js"));
   // Read-only: the one scene that may open automatically now, or null.
   // A scene qualifies only inside its gameplay window and while 0 <= page < pages,
   // so a partly read scene resumes after reload but stale or finished scenes stay in the book.
   function autoScene(s, shown = new Set()) {
     const open = id => unlocked(s, id) && s.story[id] >= 0 && s.story[id] < chapters[id].pages && !shown.has(id);
     const a = s.apprentice || {};
-    const untouched = !s.best && !s.attempts && !s.huntBest && !s.rebirths && !s.order && !s.day &&
-      !a.tempered && !a.deployed && !a.collected;
-    // The first hammer is available on arrival. Only an introduction already being read resumes automatically.
-    if (untouched && s.story.intro > 0 && !s.story.introPresented && open("intro")) return "intro";
+    const m = s.mapHunt || {};
+    const untouched = !s.huntBest && !s.rebirths && !m.run && !m.last && !(m.highest > 0) && !s.hunt && !s.lastHunt &&
+      !a.deployed && !a.collected;
+    // OB1 §4: a new save opens the two-page introduction on its first forge; a skipped one is not offered again.
+    if (untouched && !s.story.introPresented && open("intro")) return "intro";
     if (!s.rebirths) {
-      const done = lessonsDone(s);
-      if (s.huntBest > 0 && !done[4] && open("bridge")) return "bridge";
-      if (done[5] && open("home")) return "home";
+      // OB1 §10.1: the end of chapter 1 is the first stage-1 clear.
+      // It stays offered until it is read or the chapter ends (stage 2 entered); old deployment saves are past it.
+      if (s.huntBest > 0 && !a.deployed && !a.collected && !guide().progress(s).finished && open("bridge")) return "bridge";
+      // The home scene moves to the first sale (chapter 3); until then it keeps the old collect trigger.
+      if (a.collected && open("home")) return "home";
       // Plan A: light waits until home is fully read or already shown in this session.
       if ((s.story.home >= chapters.home.pages || shown.has("home")) && open("light")) return "light";
       return null;
@@ -87,14 +87,13 @@ const CharcoalStory = (() => {
     }
     if (id === "intro") {
       if (page === 0) return ["rain", "dani", "원래 이 방울은 숯수레가 올 때 울려요. 오늘은 저 혼자 들고 왔어요."];
-      if (page === 1) return ["bridge", "dani", answer === "driver"
-        ? "아버지는 버드나무 위에 계세요. 멧돼지가 수레 밑에 코를 박고 꼼짝을 안 해요. 날이 밝으면 가지가 보일 텐데……."
-        : "겨우내 말린 참숯이요. 비가 자루 밑까지 배면 못 써요. 멧돼지가 다리를 차지해서 덮개도 못 씌웠어요."];
-      return ["ribbon", "yeonhwa", "네가 갈 테냐? 그럼 이 검부터 벼리자. 손잡이엔 내 앞치마 끈을 감아 주마. 젖은 손에도 놓치지 않게."];
+      return ["bridge", "yeonhwa", answer === "driver"
+        ? "다친 사람은 없다는구나. 멧돼지가 돌다리를 막았다. 숲 입구 무리부터 쫓아내라. 검은 돌아오면 같이 벼리자."
+        : "숯이 젖기 전에 길을 터야겠구나. 멧돼지가 돌다리를 막았다. 숲 입구 무리부터 쫓아내라. 검은 돌아오면 같이 벼리자."];
     }
     if (id === "bridge") return page === 0
       ? ["willow", "dani", "아버지, 발은 왜 맨발이에요? ……아하. 저기요, 저 가지 좀 봐요. 짚신이 두 짝 열렸네!"]
-      : ["ribbon", "yeonhwa", "수레는 건졌는데 내일도 이 길을 와야 한단다. 돌다리 초소에 둘 검 하나, 네 손으로 마저 만들어 보겠니?"];
+      : ["ribbon", "yeonhwa", "고목왕을 넘었구나. 손잡이엔 내 앞치마 끈을 감아 주마. 다리 너머 숲은 더 깊단다. 다음 지도를 들고 가거라."];
     if (page === 0) return ["home", "dani", answer === "driver"
       ? "방울 소리 들었죠? 아버지가 직접 몰고 왔어요. 오늘은 신발도 두 짝 다 신고요."
       : answer === "coal" ? "마른 숯은 따로 골라 뒀어요. 이 자루는 연화 할머니 몫. 자, 손 넣어 봐요. 손끝이 새까매지죠?"
@@ -117,30 +116,16 @@ const CharcoalStory = (() => {
       if (s.weapon.level >= 7) return ["dani", "날을 갈 때하고 검등을 받칠 때하고 손이 다르네요. 다음 검에도 꼭 남기고 싶은 솜씨가 있어요?"];
       return ["dani", "등잔을 모루 높이에 맞췄어요. 첫날의 쇠가 어떻게 빛나는지, 여기서부터 봐 둘게요."];
     }
-    if (!["forge", "forest", "bag"].includes(place)) return null;
-    if (s.hunt && !s.huntBest && place === "forest") {
-      if (s.hunt.counter) return ["dani", "놈의 엄니가 돌 틈에 끼었어요. 지금이에요!"];
-      return ["dani", charging
-        ? "발굽으로 돌을 긁어요. 아까 수레를 들이받기 전에도 저랬어요!"
-        : "저 버드나무 위에 사람이 보여요? 놈이 나무 쪽으로 못 가게 해 줘요."];
-    }
-    if (!s.huntBest && s.lastHunt && !s.lastHunt.reward)
-      return ["yeonhwa", "이리 와서 손 좀 펴 봐라. 검은 다시 잡으면 돼. 다음엔 놈이 땅을 긁을 때 발을 딛고 버텨 봐."];
-    if (!s.huntBest && s.best > 0)
-      return ["dani", "쇳소리가 맑아졌어요. 이쪽이에요. 수레바퀴 자국을 따라가면 돌다리가 나와요.", place === "forest" ? "" : "forest"];
-    if (!s.huntBest) return ["yeonhwa", "풀무는 내가 밟으마. 넌 모루 옆으로 와. 쇠가 식기 전에 첫 망치질은 네가 해 봐."];
-    if (s.story.bridge < chapters.bridge.pages && !s.apprentice.deployed &&
-        (!s.apprentice.tempered || place === "forest"))
-      return ["dani", "잠깐만요. 다리 건너에서 누가 손을 흔들어요.", "bridge"];
-    if (s.apprentice.deployed)
-      return ["dani", "초소 문에 빨간 끈이 보이네요. 다음 수레꾼이 길삯을 맡기면 사냥터에서 받아 가세요.", place === "forest" ? "" : "forest"];
-    if (s.weapon.level >= 13 || s.bag.some(g => g.level >= 13))
-      return ["dani", "그 빨간 손잡이라면 멀리서도 알아보겠어요. 보관함에서 검을 초소로 보내 주세요.", place === "bag" ? "" : "bag"];
-    if (!s.apprentice.tempered) return ["yeonhwa", "칼끝에 다릿돌을 긁은 자국이 났구나. 물통 가져와. 불에 올렸다가 같이 담가 보자."];
-    if (!s.order) return ["dani", "아버지가 의뢰판에 당신 이름을 적어 놨어요. 삯을 그냥 두고 가지 말래요."];
-    return ["yeonhwa", s.weapon.level >= 7
-      ? "자루를 쥐어 봐. 내 손에 맞는 검하고 네 손에 맞는 검은 달라. 칼날을 어떻게 마무리할지는 네가 정해."
-      : "저 빈 칼걸이가 보이지? 초소 사람이 내일 그걸 가지러 온단다. 오늘은 검 한 자루에 손 좀 들여 보자."];
+    if (!["forge", "forest"].includes(place) || s.rebirths) return null;
+    // OB1 §10.2: inside chapter 1 a companion only repeats the current goal's line; the old forest,
+    // tempering and deployment branches are gone.
+    const guideNow = guide();
+    if (guideNow.progress(s).finished) return null;
+    const goal = guideNow.target(s);
+    if (!goal || !goal.who) return null;
+    const hunt = place === "forest";
+    const text = hunt ? goal.sayHunt : goal.say;
+    return text ? [hunt ? goal.whoHunt || goal.who : goal.who, text] : null;
   }
   return { names, chapters, volumes, questions, fresh, unlocked, autoScene, restore, frame, dialogue };
 })();

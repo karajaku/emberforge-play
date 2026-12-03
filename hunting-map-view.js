@@ -1872,8 +1872,20 @@ const HuntingMapView = (() => {
         '<span class="hm-level-name">'+icon(art)+name+' '+(o.capped?'최대':gain)+'</span><span class="hm-level-value">'+value+'</span></button>';
     }).join('');
     return '<div class="hm-level" data-map-level="'+(r?'map':'outside')+'"'+(levelOpen.burst?' data-level-burst':'')+' style="--hm-level-age:-'+Math.round(age)+'ms">'+
-      '<header class="hm-discovery-heading">'+(levelOpen.burst&&motion?'<i class="hm-level-burst" aria-hidden="true"></i>':'')+'<h3 id="hm-level-title" tabindex="-1">레벨 업'+(total>1?' '+step+'/'+total:'')+' · Lv.'+lv.level+'</h3><p>능력 하나 고르기</p></header>'+
+      '<header class="hm-discovery-heading">'+(levelOpen.burst&&motion?'<i class="hm-level-burst" aria-hidden="true"></i>':'')+'<h3 id="hm-level-title" tabindex="-1">레벨 업'+(total>1?' '+step+'/'+total:'')+' · Lv.'+lv.level+'</h3><p>'+(firstPick(s,r)?'하나 고르기 · 계속 남는다':'능력 하나 고르기')+'</p></header>'+
       '<div class="hm-discovery-row" role="group" aria-labelledby="hm-level-title">'+cells+'</div></div>';
+  }
+  // OB1 G3 (plan §6.1): the very first pick of a save says the choice stays; later picks keep the short line.
+  function firstPick(s,r) {
+    try { return Game.heroLevel.sum(s.heroLevel?.counts||{attack:0,life:0,guard:0})+(r?r.picks.length:0)===0; } catch { return false; }
+  }
+  // OB1 §11 12: the deployment-income cell stays as an empty cell of the same size until it can mean something.
+  function fieldCell(s) {
+    let open=true;
+    try { open=Apprentice.reveal(s).fieldIncome; } catch {}
+    const cell=go('forest/field',icon('hand-coins')+'배치 수익','hm-side');
+    // Closed: the same button, out of sight, the tab order and the accessibility tree, so the main button keeps its box.
+    return open?cell:cell.replace('<button ','<button data-reveal="off" inert aria-hidden="true" tabindex="-1" ');
   }
   // The main button while the row stands: disabled, in the same box (§6). A chain's second line says what it waits for.
   function levelWait(note='') {
@@ -2066,10 +2078,10 @@ const HuntingMapView = (() => {
     const H=Game.heroLevel,heroLv=heroLevelNow(s,r);
     // §5.4: a defeat from stage 20 takes experience; the entry line says so before the press.
     const penalty=nextUnits() && n>=H.penalty.fromTier?'<span class="hm-entry-risk"><i> · </i>패배 시 경험치 −'+Math.round(H.penalty.share*100)+'%</span>':'';
-    const actions=picking ? go('forest/field',icon('hand-coins')+'배치 수익','hm-side')+
+    const actions=picking ? fieldCell(s)+
         levelWait(r?(chain?'연속 사냥 중':''):(chain&&chainWait?'능력을 고르면 다음 판':''))+
         (potion?flask(r):go('world/map',controlArt('compass')+'모험 지도','hm-side')) :
-      find?discoveryAction+(potion?flask(r):''):(!event?go('forest/field',icon('hand-coins')+'배치 수익','hm-side'):'')+
+      find?discoveryAction+(potion?flask(r):''):(!event?fieldCell(s):'')+
         (r?(event&&active?btn('pass','지나가기')+btn('take',event==='food'?'보급 받기':'상자 열기',true):mainButton(active?'pause':'resume',active?'잠시 멈춤':'사냥 재개',active?(chain?'연속 사냥 중':''):chainHint())):
         resting?mainButton('chain-stop','연속 중지'):mainButton('start',controlArt('hunt')+n+'단계 입장',chainHint()))+(!event?(potion?flask(r):go('world/map',controlArt('compass')+'모험 지도','hm-side')):'');
     const canRetry=!r&&Game.blades.state(s).cleared>=60;
