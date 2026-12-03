@@ -24,17 +24,42 @@ const LootDelivery = (() => {
     const legacy={version:1,startCount,budget,paid:0,emberN,emberAt,emberPaid:false};
     if(options?.goldRules!==1)return legacy;
     if(startCount!==0)throw RangeError("New gold policy starts at admission");
-    return {...legacy,...gold.quote(run,options.multiplier),version:2,paidIds:[]};
+    const quoted={...legacy,...gold.quote(run,options.multiplier),version:2,paidIds:[]};
+    if(options.ledger!==3)return quoted;
+    return third(run,quoted,options.rally===1?1:0,options.guarantee===1?1:0);
+  }
+  // OB1-B ledger version 3 (revision 4 maps, docs/onboarding-story/plan.md §7.2a, §9). The same quote and ember draw as
+  // version 2, then: a rally map keeps the third boss's gold share alone and no ember; a guarantee map (the save's first
+  // stage 1 entry with no ember history, decided at admission) pays one fitted ember (v3.4 §9.2: emberFit 1, its kind is
+  // chosen when it is used; emberN stays 1 for the receipts) at kill 16 to 19, by the seed.
+  const guaranteeAt = seed => {
+    let n=(seed ^ 0x2545f491 ^ Math.imul(0x16a,0x9e3779b9))>>>0;
+    n=Math.imul(n^(n>>>16),0x85ebca6b);
+    n=Math.imul(n^(n>>>13),0xc2b2ae35);
+    return 16+Math.floor(((n^(n>>>16))>>>0)/4294967296*4);
+  };
+  function third(run,quoted,rally,guarantee) {
+    if(guarantee && (rally || run.tier!==1))throw RangeError("Invalid ember guarantee");
+    const out={...quoted,version:3,rally,guarantee};
+    if(rally)Object.assign(out,gold.only(quoted,63),{emberN:0,emberAt:0});
+    if(guarantee)Object.assign(out,{emberN:1,emberAt:guaranteeAt(run.seed),emberFit:1});
+    return out;
   }
   function valid(run) {
     const d = run.delivery, integer = (n,min,max) => Number.isSafeInteger(n) && n >= min && n <= max;
-    if(d?.version===2){
-      if(d.startCount!==0 || !gold.validQuote(run,d) || !Array.isArray(d.paidIds) ||
+    if(d?.version===2 || d?.version===3){
+      const v3=d.version===3, rally=v3 && d.rally===1;
+      if(v3 && (![0,1].includes(d.rally) || ![0,1].includes(d.guarantee) || d.rally!==(run.rally===1?1:0) ||
+          (d.guarantee && (rally || run.tier!==1))))return false;
+      if(!v3 && (d.rally!==undefined || d.guarantee!==undefined || run.rally!==undefined))return false;
+      if(d.emberFit!==(v3 && d.guarantee===1 ? 1 : undefined))return false;
+      if(d.startCount!==0 || !gold.validQuote(run,d,rally?63:undefined) || !Array.isArray(d.paidIds) ||
           !Array.isArray(run.defeatedIds) || d.paidIds.length!==count(run) || d.paidIds.length!==run.defeatedIds.length ||
           d.paidIds.some((id,i)=>!integer(id,1,63)||id!==run.defeatedIds[i]) ||
           new Set(d.paidIds).size!==d.paidIds.length ||
           d.paid!==d.paidIds.reduce((sum,id)=>sum+d.goldById[id],0))return false;
-      const expected=create({...run,kills:0,bossWins:0},420);
+      const drawn=create({...run,kills:0,bossWins:0},420);
+      const expected=rally ? {emberN:0,emberAt:0} : v3 && d.guarantee ? {emberN:1,emberAt:guaranteeAt(run.seed)} : drawn;
       return d.emberN===expected.emberN && d.emberAt===expected.emberAt && typeof d.emberPaid==="boolean" &&
         d.emberPaid===!!(d.emberN && count(run)>=d.emberAt);
     }
@@ -47,8 +72,8 @@ const LootDelivery = (() => {
     if (!d.emberN) return d.emberAt === 0 && !d.emberPaid;
     return integer(d.emberAt,d.startCount+1,63) && d.emberPaid === (count(run) >= d.emberAt);
   }
-  const payment = (run,id,ordinal) => run.delivery.version===2 ? run.delivery.goldById[id] :
+  const payment = (run,id,ordinal) => run.delivery.version>=2 ? run.delivery.goldById[id] :
     portion(run.delivery.budget,ordinal,63-run.delivery.startCount)-run.delivery.paid;
-  return {create,valid,count,portion,payment};
+  return {create,valid,count,portion,payment,guaranteeAt};
 })();
 if (typeof module !== "undefined") module.exports = LootDelivery;

@@ -39,7 +39,9 @@ const Apprentice = (() => {
   };
   const wallet = s => s.affixWallet || null;
   const embers = s => (wallet(s)?.counts || []).reduce((a, b) => a + (b || 0), 0);
-  const hasEmber = s => embers(s) > 0 || !!wallet(s)?.pending || (wallet(s)?.claimed || []).length > 0 || (wallet(s)?.revision || 0) > 0;
+  // OB1-B v3.4 §9.2: the fitted ember of the guarantee map (affixWallet.fit 1 held, 2 used) is an ember too.
+  const hasEmber = s => embers(s) > 0 || !!wallet(s)?.pending || (wallet(s)?.claimed || []).length > 0 || (wallet(s)?.revision || 0) > 0 ||
+    wallet(s)?.fit !== undefined;
   // A card offer is part of the craft: it counts once the card is chosen (no pending offer left).
   const crafted = s => (wallet(s)?.revision || 0) > 0 && !wallet(s)?.pending;
   const blade = s => safe(() => G().blades.current(s), null);
@@ -47,11 +49,15 @@ const Apprentice = (() => {
   const food = (s, now) => safe(() => { const w = G().huntingStatus(s, now); return (w.free || 0) + (w.purchased || 0); }, 0);
   const dailyReady = (s, now) => safe(() => { const d = G().day(now); return !(s.day >= d || s.hunting.daily >= d); }, false);
   const rallyOpen = s => map(s).firstFall?.bossWins === 2 && (map(s).highest || 0) < 1;
-  const usableEmber = (s, item) => !!item && safe(() => !G().affixQuote(s, item.id, 1).reason, false);
-  // The ember-1 target: the worn blade, else the worn chest (ember 1 only adds a line to a normal item).
+  const usableEmber = (s, item, fit) => !!item && safe(() => !(fit ? G().affixQuote(s, item.id, undefined, 1) : G().affixQuote(s, item.id, 1)).reason, false);
+  // The first-craft target: the worn blade, else the worn chest. Ember 1 only adds a line to a normal item; the fitted
+  // ember (v3.4 §9.2) also takes a one-line magic item (as ember 2), so a magic drop worn first still leaves a craft.
   function emberTarget(s) {
-    if (!((wallet(s)?.counts || [])[0] > 0) || wallet(s)?.pending) return null;
-    for (const [slot, item] of [["weapon", blade(s)], ["chest", chest(s)]]) if (usableEmber(s, item)) return {slot, item};
+    if (wallet(s)?.pending) return null;
+    const one = (wallet(s)?.counts || [])[0] > 0, fit = wallet(s)?.fit === 1;
+    if (!one && !fit) return null;
+    for (const [slot, item] of [["weapon", blade(s)], ["chest", chest(s)]])
+      if ((one && usableEmber(s, item)) || (fit && usableEmber(s, item, true))) return {slot, item};
     return null;
   }
   // The strongest wearable upgrade among blades and chests: the largest positive comparison score.
@@ -87,6 +93,10 @@ const Apprentice = (() => {
   };
   const holds = (s, [word, ...args]) => !!words[word](s, ...args);
 
+  // OB1-B §6.3: the chapter 1 forge target N of G8 (weapon) and G9 (chest), +7 as the PD approved from the §8.4a v3.6
+  // measurement (the smallest N that passes both seed sets); the verbs, the reasons and the done checks all read this one number.
+  const CHAPTER1_FORGE = 7;
+
   // ---------- chapter 1 (plan §6.1) ----------
   // say: [who, forge line, hunt line]. counted: part of the {done}/{9} chapter count (G1 and G6 are not).
   const chapters = [
@@ -109,13 +119,13 @@ const Apprentice = (() => {
         sayChest: ["yeonhwa", "불씨로 흉갑에 힘을 새기자", "불씨로 흉갑을 손보자"],
         when: [["noRun"], ["mapEnded"], ["emberUsable"], ["noBetter"]], done: [["crafted"], ["entered", 2]], target: "craft",
         why: "주운 불씨로 착용한 장비에 옵션 한 줄을 새깁니다." },
-      { id: "c1.weapon", verb: "무기 강화 +4", verbHunt: "무기 강화", counted: true, say: ["yeonhwa", "검을 두드려 두자", "검을 두드려 두자"],
-        when: [["noRun"], ["mapEnded"], ["noBetter"], ["wearing", "weapon"]], done: [["enhanced", "weapon", 4], ["entered", 2]], target: "weapon",
-        why: "고목왕을 빨리 쓰러뜨리려면 무기를 +4까지 강화하세요." },
-      { id: "c1.chest", verb: "흉갑 강화 +4", verbHunt: "흉갑 강화", counted: true, say: ["yeonhwa", "고목왕은 세게 친다", "고목왕은 세게 친다"],
+      { id: "c1.weapon", verb: "무기 강화 +" + CHAPTER1_FORGE, verbHunt: "무기 강화", counted: true, say: ["yeonhwa", "검을 두드려 두자", "검을 두드려 두자"],
+        when: [["noRun"], ["mapEnded"], ["noBetter"], ["wearing", "weapon"]], done: [["enhanced", "weapon", CHAPTER1_FORGE], ["entered", 2]], target: "weapon",
+        why: "고목왕을 빨리 쓰러뜨리려면 무기를 +" + CHAPTER1_FORGE + "까지 강화하세요." },
+      { id: "c1.chest", verb: "흉갑 강화 +" + CHAPTER1_FORGE, verbHunt: "흉갑 강화", counted: true, say: ["yeonhwa", "고목왕은 세게 친다", "고목왕은 세게 친다"],
         sayWon: ["yeonhwa", "2단계는 더 세게 친다", "2단계는 더 세게 친다"],
-        when: [["noRun"], ["mapEnded"], ["noBetter"], ["wearing", "chest"]], done: [["enhanced", "chest", 4], ["entered", 2]], target: "chest",
-        why: "흉갑을 +4까지 강화하면 받는 피해가 줄어듭니다." },
+        when: [["noRun"], ["mapEnded"], ["noBetter"], ["wearing", "chest"]], done: [["enhanced", "chest", CHAPTER1_FORGE], ["entered", 2]], target: "chest",
+        why: "흉갑을 +" + CHAPTER1_FORGE + "까지 강화하면 받는 피해가 줄어듭니다." },
       { id: "c1.rally", verb: "숲 사냥", verbHunt: "고목왕 설욕", counted: true, say: ["yeonhwa", "이번엔 고목왕을 넘자", "아버지가 저 고목 위에요"],
         sayHuntWho: "dani", when: [["noRun"], ["rallyOpen"]], done: [["stage", 1]], target: "rally",
         why: "준비를 마쳤으면 고목왕에게 곧장 다시 도전하세요. 식량 1개가 듭니다." },
@@ -134,7 +144,12 @@ const Apprentice = (() => {
 
   // Old lesson flags (deployment, collection) belong to saves already past chapter 1.
   const chapterDone = s => entered(s, 2) || (s.rebirths || 0) > 0 || !!s.apprentice?.deployed || !!s.apprentice?.collected;
-  const goalDone = (s, g) => g.done.some(c => holds(s, c));
+  // OB1-B v3.6 §14.1: G6~G9 stay done once done (apprentice.c1Done, kept in ladder order). A goal is done when it is
+  // latched or its done check holds now; the guide still names the first goal (ladder order) that is not done.
+  const LATCH = ["c1.equip", "c1.craft", "c1.weapon", "c1.chest"];
+  const latched = s => (Array.isArray(s.apprentice?.c1Done) ? s.apprentice.c1Done : []);
+  const liveDone = (s, g) => g.done.some(c => holds(s, c));
+  const goalDone = (s, g) => latched(s).includes(g.id) || liveDone(s, g);
   const goalTurn = (s, g) => g.when.every(c => holds(s, c));
 
   // ---------- after chapter 1 (plan §13.2, Q1~Q10) ----------
@@ -287,7 +302,8 @@ const Apprentice = (() => {
     const late = highest(s) >= 5 || (s.rebirths || 0) > 0;
     const rack = s.bladeForge || {};
     const w = wallet(s);
-    const bench = late || embers(s) > 0 || crafted(s) || !!w?.pending;
+    // A held fitted ember (OB1-B §9.2, affixWallet.fit 1) opens the bench like a counted one: G7 asks for it.
+    const bench = late || embers(s) > 0 || w?.fit === 1 || crafted(s) || !!w?.pending;
     const in2 = entered(s, 2);
     const risky = riskOf(blade(s)) || riskOf(chest(s));
     const guardsOn = (s.enabled || []).some(Boolean) || !!s.scrollOn;
@@ -351,7 +367,21 @@ const Apprentice = (() => {
       a.seen.push("c1.entered");
       changed = true;
     }
+    // The screen calls this after every render (web/ui.js), so the chapter-1 latch is recorded at the same moment.
+    if (ensureLatch(s)) changed = true;
     return changed;
+  }
+  // OB1-B v3.6 §14.1: records G6~G9 whose done check holds, sorted in ladder order whatever order they came true in.
+  // Only between maps (the four goals all wait for the map to end; "no better gear" means nothing before that) or once
+  // chapter 1 is over. Never removes a value. A save without the field (older build) is filled the same way.
+  function ensureLatch(s) {
+    const a = s.apprentice || (s.apprentice = {});
+    const v = view(s), have = latched(s);
+    const open = (noRun(v) && mapEnded(v)) || chapterDone(v);
+    const want = LATCH.filter(id => have.includes(id) || (open && liveDone(v, chapter1.goals.find(g => g.id === id))));
+    if (Array.isArray(a.c1Done) && want.length === a.c1Done.length) return false;
+    a.c1Done = want;
+    return true;
   }
   function markSeen(s, id) {
     if (!known.has(id)) return false;
@@ -363,6 +393,6 @@ const Apprentice = (() => {
   // FW1's first-weapon guide is merged into the chapter panel (plan §11); kept as a stub for callers.
   const firstWeapon = () => null;
   return { chapters, lessons, restore, completed, next, progress, currentGoal, guidance, target, prompt, reveal, alerts,
-    ensureSeen, markSeen, firstWeapon, words: Object.keys(words) };
+    ensureSeen, ensureLatch, markSeen, firstWeapon, CHAPTER1_FORGE, LATCH, words: Object.keys(words) };
 })();
 if (typeof module !== "undefined") module.exports = Apprentice;

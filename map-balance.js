@@ -44,6 +44,21 @@ const MapBalance = (() => {
     {key:"s1.killHits", group:"stage1", unit:"타", meaning:"1단계 일반 몬스터를 잡는 평균 평타 수", source:"조사(두 번에 처치)"},
     {key:"s1.enemyHit", group:"stage1", unit:"피해", meaning:"1단계 일반 몬스터의 평타", source:"조사"},
     {key:"s1.openShare", group:"stage1", unit:"비율", meaning:"1단계 일반 몬스터 가운데 첫 공격이 기술인 비율(더해지는 몫)", source:"조사(1단계 일반 적은 한 방 8·느린 공격 그대로, PD R4 수정)"},
+    // OB1-B v3.4 (docs/onboarding-story/plan.md §8.1, §8.2): the third boss of stage 1 alone (id 63), in two sets sealed at
+    // admission: "first" for the save's first entry (the ember-guarantee map, S0) and "rally" for the rally and any other
+    // stage 1 entry before the first clear (S1~S4). Revision 4 and later; a map with no set (after the clear, stage 2 on,
+    // every other mode) carries no key at all, so it plays exactly like revision 3.
+    ...[["first","첫 입장(새 저장의 불씨 보장 판, S0)"],["rally","설욕·완주 전 재입장(S1~S4)"]].flatMap(([set,who]) => [
+      // v3.5 (PD 3·4): the registered range is the search bound; the real bound is the fairness check named in the meaning.
+      {key:"stage1.finalBossLife."+set, group:"stage1", unit:"배", meaning:"1단계 셋째 우두머리(이끼숲의 고목왕) 체력 배수 k_H · "+who+
+        ". 실제 상한은 셋째 전투 p90 ≤ 60초가 정함(등록 범위는 탐색 상한)",
+        source:"OB1-B §8.2 v3.5: 늘리면 전투가 길어진다. 셋째 전투 p90 60초가 위를 묶는다. 측정 §8.4a로 정한다", range:[1,2]},
+      {key:"stage1.finalBossHit."+set, group:"stage1", unit:"배", meaning:"1단계 셋째 우두머리 평타 배수 k_A(기술도 이 공격력을 바탕으로 함) · "+who+
+        ". 실제 상한은 평타 한 방 p90 ≤ 25%가 정함(등록 범위는 탐색 상한)",
+        source:"OB1-B §8.2 v3.5: 평타 한 방 p90 25%가 위를 묶는다(v3.4 재측정: k_A 1.6에서 평타 p90 9.8%). 측정 §8.4a로 정한다", range:[1,3]},
+      {key:"stage1.finalBossSkill."+set, group:"stage1", unit:"배", meaning:"1단계 셋째 우두머리 예고 기술 위력만의 배수 k_S · "+who,
+        source:"OB1-B §8.2: 평타를 올리지 않고 위협을 키우는 손잡이. 예고 기술 한 방 p90 55%(잠정 50%에서 측정 근거로 조정)·최대 100% 미만이 위를 묶는다(§8.4). 측정 §8.4a로 정한다", range:[1,3]},
+    ]),
     {key:"s1.bossShare", group:"stage1", unit:"비율", meaning:"1단계 보스 평타 / 시작 장비 체력", source:"측정(PB1: 0.035 위기 24%, 0.04 34%, 0.05 74%). 개정판 3은 0.055(HL1 v5 §5.7.3: 판 안 레벨업으로 1단계 위기가 줄어 다시 맞춤, 범위 0.04~0.065)"},
   ]);
   // Rules the formulas lean on but nobody tunes: grade weights and the HT1 flask stay with their files.
@@ -67,9 +82,20 @@ const MapBalance = (() => {
     // v5 §5.7 (unpublished, settled in place): ρ 0.95 (gate B v5 search, start 0.8), the first-stage boss share 0.055, big blows matched after mitigation.
     {id:3, date:"2026-12-02", note:"HL1 영웅 레벨: 체력은 레벨에서, 기준 플레이어에 입장 레벨 묶음(ρ 0.95), 큰 한 방은 경감 뒤 비로", economy:"sword-raising-2026-11-30-guards",
       params:{...pb1, "level.refShare":.95, "armor.rule":2, "s1.bossShare":.055, "hit.skillBasis":"after"}},
+    // OB1-B (docs/onboarding-story/plan.md §8.2, §7, §9, §9.2, §8.4a): revision 3 plus the six third-boss multipliers (two sets),
+    // the rally map, the first-ember guarantee and its fitted ember (all sealed with ledger version 3). Published 2026-12-03 with
+    // the values the PD approved from the v3.5/v3.6 measurement (first 1.6/1.7/1.9: S0 27.5~34% over seeds 0~799; rally
+    // 1.35/1/3 with N = 7: both seed sets pass §8.4a, smallest margin 2.3%p; the skill cap 50% -> 55% on the measured
+    // conditions). Every key but the six is revision 3's, so other modes and cleared saves fight exactly like revision 3.
+    {id:4, date:"2026-12-03", note:"OB1-B: 1단계 셋째 우두머리 계수 두 묶음(첫 입장 1.6·1.7·1.9, 설욕 1.35·1·3), 설욕 판, 첫 불씨 보장(맞춤 불씨)", economy:"sword-raising-2026-11-30-guards",
+      params:{...pb1, "level.refShare":.95, "armor.rule":2, "s1.bossShare":.055, "hit.skillBasis":"after",
+        "stage1.finalBossLife.first":1.6, "stage1.finalBossHit.first":1.7, "stage1.finalBossSkill.first":1.9,
+        "stage1.finalBossLife.rally":1.35, "stage1.finalBossHit.rally":1, "stage1.finalBossSkill.rally":3}},
   ]);
-  const latest = () => revisions[revisions.length - 1].id;
+  // latest: the newest published revision (what the game admits and shows). newest: the newest of all, a draft included.
+  const latest = () => { for (let i = revisions.length - 1; i >= 0; i--) if (!revisions[i].draft) return revisions[i].id; return revisions[revisions.length - 1].id; };
+  const newest = () => revisions[revisions.length - 1].id;
   const revision = id => revisions.find(r => r.id === id) || null;
-  return {definitions, revisions, latest, revision};
+  return {definitions, revisions, latest, newest, revision};
 })();
 if (typeof module !== "undefined") module.exports = MapBalance;

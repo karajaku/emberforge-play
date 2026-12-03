@@ -142,6 +142,12 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    // OB1-B (docs/onboarding-story/plan.md §7.4a): the first-fall record, a rally result and ledger version 3. Earlier builds
+    // read a rally win (no kills, one boss, no best) as corrupt; the mark makes them refuse the save as future.
+    // v3.4: the fitted ember (affixWallet.fit) and a sealed third-boss set (run.bossSet) carry the same mark.
+    if (state?.mapHunt?.firstFall !== undefined || state?.mapHunt?.last?.rally !== undefined ||
+        state?.lootDelivery?.version === 3 || state?.affixWallet?.fit !== undefined || state?.mapHunt?.run?.bossSet !== undefined ||
+        state?.apprentice?.c1Done !== undefined) return 40;
     // HL2: a map saved right after a level-up carries the fill (run.levelFill). v3.20 skips the field and
     // reads the map, then this mark makes it refuse the save as future.
     if (state?.mapHunt?.run?.levelFill !== undefined) return 39;
@@ -374,13 +380,22 @@ const SaveStore = (() => {
     const count = n => Number.isSafeInteger(n) && n >= 0;
     if (m?.version > game.mapRules.lastVersion || m?.run?.version > game.mapRules.lastVersion) throw fault("future");
     // A balance revision this build does not know comes from a newer build: ask for the update.
-    if (Number.isSafeInteger(m?.run?.balance) && m.run.balance > game.mapBalance.latest()) throw fault("future");
+    // newest: a draft revision (OB1-B revision 4) is known to this build, though the game does not admit it.
+    if (Number.isSafeInteger(m?.run?.balance) && m.run.balance > game.mapBalance.newest()) throw fault("future");
+    if (m?.firstFall?.version > 1) throw fault("future");
     if (!object(m) || !Number.isInteger(m.version) || m.version < 1 || !count(m.highest) || !count(m.tickets) ||
         (m.version >= 2 && !data.instantHuntLoot) ||
         (m.version >= 4 && !data.lootDelivery) ||
-        (m.version >= game.mapRules.earlyDamageVersion && data.lootDelivery?.version !== 2) ||
+        (m.version >= game.mapRules.earlyDamageVersion && ![2,3].includes(data.lootDelivery?.version)) ||
         (!m.highest && m.tickets) || !object(m.best) || !data.hunting || !data.monsterHunt)
       throw fault("corrupt");
+    // S4 + S5: the first stage 1 fall that returned its food. The food ledger keeps the charge (the refund is not a find),
+    // so the ledger's bound is untouched; a refund needs a charged entry behind it.
+    const fall = m.firstFall;
+    if (fall !== undefined && (!object(fall) || Object.keys(fall).length !== 4 || fall.version !== 1 ||
+        typeof fall.run !== "string" || !fall.run || fall.run.length > 200 || fall.refunded !== 1 ||
+        !Number.isSafeInteger(fall.bossWins) || fall.bossWins < 0 || fall.bossWins > 2 ||
+        !(data.hunting?.exploration?.consumed >= 1) || data.lootDelivery?.version !== 3)) throw fault("corrupt");
     for (const [tier, ms] of Object.entries(m.best)) {
       const n = Number(tier);
       if (!Number.isSafeInteger(n) || n < 1 || n > m.highest || String(n) !== tier || !count(ms) || !ms)
@@ -388,11 +403,17 @@ const SaveStore = (() => {
     }
     if (m.run !== null) {
       const r = m.run, entry = data.hunting.lastStart;
-      if (r?.delivery?.version > 2 || r?.delivery?.policyVersion > 1) throw fault("future");
+      if (r?.delivery?.version > 3 || r?.delivery?.policyVersion > 1) throw fault("future");
       if (!game.mapRules.validRun(r) || r.version !== m.version || !["combat","event","level"].includes(r.phase) || data.hunt ||
           (r.itemLevelRules !== undefined && (r.itemLevelRules !== 1 || data.itemLevelVersion !== 1)) ||
           entry?.id !== r.id || entry.rank !== r.tier || r.tier > m.highest + 1)
         throw fault("corrupt");
+      // S3: a rally map in progress needs the first fall at the third boss and no clear yet (validRun checks its shape).
+      if (r.rally !== undefined && (m.firstFall?.bossWins !== 2 || m.highest >= 1)) throw fault("corrupt");
+      // v3.4 §20.5: a revision 4 stage 1 map carries a third-boss set exactly when it was entered before the first clear
+      // (the clear only comes when a map ends, so it cannot happen under a map in progress).
+      if (r.version >= game.mapRules.levelVersion && r.balance >= game.mapRules.rallyRevision && r.tier === 1 &&
+          (r.bossSet !== undefined) !== (m.highest < 1)) throw fault("corrupt");
       if (data.instantHuntLoot || r.pickups !== undefined) {
         if (!data.instantHuntLoot || !Array.isArray(r.pickups) || r.pickups.length !== r.loot.length ||
             !r.pickups.every((item,i) => object(item) && ["ore",r.loot[i].type].includes(item.type) &&
@@ -403,8 +424,10 @@ const SaveStore = (() => {
           throw fault("corrupt");
       }
       if((data.lootDelivery || r.delivery !== undefined) && (!data.lootDelivery || !delivery.valid(r) ||
-          (r.version >= game.mapRules.earlyDamageVersion && r.delivery?.version !== 2) ||
-          (r.delivery?.version === 2 && data.lootDelivery.version !== 2)))throw fault("corrupt");
+          (r.version >= game.mapRules.earlyDamageVersion && ![2,3].includes(r.delivery?.version)) ||
+          (r.delivery?.version >= 2 && data.lootDelivery.version < r.delivery.version) ||
+          // S2: ledger version 3 belongs to revision 4 maps and only to them.
+          (r.version >= game.mapRules.levelVersion && (r.delivery?.version === 3) !== (r.balance >= game.mapRules.rallyRevision))))throw fault("corrupt");
       if (!count((r.delivery?.paid ?? 0)+(r.supplyGold ?? 0)+(r.chestGold ?? 0))) throw fault("corrupt");
       if(r.foodPaid!==undefined && (typeof r.foodPaid!=="boolean" || r.supplies!==1))throw fault("corrupt");
       if(r.chestGold!==undefined && (!count(r.chestGold) || Boolean(r.chestGold)!==Boolean(r.chests)))throw fault("corrupt");
@@ -420,7 +443,14 @@ const SaveStore = (() => {
     }
     const l = m.last;
     if (l?.goldPolicy > 2) throw fault("future");
-    if (l?.goldPolicy !== undefined && (l.goldPolicy !== 2 || data.lootDelivery?.version !== 2)) throw fault("corrupt");
+    if (l?.goldPolicy !== undefined && (l.goldPolicy !== 2 || ![2,3].includes(data.lootDelivery?.version))) throw fault("corrupt");
+    // S1: a rally result is the stage 1 third boss alone: no kills, one boss win when won, no best of its own.
+    // foodRefund marks the result of the first fall (§7.3).
+    if (l?.rally !== undefined && (l.rally !== true || l.tier !== 1 || l.kills !== 0 || l.bossWins !== (l.won ? 1 : 0) ||
+        l.supplyGold !== undefined || l.chestGold || l.foodRefund !== undefined || (l.won && (l.retreated || m.highest < 1)) ||
+        data.lootDelivery?.version !== 3)) throw fault("corrupt");
+    if (l?.foodRefund !== undefined && (l.foodRefund !== 1 || l.won || l.retreated || l.tier !== 1 || m.firstFall?.run !== l.id))
+      throw fault("corrupt");
     if (l?.bagItems!==undefined && !game.validHuntBagItems(l.bagItems) ||
         l?.bagPartial!==undefined && (l.bagPartial!==true || !l.bagItems)) throw fault("corrupt");
     if (l?.bagItems?.some(item=>item.itemLevel!==undefined &&
@@ -433,7 +463,7 @@ const SaveStore = (() => {
         !count(l.gold+(l.supplyGold ?? 0)+(l.chestGold ?? 0)) ||
         !count(l.kills) || l.kills > 60 || !count(l.bossWins) || l.bossWins > 3 ||
         !Array.isArray(l.gear) || !l.gear.every(name => typeof name === "string") ||
-        (l.won && (l.retreated || l.kills !== 60 || l.bossWins !== 3 || !m.best[l.tier])) ||
+        (l.won && l.rally === undefined && (l.retreated || l.kills !== 60 || l.bossWins !== 3 || !m.best[l.tier])) ||
         !(l.previousBest === null || (count(l.previousBest) && l.previousBest > 0))))
       throw fault("corrupt");
   }
@@ -454,8 +484,8 @@ const SaveStore = (() => {
     if(hunt?.claimedGold!==undefined && (!hunt.chestId || !Number.isSafeInteger(hunt.claimedGold) ||
         hunt.claimedGold<0 || hunt.claimedGold!==hunt.reward || !Array.isArray(data.chests) || data.chests.some(c=>c?.id===hunt.chestId)))throw fault("corrupt");
     const instant = data?.instantHuntLoot;
-    if(data?.lootDelivery?.version > 2)throw fault("future");
-    if(data?.lootDelivery !== undefined && (!object(data.lootDelivery) || ![1,2].includes(data.lootDelivery.version) ||
+    if(data?.lootDelivery?.version > 3)throw fault("future");
+    if(data?.lootDelivery !== undefined && (!object(data.lootDelivery) || ![1,2,3].includes(data.lootDelivery.version) ||
         Object.keys(data.lootDelivery).length !== 1 || !data.instantHuntLoot || !data.mapHunt))throw fault("corrupt");
     if (instant?.version > 1) throw fault("future");
     if (instant !== undefined && (!object(instant) || instant.version !== 1 ||
@@ -489,7 +519,11 @@ const SaveStore = (() => {
         !Array.isArray(wallet.counts) || wallet.counts.length!==10 || wallet.counts.some(v=>!Number.isSafeInteger(v)||v<0) ||
         !Array.isArray(wallet.claimed) || wallet.claimed.some(i=>![1,2,3,5].includes(i)) ||
         new Set(wallet.claimed).size!==wallet.claimed.length || !Number.isSafeInteger(wallet.revision) || wallet.revision<0 ||
-        (wallet.journeyId!==undefined && typeof wallet.journeyId!=="string"))) throw fault("corrupt");
+        (wallet.journeyId!==undefined && typeof wallet.journeyId!=="string") ||
+        // OB1-B v3.4/v3.5 §9.2: the fitted ember, held (1) or used (2); an offer opened with it marks pending.fit and resolves to
+        // ember 1, 2, 3, 5 or 6 (plan (A)); validEmberOffer below matches it with the item's line count.
+        (wallet.fit!==undefined && (![1,2].includes(wallet.fit) || data?.lootDelivery?.version!==3)) ||
+        (wallet.pending?.fit!==undefined && (wallet.pending.fit!==1 || wallet.fit!==2 || ![1,2,3,5,6].includes(wallet.pending.n))))) throw fault("corrupt");
     const owned=[data?.weapon,...(Array.isArray(data?.bag)?data.bag:[]),...(Array.isArray(data?.field)?data.field:[])];
     for (const item of owned.filter(i=>i?.affixVersion!==undefined)) {
       if (!wallet || !Number.isInteger(item.affixRank) || item.affixRank<1 || item.affixRank>60 ||
@@ -803,6 +837,11 @@ const SaveStore = (() => {
       entries.add(c.entryId);
     }
     validateExploration(data, outfit, validEntry, entries, ids);
+    // OB1-B v3.6 §14.1: the chapter-1 latch is a list in ladder order (known values, no repeats, at most four).
+    const latch = data.apprentice?.c1Done;
+    if (latch !== undefined && (!Array.isArray(latch) || latch.length > apprentice.LATCH.length ||
+        latch.some((id, i) => !apprentice.LATCH.includes(id) || (i > 0 && apprentice.LATCH.indexOf(id) <= apprentice.LATCH.indexOf(latch[i - 1])))))
+      throw fault("corrupt");
     const restored = { ...defaults, ...data, version: 2,
       forestFiber: data.version === 1 ? 0 : data.forestFiber, huntLining: data.version === 1 ? 0 : data.huntLining,
       fieldIncomeVersion: data.fieldIncomeVersion ?? 1,

@@ -14,7 +14,8 @@ const EmberScene = (() => {
     sending = false,
     marks = [],
     finalStrikeAt = null,
-    homeN = 0,
+    homeN = 0, // a bench ember number, or "fit" for the fitted ember (OB1-B §9.2)
+    timingFit = false,
     windowBlurred = false;
   const related = (key) => /^(blade(?:Armor)?(?:Work|Final|Lining)|soul:|craft$|final$)/.test(key);
   function isRoute(key) {
@@ -55,8 +56,17 @@ const EmberScene = (() => {
   function button(attr, label, cls = "") {
     return '<button type="button" class="ember-game-button ' + cls + '" ' + attr + ">" + label + "</button>";
   }
+  // OB1-B §9.2 (T-f6): the chapter-1 fitted ember has no kind until used. It reuses ember 1's picture (no new art), sits first
+  // in the bench tray with the same count line, and its quote resolves the kind from the item (Game.affixQuote(..., 1)).
+  function fitButton(s, id, selected) {
+    if (s.affixWallet?.fit !== 1) return "";
+    const q = Game.affixQuote(s, id, undefined, 1), usable = !q.reason;
+    return button('data-goal-step="ember-pick" data-home-ember="fit" aria-pressed="' + (selected === "fit") +
+      '" aria-label="맞춤 불씨 · 보유 1개 · ' + (usable ? Game.affixes.currency[q.n - 1] + "로 쓰임" : "세공 불가") + '"',
+      EmberView.art(1, 32) + "<small>맞춤</small>", "ember-home-item ember-fit-item" + (usable ? " ember-usable" : ""));
+  }
   function emberButtons(s, id, selected, homeTray) {
-    return Game.affixes.currency.map((name, i) => {
+    return (homeTray ? fitButton(s, id, selected) : "") + Game.affixes.currency.map((name, i) => {
       const n = i + 1;
       const owned = s.affixWallet?.counts?.[i] || 0;
       const count = fmt(owned);
@@ -610,6 +620,8 @@ const EmberScene = (() => {
         : null
       : ForgeItemView.shown;
     if (!q) return;
+    // The fitted ember is spent (or was never held): its selection ends with it.
+    if (homeN === "fit" && s.affixWallet?.fit !== 1) homeN = 0;
     layout.classList.add("forge-bench-home");
     const strip = document.createElement("section");
     strip.className = "ember-home";
@@ -621,14 +633,18 @@ const EmberScene = (() => {
       emberButtons(s, q.id, homeN, true) +
       "</div>";
     layout.querySelector(".forge-console").before(strip);
-    const quote = homeN ? Game.affixQuote(s, q.id, homeN) : null,
-      arg = homeN ? { id: q.id, n: homeN, token: quote.token } : null;
+    const fit = homeN === "fit";
+    const quote = !homeN ? null : fit ? Game.affixQuote(s, q.id, undefined, 1) : Game.affixQuote(s, q.id, homeN),
+      kind = fit ? quote.n || 1 : homeN,
+      arg = !homeN ? null : fit ? { id: q.id, n: quote.n, token: quote.token, fit: 1 } : { id: q.id, n: homeN, token: quote.token };
     if (homeN) {
+      // The fitted ember names the ember it becomes on this item, then that ember's effect.
       const info =
         "<b>" +
-        escapeHtml(Game.affixes.currency[homeN - 1]) +
+        (fit ? "맞춤 불씨" : escapeHtml(Game.affixes.currency[homeN - 1])) +
         "</b> · " +
-        escapeHtml(AffixView.effects[homeN - 1]) +
+        (fit ? (quote.reason ? "착용 무기에 맞춰 쓰이는 불씨" : escapeHtml(Game.affixes.currency[kind - 1]) + "로 쓰임 · " + escapeHtml(AffixView.effects[kind - 1]))
+          : escapeHtml(AffixView.effects[homeN - 1])) +
         "<small>보유 " +
         fmt(quote.count || 0) +
         "개 · 소모1개" +
@@ -645,12 +661,12 @@ const EmberScene = (() => {
       const main = document.createElement("template");
       main.innerHTML = homeN
         ? button(
-            'data-goal-step="ember-start" ' + (homeN >= 9 ? "data-home-risk" : 'data-affix-act="affixUse"') +
+            'data-goal-step="ember-start" ' + (kind >= 9 ? "data-home-risk" : 'data-affix-act="affixUse"') +
               ' data-affix-arg="' +
               escapeHtml(JSON.stringify(arg)) +
               '"' +
               (quote.reason ? " disabled" : ""),
-            EmberView.art(homeN, 36) + "<b>세공</b><small>세 번 멈춤</small>",
+            EmberView.art(fit ? 1 : homeN, 36) + "<b>세공</b><small>세 번 멈춤</small>",
             "ember-home-start",
           )
         : button(
@@ -667,14 +683,15 @@ const EmberScene = (() => {
   function cancelTiming() {
     timing?.cancel();
     timing = null;
+    timingFit = false;
     cancelAnimationFrame(timingFrame);
     timingFrame = 0;
     host?.removeAttribute("data-timing");
   }
   function startTiming(arg) {
     if (timing || sending) return;
-    const quote = Game.affixQuote(state, arg.id, arg.n);
-    if (quote.reason || quote.token !== arg.token) {
+    const quote = arg.fit === 1 ? Game.affixQuote(state, arg.id, undefined, 1) : Game.affixQuote(state, arg.id, arg.n);
+    if (quote.reason || quote.token !== arg.token || (arg.fit === 1 && quote.n !== arg.n)) {
       notify(quote.reason || "장비 정보가 바뀌었습니다. 다시 선택해주세요.");
       return;
     }
@@ -683,6 +700,7 @@ const EmberScene = (() => {
     finalStrikeAt = null;
     detail = "";
     timing = EmberTiming.create({ ...arg }, performance.now());
+    timingFit = arg.fit === 1;
     syncTimingPause();
     display(state, modal);
     host.querySelector("[data-ember-stop]")?.focus({ preventScroll: true });
@@ -691,7 +709,7 @@ const EmberScene = (() => {
     host.dataset.timing = "on";
     host.querySelector(".ember-scene-info").innerHTML =
       "<b>" +
-      escapeHtml(Game.affixes.currency[selectedN - 1]) +
+      (timingFit ? "맞춤 불씨(" + escapeHtml(Game.affixes.currency[selectedN - 1]) + ")" : escapeHtml(Game.affixes.currency[selectedN - 1])) +
       "</b> · 중앙에서 세 번 멈추세요<small>" +
       (Game.affixQuote(state,selectedId,selectedN).cardChoice ? "3타에 불씨 1개 사용 · 카드 1장 확정<br>그전 취소는 무료 · 타이밍은 연출만" :
         "타이밍은 타격 연출에만 반영 · 결과 확률은 동일") + "</small>";
@@ -735,7 +753,7 @@ const EmberScene = (() => {
     }
     if (result.complete) {
       finalStrikeAt = performance.now();
-      const request = result.request;
+      const request = timingFit ? { ...result.request, fit: 1 } : result.request;
       cancelTiming();
       sending = true;
       host.dataset.timing = "sending";
@@ -788,7 +806,7 @@ const EmberScene = (() => {
       }
       if (d.homeEmber) {
         const scroll = b.parentElement.scrollLeft;
-        homeN = Number(d.homeEmber);
+        homeN = d.homeEmber === "fit" ? "fit" : Number(d.homeEmber);
         render();
         const tray = document.querySelector(".ember-home-tray");
         if (tray) tray.scrollLeft = scroll;

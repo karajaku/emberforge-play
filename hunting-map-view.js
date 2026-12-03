@@ -731,6 +731,8 @@ const HuntingMapView = (() => {
     for(let i=drops.length-1;i>=0;i--)if(now>=drops[i].at+lifetime)drops.splice(i,1);
     // A pick left over from the map (HL1 §6 ①) waits for the loot shower, then takes the clearing.
     if(hadDrops&&!drops.length&&(receiptPlayer||state.heroLevel?.pending>0)&&!Game.mapStatus(state).run){receiptPlayer=null;render();return;}
+    // OB1-B: the result has settled once its loot has landed; a chapter-1 result scene (rescue, bridge) may open now.
+    if(hadDrops&&!drops.length&&typeof autoStory==='function')queueMicrotask(()=>autoStory());
     const live=drops.filter(d=>now>=d.at);
     const slot=document.querySelector('[data-hunt-pickups]');
     if(slot){const text=live.flatMap(d=>d.items.map(pickupLabel)).join(' · ');if(slot.textContent!==text)slot.textContent=text;}
@@ -1739,14 +1741,14 @@ const HuntingMapView = (() => {
       else void enter(next.tier);
     },Math.ceil(chainLeft(w))+1);
   }
-  async function enter(stage){
+  async function enter(stage,extra={}){
     if(Game.mapStatus(state).run || startPending)return;
     startPending=true;
     try{
       if(prefs.sound)GameSound.unlock();
       GameMusic.unlock();
       const m=Game.mapStatus(state),ticket=stage>1 && stage>m.highest,serial=state.hunting.serial+1;
-      await act('mapStart',{tier:stage,serial,finds:2,itemLevelRules:1,fixedFormation:1,goldRules:1,earlyDamageRules:1,threatRules:1,...(nextUnits()?{unitRules:1,levelRules:1}:{})});
+      await act('mapStart',{tier:stage,serial,finds:2,itemLevelRules:1,fixedFormation:1,goldRules:1,earlyDamageRules:1,threatRules:1,...(nextUnits()?{unitRules:1,levelRules:1}:{}),...extra});
       const started=Game.mapStatus(state).run;
       if(started && state.hunting.lastStart?.request===serial){
         if(chain)chain=MapContinuous.entered(chain,ticket);
@@ -1786,10 +1788,12 @@ const HuntingMapView = (() => {
   }
   function receipt(last,m) {
     if(!last)return '';
-    return '<div class="hm-stage hm-trophy"><h3>'+last.tier+'단계 '+(last.won?'완주':last.retreated?'철수':'패배')+'</h3><b>'+time(last.elapsed)+'</b>'+
+    // OB1-B §7.2·§7.3: a rally names itself; the first stage-1 fall says the food came back (one line, the summary's style).
+    return '<div class="hm-stage hm-trophy"><h3>'+last.tier+'단계 '+(last.rally?'설욕 ':'')+(last.won?'완주':last.retreated?'철수':'패배')+'</h3><b>'+time(last.elapsed)+'</b>'+
       (last.previousBest?'<small>이전 최고 '+time(last.previousBest)+'</small>':'')+
       (last.won&&last.tier===m.highest?'<small>'+m.highest+'단계 지도 없이 입장 · '+(m.highest+1)+'단계 지도 +1</small>':'')+
-      (last.won?'<small>획득 장비 '+last.gear.length+'개</small>':'<small>지도 진행 종료 · 주운 전리품 보관</small>')+levelReceipt(last.level)+chainLines(m)+'</div>';
+      (last.won?'<small>획득 장비 '+last.gear.length+'개</small>':'<small>지도 진행 종료 · 주운 전리품 보관</small>')+
+      (last.foodRefund?'<small data-food-refund>식량 1 돌려받음</small>':'')+levelReceipt(last.level)+chainLines(m)+'</div>';
   }
   // HL1 §6: a stage-20 defeat names what it took; any map that raised the level names the levels.
   function levelReceipt(lv) {
@@ -1887,6 +1891,15 @@ const HuntingMapView = (() => {
     // Closed: the same button, out of sight, the tab order and the accessibility tree, so the main button keeps its box.
     return open?cell:cell.replace('<button ','<button data-reveal="off" inert aria-hidden="true" tabindex="-1" ');
   }
+  // OB1-B §7.2 (design-review-v3 R6): after the first fall at the third boss, before the first clear, the main button is the
+  // rally (the third boss alone, food 1) and the empty income cell on its left enters stage 1 from the start. Shown only
+  // when the rules can admit it (a published revision 4 entry), so the button never offers a refusal.
+  function rallyReady(s,m) {
+    const fall=s.mapHunt?.firstFall;
+    if(fall?.bossWins!==2 || (m.highest||0)>=1 || !nextUnits())return false;
+    try { return Game.mapRules.revisionFor(Game.mapRules.levelVersion)>=Game.mapRules.rallyRevision; } catch { return false; }
+  }
+  const restartCell=()=>'<button type="button" class="hm-side hm-restart" data-map-action="restart" aria-label="1단계 처음부터 입장 · 식량 1"><span>1단계</span><span>처음부터</span></button>';
   // The main button while the row stands: disabled, in the same box (§6). A chain's second line says what it waits for.
   function levelWait(note='') {
     return '<button data-map-action="level-wait" class="hm-primary" disabled>'+(note?'<span class="hm-main-label">능력 선택 중</span><small class="hm-chain-note">'+note+'</small>':'능력 선택 중')+'</button>';
@@ -2078,19 +2091,21 @@ const HuntingMapView = (() => {
     const H=Game.heroLevel,heroLv=heroLevelNow(s,r);
     // §5.4: a defeat from stage 20 takes experience; the entry line says so before the press.
     const penalty=nextUnits() && n>=H.penalty.fromTier?'<span class="hm-entry-risk"><i> · </i>패배 시 경험치 −'+Math.round(H.penalty.share*100)+'%</span>':'';
+    const rally=!r && !resting && !picking && !find && n===1 && rallyReady(s,m);
     const actions=picking ? fieldCell(s)+
         levelWait(r?(chain?'연속 사냥 중':''):(chain&&chainWait?'능력을 고르면 다음 판':''))+
         (potion?flask(r):go('world/map',controlArt('compass')+'모험 지도','hm-side')) :
+      rally ? restartCell()+mainButton('rally',controlArt('hunt')+'고목왕 설욕','식량 1 · 보스 바로')+go('world/map',controlArt('compass')+'모험 지도','hm-side') :
       find?discoveryAction+(potion?flask(r):''):(!event?fieldCell(s):'')+
         (r?(event&&active?btn('pass','지나가기')+btn('take',event==='food'?'보급 받기':'상자 열기',true):mainButton(active?'pause':'resume',active?'잠시 멈춤':'사냥 재개',active?(chain?'연속 사냥 중':''):chainHint())):
         resting?mainButton('chain-stop','연속 중지'):mainButton('start',controlArt('hunt')+n+'단계 입장',chainHint()))+(!event?(potion?flask(r):go('world/map',controlArt('compass')+'모험 지도','hm-side')):'');
     const canRetry=!r&&Game.blades.state(s).cleared>=60;
-    return '<section class="hunt-map" data-playing="'+!!(active&&!find&&!picking)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(find?' data-discovery-mode':'')+(picking?' data-level-mode':'')+'><header class="hm-heading"><h2>'+n+'단계 · 땅의 이끼숲</h2><small>'+(r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+'</small></header>'+
+    return '<section class="hunt-map" data-playing="'+!!(active&&!find&&!picking)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(find?' data-discovery-mode':'')+(picking?' data-level-mode':'')+'><header class="hm-heading"><h2>'+n+'단계 · '+(r?.rally===1?'고목왕 설욕':'땅의 이끼숲')+'</h2><small>'+(r?.rally===1?'보스 3 / 3 · '+time(r.elapsed):r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+'</small></header>'+
       '<div class="hm-tools" data-boss-retry="'+canRetry+'">'+btn(r?'effects':'select',r?'지도 효과':'지도 선택')+(r?btn('retreat','지도 포기'):canRetry?btn('legacy','우두머리 재도전'):'')+'</div>'+
       // RL2: the rail's buttons come after the tools and before the hunt's own buttons in keyboard order.
       '<div class="recent-loot-host" data-recent-loot-host></div>'+
       '<div class="hm-scene">'+scene+'</div><div class="hm-status-line"><div class="hm-incoming" data-map-signals="player"></div>'+(player?'<div class="hm-player"'+(crisis?' data-crisis="true"':'')+(filling?' data-level-fill style="--hm-fill-age:'+(-Math.round(now-levelRise.start-fillFrom))+'ms"':'')+'><b class="hm-lv">Lv.'+heroLv.level+'</b> · <span class="hm-hp-word">내 체력 </span><span class="hm-hp-num">'+Math.ceil(hpShown)+' / '+Math.ceil(player.maxHp)+'</span>'+meter(hpShown,player.maxHp)+'<small>'+(r?ownSkill(r):'전리품 획득')+'</small></div>':'')+
-      pickupSlot()+'</div><footer class="hm-footer">'+(!r?'<small>Lv.'+heroLv.level+' · '+entry+' · 식량 1 · 효과 '+Game.mapRules.preview(n).effects.length+'개'+penalty+'</small>':'')+
+      pickupSlot()+'</div><footer class="hm-footer">'+(!r?'<small>Lv.'+heroLv.level+' · '+(rally?'고목왕만 · 식량 1':entry+' · 식량 1 · 효과 '+Game.mapRules.preview(n).effects.length+'개'+penalty)+'</small>':'')+
       '<div class="hm-actions">'+xpBar(s,r)+actions+
       '</div></footer>'+overlay+fieldBagHosts()+'</section>';
   }
@@ -2315,6 +2330,17 @@ const HuntingMapView = (() => {
         chainNote=null;
         await enter(selection(m));
         return;
+      // OB1-B §7.2: the rally is mapStart with rally:1 (the ladder bot's c1.rally entry); 처음부터 is the ordinary stage 1.
+      case 'rally':
+        if (r || startPending || chain || !rallyReady(state,m)) return;
+        chainNote=null;
+        await enter(1,{rally:1});
+        return;
+      case 'restart':
+        if (r || startPending || chain) return;
+        chainNote=null;
+        await enter(1);
+        return;
       case 'resume':if(r){if(prefs.sound)GameSound.unlock();play(r.id);render();}return;
       case 'pause':{
         const showingResult=Game.mapRules.discovery(r)?.selected != null;
@@ -2337,5 +2363,11 @@ const HuntingMapView = (() => {
   });
   // RL2: ui.js tells every modal change, so a detail left even for a moment no longer keeps the hunt going.
   const railDetail=key=>RecentLoot.exempt(railGuard,key);
-  return {railDetail,view,beforeRender,afterRender,refreshDiscoveryClock,refreshFieldBag:updateFieldBag,fieldBagHosts,pickupSlot,receiveLoot,receiveHits,receiveHeals,receiveLevel,menuLink,usesLegacy,legacyLink,pause,get active(){return playing;}};
+  // OB1-B §7.3, §10.1: the map has ended and its result stands still (story-view's result place).
+  function resultSettled(){
+    const m=Game.mapStatus(state);
+    return !legacy && !panel && !playing && !startPending && !m.run && !!m.last && !chain && !chainWait && !drops.length && !frames.length &&
+      !(state.heroLevel?.pending>0) && !levelChosen;
+  }
+  return {get resultSettled(){return resultSettled();},railDetail,view,beforeRender,afterRender,refreshDiscoveryClock,refreshFieldBag:updateFieldBag,fieldBagHosts,pickupSlot,receiveLoot,receiveHits,receiveHeals,receiveLevel,menuLink,usesLegacy,legacyLink,pause,get active(){return playing;}};
 })();

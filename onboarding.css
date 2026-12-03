@@ -114,3 +114,16 @@ body[data-motion="on"].ui-game .lesson-target::before { animation:goal-glow 1.4s
   .ui-game .forge-layout .ui-forge-rail > :is([data-open="bladeCollection"],[data-open="bladeArmorCollection"],[data-open="bladeStyles"]),
   .ui-game .forge-layout .forge-dispose-rail > [data-forge-preview="salvage"] { display:none; }
 }
+
+/* ---------- OB1-B rally (design-review-v3 R6, #10): the main button's second line at 12 px, the 처음부터 cell ---------- */
+.hunt-map .hm-primary[data-map-action=rally] .hm-chain-note { font-size:12px; }
+.hunt-map .hm-primary[data-map-action=rally] .control-art { width:20px; height:20px; --art-size:20px; }
+.hunt-map .hm-side.hm-restart { gap:1px; font-size:12px; font-weight:800; line-height:1.15; white-space:nowrap; }
+.hunt-map .hm-side.hm-restart > span:first-child { font-size:11px; font-weight:700; color:#d3c196; }
+/* The fitted ember (OB1-B §9.2) shares ember 1's picture; its word replaces the count. */
+.ember-home-item.ember-fit-item small { color:#ffe59b; font-weight:800; }
+@media (max-width:359px) {
+  /* 320: the 처음부터 cell keeps the width of the income cell it replaces, so 모험 지도 keeps its one line. */
+  .hunt-map .hm-side.hm-restart { min-width:55px; padding-inline:3px; font-size:11px; }
+  .hunt-map .hm-side.hm-restart > span:first-child { font-size:10px; }
+}

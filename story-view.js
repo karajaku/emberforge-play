@@ -13,6 +13,13 @@ const storyArt = {
   embers: "환생 화로에 내려놓은 검이 금빛 불티로 흩어진다.",
   hammers: "새 칼과 크기가 다른 망치 두 자루 앞에서 단이가 소매를 걷는다.",
 };
+// A scene can describe the same picture its own way (design-review-v3 R7: the lamplight picture, read as a rescue).
+function storyAlt(id, art) {
+  if (id === "rescue") return state.mapHunt?.firstFall?.bossWins === 2
+    ? "밤의 대장간. 단이가 등잔을 비추고, 연화가 고목왕 앞에서 돌아온 검을 손으로 쓸어 본다."
+    : "밤의 대장간. 단이가 등잔을 비추고, 연화가 숲에서 돌아온 검을 손으로 쓸어 본다.";
+  return storyArt[art];
+}
 function storyButton(action, label, style = "mini") {
   return '<button class="' + style + '" data-story="' + action + '">' + label + "</button>";
 }
@@ -53,7 +60,7 @@ function phoneStoryButton(s, place) {
     (who === "dani" ? "단이" : "연화") + "와 대화</button>";
 }
 function storyBook(s) {
-  const requirements = { bridge: "첫 지도 완주 후", home: "첫 토벌과 배치 수익 수령 후",
+  const requirements = { rescue: "첫 패배 후", bridge: "첫 지도 완주 후", home: "첫 토벌과 배치 수익 수령 후",
     bundle: "첫 토벌과 배치 수익 수령 후", light: "첫 토벌·배치 수익 수령과 +20 달성 후", lesson: "첫 토벌·배치 수익 수령과 첫 환생 후" };
   function leaf(id) {
     const chapter = CharcoalStory.chapters[id];
@@ -77,10 +84,11 @@ function bridgeToNext() {
 function storyPage() {
   const { id, replay, page, answer } = storyScene;
   const chapter = CharcoalStory.chapters[id];
-  const [art, who, text] = CharcoalStory.frame(id, page, answer, state.story.firstGift);
+  const [art, who, text] = CharcoalStory.frame(id, page, answer, state.story.firstGift, state);
   const volume = CharcoalStory.volumes.find(v => v.scenes.includes(id));
   const next = page < chapter.pages - 1 ? "계속 듣기" : replay ? "이야기 목록" :
     id === "intro" && !state.huntBest ? "숲으로" :
+    id === "rescue" ? "대장간으로" :
     id === "bridge" && bridgeToNext() ? "2단계로" :
     id === "light" && !state.rebirths && (state.bladeForge ? state.best >= 20 : state.weapon.level === 20) ? "지금은 검 간직하기" : "돌아가기";
   const playerReply = id === "intro" && page === 0;
@@ -93,14 +101,14 @@ function storyPage() {
     if (id === "light" && (state.bladeForge ? state.best >= 20 : state.weapon.level === 20) && !state.rebirths)
       buttons += storyButton("ritual", "환생 조건 살펴보기", "action");
   }
-  return [chapter.title, '<div class="story-art"><img alt="' + storyArt[art] + '" src="' + storyPath(art) +
+  return [chapter.title, '<div class="story-art"><img alt="' + storyAlt(id, art) + '" src="' + storyPath(art) +
     '"></div><div class="story-script">' +
     (playerReply ? '<p class="story-perspective">스승 연화 곁에서 풀무를 밟던 나는 손을 멈췄다. 문간에 선 단이의 옷자락에서 빗물이 뚝뚝 떨어졌다.</p>' : "") +
     speech(who, text) +
     (playerReply ? '<div class="reply-label" id="playerReply">내 대답 · 견습 대장장이</div><div class="story-actions" role="group" aria-labelledby="playerReply">' :
       '<div class="story-actions">') + buttons + "</div>" +
     '<div class="story-foot"><small>' + volume.title + " · " + (page + 1) + " / " + chapter.pages +
-    "</small>" + storyButton("skip", replay ? "목록으로" : "장면 건너뛰기", "textbtn") + "</div></div>"];
+    "</small>" + storyButton("skip", replay ? "목록으로" : id === "rescue" ? "나중에" : "장면 건너뛰기", "textbtn") + "</div></div>"];
 }
 // OB1 R1 (design-review-v3): a window opens only once its pictures are decoded, so its first frame is never an
 // empty picture box (D6). Decoded scenes are remembered; without an Image (tests) or past the wait it opens anyway.
@@ -109,7 +117,7 @@ let storyOpening = null;
 function storyPictures(id, answer) {
   const chapter = CharcoalStory.chapters[id], art = new Set([chapter.cover]);
   for (let page = 0; page < chapter.pages; page++)
-    try { art.add(CharcoalStory.frame(id, page, answer, state.story.firstGift)[0]); } catch {}
+    try { art.add(CharcoalStory.frame(id, page, answer, state.story.firstGift, state)[0]); } catch {}
   return [...art].filter(Boolean).map(storyPath);
 }
 function decodeStory(id, answer) {
@@ -173,8 +181,15 @@ function storySafePlace() {
   if (["forge", "bag", "growth"].includes(place)) return true;
   return place === "forest" && typeof phonePage === "function" && phonePage("forest") === "field";
 }
+// OB1-B §7.3, §10.1 (design-review-v3 R5, R7): the hunt result is a safe place for the two chapter-1 result scenes only,
+// once the map has ended and its result has settled (no chain, no pick, no loot still landing).
+const resultScenes = ["rescue", "bridge"];
+function storyResultPlace() {
+  return current() === "forest" && typeof phonePage === "function" && phonePage("forest") === "hunt" &&
+    typeof HuntingMapView !== "undefined" && !!HuntingMapView.resultSettled;
+}
 function storyBlocked() {
-  if (!ready || storageError || !state || state.story.quiet || modal || storyHold || storyOpening || !storySafePlace()) return true;
+  if (!ready || storageError || !state || state.story.quiet || modal || storyHold || storyOpening || !(storySafePlace() || storyResultPlace())) return true;
   if (typeof InventoryView !== "undefined" && InventoryView.cleanupActive) return true;
   return !!(state.hunt || HuntWatch.active || repeatHunting.active || repeatHunting.summary?.unconfirmed || autoCombat.active ||
     (typeof forgePress !== "undefined" && forgePress) ||
@@ -189,7 +204,7 @@ function autoStory(release = false) {
   storyBadge();
   if (storyBlocked()) return;
   const id = CharcoalStory.autoScene(state, storyShown);
-  if (id) startStory(id);
+  if (id && (storySafePlace() || resultScenes.includes(id))) startStory(id);
 }
 function finishStory(session, action) {
   storyHold = true;
@@ -198,6 +213,12 @@ function finishStory(session, action) {
   if (action === "unpack") return startStory("bundle", session.fromBook);
   if (action === "ritual" && !state.rebirths && (state.bladeForge ? state.best >= 20 : state.weapon.level === 20)) return state.bladeForge ? nav("growth/rebirth") : showModal("rebirth");
   if (session.fromBook) return showModal("storyBook");
+  // OB1-B §7.3: 대장간으로 closes onto the forge and the goal the panel names there; 나중에 and × stay on the result.
+  if (!session.replay && action === "next" && session.id === "rescue") {
+    pendingLocate = false;
+    if (Apprentice.target(state, Date.now())?.route === "forge") return focusLesson();
+    return nav("forge");
+  }
   // OB1 §4·§10.2: the last intro page goes to the forest, the bridge one back to the stage-2 entrance.
   // Locating only moves and marks the control; the player still presses it (food is spent by the player).
   if (!session.replay && action === "next" && session.id === "intro" && !state.huntBest) {

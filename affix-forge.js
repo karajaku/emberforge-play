@@ -76,9 +76,26 @@ function createAffixForge({
     }
     return entries;
   }
-  function quote(s, id, n) {
+  // OB1-B v3.4/v3.5 §9.2: the fitted ember (affixWallet.fit 1 = held, 2 = used) is the one ember of the chapter 1 guarantee
+  // map. It has no kind until it is used, and then works as one existing ember with the same random draws, so its result is
+  // exactly that ember's. Plan (A): on the worn weapon it fits any line count — 0 lines ember 1, 1 line ember 2, 2 lines
+  // ember 2's action (a card, one more line: the only action no ember has, allowed here alone; rules.eligible is unchanged),
+  // 3 lines ember 3, 4~5 lines ember 5, 6 lines ember 6 — but never a unique. Anything else (chest, bag) takes 0~1 lines only.
+  const fitKinds = [1, 2, 3, 5, 6];
+  const wornWeapon = entry => !!entry.worn && rules.kindOf(entry.item) === "weapon";
+  function fitted(entry) {
+    const item = entry.item;
+    if (!wornWeapon(entry)) return [1, 2].find(k => rules.eligible(item, k, blades.modDefs)) || 0;
+    if (item.unique || item.corrupted) return 0;
+    const k = (item.mods || []).length, n = k === 0 ? 1 : k <= 2 ? 2 : k === 3 ? 3 : k <= 5 ? 5 : k === 6 ? 6 : 0;
+    const probe = k === 2 ? { ...item, mods: item.mods.slice(0, 1) } : item;
+    return n && rules.eligible(probe, n, blades.modDefs) ? n : 0;
+  }
+  function quote(s, id, n, fit) {
     const entry = list(s).find((i) => i.id === id);
     if (!entry) return { id, n, reason: "대상 장비가 없습니다.", count: 0 };
+    const fitKind = fit === 1 ? fitted(entry) : 0;
+    if (fit === 1) n = fitKind || n;
     const { item, worn } = entry,
       b = s.bladeForge,
       w = s.affixWallet,
@@ -86,7 +103,7 @@ function createAffixForge({
     // The next encounter has yet to start. Only operations that add lines can
     // change its gear here, and the updated stats bind on explicit resume.
     const preparingAddition = hunt?.powerHeld === true && [1, 2, 3, 4, 5].includes(n);
-    const count = w?.counts[n - 1] || 0;
+    const count = fit === 1 ? (w?.fit === 1 ? 1 : 0) : w?.counts[n - 1] || 0;
     let reason = "";
     if (item.mods && !rules.validLines(item, blades.modDefs)) reason = "기존 옵션 구성을 확인하세요.";
     else if (item.corrupted) reason = "타락한 장비입니다.";
@@ -108,7 +125,9 @@ function createAffixForge({
     )
       reason = "사냥이 끝난 후 사용할 수 있습니다.";
     else if (n === 9 && worn) reason = "파괴될 수 있어 착용 해제 후 사용할 수 있습니다.";
-    else if (!rules.eligible(item, n, blades.modDefs)) reason = "옵션 수 또는 장비 상태가 맞지 않습니다.";
+    else if (fit === 1 && !fitKind)
+      reason = item.unique && wornWeapon(entry) ? "유니크에는 쓸 수 없습니다." : "맞춤 불씨는 착용 무기나, 일반·1옵션 매직에 씁니다.";
+    else if (fit !== 1 && !rules.eligible(item, n, blades.modDefs)) reason = "옵션 수 또는 장비 상태가 맞지 않습니다.";
     else if (!count) reason = "재료가 부족합니다.";
     const token = JSON.stringify([
       id,
@@ -122,7 +141,7 @@ function createAffixForge({
       hunt?.powerHeld === true,
       s._save?.generation,
     ]);
-    return { id, item, n, count, reason, token, cardChoice:cardEmbers.includes(n) };
+    return { id, item, n, count, reason, token, cardChoice:cardEmbers.includes(n), ...(fit === 1 ? { fit: 1 } : {}) };
   }
   function cardBase(item, removedIndex) {
     const mods = [...(item.mods || [])];
@@ -141,12 +160,13 @@ function createAffixForge({
     const w = wallet(s);
     const removedIndex = q.n === 6 ? Math.floor(rng() * q.item.mods.length) : null;
     const operationId = [s._save?.generation || s.created, q.id, w.revision + 1].join(":");
-    const pending = { id:q.id, n:q.n, operationId, removedIndex, cards:[] };
+    const pending = { id:q.id, n:q.n, operationId, removedIndex, cards:[], ...(q.fit === 1 ? { fit:1 } : {}) };
     const size = rng() < fourthCardChance ? 4 : 3;
     while (pending.cards.length < size) {
       pending.cards.push({ mod:rollCard(q.item, pending, rng, s.bladeForge.style), used:false });
     }
-    w.counts[q.n - 1]--;
+    if (q.fit === 1) w.fit = 2;
+    else w.counts[q.n - 1]--;
     w.version = 2;
     w.revision++;
     w.pending = pending;
@@ -154,10 +174,15 @@ function createAffixForge({
   }
   function validPending(s) {
     const w = s.affixWallet, offer = w.pending;
+    // A fitted-ember offer (v3.4 §9.2) resolved to ember 1 or 2, and the fitted ember is spent.
+    if (offer?.fit !== undefined && (offer.fit !== 1 || w.fit !== 2 || !fitKinds.includes(offer.n))) return false;
+    const fitEntry = offer?.fit === 1 ? list(s).find(e => e.id === offer.id) : null;
     if (!offer || !cardEmbers.includes(offer.n) || typeof offer.operationId !== "string" ||
         !Array.isArray(offer.cards) || ![3,4].includes(offer.cards.length)) return false;
     const item = list(s).find(e => e.id === offer.id)?.item;
-    if (!item || !rules.eligible(item, offer.n, blades.modDefs)) return false;
+    // A fitted offer is checked against the plan (A) table for the item it was opened on (the worn weapon stays worn: every
+    // other command is refused while an offer is open).
+    if (!item || (fitEntry ? fitted(fitEntry) !== offer.n : !rules.eligible(item, offer.n, blades.modDefs))) return false;
     const index = offer.removedIndex;
     if (offer.n === 6 ? !Number.isInteger(index) || index < 0 || index >= item.mods.length : index !== null) return false;
     const {base, excluded} = cardBase(item, index);
@@ -191,9 +216,11 @@ function createAffixForge({
       outcome:craftOutcomes[offer.n] || "added", kind:"win", message:"선택한 옵션을 새겼습니다."};
   }
   function use(s, arg, rng) {
-    const { id, n, token } = arg || {}, q = quote(s, id, n);
+    const { id, n, token, fit } = arg || {}, q = quote(s, id, n, fit);
+    if (fit !== undefined && (fit !== 1 || (n !== undefined && n !== q.n)))
+      return { ok:false, message:"맞춤 불씨는 착용 무기나, 일반·1옵션 매직에 씁니다." };
     if (q.reason || token !== q.token) return { ok:false, message:q.reason || "장비가 바뀌었습니다." };
-    if (cardEmbers.includes(n)) return openCards(s, q, rng);
+    if (cardEmbers.includes(q.n)) return openCards(s, q, rng);
     const before = structuredClone(q.item),
       result = rules.apply(before, n, rng, blades.modDefs);
     if (!result.ok) return { ok: false, message: "재료를 사용할 수 없습니다." };

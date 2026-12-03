@@ -85,13 +85,18 @@ const MonsterGoldEquations = (() => {
     const frozen={policyVersion,unit:calibration().unit,riskBonus:riskBonus(run),multiplier};
     return {...frozen,...amounts(run,frozen)};
   }
-  function validQuote(run,d) {
+  // only: an enemy id. The quote keeps that enemy's share alone (OB1-B §7.2a rally ledger: the third boss, id 63).
+  function only(full,id) {
+    const goldById=Array(64).fill(0);goldById[id]=full.goldById[id];
+    return {goldById,budget:goldById[id]};
+  }
+  function validQuote(run,d,keep) {
     if(d?.policyVersion!==policyVersion||!Number.isFinite(d.unit)||d.unit<=0||
       !Number.isFinite(d.riskBonus)||d.riskBonus<1||d.riskBonus>1.25||
       !Number.isFinite(d.multiplier)||d.multiplier<1/1400||d.multiplier>maxMultiplier||
       !Array.isArray(d.goldById)||d.goldById.length!==64||d.goldById[0]!==0)return false;
-    try{const expected=amounts(run,d);return d.budget===expected.budget&&expected.goldById.every((n,i)=>d.goldById[i]===n);}catch{return false;}
+    try{const full=amounts(run,d),expected=keep===undefined?full:only(full,keep);return d.budget===expected.budget&&expected.goldById.every((n,i)=>d.goldById[i]===n);}catch{return false;}
   }
-  return {policyVersion,targetLevel,targetMaps,maxMultiplier,anchorCost,investment,weight,calibration,riskBonus,quote,validQuote};
+  return {policyVersion,targetLevel,targetMaps,maxMultiplier,anchorCost,investment,weight,calibration,riskBonus,quote,only,validQuote};
 })();
 if(typeof module!=="undefined")module.exports=MonsterGoldEquations;

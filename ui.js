@@ -1072,6 +1072,7 @@ function markLessonTarget() {
       node = shown?.wornSlot === goal.slot ? visible(screen.querySelector(".forge-actions .forge-strike")) : null;
     else if (goal.id === "c1.craft")
       node = shown?.wornSlot === goal.slot ? visible(screen.querySelector('[data-goal-step="ember-start"]')) ||
+        visible(screen.querySelector('[data-goal-step="ember-pick"][data-home-ember="fit"]')) ||
         visible(screen.querySelector('[data-goal-step="ember-pick"][data-home-ember="1"]')) : null;
     else if (goal.spots?.forge) node = visible(screen.querySelector(goal.spots.forge));
     if (!node) node = panel();

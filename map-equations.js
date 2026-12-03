@@ -194,7 +194,9 @@ const MapEquations = (() => {
       return tables.get(key);
     }
     // The sealed numbers of one stage. Past stage 60 the reference gear stops and monsters keep growing.
-    function threatAt(tier, which) {
+    // set: OB1-B v3.4 §8.2, "first" or "rally" on a stage 1 map before the first clear (sealed at admission). Without a set
+    // the row carries no third-boss key, exactly as on revision 3.
+    function threatAt(tier, which, set) {
       const tab = table(which);
       if (!tab) return null;
       const p = tab.params, row = tab.rows[Math.min(60, tier) - 1];
@@ -204,8 +206,11 @@ const MapEquations = (() => {
       const rowSeconds = HPn / row.aRef * tab.ghp * fx.vitality * fx.fatigue * (1 + (fx.elite - 1) * tab.eliteShare) *
         row.interval / 1000 / row.swing;
       const windupMs = 1000 * Math.max(p["windup.minSeconds"], p["windup.killRatio"] * rowSeconds);
+      // OB1-B v3.4 §8.2: the third boss of stage 1 only (revision 4 on, a sealed set). Others carry no key at all.
+      const final = tier === 1 && (set === "first" || set === "rally") && p["stage1.finalBossLife." + set] !== undefined;
       return {normal: row.An * late, boss: row.Ab * late, normalHp: HPn,
-        bossHp1: row.HPb1 * late, bossHp2: row.HPb2 * late, bossHp3: row.HPb3 * late, windupMs,
+        bossHp1: row.HPb1 * late, bossHp2: row.HPb2 * late, bossHp3: row.HPb3 * late * (final ? p["stage1.finalBossLife." + set] : 1), windupMs,
+        ...(final ? {finalBossHit: p["stage1.finalBossHit." + set], finalBossSkill: p["stage1.finalBossSkill." + set]} : {}),
         packCap: Math.min(8, Math.round(p["pack.capStart"] + p["pack.capGrowth"] * (tier - 1))), skill: row.skill ?? p["hit.skillCompress"],
         ...(row.bossSkill !== undefined ? {bossSkill: row.bossSkill} : {}), effects: fx,
         // R4 §1.10.3: the share of regulars whose first attack is a skill, from the first-stage block over the same ramp.
@@ -213,7 +218,7 @@ const MapEquations = (() => {
         open: p["s1.openShare"] + (p["skill.openShare"] - p["s1.openShare"]) * Math.min(1, (Math.min(60, tier) - 1) / (p["ref.rampTier"] - 1))};
     }
     return {
-      latest: data.latest, revision: data.revision, definitions: data.definitions,
+      latest: data.latest, newest: data.newest, revision: data.revision, definitions: data.definitions,
       units: which => { const p = paramsOf(which); return p ? units(p) : null; },
       table, threatAt, expectedBudget, entryLevel, skillRange, skillBasisId, mitigated, referenceSave,
       swingModel,

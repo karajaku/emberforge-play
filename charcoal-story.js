@@ -4,6 +4,8 @@ const CharcoalStory = (() => {
   const names = { dani: "수레꾼 단이", yeonhwa: "대장장이 연화" };
   const chapters = {
     intro: { title: "비에 젖은 손님", pages: 2, cover: "rain" },
+    // OB1-B §7.3: the first stage-1 fall, one page over the approved lamplight picture (design-review-v3 R7).
+    rescue: { title: "등잔 아래", pages: 1, cover: "lamplight" },
     bridge: { title: "돌다리에 남은 것", pages: 2, cover: "willow" },
     home: { title: "돌아오는 소리", pages: 2, cover: "home" },
     bundle: { title: "수레에 실린 망치", pages: 3, cover: "tools" },
@@ -11,15 +13,16 @@ const CharcoalStory = (() => {
     lesson: { title: "두 사람의 첫 타격", pages: 2, cover: "hammers" },
   };
   const volumes = [
-    { title: "숯수레의 방울", scenes: ["intro", "bridge", "home"] },
+    { title: "숯수레의 방울", scenes: ["intro", "rescue", "bridge", "home"] },
     { title: "두 번째 망치", scenes: ["bundle", "light", "lesson"] },
   ];
   const questions = { driver: "다친 사람은 없어요?", coal: "수레에 뭐가 실렸죠?" };
-  const fresh = () => ({ intro: 0, bridge: 0, home: 0, bundle: 0, light: 0, lesson: 0,
+  const fresh = () => ({ intro: 0, rescue: 0, bridge: 0, home: 0, bundle: 0, light: 0, lesson: 0,
     firstGift: null, answer: "", quiet: false });
   function unlocked(s, id) {
     if (id === "intro") return true;
     if (id === "bridge") return s.huntBest > 0;
+    if (id === "rescue") return !!s.mapHunt?.firstFall;
     if (!s.huntBest || !s.apprentice.collected) return false;
     if (id === "home" || id === "bundle") return true;
     if (id === "light") return s.best >= 20 || s.weapon.level === 20 || s.rebirths > 0;
@@ -40,6 +43,8 @@ const CharcoalStory = (() => {
     if (!s.rebirths) {
       // OB1 §10.1: the end of chapter 1 is the first stage-1 clear.
       // It stays offered until it is read or the chapter ends (stage 2 entered); old deployment saves are past it.
+      // OB1-B §7.3: once, right after the first stage-1 fall and before the first clear.
+      if (m.firstFall && !(m.highest >= 1) && open("rescue")) return "rescue";
       if (s.huntBest > 0 && !a.deployed && !a.collected && !guide().progress(s).finished && open("bridge")) return "bridge";
       // The home scene moves to the first sale (chapter 3); until then it keeps the old collect trigger.
       if (a.collected && open("home")) return "home";
@@ -63,7 +68,11 @@ const CharcoalStory = (() => {
     }
     return story;
   }
-  function frame(id, page, answer, gift = null) {
+  function frame(id, page, answer, gift = null, s = null) {
+    // OB1-B §7.3/§10.2: two lines by where the fall happened; neither names gear, embers or targets (the panel does).
+    if (id === "rescue") return ["lamplight", "yeonhwa", s?.mapHunt?.firstFall?.bossWins === 2
+      ? "고목왕 발치에서 너를 업어 왔다. 식량은 내가 챙겨 왔단다. 대장간에서 채비를 하자. 이번엔 곧장 고목 앞으로 데려다주마."
+      : "숲에서 쓰러진 너를 업어 왔다. 식량은 내가 챙겨 왔단다. 대장간에서 채비를 하고 다시 숲으로 가자."];
     if (id === "bundle") {
       if (page === 0) return ["tools", "dani", "왼쪽 낫은 버드나무집 거고, 이 도끼는 우리 집 거예요. 다리 한 번 막혔다고 마을에 날 선 연장이 하나도 안 남았더라고요."];
       if (page === 1) return ["tools", "dani", "이 작은 망치는 제 거예요. 빈 수레에 장작 한 짐 더 실어 번 돈으로 샀어요. 다음엔 제가 저 낫 하나라도 갈아 드리고 싶어요. 옆에서 봐도 돼요?"];

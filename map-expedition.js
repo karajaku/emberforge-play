@@ -62,12 +62,31 @@ const MapExpedition = (() => {
       arg.finds === 1 ? deps.rules.discoveryVersion : deps.rules.currentVersion;
     // Version 11 seals the level-free hero and the entry level (HL1); version 10 keeps the shipped armour health.
     const leveled = version >= deps.rules.levelVersion, h = s.heroLevel ?? heroLevel.fresh();
+    // OB1-B: revision 4 (published 2026-12-03) and later seal ledger version 3, the rally map and the first-ember guarantee.
+    const revision = leveled ? deps.rules.revisionFor(version) : undefined, onboarding = leveled && revision >= deps.rules.rallyRevision;
+    // OB1-B §7.2 rally (§7.7 c2): checked only after every ordinary admission check above has passed, so a rally request
+    // is refused for the same reason as a plain one. The stage 1 third boss alone, open after a first fall at that boss
+    // and before the first clear, on revision 4.
+    if (arg.rally !== undefined && (arg.rally !== 1 || tier !== 1 || arg.levelRules !== 1))
+      return fail("설욕 규칙을 확인하세요.");
+    if (arg.rally === 1 && (map.firstFall?.bossWins !== 2 || map.highest >= 1))
+      return fail("설욕할 우두머리가 없습니다.");
+    if (arg.rally === 1 && !onboarding) return fail("이 지도 규칙에는 설욕이 없습니다. 입장 자원은 소모하지 않았습니다.");
+    // §9: a stage 1 entry of a save that never held an ember (wallet empty, no milestone, no craft, no card offer, no fitted ember).
+    const aw = s.affixWallet, guarantee = onboarding && tier === 1 && arg.rally !== 1 &&
+      (!aw || (aw.counts.every(n => !n) && !aw.claimed.length && !aw.revision && !aw.pending && aw.fit === undefined));
+    // v3.4 §8.2: the third-boss set, sealed for the whole map. The guarantee map is "first"; the rally and every other stage 1
+    // entry before the first clear are "rally"; after the clear (and on other stages) there is none, as on revision 3.
+    const bossSet = !onboarding || tier !== 1 ? undefined : arg.rally === 1 ? "rally" : guarantee ? "first" :
+      map.highest < 1 ? "rally" : undefined;
     const snapshot = version >= deps.rules.unitVersion ?
       deps.snapshot(s, {armorRule:leveled ? 2 : 1, heroLevel:heroLevel.BASE}) : deps.snapshot(s);
     const run = deps.rules.create(tier, snapshot, Math.floor(random()*4294967296) >>> 0, id, version,
-      leveled ? {level:h.level, xp:h.xp, counts:{...h.counts}} : undefined);
+      leveled ? {level:h.level, xp:h.xp, counts:{...h.counts}} : undefined,
+      arg.rally === 1 ? {rally:1} : bossSet ? {bossSet} : undefined);
     let rewardLedger;
-    try{rewardLedger=delivery.create(run,deps.bladePrizeGold(tier,t),arg.goldRules===1?{goldRules:1,multiplier:deps.goldMultiplier(t)}:undefined);}
+    try{rewardLedger=delivery.create(run,deps.bladePrizeGold(tier,t),arg.goldRules===1?{goldRules:1,multiplier:deps.goldMultiplier(t),
+      ...(onboarding?{ledger:3,rally:arg.rally===1?1:0,guarantee:guarantee?1:0}:{})}:undefined);}
     catch{return fail("골드 보상 범위를 확인하세요. 입장 자원은 소모하지 않았습니다.");}
     const source = w.free ? "free" : "purchased";
     const ledger = w.exploration ?? deps.exploration.freshLedger();
@@ -110,15 +129,28 @@ const MapExpedition = (() => {
       levelReceipt = {from:start.level, to:h.level, xpBefore:h.xp, xpAfter:h.xp - loss, loss, need:heroLevel.need(h.level)};
       s.heroLevel = {...h, xp:h.xp - loss};
     }
-    const previousBest = map.best[run.tier] ?? null;
+    const previousBest = map.best[run.tier] ?? null, rally = run.rally === 1;
     let reward = {gold:run.delivery?.paid || 0,...deps.rewards.summary(run.pickups),embers:run.delivery?.emberPaid?[run.delivery.emberN]:[]};
     if (won) {
+      // A rally win is a full clear (OB1-B §7.2): the same credit, highest and ticket; only its time is not a best record.
       reward = deps.rewards.credit(s,run,random,t,deps);
       if (run.tier > map.highest) {
         map.highest = run.tier;
         map.tickets = 1;
       } else if (run.tier === map.highest && map.tickets < Number.MAX_SAFE_INTEGER) map.tickets++;
-      map.best[run.tier] = Math.min(previousBest ?? Infinity,run.elapsed);
+      if (!rally) map.best[run.tier] = Math.min(previousBest ?? Infinity,run.elapsed);
+    }
+    // OB1-B §7.3: the first stage 1 fall (not a retreat, not a rally) on revision 4 returns its food to the source it came from
+    // (purchased when free food is full). The food ledger keeps the charge: found and reserved stay, so its 70% bound holds.
+    let refund = 0;
+    const entry = s.hunting?.lastStart;
+    if (run.phase === "lost" && !retreat && !rally && run.tier === 1 && map.highest < 1 && !map.firstFall &&
+        run.delivery?.version === 3 && entry?.id === run.id) {
+      const w = s.hunting, source = entry.source === "free" && w.free < deps.foodCap ? "free" : "purchased";
+      w[source]++;
+      if (w.free >= deps.foodCap) w.rechargeAt = null;
+      map.firstFall = {version:1, run:run.id, refunded:1, bossWins:run.bossWins};
+      refund = 1;
     }
     const {clearPickups=[],...receipt}=reward;
     // Old maps remember taking the chest, but not its live-event payout.
@@ -128,9 +160,10 @@ const MapExpedition = (() => {
       ...(chestGold===undefined?{}:{chestGold}),
       ...(run.supplyGold===undefined?{}:{supplyGold:run.supplyGold}),
       bossWins:run.bossWins,previousBest,...receipt,bagItems:bag.mapItems(run,clearPickups),
-      ...(run.delivery?.version===2?{goldPolicy:2}:{}),
+      ...(run.delivery?.version>=2?{goldPolicy:2}:{}),
       ...(run.supplies && run.foodPaid===undefined ? {bagPartial:true} : {}),
-      ...(levelReceipt ? {level:levelReceipt} : {})};
+      ...(levelReceipt ? {level:levelReceipt} : {}),
+      ...(rally ? {rally:true} : {}), ...(refund ? {foodRefund:1} : {})};
     map.run = null;
     return {ok:true,message:won ? "지도 완주 · "+run.tier+"단계" : retreat ? "지도에서 철수했습니다." : "지도 사냥 패배",
       kind:won ? "win" : "loss",clearPickups};
@@ -181,7 +214,7 @@ const MapExpedition = (() => {
     if(act==="mapStep"){
       const deaths=next.hits.filter(h=>h.side==="player" && h.defeated);
       let incoming=0;
-      if(run.delivery?.version===2)incoming=deaths.reduce((sum,h)=>sum+run.delivery.goldById[h.enemyId],0);
+      if(run.delivery?.version>=2)incoming=deaths.reduce((sum,h)=>sum+run.delivery.goldById[h.enemyId],0);
       else if(run.delivery)incoming=delivery.portion(run.delivery.budget,delivery.count(next)-run.delivery.startCount,63-run.delivery.startCount)-run.delivery.paid;
       if(!Number.isSafeInteger(s.gold+incoming))return fail("골드 보관 한도로 사냥을 멈췄습니다.");
     }
@@ -198,7 +231,7 @@ const MapExpedition = (() => {
     // Only newly confirmed kills publish effects. Catch-up equipment from old saves
     // remains owned, but must never appear to drop from a different living monster.
     const ledger={...(run.delivery || delivery.create(run,deps.bladePrizeGold(run.tier,t)))};
-    if(ledger.version===2)ledger.paidIds=[...ledger.paidIds];
+    if(ledger.version>=2)ledger.paidIds=[...ledger.paidIds];
     next.delivery=ledger;
     s.lootDelivery={version:Math.max(s.lootDelivery?.version||1,ledger.version)};
     const mapDrops=[];
@@ -209,10 +242,13 @@ const MapExpedition = (() => {
         const amount=delivery.payment({...run,delivery:ledger},h.enemyId,k);
         const items=[{type:"gold",rarity:"normal",name:"골드",count:amount,icon:"coins"}];
         ledger.paid+=amount;s.gold+=amount;
-        if(ledger.version===2)ledger.paidIds.push(h.enemyId);
+        if(ledger.version>=2)ledger.paidIds.push(h.enemyId);
         if(Number.isInteger(h.lootIndex))items.push(next.pickups[h.lootIndex]);
         if(ledger.emberN && !ledger.emberPaid && ledger.startCount+k===ledger.emberAt) {
-          deps.ensureWallet(s).counts[ledger.emberN-1]++;
+          // v3.4 §9.2: the guarantee map pays the fitted ember (kind chosen when it is used), never a counted ember 1.
+          const wallet=deps.ensureWallet(s);
+          if(ledger.emberFit===1)wallet.fit=1;
+          else wallet.counts[ledger.emberN-1]++;
           ledger.emberPaid=true;items.push(deps.rewards.ember(ledger.emberN));
         }
         mapDrops.push({mapId:next.id,enemyId:h.enemyId,at:h.at,cell:h.cell,

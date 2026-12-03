@@ -55,7 +55,7 @@
 .story-actions button { min-height: 42px; }
 .story-actions .primary { margin: 0; width: auto; min-width: 132px; padding: 6px 18px; }
 .story-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; color: #d1c5ae; }
-.story-foot .textbtn { font-size: 13px; text-decoration: underline; min-height: 34px; } /* OB1 R1: 13px so the skip is found */
+.story-foot .textbtn { font-size: 13px; text-decoration: underline; min-height: 44px; min-width: 44px; } /* OB1 R1: 13px so the skip is found; OB1-B: 나중에 (3 letters) still 44 px wide */
 body:has(#shade[data-modal="storyScene"]:not([hidden])) #toast { visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) {
   body[data-story-motion="on"] .story-art img { animation: story-reveal .65s ease-out both; }
