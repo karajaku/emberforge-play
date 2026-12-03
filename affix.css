@@ -392,7 +392,8 @@ body[data-motion="on"] .watch-receipt:has(.ember-loot) .watch-receipt-head > * {
 }
 #emberStage {
   position: fixed;
-  inset: 0;
+  /* Same 480px portrait column as body and #shade (mobile.css) on wide screens. */
+  inset: 0 max(0px, calc((100vw - 480px) / 2));
   z-index: 60;
   isolation: isolate;
   display: grid;
