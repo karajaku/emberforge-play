@@ -13,6 +13,12 @@ const HuntingMapView = (() => {
   let levelOpen = null, levelChosen = null, levelFocused = '', levelLockTimer = 0, levelFocus = false, xpSeen = null, xpFlashAt = -1e9;
   const levelTotals = new Map();
   const levelLock = 700, levelShow = 600, xpFlash = 300;
+  // HL2 (docs/level-up-fanfare-design.md §6.1): a level-up kill seen in this tab opens its stop with the fanfare — title,
+  // burst, chime (at +120 ms), the health bar filling from 150 to 650 ms — and its cells rise from 350 ms, so the 0.7 s
+  // lock ends at 1,050 ms. A stop opened any other way (2/2, after the map, a reload) shows the cells at once.
+  // `levelRise` is the fill the rules made (mapLevelFill); the screen only animates toward the rules' health.
+  let levelBurst = null, levelRise = null, levelFillFrame = 0, paintedPlayer = null;
+  const levelBurstDelay = 350, levelChime = 120, fillFrom = 150, fillFor = 500, levelStagger = 80;
   let oldBoxes = new Map(), approachTimer;
   const grades = {normal:'일반',magic:'매직',rare:'희귀',unique:'유니크',boss:'보스'};
   const units = {ore:'광석',fiber:'섬유',shards:'파편',seals:'인장'};
@@ -851,6 +857,11 @@ const HuntingMapView = (() => {
       heals.push({key:[id,h.at,h.kind,index].join(':'),heal:h,show:Math.max(now,cue?.contact ?? now)});
     }
     const total=list.reduce((sum,h)=>sum+h.amount,0),drunk=list.some(h=>h.kind!=='rally');
+    announce((list.some(h=>h.kind==='auto')?'회복약 자동 사용 · ':list.some(h=>h.kind==='potion')?'회복약 사용 · ':'')+
+      '체력 '+fmt(total)+' 회복'+(drunk&&map.run?.potion?' · 남은 회복약 '+map.run.potion.charges+'개':''));
+  }
+  // The screen reader's heal line (HT1), shared by the flask's heals and the level-up's fill (HL2 §4.4).
+  function announce(text){
     if(!healAnnouncement?.isConnected){
       healAnnouncement=document.createElement('div');
       healAnnouncement.className='hunt-pickup-slot';
@@ -859,8 +870,65 @@ const HuntingMapView = (() => {
       healAnnouncement.setAttribute('aria-atomic','true');
       document.querySelector('main')?.append(healAnnouncement);
     }
-    healAnnouncement.textContent=(list.some(h=>h.kind==='auto')?'회복약 자동 사용 · ':list.some(h=>h.kind==='potion')?'회복약 사용 · ':'')+
-      '체력 '+fmt(total)+' 회복'+(drunk&&map.run?.potion?' · 남은 회복약 '+map.run.potion.charges+'개':'');
+    healAnnouncement.textContent=text;
+  }
+  const levelSound=(kind,delay=0,choice='')=>{if(prefs.sound && !document.hidden)GameSound.play(kind,delay/1000,true,choice);};
+  // HL2 §5.2·§6.1: called once with a mapStep's result. A kill that raised the level (the rules' own levelOf before and
+  // after) opens the fanfare: in a stop, when its row is first drawn; past the pick cap (Lv.76+, no stop) right after the
+  // kill is shown. The fill is the rules' mapLevelFill; nothing here computes a heal. A won map shows its result instead.
+  function receiveLevel(id,beforeRun,fill){
+    const map=Game.mapStatus(state),run=map.run;
+    if(!drawing() || document.hidden || !run || run.id!==id || beforeRun?.id!==id)return;
+    const before=Game.mapRules.levelOf(beforeRun),after=Game.mapRules.levelOf(run);
+    if(!before || !after || after.level<=before.level)return;
+    const amount=fill?.amount>0?fill.amount:0;
+    if(amount)announce('레벨 업 · 체력 '+fmt(amount)+' 회복');
+    if(run.phase==='level'){
+      levelBurst={key:levelKey(state,run),received:performance.now(),opened:false};
+      levelRise=amount?{id,at:fill.at,amount,start:null,made:performance.now()}:null;
+      return;
+    }
+    // No stop: the kill's own frame comes first, then the chime and the fill.
+    const start=Math.max(performance.now(),frames.at(-1)?.time || 0);
+    levelRise={id,at:amount?fill.at:run.elapsed,amount,start};
+    levelSound('level-up',start-performance.now()+levelChime);
+    if(motionEnabled())xpFlashAt=start;
+    paintLevelFill();
+  }
+  // How much of the fill is shown (0 → 1). Before its start the bar still reads the health the kill left.
+  function fillShare(f,now=performance.now()){
+    if(f.start===null || now<f.start)return 0;
+    if(!motionEnabled())return 1;
+    const t=Math.max(0,Math.min(1,(now-f.start-fillFrom)/fillFor));
+    return 1-(1-t)*(1-t);
+  }
+  // The health the screen shows for a run frame: the rules' health less the part of the fill not yet animated.
+  // It follows the rules' health, so a blow landing during the fill (no stop, Lv.76+) lowers it at once.
+  function shownHp(p,now){
+    const f=levelRise;
+    if(!f || !f.amount || p?.id!==f.id || !(p.elapsed>=f.at))return p.hp;
+    const left=f.amount*(1-fillShare(f,now));
+    return Math.max(Math.min(p.hp,1),p.hp-left);
+  }
+  function paintLevelFill(){
+    cancelAnimationFrame(levelFillFrame);
+    const f=levelRise,p=paintedPlayer,el=document.querySelector('.hunt-map .hm-player');
+    if(f?.start===null && performance.now()-f.made>3000)levelRise=null;
+    if(!levelRise || !p || !el)return;
+    const hp=shownHp(p),share=fillShare(f);
+    const num=el.querySelector('.hm-hp-num'),bar=el.querySelector('.hm-meter i');
+    if(num)num.textContent=Math.ceil(hp)+' / '+Math.ceil(p.maxHp);
+    if(bar)bar.style.width=Math.min(100,Math.max(0,100*hp/Math.max(1,p.maxHp)))+'%';
+    const r=Game.mapStatus(state).run;
+    if(threatRun(r) && p.id===r.id){
+      if(hp>0 && hp<=p.maxHp*crisisShare)el.dataset.crisis='true';else delete el.dataset.crisis;
+    }
+    if(f.start!==null && !el.hasAttribute('data-level-fill'))markFill(el,f);
+    if(f.start===null || share<1)levelFillFrame=requestAnimationFrame(paintLevelFill);
+  }
+  function markFill(el,f){
+    el.setAttribute('data-level-fill','');
+    el.style.setProperty('--hm-fill-age',-Math.round(performance.now()-f.start-fillFrom)+'ms');
   }
   // PB1 §7.1: a blow that fells its target (the enemy's or mine) shows what it rolled, not the health that
   // was left. Version 10 records the rolled amount. A shared area hit copies the lead hit's record; without
@@ -1779,25 +1847,32 @@ const HuntingMapView = (() => {
   // hidden by the discovery's own test, the foreground weapon and blow numbers hidden, the enemies left standing).
   function levelScene(s,r,tier) {
     const lv=r?Game.mapRules.levelOf(r):s.heroLevel,key=levelKey(s,r),now=performance.now();
-    if(levelOpen?.key!==key){levelOpen={key,at:now};levelFocus=true;}
-    const age=now-levelOpen.at,locked=age<levelLock;
+    if(levelOpen?.key!==key){
+      // HL2 §6.1: time 0 is this first sight, as in v3.20. Only the stop of a kill seen in this tab has the fanfare.
+      const burst=!!r && levelBurst?.key===key && !levelBurst.opened && now-levelBurst.received<3000 && !document.hidden;
+      if(levelBurst?.key===key)levelBurst.opened=true;
+      levelOpen={key,at:now,burst,delay:burst&&motionEnabled()?levelBurstDelay:0};levelFocus=true;
+      if(burst){levelSound('level-up',levelChime);if(motionEnabled())xpFlashAt=now;}
+      if(r && levelRise?.id===r.id && levelRise.start===null)levelRise.start=now;
+    }
+    const age=now-levelOpen.at,locked=age<levelOpen.delay+levelLock,motion=motionEnabled();
     // `1/2`: the picks one stop asks for, counted from its first sight (a kill never lands while the stop stands).
     const stop=r?r.id+':'+r.kills+':'+r.bossWins:'out:'+lv.level;
     if(!levelTotals.has(stop)){if(levelTotals.size>16)levelTotals.clear();levelTotals.set(stop,lv.pending);}
     const total=Math.max(lv.pending,levelTotals.get(stop)),step=total-lv.pending+1;
     const chosen=levelChosen?.key===key?levelChosen.choice:null;
-    const cells=levelOptions(s,r,tier).map(o=>{
+    const cells=levelOptions(s,r,tier).map((o,i)=>{
       const [art,name,gainOf]=levelNames[o.choice],n=levelNumber[o.choice],gain=gainOf(o);
       const word=o.choice==='life'?'최대 체력':name;
       const label=o.capped?name+' 최대, 더 올릴 수 없음':name+' '+gain+', '+word+' '+n(o.before)+', 고르면 '+n(o.after);
       const value=o.capped?n(o.before):(o.choice==='life'?'최대 ':'')+n(o.before)+' → <b>'+n(o.after)+'</b>';
       return '<button type="button" class="hm-discovery-slot hm-level-pick" data-map-action="level-pick" data-level-pick="'+o.choice+'"'+
         (o.capped?' disabled':' aria-disabled="'+(locked||chosen!==null)+'"'+(locked?' data-locked':''))+
-        (chosen!==null?' data-selected="'+(chosen===o.choice)+'"':'')+' aria-label="'+html(label)+'">'+
+        (chosen!==null?' data-selected="'+(chosen===o.choice)+'"':'')+' aria-label="'+html(label)+'" style="--hm-cell-at:'+(levelOpen.delay+i*levelStagger)+'ms">'+
         '<span class="hm-level-name">'+icon(art)+name+' '+(o.capped?'최대':gain)+'</span><span class="hm-level-value">'+value+'</span></button>';
     }).join('');
-    return '<div class="hm-level" data-map-level="'+(r?'map':'outside')+'" style="--hm-level-age:-'+Math.round(age)+'ms">'+
-      '<header class="hm-discovery-heading"><h3 id="hm-level-title" tabindex="-1">레벨 업'+(total>1?' '+step+'/'+total:'')+' · Lv.'+lv.level+'</h3><p>능력 하나 고르기</p></header>'+
+    return '<div class="hm-level" data-map-level="'+(r?'map':'outside')+'"'+(levelOpen.burst?' data-level-burst':'')+' style="--hm-level-age:-'+Math.round(age)+'ms">'+
+      '<header class="hm-discovery-heading">'+(levelOpen.burst&&motion?'<i class="hm-level-burst" aria-hidden="true"></i>':'')+'<h3 id="hm-level-title" tabindex="-1">레벨 업'+(total>1?' '+step+'/'+total:'')+' · Lv.'+lv.level+'</h3><p>능력 하나 고르기</p></header>'+
       '<div class="hm-discovery-row" role="group" aria-labelledby="hm-level-title">'+cells+'</div></div>';
   }
   // The main button while the row stands: disabled, in the same box (§6). A chain's second line says what it waits for.
@@ -1812,11 +1887,11 @@ const HuntingMapView = (() => {
   }
   async function chooseLevel(choice) {
     const m=Game.mapStatus(state),r=m.run?.phase==='level'?m.run:null;
-    if(levelChosen || !levelOpen || performance.now()-levelOpen.at<levelLock || !allowed())return;
+    if(levelChosen || !levelOpen || performance.now()-levelOpen.at<levelOpen.delay+levelLock || !allowed())return;
     if(!r && (m.run || !(state.heroLevel?.pending>0)))return;
     const key=levelKey(state,r);
     if(levelOpen.key!==key || !Game.heroLevel.choices.includes(choice) || heroLevelNow(state,r).counts[choice]>=Game.heroLevel.cap)return;
-    levelChosen={key,choice};render();
+    levelChosen={key,choice};levelSound('level-pick',0,choice);render();
     await new Promise(done=>setTimeout(done,levelShow));
     try{
       if(r){
@@ -1983,7 +2058,11 @@ const HuntingMapView = (() => {
     const player=r||(receiptPlayer?.id===m.last?.id?receiptPlayer:null);
     const entry=n===1||n<=m.highest?'지도 없이':'지도 1장';
     const potion=threatRun(r);
-    const crisis=potion && r.hp>0 && r.hp<=r.maxHp*crisisShare;
+    // HL2: the health line reads the fill in progress (the rules' health less what is still to rise).
+    const now=performance.now(),hpShown=player?shownHp(player,now):0;
+    paintedPlayer=player;
+    const filling=!!player && levelRise?.id===player.id && levelRise.start!==null && levelRise.amount>0 && player.elapsed>=levelRise.at && now<levelRise.start+fillFrom+fillFor+400;
+    const crisis=potion && hpShown>0 && hpShown<=r.maxHp*crisisShare;
     const H=Game.heroLevel,heroLv=heroLevelNow(s,r);
     // §5.4: a defeat from stage 20 takes experience; the entry line says so before the press.
     const penalty=nextUnits() && n>=H.penalty.fromTier?'<span class="hm-entry-risk"><i> · </i>패배 시 경험치 −'+Math.round(H.penalty.share*100)+'%</span>':'';
@@ -1998,7 +2077,7 @@ const HuntingMapView = (() => {
       '<div class="hm-tools" data-boss-retry="'+canRetry+'">'+btn(r?'effects':'select',r?'지도 효과':'지도 선택')+(r?btn('retreat','지도 포기'):canRetry?btn('legacy','우두머리 재도전'):'')+'</div>'+
       // RL2: the rail's buttons come after the tools and before the hunt's own buttons in keyboard order.
       '<div class="recent-loot-host" data-recent-loot-host></div>'+
-      '<div class="hm-scene">'+scene+'</div><div class="hm-status-line"><div class="hm-incoming" data-map-signals="player"></div>'+(player?'<div class="hm-player"'+(crisis?' data-crisis="true"':'')+'><b class="hm-lv">Lv.'+heroLv.level+'</b> · <span class="hm-hp-word">내 체력 </span>'+Math.ceil(player.hp)+' / '+Math.ceil(player.maxHp)+meter(player.hp,player.maxHp)+'<small>'+(r?ownSkill(r):'전리품 획득')+'</small></div>':'')+
+      '<div class="hm-scene">'+scene+'</div><div class="hm-status-line"><div class="hm-incoming" data-map-signals="player"></div>'+(player?'<div class="hm-player"'+(crisis?' data-crisis="true"':'')+(filling?' data-level-fill style="--hm-fill-age:'+(-Math.round(now-levelRise.start-fillFrom))+'ms"':'')+'><b class="hm-lv">Lv.'+heroLv.level+'</b> · <span class="hm-hp-word">내 체력 </span><span class="hm-hp-num">'+Math.ceil(hpShown)+' / '+Math.ceil(player.maxHp)+'</span>'+meter(hpShown,player.maxHp)+'<small>'+(r?ownSkill(r):'전리품 획득')+'</small></div>':'')+
       pickupSlot()+'</div><footer class="hm-footer">'+(!r?'<small>Lv.'+heroLv.level+' · '+entry+' · 식량 1 · 효과 '+Game.mapRules.preview(n).effects.length+'개'+penalty+'</small>':'')+
       '<div class="hm-actions">'+xpBar(s,r)+actions+
       '</div></footer>'+overlay+fieldBagHosts()+'</section>';
@@ -2033,11 +2112,12 @@ const HuntingMapView = (() => {
     paintHits();
     paintPickups();
     refreshDiscoveryClock();
+    if(levelRise)paintLevelFill();
     // HL1: the level-up row unlocks after its 0.7 s; a new row takes the focus off the now-disabled main button,
     // so the next Tab reaches the first cell (title → attack → health → guard).
     clearTimeout(levelLockTimer);
     if(levelOpen && scene?.querySelector('[data-level-pick][data-locked]'))
-      levelLockTimer=setTimeout(unlockLevel,Math.max(0,levelLock-(performance.now()-levelOpen.at))+1);
+      levelLockTimer=setTimeout(unlockLevel,Math.max(0,levelOpen.delay+levelLock-(performance.now()-levelOpen.at))+1);
     const levelTitle=scene?.querySelector('#hm-level-title');
     // A keyboard pick that ends the stop hands the focus to the main button, which resumed in the same box.
     if(!levelTitle){if(levelOpen && levelFocused)scene?.querySelector('.hm-actions .hm-primary:not(:disabled)')?.focus({preventScroll:true});levelOpen=null;levelFocus=false;}
@@ -2245,5 +2325,5 @@ const HuntingMapView = (() => {
   });
   // RL2: ui.js tells every modal change, so a detail left even for a moment no longer keeps the hunt going.
   const railDetail=key=>RecentLoot.exempt(railGuard,key);
-  return {railDetail,view,beforeRender,afterRender,refreshDiscoveryClock,refreshFieldBag:updateFieldBag,fieldBagHosts,pickupSlot,receiveLoot,receiveHits,receiveHeals,menuLink,usesLegacy,legacyLink,pause,get active(){return playing;}};
+  return {railDetail,view,beforeRender,afterRender,refreshDiscoveryClock,refreshFieldBag:updateFieldBag,fieldBagHosts,pickupSlot,receiveLoot,receiveHits,receiveHeals,receiveLevel,menuLink,usesLegacy,legacyLink,pause,get active(){return playing;}};
 })();

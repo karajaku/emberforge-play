@@ -220,7 +220,8 @@ const MapExpedition = (() => {
       }
     }
     s.instantHuntLoot ??= {version:1};
-    const signals = act === "mapStep" ? {mapId:next.id,mapHits:next.hits,...(next.heals?.length?{mapHeals:next.heals}:{})} :
+    const signals = act === "mapStep" ? {mapId:next.id,mapHits:next.hits,...(next.heals?.length?{mapHeals:next.heals}:{}),
+      ...(next.levelFill?{mapLevelFill:next.levelFill}:{})} :
       act === "mapHeal" ? {mapId:next.id,mapHeals:next.heals} : {};
     if (act === "mapRetreat" || next.phase === "won" || next.phase === "lost") {
       const result=finish(s,map,next,act === "mapRetreat",t,random,deps);

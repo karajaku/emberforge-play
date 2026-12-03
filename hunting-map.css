@@ -644,17 +644,50 @@ body[data-motion=on] .hm-xp[data-flash] i {animation:hm-xp-flash .3s ease-out bo
 .hunt-map[data-level-mode] :is(.hm-foreground,.hm-outgoing,.hm-fx,.hm-incoming) {visibility:hidden}
 .hunt-map button.hm-level-pick {
   width:100%;min-width:44px;min-height:60px;margin:0;padding:4px 2px;display:grid;align-content:center;justify-items:center;gap:4px;
-  border-image:var(--leather) 48 fill / 8px;font-size:14px;line-height:1.1;touch-action:manipulation;
+  border-image:url("assets/hud/level-pick.webp") 48 fill / 12px;font-size:14px;line-height:1.1;touch-action:manipulation;
+  transition:filter .15s ease-out;
 }
 .hm-level-name {display:flex;align-items:center;gap:3px;font-weight:900;white-space:nowrap;color:#fff1ce}
 .hm-level-name svg {flex:none;width:16px;height:16px}
 .hm-level-value {font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;color:#e8dfca}
 .hm-level-value b {font-weight:900;color:#ffe59b}
+/* HL2 (docs/level-up-fanfare-design.md §6.2 A1): the level-up cell's own plate, two frames of one Codex picture
+   (art/level-pick.aseprite). States change only that picture's frame, brightness and opacity — no drawn border. */
 .hunt-map .hm-level-pick[aria-disabled=true] {cursor:default}
-.hunt-map .hm-level-pick[data-selected=true] {filter:brightness(1.18);box-shadow:inset 0 0 0 2px #ffe59b,0 3px 0 #182219}
+.hunt-map .hm-level-pick[data-locked] {filter:brightness(.78)}
+.hunt-map button.hm-level-pick:disabled {opacity:.6;filter:brightness(.62) saturate(.6)}
+.hunt-map .hm-level-pick[data-selected=true] {border-image-source:url("assets/hud/level-pick-on.webp")}
 .hunt-map .hm-level-pick[data-selected=false] {opacity:.45}
-body[data-motion=on] .hm-level .hm-discovery-row {animation:hm-level-in .7s ease-out both;animation-delay:var(--hm-level-age,0ms)}
-@keyframes hm-level-in {from {opacity:0;transform:translateY(6px)} to {opacity:1;transform:none}}
+/* The focus ring sits inside the gold edge, on the dark fill, so it never melts into the frame. */
+.hunt-map button.hm-level-pick:focus-visible {outline:2px solid #fff7dc;outline-offset:-7px}
+/* Time 0 is the row's first sight (--hm-level-age). Each cell rises at its own --hm-cell-at (350 ms after a level-up
+   kill seen here, then 80 ms apart; at once otherwise); after a kill the gold edge shines once when it has risen. */
+body[data-motion=on] .hm-level .hm-level-pick {animation:hm-level-cell .25s ease-out both;animation-delay:calc(var(--hm-level-age,0ms) + var(--hm-cell-at,0ms))}
+body[data-motion=on] .hm-level[data-level-burst] .hm-level-pick {animation:hm-level-cell .25s ease-out both,hm-level-shine .32s ease-in-out;
+  animation-delay:calc(var(--hm-level-age,0ms) + var(--hm-cell-at,0ms)),calc(var(--hm-level-age,0ms) + var(--hm-cell-at,0ms) + 230ms)}
+body[data-motion=on] .hunt-map .hm-level .hm-level-pick[data-selected=true] {animation:hm-level-stamp .22s ease-out both;animation-delay:0ms}
+/* The rise's fill would hold an unchosen cell at full opacity: once a cell is chosen the others drop their animation. */
+body[data-motion=on] .hunt-map .hm-level .hm-level-pick[data-selected=false] {animation:none}
+@keyframes hm-level-cell {from {opacity:0;translate:0 6px} to {opacity:1;translate:0 0}}
+@keyframes hm-level-shine {45% {filter:brightness(1.45)}}
+@keyframes hm-level-stamp {from {scale:.96} 55% {scale:1.05} to {scale:1}}
+.hm-level .hm-discovery-heading {position:relative}
+body[data-motion=on] .hm-level[data-level-burst] #hm-level-title {animation:hm-level-title .25s cubic-bezier(.2,1.5,.45,1) both;animation-delay:var(--hm-level-age,0ms)}
+@keyframes hm-level-title {from {scale:1.3;opacity:0} 30% {opacity:1} to {scale:1}}
+/* The burst behind the title (A2, Codex-generated, art/level-up-burst.aseprite): eight 64x40 frames in 0.4 s,
+   rays opening from an empty centre so the title stays readable. */
+.hm-level-burst {position:absolute;z-index:-1;left:50%;top:45%;width:160px;height:100px;translate:-50% -50%;pointer-events:none;
+  background:url("assets/level-up-burst.webp") no-repeat 0 0/800% 100%;image-rendering:pixelated;filter:brightness(1.35);
+  animation:hm-level-burst .4s steps(8,end) both,hm-level-gone .4s step-end both;animation-delay:var(--hm-level-age,0ms)}
+@keyframes hm-level-burst {from {background-position-x:0%} to {background-position-x:114.2857%}}
+@keyframes hm-level-gone {to {visibility:hidden}}
+/* PD V1 (HL2): only while the level-up row stands, the disabled main button (`능력 선택 중`, level-wait) steps back so the
+   three cells are the brightest controls of the bottom half. Same button, box and words; only its brightness drops.
+   The pick's resume swaps the action back, so the button returns as it was. Other disabled buttons are untouched. */
+.hunt-map .hm-actions .hm-primary[data-map-action=level-wait]:disabled {filter:saturate(.25) brightness(.64)}
+/* The health bar brightens once as the fill rises (150–650 ms). */
+body[data-motion=on] .hm-player[data-level-fill] .hm-meter {animation:hm-fill-flash .5s ease-out both;animation-delay:var(--hm-fill-age,0ms)}
+@keyframes hm-fill-flash {30% {filter:brightness(1.9)}}
 @media(max-width:350px), (max-height:640px) {
   .hunt-map button.hm-level-pick {min-height:56px;font-size:13px;gap:3px}
   .hm-level .hm-discovery-row {gap:4px}

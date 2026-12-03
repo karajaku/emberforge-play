@@ -142,6 +142,56 @@ const GameSound = (() => {
       tone(root*ratio,at+offset,decay,gain,type==="ember"?"triangle":"sine");
     }
   }
+  // HL2 (docs/level-up-fanfare-design.md §6.3). A swell rises to its peak at 40% of its length and fades out:
+  // the heal's tail climbs under the level-up chime instead of striking like a hit.
+  function swell(source, at, duration, volume, filter) {
+    const gain = context.createGain();
+    gain.gain.value = 0.0001;
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.linearRampToValueAtTime(volume, at + duration * .4);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+    if (filter) { source.connect(filter); filter.connect(gain); }
+    else source.connect(gain);
+    gain.connect(master);
+    voices.add(source);
+    source.onended = () => { voices.delete(source); source.disconnect(); filter?.disconnect(); gain.disconnect(); };
+    source.start(at);
+    source.stop(at + duration + 0.01);
+  }
+  // A level-up: a rising major arpeggio (no hammer contact, unlike forge-success), then the heal's tail in the same cue,
+  // a triangle glide 330 → 660 Hz with a band of air sweeping upward. About 0.9 s, one per level-up kill.
+  function levelUp(at) {
+    [[0,523,.35,.06],[.07,659,.35,.055],[.14,784,.4,.055],[.21,1047,.75,.06],[.3,2093,.6,.016]]
+      .forEach(([offset,hz,decay,gain]) => tone(hz, at + offset, decay, gain));
+    const osc = context.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(330, at + .15);
+    osc.frequency.exponentialRampToValueAtTime(660, at + .65);
+    swell(osc, at + .15, .7, .04);
+    const air = context.createBufferSource(), band = context.createBiquadFilter();
+    air.buffer = noise; air.loop = true;
+    band.type = "bandpass"; band.Q.value = .7;
+    band.frequency.setValueAtTime(900, at + .15);
+    band.frequency.exponentialRampToValueAtTime(2400, at + .7);
+    swell(air, at + .15, .7, .018, band);
+  }
+  // A pick: the shared confirmation (784 + 1175 Hz) says it is the same event; the cell adds its own material.
+  function levelPick(at, choice) {
+    tone(784, at, .16, .05); tone(1175, at + .04, .22, .045);
+    if (choice === "attack") {
+      const source = context.createBufferSource(), filter = context.createBiquadFilter();
+      source.buffer = noise; filter.type = "highpass"; filter.frequency.value = 3200;
+      voice(source, at, .07, .06, filter);
+      tone(1568, at + .01, .1, .02);
+    } else if (choice === "life") {
+      tone(262, at, .28, .05, "triangle"); tone(330, at + .012, .28, .045, "triangle");
+    } else if (choice === "guard") {
+      const source = context.createBufferSource(), filter = context.createBiquadFilter();
+      source.buffer = noise; filter.type = "lowpass"; filter.frequency.value = 700;
+      voice(source, at, .09, .1, filter);
+      tone(196, at, .14, .07, "triangle");
+    }
+  }
   // `layered` keeps the voices that are still sounding: forest strikes can land in the same instant.
   function play(kind, delay = 0, layered = false, rarity = "", item, secondary) {
     unlock();
@@ -167,7 +217,10 @@ const GameSound = (() => {
           [.06, .14, .23].forEach((offset, i) => hit(at + offset, 1.8 + i * .5, .35 - i * .08));
           tone(65, at + .08, .65, .13, "triangle");
         } else hit(at);
-      } else if (kind === "loot-drop") {
+      } else if (kind === "level-up") levelUp(at);
+      // The pick's cell rides in the rarity argument: play("level-pick", 0, true, "attack" | "life" | "guard").
+      else if (kind === "level-pick") levelPick(at, rarity);
+      else if (kind === "loot-drop") {
         // Short ground contact, softer than a weapon hit.
         tone(260,at,.07,.045,"triangle");tone(780,at+.018,.09,.025);
       } else if (kind === "loot-gold") coins(at,2);

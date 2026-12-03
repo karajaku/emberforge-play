@@ -550,6 +550,8 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     save();
     if(result.ok && result.mapHits?.length) HuntingMapView.receiveHits(result.mapId,result.mapHits,beforeMap);
     if(result.ok && result.mapHeals?.length) HuntingMapView.receiveHeals(result.mapId,result.mapHeals);
+    // HL2: a kill that raised the level, with the rules' fill (mapLevelFill), opens the level-up fanfare once.
+    if(result.ok && action === "mapStep") HuntingMapView.receiveLevel(result.mapId,beforeMap,result.mapLevelFill);
     if(result.ok && (result.mapPickups?.length || result.mapDrops?.length)) HuntingMapView.receiveLoot(result.mapPickups,result.mapDrops);
     HuntWatch.stageOutcome(beforeHuntHealth, action, result);
     if (repeatGuard) {

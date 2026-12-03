@@ -142,6 +142,9 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    // HL2: a map saved right after a level-up carries the fill (run.levelFill). v3.20 skips the field and
+    // reads the map, then this mark makes it refuse the save as future.
+    if (state?.mapHunt?.run?.levelFill !== undefined) return 39;
     // HL1: the hero's level (and map version 11 with it). Earlier builds would drop the level and read a version 11 map
     // as corrupt; the mark makes them refuse the save as future.
     // v5 §5.8: a retry on hunt set 3 (a boss skill power that is not 2, 3 or 4) and a climb with a sealed tower ladder are

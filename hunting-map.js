@@ -560,6 +560,8 @@ const HuntingMap = (() => {
       }
     }
     if(!dead.length) return;
+    // HL2: the level before this kill pays, so a level-up from it can fill the health (below).
+    const levelBefore=run.version>=levelVersion ? levelOf(run).level : 0;
     // Settle the entire captured formation before advancing or spawning replacements.
     for(const unit of dead) {
       const gear=rollGear(run.tier,unit.grade,randomAt(run.seed,unit.id,11),randomAt(run.seed,unit.id,12));
@@ -596,12 +598,21 @@ const HuntingMap = (() => {
     if(run.phase==="combat"){fill(run);advanceFront(run,previousDistance);}
     if(run.version>=levelVersion){
       const lv=applyLevel(run);
+      // HL2 (docs/level-up-fanfare-design.md): a level-up fills the health to the (frail) maximum at the kill,
+      // once per kill however many levels it pays. The wither effect does not shrink it; the flask is untouched.
+      // Kept apart from run.heals (the flask's record): v3.20 reads an unknown heal kind as corrupt, an unknown field it
+      // skips, so the save format alone tells it the save is newer. Cleared by the next command, like hits and heals.
+      if(lv.level>levelBefore && run.hp<run.maxHp){
+        run.levelFill={at:run.elapsed,amount:run.maxHp-run.hp};
+        run.hp=run.maxHp;
+      }
       // The clock stops on the kill; a discovery from the same kill waits behind the pick (run.event stays).
       if(lv.pending>0 && ["combat","event"].includes(run.phase)) run.phase="level";
     }
   }
   function copy(origin) {
-    return {...origin,...(origin.picks?{picks:[...origin.picks]}:{}),...(origin.version>=2?{defeatedIds:[...origin.defeatedIds]}:{}),
+    const {levelFill,...kept}=origin;
+    return {...kept,...(origin.picks?{picks:[...origin.picks]}:{}),...(origin.version>=2?{defeatedIds:[...origin.defeatedIds]}:{}),
       skillReady:{...origin.skillReady},enemies:origin.enemies.map(e=>({...e})),loot:[...origin.loot],hits:[],
       ...(hasThreat(origin)?{potion:{...origin.potion,half:[...origin.potion.half]},heals:[]}:{})};
   }
@@ -751,6 +762,12 @@ const HuntingMap = (() => {
         (r.phase==="won")!==(r.bossWins===3) || fighting!==(r.enemies.length>0) ||
         (r.bossWins===0 && r.supplies!==0)||(r.bossWins<2 && r.chests!==0)) return false;
     if (!validLevel(r)) return false;
+    // HL2: the fill of the last command (one per kill, never on a map without levels).
+    if (r.levelFill!==undefined && (r.version<levelVersion || !obj(r.levelFill) || Object.keys(r.levelFill).length!==2 ||
+        !int(r.levelFill.at,0,r.elapsed) || !int(r.levelFill.amount,1,r.maxHp) ||
+        // A stop (a pick waits, or the map is won) sits on the kill, so the health is still full. Past the pick cap the
+        // fight goes on in the same command and a later blow may land (HL2 PD D2); then only the amount is checked.
+        (["level","won"].includes(r.phase) && r.hp!==r.maxHp))) return false;
     if(r.phase==="event" || (r.phase==="level" && r.event!==null)){
       if(![1,2].includes(r.bossWins)||r.kills!==20*r.bossWins||r.event!==(r.bossWins===1?"food":"chest"))return false;
     }else if(r.event!==null)return false;
