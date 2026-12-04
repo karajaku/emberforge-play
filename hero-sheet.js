@@ -72,7 +72,7 @@ const HeroSheet = (() => {
     }).join('');
     const where = d.run ? '' : ' · ' + d.tier + '단계 입장 기준';
     const hint = d.pending < 1 ? '레벨을 올리면 포인트' : '누를 때마다 포인트 1';
-    return '<div class="hm-sheet" data-sheet-place="' + place + '" role="group" aria-labelledby="hm-sheet-title">' +
+    return '<div class="hm-hero-sheet" data-sheet-place="' + place + '" role="group" aria-labelledby="hm-sheet-title">' +
       '<header class="hm-sheet-head"><h3 id="hm-sheet-title" tabindex="-1">Lv.' + d.level + ' · 포인트 ' + d.pending + '</h3>' +
       '<span class="hm-sheet-xp" role="progressbar" aria-label="경험치" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + share + '"><i style="width:' + share + '%"></i></span>' +
       '<small>다음 레벨까지 ' + fmt(Math.max(0, d.need - d.xp)) + where + '</small></header>' +

@@ -729,11 +729,11 @@ body[data-motion=on] .hm-lv[data-flash] .hm-lv-points {animation:hm-points-flash
 /* §6.2 the character sheet: over the forest in the scene's place, the level-up row's grammar (title, lines on the
    picture, the row of three 8px over the health line). The enemies, weapon, blow numbers and tools wait. */
 .hunt-map[data-sheet-mode] :is(.hm-foreground,.hm-outgoing,.hm-fx,.hm-incoming,.hm-tools,.recent-loot-host,.hunt-loot-drops) {visibility:hidden}
-.hm-sheet {
+.hm-hero-sheet {
   position:absolute;z-index:26;inset:auto 0 8px;display:grid;justify-items:center;gap:6px;color:#fff3d5;
   text-shadow:0 2px 2px #102216,1px 0 2px #101910,-1px 0 2px #101910,0 -1px 1px #101910;
 }
-.hm-sheet p {margin:0}
+.hm-hero-sheet p {margin:0}
 .hm-sheet-head {display:grid;justify-items:center;gap:4px}
 .hm-sheet-head h3 {margin:0;color:#ffe6a7;font-size:clamp(19px,5.6vw,25px);line-height:1.13;font-variant-numeric:tabular-nums}
 .hm-sheet-head h3:focus-visible {outline:2px solid #ffe594;outline-offset:3px}
@@ -757,9 +757,9 @@ body[data-motion=on] :is(.hunt-map,.hero-sheet-page) .hm-sheet-pick[data-selecte
 :is(.hunt-map,.hero-sheet-page) button.hm-sheet-pick:focus-visible {outline:2px solid #fff7dc;outline-offset:-7px}
 @media(max-width:350px), (max-height:640px) {
   :is(.hunt-map,.hero-sheet-page) button.hm-sheet-pick {min-height:56px;font-size:13px;gap:3px}
-  .hm-sheet .hm-discovery-row {gap:4px}
+  .hm-hero-sheet .hm-discovery-row {gap:4px}
   .hm-sheet-stats {font-size:13px}
-  .hm-sheet {gap:4px}
+  .hm-hero-sheet {gap:4px}
 }
 /* The growth tab's sheet: the same build over the sanctuary (the growth page's own background), close in the
    main button's place. */
