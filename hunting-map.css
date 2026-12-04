@@ -696,3 +696,80 @@ body[data-motion=on] .hm-player[data-level-fill] .hm-meter {animation:hm-fill-fl
 .hm-entry-risk i {font-style:normal}
 /* 320: the defeat's cost takes its own line rather than breaking inside a word; the buttons stay put. */
 @media(max-width:350px) {.hm-entry-risk {display:block} .hm-entry-risk i {display:none}}
+
+/* LP1 level points (docs/level-points-design.md §6). New art: none — the level-up cell's plate (hud/level-pick.webp),
+   the leather buttons and the discovery clock's bar are reused. */
+/* §6.1 the stop's line under the title is the 7 s clock (the discovery clock's build), about 210px wide. */
+.hm-level .hm-level-clock {justify-content:center;font-weight:800}
+.hm-level .hm-level-clock progress {width:96px}
+@media(max-width:350px) {.hm-level-clock-more {display:none}}
+/* `나중에` waits out the cells' lock and the chosen cell's 0.6 s with HL2's dimming; then it is an ordinary main button. */
+/* PD G2 (LP-U6): the open 나중에 stays a step below the three cells, so the cells keep the first look; locked it dims further. */
+.hunt-map .hm-actions .hm-primary[data-map-action=level-later] {filter:brightness(.76) saturate(.85)}
+.hunt-map .hm-actions .hm-primary[data-map-action=level-later][aria-disabled=true] {filter:saturate(.25) brightness(.64);cursor:default}
+/* §6.3 Lv is the sheet's button. Its text stays where `Lv.n` was; the press area reaches 44×44 up and to the right
+   only (below it stand the meter and, further down, the bottom row). +n wears the level-up plate's gold edge. */
+.hunt-map button.hm-lv {position:relative;display:inline-flex;align-items:center;gap:3px;min-width:0;min-height:0;margin:0;padding:0;
+  border:0;border-radius:0;background:none;box-shadow:none;font:inherit;font-weight:900;color:#ffe3a1;line-height:inherit;vertical-align:baseline;
+  touch-action:manipulation}
+.hunt-map button.hm-lv::after {content:"";position:absolute;left:0;bottom:0;width:max(44px,100%);height:44px}
+/* The apprentice's gold frame (onboarding.css, ::before) stands around the small button rather than over its letters. */
+.ui-game .hunt-map button.hm-lv.lesson-target::before {inset:-7px -6px;border-width:5px;border-image-width:5px}
+.hunt-map button.hm-lv[aria-disabled=true] {cursor:default}
+.hunt-map button.hm-lv:focus-visible {outline:2px solid #ffe594;outline-offset:2px}
+.hm-lv-points {display:inline-block;margin-block:-3px;padding:0 2px;border:3px solid transparent;border-image:url("assets/hud/level-pick.webp") 48 fill / 4px;
+  font-size:11px;line-height:11px;font-weight:900;color:#ffe59b;font-variant-numeric:tabular-nums}
+/* With +n on the line the words '내 체력' step aside (the bar says it), so the line keeps its one row and its box. */
+.hm-player:has(.hm-lv-points) .hm-hp-word {display:none}
+body[data-motion=on] .hm-lv[data-flash] .hm-lv-points {animation:hm-points-flash .6s ease-out both;animation-delay:var(--hm-points-age,0ms)}
+@keyframes hm-points-flash {25% {filter:brightness(1.8)}}
+.hm-footer small button.hm-lv {font-size:12px}
+/* The entry line sits 6px over the experience bar: its +n keeps a thinner edge so the plate never touches the bar. */
+.hm-footer small .hm-lv-points {margin-block:-2px;border-width:2px;border-image-width:3px;font-size:10px;line-height:10px}
+/* §6.2 the character sheet: over the forest in the scene's place, the level-up row's grammar (title, lines on the
+   picture, the row of three 8px over the health line). The enemies, weapon, blow numbers and tools wait. */
+.hunt-map[data-sheet-mode] :is(.hm-foreground,.hm-outgoing,.hm-fx,.hm-incoming,.hm-tools,.recent-loot-host,.hunt-loot-drops) {visibility:hidden}
+.hm-sheet {
+  position:absolute;z-index:26;inset:auto 0 8px;display:grid;justify-items:center;gap:6px;color:#fff3d5;
+  text-shadow:0 2px 2px #102216,1px 0 2px #101910,-1px 0 2px #101910,0 -1px 1px #101910;
+}
+.hm-sheet p {margin:0}
+.hm-sheet-head {display:grid;justify-items:center;gap:4px}
+.hm-sheet-head h3 {margin:0;color:#ffe6a7;font-size:clamp(19px,5.6vw,25px);line-height:1.13;font-variant-numeric:tabular-nums}
+.hm-sheet-head h3:focus-visible {outline:2px solid #ffe594;outline-offset:3px}
+.hm-sheet-xp {display:block;width:min(210px,70vw);height:8px;border-radius:4px;background:#35291c;box-shadow:0 0 0 1px #bba477,0 1px 2px #102216;overflow:hidden}
+.hm-sheet-xp i {display:block;height:100%;background:#e8b548}
+.hm-sheet-head small {font-size:12px;color:#ebd6aa}
+.hm-sheet-stats {display:grid;gap:2px;font-size:14px;line-height:1.25;font-variant-numeric:tabular-nums}
+.hm-sheet-stats span {white-space:nowrap}
+.hm-sheet-stats b {color:#ffe59b;font-weight:900}
+.hm-sheet-hint {font-size:12px;color:#ebd6aa}
+:is(.hunt-map,.hero-sheet-page) button.hm-sheet-pick {
+  position:relative;width:100%;min-width:44px;min-height:60px;margin:0;padding:4px 2px 12px;display:grid;align-content:center;justify-items:center;gap:4px;
+  border:2px solid transparent;border-image:url("assets/hud/level-pick.webp") 48 fill / 12px;border-radius:9px;background:none;box-shadow:0 3px 0 #182219;
+  font:inherit;font-size:14px;line-height:1.1;color:#fff1ce;cursor:pointer;touch-action:manipulation;transition:filter .15s ease-out}
+.hm-sheet-count {position:absolute;right:9px;bottom:5px;font-size:10px;line-height:1;font-weight:800;color:#e8dfca;font-variant-numeric:tabular-nums}
+:is(.hunt-map,.hero-sheet-page) .hm-sheet-pick[aria-disabled=true] {cursor:default}
+:is(.hunt-map,.hero-sheet-page) button.hm-sheet-pick:disabled {opacity:.6;filter:brightness(.62) saturate(.6);cursor:default}
+:is(.hunt-map,.hero-sheet-page) .hm-sheet-pick[data-selected=true] {border-image-source:url("assets/hud/level-pick-on.webp")}
+:is(.hunt-map,.hero-sheet-page) .hm-sheet-pick[data-selected=false] {opacity:.45}
+body[data-motion=on] :is(.hunt-map,.hero-sheet-page) .hm-sheet-pick[data-selected=true] {animation:hm-level-stamp .22s ease-out both}
+:is(.hunt-map,.hero-sheet-page) button.hm-sheet-pick:focus-visible {outline:2px solid #fff7dc;outline-offset:-7px}
+@media(max-width:350px), (max-height:640px) {
+  :is(.hunt-map,.hero-sheet-page) button.hm-sheet-pick {min-height:56px;font-size:13px;gap:3px}
+  .hm-sheet .hm-discovery-row {gap:4px}
+  .hm-sheet-stats {font-size:13px}
+  .hm-sheet {gap:4px}
+}
+/* The growth tab's sheet: the same build over the sanctuary (the growth page's own background), close in the
+   main button's place. */
+.ui-game #screen>.hero-sheet-page {flex:1 0 auto;width:100%;min-height:0;overflow:clip}
+.hero-sheet-page {position:relative;isolation:isolate;flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;
+  color:#fff0ca;text-shadow:0 2px 2px #152319,1px 0 2px #152319,-1px 0 2px #152319;font-weight:700;text-align:center}
+.hero-sheet-page h2 {margin:0}
+.hero-sheet-page .hm-scene {position:relative;flex:1;min-height:320px}
+.hero-sheet-page .hm-footer {padding:6px 0 10px}
+.hero-sheet-page .hm-actions {display:flex;justify-content:center}
+.hero-sheet-page button.hm-primary {min-width:min(142px,46%);min-height:55px;padding:5px 9px;font:inherit;font-size:17px;font-weight:700;color:#fff1ce;cursor:pointer;
+  border:4px ridge #ce9f63;border-radius:9px;background:linear-gradient(#694c30,#3e3224);box-shadow:0 3px 0 #182219;border-image:var(--leather) 48 fill / 8px}
+.hero-sheet-page button.hm-primary:focus-visible {outline:3px solid #ffe594;outline-offset:-3px}

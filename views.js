@@ -887,9 +887,22 @@ function heroLevelLine(s) {
   const H = Game.heroLevel, h = s.heroLevel && H.valid(s.heroLevel) ? s.heroLevel : H.fresh();
   const parts = ["Lv." + h.level, "체력 " + fmt(shownHealth(H.baseHealth(h.level, h.counts.life))),
     "공격 +" + Math.round(H.bonus.attack * 100 * h.counts.attack) + "%", "방어 +" + H.bonus.guard * h.counts.guard];
-  if (h.pending) parts.push("고를 능력 " + h.pending);
-  // Folds only between its readings on a 320px screen.
-  return '<div class="line hero-level-line"><span>영웅</span><strong>' + parts.map(p => "<i>" + p + "</i>").join(" · ") + "</strong></div>";
+  const points = heroPointsLeft(s);
+  if (points) parts.push("포인트 " + points);
+  // Folds only between its readings on a 320px screen. LP1 §6.3: the whole line opens the character sheet.
+  return '<button type="button" class="line hero-level-line" data-map-action="hero-sheet" data-hero-sheet aria-label="캐릭터 정보 · ' +
+    parts.join(" · ") + '"><span>영웅</span><strong>' + parts.map(p => "<i>" + p + "</i>").join(" · ") + "</strong></button>";
+}
+// LP1 (docs/level-points-design.md §6.3): the points left, the same count wherever it is shown (Lv's +n, the growth
+// tab's dot, this line). In a version 12 map: the run's points, less the levels a stop is asking about right now.
+function heroPointsLeft(s) {
+  const rules = Game.mapRules, run = Game.mapStatus(s).run;
+  if (run) {
+    const lv = rules.levelOf(run);
+    return lv && run.version >= rules.pointsVersion ? Math.max(0, lv.pending - lv.stop) : 0;
+  }
+  const h = s.heroLevel;
+  return h && Game.heroLevel.valid(h) ? h.pending : 0;
 }
 function towerIsSettling(run) {
   return !!run?.fastSettling || Array.isArray(run?.fastLoot);

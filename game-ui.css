@@ -1011,3 +1011,6 @@ body[data-motion="on"] .tower-live-combat.phase-counter:has(.player-hit) canvas 
 .hero-level-line > span { flex:none; white-space:nowrap; }
 .hero-level-line > strong { text-align:right; text-wrap:balance; }
 .hero-level-line > strong i { font-style:normal; white-space:nowrap; }
+/* LP1 §6.3: the hero line is the character sheet's second door; it keeps the line's look. */
+button.hero-level-line { appearance:none; display:flex; width:100%; min-height:44px; margin:0; font:inherit; color:inherit; text-align:inherit; background:transparent; border-width:0; cursor:pointer; }
+button.hero-level-line:focus-visible { outline:2px solid #ffe594; outline-offset:-2px; }

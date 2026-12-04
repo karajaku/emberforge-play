@@ -800,7 +800,8 @@ function render() {
         (parent === key ? 'aria-current="page"' : "") +
         ' data-go="' +
         (key === "shop" ? ShopView.tabTarget() : key) +
-        '"' + (key === "shop" && dailyAvailable(state) ? ' data-alert aria-label="상점 · 오늘의 보급품 받을 수 있음"' : "") + '>' +
+        '"' + (key === "shop" && dailyAvailable(state) ? ' data-alert aria-label="상점 · 오늘의 보급품 받을 수 있음"' :
+          key === "growth" && heroPointsLeft(state) ? ' data-alert aria-label="성장 · 능력 포인트 ' + heroPointsLeft(state) + '"' : "") + '>' +
         controlArt(ic) +
         label +
         "</button>",
@@ -838,7 +839,8 @@ function render() {
   let view;
   if (id === "forge") view = GameUI.forge(state, forgeView(state));
   else if (id === "bag") view = InventoryView.view(state);
-  else if (id === "growth") view = growthView(state);
+  // LP1 §6.2: the character sheet opened from the hero line stands in the growth page's place.
+  else if (id === "growth") view = HuntingMapView.sheetOpen === "growth" ? HuntingMapView.sheetView(state) : growthView(state);
   else if (id === "shop") view = ShopView.view(state);
   else if (id === "forest" && phonePage(id) === "hunt") {
     view = HuntingMapView.usesLegacy(state)
@@ -1928,6 +1930,8 @@ document.addEventListener("click", (e) => {
     archiveBlade = false;
     return nav("forge");
   }
+  // LP1 (PD G2): a growth page tab pressed over the character sheet closes it and opens that page.
+  if (d.go && HuntingMapView.sheetOpen === "growth" && b.closest("#pageNav")) HuntingMapView.dropSheet();
   if (d.go) return nav(d.go);
   if (current() === "shop" && ShopView.click(d, state)) return;
   if (d.open?.startsWith("towerChest-")) {

@@ -142,6 +142,9 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    // LP1 (docs/level-points-design.md §5.2): map version 12 keeps level-up points (run.levelAck, a level start with points
+    // left). v3.21 refuses a version 12 map as future by its map version; the mark says the same for the whole save.
+    if (state?.mapHunt?.version >= game.mapRules.pointsVersion) return 41;
     // OB1-B (docs/onboarding-story/plan.md §7.4a): the first-fall record, a rally result and ledger version 3. Earlier builds
     // read a rally win (no kills, one boss, no best) as corrupt; the mark makes them refuse the save as future.
     // v3.4: the fitted ember (affixWallet.fit) and a sealed third-boss set (run.bossSet) carry the same mark.

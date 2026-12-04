@@ -19,13 +19,16 @@ function phoneDestination(id, page) {
   return page && page !== phonePages[id]?.[0][0] ? id + "/" + page : id;
 }
 function phonePageNav(id) {
+  // LP1 (PD G2): while the character sheet stands in the growth page's place no page row tab is the current one;
+  // pressing one closes the sheet and opens that page (ui.js).
   const bar = el("pageNav"), page = phonePage(id);
+  const shown = id === "growth" && typeof HuntingMapView !== "undefined" && HuntingMapView.sheetOpen === "growth" ? "" : page;
   // A place with a single page (the adventure map since ST1) shows no page row.
   bar.hidden = !page || phonePages[id].length < 2;
   const destinations = id === "forest" && page === "hunt" ? go("world/map", "모험 지도", "page-link") : "";
   bar.innerHTML = !bar.hidden ? phonePages[id].map(([key, title]) =>
     '<button data-go="' + phoneDestination(id, key) + '"' +
-    (key === page || (id === "bag" && page === "stored" && key === "gear") ? ' aria-current="page"' : "") + ">" + title + "</button>").join("") + destinations : "";
+    (key === shown || (id === "bag" && page === "stored" && key === "gear") ? ' aria-current="page"' : "") + ">" + title + "</button>").join("") + destinations : "";
 }
 const phoneRows = 3;
 function phoneList(rows, empty = "", size = phoneRows) {

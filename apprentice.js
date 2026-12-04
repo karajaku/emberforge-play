@@ -30,6 +30,9 @@ const Apprentice = (() => {
   const noRun = s => !map(s).run && !s.hunt;
   const mapEnded = s => noRun(s) && (!!map(s).last || highest(s) >= 1);
   const levelPhase = s => map(s).run?.phase === "level";
+  // LP1 §6.4: the points left (views.js heroPointsLeft: the run's in a map, else the save's).
+  const points = s => safe(() => heroPointsLeft(s), s.heroLevel?.pending || 0);
+  const pointsLine = n => "능력 포인트가 " + n + " 남았습니다. Lv 옆 +" + n + "을 눌러 쓰세요.";
   const levelCounts = s => {
     const c = s.heroLevel?.counts || {};
     let n = (c.attack || 0) + (c.life || 0) + (c.guard || 0);
@@ -87,7 +90,7 @@ const Apprentice = (() => {
     entered: (s, n) => entered(s, n), stage: (s, n) => highest(s) >= n, enhanced: (s, slot, n) => enhanced(s, slot, n),
     picked: s => levelCounts(s) > 0, ember: hasEmber, emberUsable: s => !!emberTarget(s) || !!wallet(s)?.pending, crafted, noBetter: s => !better(s),
     wearing: (s, slot) => !!(slot === "weapon" ? blade(s) : chest(s)),
-    noRun, mapEnded, inRun, levelPhase, rallyOpen, notRally: s => !rallyOpen(s), notStage: (s, n) => highest(s) < n,
+    noRun, mapEnded, inRun, levelPhase, pickTurn: s => levelPhase(s) || points(s) > 0, rallyOpen, notRally: s => !rallyOpen(s), notStage: (s, n) => highest(s) < n,
     introPresented: s => !!s.story?.introPresented, intro: (s, n) => (s.story?.intro || 0) >= n,
     seen: (s, id) => seen(s).includes(id), best: (s, n) => (s.best || 0) >= n, rebirths: (s, n) => (s.rebirths || 0) >= n,
   };
@@ -105,8 +108,9 @@ const Apprentice = (() => {
       { id: "c1.enter", verb: "숲 사냥", verbHunt: "1단계 입장", counted: true,
         say: ["yeonhwa", "숲 입구 무리부터 쫓아내자", "멧돼지부터 쫓아내자"], when: [], done: [["entered", 1]], target: "enter",
         why: "숲 입구의 멧돼지 무리가 돌다리를 막고 있습니다. 1단계 지도에 들어가 무리를 쫓아내세요." },
-      { id: "c1.pick", verb: "능력 고르기", counted: true, when: [["levelPhase"]], done: [["picked"], ["entered", 2]], target: "none",
-        why: "레벨이 오르면 장면이 멈춥니다. 공격·체력·방어 중 하나를 고르면 그 능력이 계속 남습니다." },
+      // LP1 §6.4: a stop asks (the scene owns that moment) or points are left after it (the Lv button).
+      { id: "c1.pick", verb: "능력 고르기", counted: true, when: [["pickTurn"]], done: [["picked"], ["entered", 2]], target: "sheet",
+        why: "레벨이 오르면 능력 포인트가 생깁니다. 공격·체력·방어에 쓰면 계속 남습니다. 바로 고르지 않아도 포인트로 남아 Lv 옆에서 쓸 수 있습니다." },
       { id: "c1.ember", verb: "불씨 줍기", counted: true, when: [["inRun"]], done: [["ember"], ["entered", 2]], target: "none",
         why: "사냥 중에 불씨를 주울 수 있습니다." },
       { id: "c1.boss", verb: "사냥 재개", counted: true, say: ["yeonhwa", "우두머리까지 가 보자", "우두머리까지 가 보자"],
@@ -157,7 +161,6 @@ const Apprentice = (() => {
     const m = map(s), g = G();
     if (m.run) return tip("q.resume", "재개", "사냥 재개", "forest", '[data-map-action="resume"]', "진행 중인 지도를 이어 가세요. 찾기는 사냥을 시작하지 않습니다.", {fact: m.run.tier + "단계"});
     if (s.hunt) return tip("q.hunt", "재개", "사냥 재개", "forest", ".watch-start", "저장된 사냥이 남아 있습니다. 숲의 사냥 버튼으로 이어 가세요.", {fact: "숲"});
-    if ((s.heroLevel?.pending || 0) > 0) return tip("q.level", "능력", "능력 고르기", "forest", "[data-level-pick]", "고르지 않은 능력이 있습니다. 사냥 화면에서 하나를 고르세요.", {fact: "Lv." + s.heroLevel.level});
     const order = safe(() => g.currentOrder(s), null);
     if (order && (s.best || 0) >= order[0])
       return tip("q.order", "의뢰", "의뢰 수령", "forge", '[data-act="order"]', "달성한 의뢰의 보상을 받으세요.", {fact: (order[1] || 0).toLocaleString("ko-KR") + " G"});
@@ -180,6 +183,8 @@ const Apprentice = (() => {
         return tip("q.enhance", "강화", (weak[0] === "weapon" ? "무기" : "흉갑") + " 강화", "forge", ".forge-strike", "새 단계에서 졌습니다. 약한 쪽 장비를 한 단계 강화하세요.",
           {slot: weak[0], fact: (weak[0] === "weapon" ? "무기" : "흉갑") + " +" + (weak[1].level + 1)});
     }
+    // LP1 §6.4: points left block nothing, so they come after orders, sales, gear and enhancing.
+    if (points(s) > 0) return tip("q.level", "능력", "능력 포인트", "forest", "[data-hero-sheet]", pointsLine(points(s)), {fact: "Lv." + s.heroLevel.level});
     if (food(s, now) < 1) return dailyReady(s, now)
       ? tip("q.daily", "보급", "출석 보급", "shop", '[data-open="daily"]', "식량이 없습니다. 상점의 오늘 보급품에서 식량을 받으세요.", {fact: "출석"})
       : tip("q.wait", "대기", "식량 대기", "forest", '[data-open="huntWallet"]', "식량이 없습니다. 비축 식량이 다시 찰 때까지 기다리세요.", {fact: "식량 0"});
@@ -225,6 +230,7 @@ const Apprentice = (() => {
       },
       intro: () => ({ route: "forge", selector: "", open: "intro" }),
       none: () => ({ route: "forest", selector: "" }),
+      sheet: () => ({ route: "forest", selector: "[data-hero-sheet]", spots: { forge: '[data-go="forest"]' }, fact: "포인트 " + points(s) }),
     }[goal.target]();
     if (goal.id === "c1.chest" && won && !map(s).firstFall) say = goal.sayWon;
     const out = { ...base, ...target, who: say[0], whoHunt: goal.sayHuntWho || say[0], say: say[1], sayHunt: say[2] };
@@ -280,9 +286,10 @@ const Apprentice = (() => {
     if (levelPhase(s)) return null; // the scene itself asks for the pick, in every chapter
     if (chapterDone(s)) return afterChapter(s, now);
     if (inRun(s)) return chapterTip(s, chapter1.goals.find(g => g.id === "c1.boss"), now);
-    if ((s.heroLevel?.pending || 0) > 0)
-      return tip("c1.level", "능력 고르기", "능력 고르기", "forest", "[data-level-pick]", "고르지 않은 능력이 있습니다. 사냥 화면에서 하나를 고르세요.", {fact: "Lv." + s.heroLevel.level});
+    // LP1 §6.4: points left come after the chapter's own goal (the first pick is c1.pick's).
     const goal = currentGoal(s);
+    if ((!goal || goal.target === "none") && points(s) > 0)
+      return tip("c1.level", "능력 포인트", "능력 포인트", "forest", "[data-hero-sheet]", pointsLine(points(s)), {fact: "Lv." + s.heroLevel.level});
     if (!goal || goal.target === "none") return null;
     return chapterTip(s, goal, now);
   }

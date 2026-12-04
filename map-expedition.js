@@ -30,7 +30,8 @@ const MapExpedition = (() => {
   }
   function start(s, arg, random, deps, t) {
     const map = status(s), w = s.hunting, tier = arg?.tier;
-    if (s.heroLevel?.pending > 0) return fail("레벨 업 능력을 먼저 고르세요.");
+    // LP1 §5.1: a version 12 map (pointRules 1) enters with points left; older map rules still ask for the picks first.
+    if (s.heroLevel?.pending > 0 && arg?.pointRules !== 1) return fail("레벨 업 능력을 먼저 고르세요.");
     if (s.hunt || s.artisanCache?.status === "pending" ||
       s.chests.some(c => c.source === "forest" && c.id === s.lastHunt?.chestId))
       return fail("이전 사냥을 먼저 정산하세요.");
@@ -55,9 +56,11 @@ const MapExpedition = (() => {
       return fail("아직 공개되지 않은 전투 규칙입니다. 입장 자원은 소모하지 않았습니다.");
     if (arg.levelRules !== undefined && (arg.levelRules !== 1 || arg.unitRules !== 1))
       return fail("영웅 레벨 규칙을 확인하세요.");
+    if (arg.pointRules !== undefined && (arg.pointRules !== 1 || arg.levelRules !== 1))
+      return fail("능력 포인트 규칙을 확인하세요.");
     // A save without a level record starts at level 1 (HL1 §5.6); the record is made when it first enters a map.
     if (arg.levelRules === 1 && s.heroLevel !== undefined && !heroLevel.valid(s.heroLevel)) return fail("영웅 레벨 기록을 확인하세요.");
-    const version = arg.levelRules === 1 ? deps.rules.levelVersion : arg.unitRules === 1 ? deps.rules.unitVersion : arg.threatRules === 1 ? deps.rules.threatVersion : arg.earlyDamageRules === 1 ? deps.rules.earlyDamageVersion : arg.fixedFormation === 1 ? deps.rules.fixedFormationVersion :
+    const version = arg.pointRules === 1 ? deps.rules.pointsVersion : arg.levelRules === 1 ? deps.rules.levelVersion : arg.unitRules === 1 ? deps.rules.unitVersion : arg.threatRules === 1 ? deps.rules.threatVersion : arg.earlyDamageRules === 1 ? deps.rules.earlyDamageVersion : arg.fixedFormation === 1 ? deps.rules.fixedFormationVersion :
       arg.finds === 2 ? deps.rules.discoveryRewardVersion :
       arg.finds === 1 ? deps.rules.discoveryVersion : deps.rules.currentVersion;
     // Version 11 seals the level-free hero and the entry level (HL1); version 10 keeps the shipped armour health.
@@ -113,7 +116,8 @@ const MapExpedition = (() => {
     s.lootDelivery={version:Math.max(s.lootDelivery?.version||1,rewardLedger.version)};
     if (paid) map.tickets--;
     // HL1 §5.6: the level record is made when a save first enters a version 11 map.
-    if (leveled) s.heroLevel = {version:1, level:h.level, xp:h.xp, counts:{...h.counts}, pending:0};
+    // LP1: a version 12 entry keeps the points left (the save's pending); version 11 entries have none.
+    if (leveled) s.heroLevel = {version:1, level:h.level, xp:h.xp, counts:{...h.counts}, pending:h.pending ?? 0};
     map.version = run.version;
     map.run = run;
     s.mapHunt = map;
@@ -184,7 +188,8 @@ const MapExpedition = (() => {
     } else if (act === "mapLevel") {
       if (arg.elapsed !== run.elapsed) return fail("지도 시간이 갱신되었습니다.");
       next = deps.rules.pickLevel(run,arg.choice);
-      if (next === run) return fail("지금은 고를 수 없는 능력입니다.");
+      if (next === run) return fail(arg.choice === "life" && run.version >= deps.rules.pointsVersion && deps.rules.foodHeld(run) ?
+        "보급을 받은 뒤 계속하면 체력을 올릴 수 있습니다." : "지금은 고를 수 없는 능력입니다.");
     } else if (act === "mapEvent") {
       if (run.phase !== "event" || arg.event !== run.event)
         return fail("이미 지나온 발견입니다.");
