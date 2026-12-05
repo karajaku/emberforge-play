@@ -120,6 +120,7 @@ const HuntingMapView = (() => {
   function closeFieldBag(focus=false){
     fieldBagOpen=false;
     updateFieldBag();
+    syncLesson();
     if(focus)document.querySelector('[data-field-bag]')?.focus({preventScroll:true});
   }
   function bagItemText(item){
@@ -2200,7 +2201,7 @@ const HuntingMapView = (() => {
         (r?(event&&active?btn('pass','지나가기')+btn('take',event==='food'?'보급 받기':'상자 열기',true):mainButton(active?'pause':'resume',active?'잠시 멈춤':'사냥 재개',active?(chain?'연속 사냥 중':''):chainHint())):
         resting?mainButton('chain-stop','연속 중지'):mainButton('start',controlArt('hunt')+n+'단계 입장',chainHint()))+(!event?(potion?flask(r):go('world/map',controlArt('compass')+'모험 지도','hm-side')):'');
     const canRetry=!r&&Game.blades.state(s).cleared>=60;
-    return '<section class="hunt-map" data-playing="'+!!(active&&!find&&!picking)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(find&&!sheeting?' data-discovery-mode':'')+(picking?' data-level-mode':'')+(sheeting?' data-sheet-mode':'')+'><header class="hm-heading"><h2>'+n+'단계 · '+(r?.rally===1?'고목왕 설욕':'땅의 이끼숲')+'</h2><small>'+(r?.rally===1?'보스 3 / 3 · '+time(r.elapsed):r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+'</small></header>'+
+    return '<section class="hunt-map" data-stage-tier="'+n+'" data-playing="'+!!(active&&!find&&!picking)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(find&&!sheeting?' data-discovery-mode':'')+(picking?' data-level-mode':'')+(sheeting?' data-sheet-mode':'')+'><header class="hm-heading"><h2>'+n+'단계 · '+(r?.rally===1?'고목왕 설욕':'땅의 이끼숲')+'</h2><small>'+(r?.rally===1?'보스 3 / 3 · '+time(r.elapsed):r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+'</small></header>'+
       '<div class="hm-tools" data-boss-retry="'+canRetry+'">'+btn(r?'effects':'select',r?'지도 효과':'지도 선택')+(r?btn('retreat','지도 포기'):canRetry?btn('legacy','우두머리 재도전'):'')+'</div>'+
       // RL2: the rail's buttons come after the tools and before the hunt's own buttons in keyboard order.
       '<div class="recent-loot-host" data-recent-loot-host></div>'+
@@ -2429,7 +2430,7 @@ const HuntingMapView = (() => {
     if(!bag&&!close)return;
     e.preventDefault();e.stopImmediatePropagation();
     if(close){closeFieldBag(true);return;}
-    fieldBagOpen=!fieldBagOpen;updateFieldBag();
+    fieldBagOpen=!fieldBagOpen;updateFieldBag();syncLesson();
     if(fieldBagOpen)fieldBagReader?.querySelector('[data-field-bag-close]')?.focus({preventScroll:true});
   });
   document.addEventListener('keydown',e=>{
@@ -2486,7 +2487,7 @@ const HuntingMapView = (() => {
     switch(action){
       case 'maps': legacy=false;panel='';render();return;
       case 'legacy': if(!r && Game.blades.state(state).cleared>=60){panel='boss';render();}return;
-      case 'loot':fieldBagOpen=true;updateFieldBag();return;
+      case 'loot':fieldBagOpen=true;updateFieldBag();syncLesson();return;
       case 'heal':await drink();return;
       case 'effects':
         if(!Game.mapRules.discovery(r))pause();
@@ -2545,7 +2546,8 @@ const HuntingMapView = (() => {
   function resultSettled(){
     const m=Game.mapStatus(state);
     return !legacy && !panel && !playing && !startPending && !m.run && !!m.last && !chain && !chainWait && !drops.length && !frames.length &&
-      !levelChosen && !sheet;
+      !levelChosen && !sheet && !fieldBagOpen;
   }
-  return {get resultSettled(){return resultSettled();},railDetail,view,beforeRender,afterRender,refreshDiscoveryClock,refreshFieldBag:updateFieldBag,fieldBagHosts,pickupSlot,receiveLoot,receiveHits,receiveHeals,receiveLevel,menuLink,usesLegacy,sheetView,dropSheet,get sheetOpen(){return sheet?.from||'';},legacyLink,pause,get active(){return playing;}};
+  return {get resultSettled(){return resultSettled();},
+    get questBusy(){return !!(panel || busy || startPending || hold || chain || chainWait || drops.length || frames.length || levelChosen || sheet || fieldBagOpen);},railDetail,view,beforeRender,afterRender,refreshDiscoveryClock,refreshFieldBag:updateFieldBag,fieldBagHosts,pickupSlot,receiveLoot,receiveHits,receiveHeals,receiveLevel,menuLink,usesLegacy,sheetView,dropSheet,get sheetOpen(){return sheet?.from||'';},legacyLink,pause,get active(){return playing;}};
 })();

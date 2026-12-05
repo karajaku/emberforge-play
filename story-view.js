@@ -76,20 +76,13 @@ function storyBook(s) {
     volume.scenes.map(leaf).join("")).join("") +
     storyButton("quiet", s.story.quiet ? "이야기·동료 대화 안내 켜기" : "이야기·동료 대화 안내 끄기")];
 }
-// The bridge's 2단계로 frames the stage-2 entrance only when that is the guide's goal too; otherwise the panel
-// and the frame would point at different things (OB1 design report), so the bridge closes onto the guide's goal.
-function bridgeToNext() {
-  return !state.rebirths && current() === "forest" && Apprentice.target(state, Date.now())?.id === "c1.next";
-}
 function storyPage() {
   const { id, replay, page, answer } = storyScene;
   const chapter = CharcoalStory.chapters[id];
   const [art, who, text] = CharcoalStory.frame(id, page, answer, state.story.firstGift, state);
   const volume = CharcoalStory.volumes.find(v => v.scenes.includes(id));
   const next = page < chapter.pages - 1 ? "계속 듣기" : replay ? "이야기 목록" :
-    id === "intro" && !state.huntBest ? "숲으로" :
-    id === "rescue" ? "대장간으로" :
-    id === "bridge" && bridgeToNext() ? "2단계로" :
+    ["intro", "rescue", "bridge"].includes(id) ? "닫기" :
     id === "light" && !state.rebirths && (state.bladeForge ? state.best >= 20 : state.weapon.level === 20) ? "지금은 검 간직하기" : "돌아가기";
   const playerReply = id === "intro" && page === 0;
   let buttons = playerReply ?
@@ -130,30 +123,32 @@ function decodeStory(id, answer) {
   });
   return Promise.race([Promise.all(wait), new Promise(done => setTimeout(done, 1500))]);
 }
-function startStory(id, fromBook = false) {
+function startStory(id, fromBook = false, automatic = false) {
   if (!CharcoalStory.unlocked(state, id)) return;
-  const page = state.story[id];
-  const replay = page >= CharcoalStory.chapters[id].pages;
-  // Any non-replay open, automatic or from the book, is not offered again this session.
-  if (!replay) storyShown.add(id);
+  const opening = { id, fromBook, automatic, page: state.story[id], hash: location.hash, modal };
+  const open = () => {
+    if (!ready || storageError || location.hash !== opening.hash || modal !== opening.modal ||
+        state.story[id] !== opening.page || !CharcoalStory.unlocked(state, id)) return;
+    if (automatic && (storyBlocked() || automaticStoryAtPlace() !== id)) {
+      autoStory();
+      return;
+    }
+    if (opening.page < CharcoalStory.chapters[id].pages) storyShown.add(id);
+    openStory(id, fromBook, automatic);
+  };
   const loading = decodeStory(id, state.story.answer);
-  if (loading) {
-    const ticket = storyOpening = { id, fromBook };
-    loading.then(() => {
-      if (storyOpening !== ticket) return;
-      storyOpening = null;
-      // Something else took the screen meanwhile: offer the scene again at the next safe point of this session.
-      if (modal && modal !== "storyBook") { if (!replay) storyShown.delete(id); return; }
-      openStory(id, fromBook);
-    });
-    return;
-  }
-  openStory(id, fromBook);
+  if (!loading) return open();
+  storyOpening = opening;
+  loading.then(() => {
+    if (storyOpening !== opening) return;
+    storyOpening = null;
+    open();
+  });
 }
-function openStory(id, fromBook) {
+function openStory(id, fromBook, automatic) {
   const page = state.story[id];
   const replay = page >= CharcoalStory.chapters[id].pages;
-  storyScene = { id, fromBook, replay, page: replay ? 0 : page, answer: state.story.answer };
+  storyScene = { id, fromBook, automatic, replay, page: replay ? 0 : page, answer: state.story.answer };
   showModal("storyScene");
   if (id === "home" && storyScene.page === 0) sound("bell");
   focusStoryPage();
@@ -164,7 +159,6 @@ function focusStoryPage() {
 // Session-only automatic story state. Windows and pages come from CharcoalStory.autoScene.
 const storyShown = new Set(); // scenes opened (not replayed) in this session
 let storyHold = false;        // set when a scene closes; released by the next transition or action success
-let pendingLocate = false;    // a next-goal locate deferred while a story is open
 function releaseStoryHold() { storyHold = false; }
 function storyBadge() {
   const eligible = Object.keys(CharcoalStory.chapters).filter(id => CharcoalStory.unlocked(state, id));
@@ -197,51 +191,45 @@ function storyBlocked() {
     (typeof actInFlight !== "undefined" && actInFlight > 0) ||
     (typeof Feedback !== "undefined" && Feedback.busy?.()));
 }
-// Opens at most one scene per safe point. `release` marks a transition or action success.
+function automaticStoryAtPlace() {
+  const id = CharcoalStory.autoScene(state, storyShown);
+  if (id === "intro") return current() === "forge" && phonePage("forge") === "work" && state.story.intro === 0 ? id : null;
+  if (id === "bridge" && !(state.mapHunt?.last?.won && state.mapHunt.last.tier === 1)) return null;
+  if (resultScenes.includes(id)) return storyResultPlace() ? id : null;
+  return storySafePlace() ? id : null;
+}
 function autoStory(release = false) {
   if (!ready || storageError || !state) return;
   if (release) releaseStoryHold();
   storyBadge();
   if (storyBlocked()) return;
-  const id = CharcoalStory.autoScene(state, storyShown);
-  if (id && (storySafePlace() || resultScenes.includes(id))) startStory(id);
+  const id = automaticStoryAtPlace();
+  if (id) startStory(id, false, true);
 }
+
 function finishStory(session, action) {
   storyHold = true;
-  closeModal(false);
-  render();
-  if (action === "unpack") return startStory("bundle", session.fromBook);
-  if (action === "ritual" && !state.rebirths && (state.bladeForge ? state.best >= 20 : state.weapon.level === 20)) return state.bladeForge ? nav("growth/rebirth") : showModal("rebirth");
-  if (session.fromBook) return showModal("storyBook");
-  // OB1-B §7.3: 대장간으로 closes onto the forge and the goal the panel names there; 나중에 and × stay on the result.
-  if (!session.replay && action === "next" && session.id === "rescue") {
-    pendingLocate = false;
-    if (Apprentice.target(state, Date.now())?.route === "forge") return focusLesson();
-    return nav("forge");
-  }
-  // OB1 §4·§10.2: the last intro page goes to the forest, the bridge one back to the stage-2 entrance.
-  // Locating only moves and marks the control; the player still presses it (food is spent by the player).
-  if (!session.replay && action === "next" && session.id === "intro" && !state.huntBest) {
-    pendingLocate = false;
-    return focusLesson();
-  }
-  // PD ③: 2단계로 only closes the window and frames 2단계 입장 on this page; the player presses it.
-  if (!session.replay && action === "next" && session.id === "bridge" && bridgeToNext()) {
-    pendingLocate = false;
-    lessonSpot = { place: "forest", selector: '[data-map-action="start"]' };
+  // These existing later-book choices retain their original gameplay links.
+  if (action === "unpack" || action === "ritual") {
+    closeModal(false);
     render();
-    const spot = el("screen").querySelector(".lesson-target");
-    spot?.setAttribute("aria-describedby", "lesson-action-hint");
-    return spot?.focus({ preventScroll: true });
+    if (action === "unpack") return startStory("bundle", session.fromBook);
+    if (!state.rebirths && (state.bladeForge ? state.best >= 20 : state.weapon.level === 20))
+      return state.bladeForge ? nav("growth/rebirth") : showModal("rebirth");
+    return;
   }
-  if (pendingLocate || !session.replay && action === "next" && session.id === "bridge" && !state.rebirths) {
-    pendingLocate = false;
-    return focusLesson();
+  if (session.fromBook) {
+    showModal("storyBook");
+    el("modalBody").querySelector('[data-story="' + session.id + '"]')?.focus({ preventScroll: true });
+    return;
   }
-  const prompt = el("apprentice");
-  (prompt && !prompt.hidden && prompt.querySelector("button") || document.querySelector(".ui-utilities summary"))
-    ?.focus({ preventScroll: true });
+  const trigger = session.automatic ? lastFocus : null;
+  closeModal(!session.automatic);
+  render();
+  if (trigger?.isConnected && trigger !== document.body && !trigger.disabled && trigger.getClientRects().length)
+    trigger.focus({ preventScroll: true });
 }
+
 function storyInput(action) {
   if (Object.keys(CharcoalStory.chapters).includes(action)) return startStory(action, modal === "storyBook");
   if (action === "quiet") return locked(() => {
@@ -267,10 +255,10 @@ function storyInput(action) {
       return;
     }
     if (action === "close") {
-      // R1 (plan v3.2 §19): the intro's × lands where 장면 건너뛰기 does — the forge stays, the panel names 숲 사냥
-      // and the window is not offered again. The unread page stays unread for the story book (ST1).
-      if (!session.replay && id === "intro" && !state.story.introPresented) {
-        state.story.introPresented = true;
+      // Keep the unread page in the book. This scene's automatic appearance has been seen.
+      const seenKey = id + "Presented";
+      if (!session.replay && (id === "intro" || session.automatic && resultScenes.includes(id)) && !state.story[seenKey]) {
+        state.story[seenKey] = true;
         save();
       }
       return finishStory(session, action);
@@ -285,6 +273,8 @@ function storyInput(action) {
       if (id === "intro") state.story.answer = session.answer;
       save();
     }
+    if (session.automatic && id === "intro" && page === 0 && session.page === 1)
+      return finishStory(session, action);
     if (session.page < chapter.pages) {
       displayModal();
       focusStoryPage();

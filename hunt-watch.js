@@ -613,8 +613,6 @@ const HuntWatch=(()=>{
       // last line, instead of the middle of the scene where the enemy now stands. It hides, keeping its room, at the first hit.
       const reward = arena.querySelector('.watch-report .watch-reward'), detail = reward?.querySelector(':scope > .trail-detail:only-child');
       if (detail && plate && !arena.querySelector('.enemy .watch-actor[data-defeated="true"]')) { detail.classList.add('fp-plate-hint'); plate.append(detail); }
-      // The lessons' coach is placed after the scene: measure once more when it has its place.
-      if (document.body.dataset.lesson === 'on') requestAnimationFrame(() => { if (arena.isConnected && !arena.querySelector('.watch-actor[data-attacking]')) HuntEffects.layout(); });
     }
     HuntEffects.layout();
     for (const result of standing) HuntEffects.show(result.side, result);

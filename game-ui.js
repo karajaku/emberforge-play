@@ -152,7 +152,6 @@ const GameUI = (() => {
     let r;
     try { r = Apprentice.reveal(state); } catch (error) { console.error(error); return; }
     const chapter = Apprentice.progress(state);
-    const goal = typeof lessonGoal !== 'undefined' ? lessonGoal : null;
     const actions = layout.querySelector('.forge-actions');
     const rail = stage.querySelector('.ui-forge-rail:not(.forge-dispose-rail)');
     const styleCell = actions?.querySelector(':scope > [data-open="bladeStyles"]');
@@ -175,31 +174,20 @@ const GameUI = (() => {
     if (!r.filters) for (const node of layout.querySelectorAll('.forge-slot-switch :is([data-open="outfit:forge"],[data-open="forgeItem:filter"])'))
       hide(node);
     if (!actions) return;
-    const panel = !!goal;
+    const spaceForSpeech = !state.story.quiet && !chapter.finished;
     if (styleCell) {
-      // The worn piece in view: chapter 1 gives both cells to the panel (one cell row, two cells wide); later the panel
-      // takes the 검술 cell and 검술 moves to the end of the left rail when it is open (§13.1).
+      // Give the first chapter's spoken line the hidden early-game controls' space.
       if (!chapter.finished) {
-        hide(styleCell, panel && !picking);
-        if (!picking) hide(emberCell, panel);
+        hide(styleCell, spaceForSpeech && !picking);
+        if (!picking) hide(emberCell, spaceForSpeech);
       } else {
-        if (panel) {
-          if (r.style && rail) {
-            const moved = document.createElement('button');
-            moved.dataset.open = 'bladeStyles';
-            moved.setAttribute('aria-haspopup', 'dialog');
-            moved.innerHTML = icon('swords') + '<span>검술</span>';
-            rail.append(moved);
-          }
-          hide(styleCell, true);
-        } else if (!r.style) hide(styleCell);
+        if (!r.style) hide(styleCell);
         if (!r.emberPick && !picking) hide(emberCell);
       }
     } else {
-      // An unworn piece in view: 착용 takes the first cell. Chapter 1 keeps a one-cell panel on the ember cell
-      // unless an ember is picked (the craft button stands there); later the panel steps aside (§13.1).
+      // 착용 keeps its own cell, as does an available craft action.
       if (railStyle && !r.style) hide(railStyle);
-      if (!chapter.finished) { if (!picking) hide(emberCell, panel); }
+      if (!chapter.finished) { if (!picking) hide(emberCell, spaceForSpeech); }
       else if (!r.emberPick && !picking) hide(emberCell);
     }
   }

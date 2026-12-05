@@ -850,6 +850,7 @@ const EmberScene = (() => {
     if ("emberCard" in d && state.affixWallet?.pending) {
       cardIndex = Number(d.emberCard);
       display(state, modal);
+      syncLesson();
       focus();
     } else if (d.emberEquipmentId) {
       selectedId = d.emberEquipmentId;

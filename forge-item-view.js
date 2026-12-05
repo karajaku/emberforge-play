@@ -68,6 +68,13 @@ const ForgeItemView = (() => {
     const index = emptySlot ? (direction > 0 ? -1 : 0) : position;
     return (index + direction + visible.length) % visible.length;
   }
+  function directionTo(id) {
+    const index = visible.findIndex(entry => entry.id === id);
+    if (index < 0 || index === position && !emptySlot) return 0;
+    if (emptySlot) return index <= visible.length / 2 ? 1 : -1;
+    const forward = (index - position + visible.length) % visible.length;
+    return forward <= visible.length / 2 ? 1 : -1;
+  }
   function step(direction) {
     if (!canStep()) return;
     position = neighborIndex(direction);
@@ -587,7 +594,7 @@ const ForgeItemView = (() => {
   document.addEventListener('keydown',event => {
     if (riskTarget && event.key === 'Escape') { event.preventDefault(); closeRiskNotice(); }
   });
-  return {view,selectSlot,selectItem,step,detailKey,strike,odds,hold,held,deferTap,ackReady,afterDestroy,slide,stageVanish,endVanish,slotName,vanishMs,decorate,equipButton,disposalButtons,modalContent,filterChange,preview,request,guard,detail,openRiskNotice,closeRiskNotice,filtering,cancelSwipe,
+  return {view,selectSlot,selectItem,step,directionTo,detailKey,strike,odds,hold,held,deferTap,ackReady,afterDestroy,slide,stageVanish,endVanish,slotName,vanishMs,decorate,equipButton,disposalButtons,modalContent,filterChange,preview,request,guard,detail,openRiskNotice,closeRiskNotice,filtering,cancelSwipe,
     get riskOpen(){return Boolean(riskTarget);},
     get shown(){return shown;},get version(){return selectionVersion;},invalidate(){selectionVersion++;}};
 })();

@@ -21,7 +21,7 @@ const CharcoalStory = (() => {
     firstGift: null, answer: "", quiet: false });
   function unlocked(s, id) {
     if (id === "intro") return true;
-    if (id === "bridge") return s.huntBest > 0;
+    if (id === "bridge") return s.huntBest > 0 || s.mapHunt?.highest > 0;
     if (id === "rescue") return !!s.mapHunt?.firstFall;
     if (!s.huntBest || !s.apprentice.collected) return false;
     if (id === "home" || id === "bundle") return true;
@@ -33,7 +33,7 @@ const CharcoalStory = (() => {
   // A scene qualifies only inside its gameplay window and while 0 <= page < pages,
   // so a partly read scene resumes after reload but stale or finished scenes stay in the book.
   function autoScene(s, shown = new Set()) {
-    const open = id => unlocked(s, id) && s.story[id] >= 0 && s.story[id] < chapters[id].pages && !shown.has(id);
+    const open = id => unlocked(s, id) && !s.story[id + "Presented"] && s.story[id] >= 0 && s.story[id] < chapters[id].pages && !shown.has(id);
     const a = s.apprentice || {};
     const m = s.mapHunt || {};
     const untouched = !s.huntBest && !s.rebirths && !m.run && !m.last && !(m.highest > 0) && !s.hunt && !s.lastHunt &&
@@ -44,8 +44,8 @@ const CharcoalStory = (() => {
       // OB1 §10.1: the end of chapter 1 is the first stage-1 clear.
       // It stays offered until it is read or the chapter ends (stage 2 entered); old deployment saves are past it.
       // OB1-B §7.3: once, right after the first stage-1 fall and before the first clear.
-      if (m.firstFall && !(m.highest >= 1) && open("rescue")) return "rescue";
-      if (s.huntBest > 0 && !a.deployed && !a.collected && !guide().progress(s).finished && open("bridge")) return "bridge";
+      if (m.firstFall && m.last?.id === m.firstFall.run && !m.last.won && !m.last.retreated && !(m.highest >= 1) && open("rescue")) return "rescue";
+      if (unlocked(s, "bridge") && !a.deployed && !a.collected && !guide().progress(s).finished && open("bridge")) return "bridge";
       // The home scene moves to the first sale (chapter 3); until then it keeps the old collect trigger.
       if (a.collected && open("home")) return "home";
       // Plan A: light waits until home is fully read or already shown in this session.
@@ -68,11 +68,19 @@ const CharcoalStory = (() => {
     }
     return story;
   }
+  const introReply = answer => ["bridge", "yeonhwa", answer === "driver"
+    ? "다친 사람은 없대. 멧돼지가 막은 돌다리부터 열자."
+    : "숯이 젖기 전에 멧돼지가 막은 돌다리를 열자."];
   function frame(id, page, answer, gift = null, s = null) {
-    // OB1-B §7.3/§10.2: two lines by where the fall happened; neither names gear, embers or targets (the panel does).
-    if (id === "rescue") return ["lamplight", "yeonhwa", s?.mapHunt?.firstFall?.bossWins === 2
-      ? "고목왕 발치에서 너를 업어 왔다. 식량은 내가 챙겨 왔단다. 대장간에서 채비를 하자. 이번엔 곧장 고목 앞으로 데려다주마."
-      : "숲에서 쓰러진 너를 업어 왔다. 식량은 내가 챙겨 왔단다. 대장간에서 채비를 하고 다시 숲으로 가자."];
+    if (id === "rescue") {
+      const fall = s?.mapHunt?.firstFall;
+      const elder = fall?.bossWins === 2;
+      const where = elder ? "고목왕 발치에서 너를 업어 왔다." : "숲에서 쓰러진 너를 업어 왔다.";
+      const food = fall?.refunded ? " 식량 " + fall.refunded + "개는 돌려놨단다." : "";
+      const route = elder && !s.mapHunt.highest ? " 채비를 마치면 곧장 고목 앞으로 데려다주마." :
+        elder ? " 대장간에서 채비를 하자." : " 채비를 마치고 숲 입구부터 다시 가자.";
+      return ["lamplight", "yeonhwa", where + food + route];
+    }
     if (id === "bundle") {
       if (page === 0) return ["tools", "dani", "왼쪽 낫은 버드나무집 거고, 이 도끼는 우리 집 거예요. 다리 한 번 막혔다고 마을에 날 선 연장이 하나도 안 남았더라고요."];
       if (page === 1) return ["tools", "dani", "이 작은 망치는 제 거예요. 빈 수레에 장작 한 짐 더 실어 번 돈으로 샀어요. 다음엔 제가 저 낫 하나라도 갈아 드리고 싶어요. 옆에서 봐도 돼요?"];
@@ -96,9 +104,7 @@ const CharcoalStory = (() => {
     }
     if (id === "intro") {
       if (page === 0) return ["rain", "dani", "원래 이 방울은 숯수레가 올 때 울려요. 오늘은 저 혼자 들고 왔어요."];
-      return ["bridge", "yeonhwa", answer === "driver"
-        ? "다친 사람은 없다는구나. 멧돼지가 돌다리를 막았다. 숲 입구 무리부터 쫓아내라. 검은 돌아오면 같이 벼리자."
-        : "숯이 젖기 전에 길을 터야겠구나. 멧돼지가 돌다리를 막았다. 숲 입구 무리부터 쫓아내라. 검은 돌아오면 같이 벼리자."];
+      return introReply(answer);
     }
     if (id === "bridge") return page === 0
       ? ["willow", "dani", "아버지, 발은 왜 맨발이에요? ……아하. 저기요, 저 가지 좀 봐요. 짚신이 두 짝 열렸네!"]
@@ -136,6 +142,6 @@ const CharcoalStory = (() => {
     const text = hunt ? goal.sayHunt : goal.say;
     return text ? [hunt ? goal.whoHunt || goal.who : goal.who, text] : null;
   }
-  return { names, chapters, volumes, questions, fresh, unlocked, autoScene, restore, frame, dialogue };
+  return { names, chapters, volumes, questions, fresh, unlocked, autoScene, restore, frame, dialogue, introReply };
 })();
 if (typeof module !== "undefined") module.exports = CharcoalStory;

@@ -33,7 +33,7 @@ const HuntFP = (() => {
   const INK = {boar: [.526, .675], golem: [.482, .525], wolf: [.551, .652], moth: [.482, .546], tree: [.472, .55], goblin: [.471, .548], tusk: [.496, .536], alpha: [.491, .539], wyrm: [.491, .551], elder: [.497, .561]};
   const RATIO = {tusk: 200 / 300, alpha: 239 / 300, wyrm: 280 / 282, elder: 280 / 285};
   const TOP_RESERVE = 48;   // the corner buttons of the low scene (44px) and their margin
-  let skillRow = 21, coachWidth = 91, corners = null;
+  let skillRow = 21, corners = null;
   const preloaded = new Map();
   // A failed load is tried once more after a moment before it is reported: a load cut short by the page closing is not a missing picture.
   const reported = new Set();
@@ -82,22 +82,15 @@ const HuntFP = (() => {
     // ── reads (one layout) ──
     const W = arena.clientWidth, H = arena.clientHeight, cw = W - 8, ch = H - 2, tight = H < 300;
     const a = arena.getBoundingClientRect();
-    const start = document.querySelector('#screen .watch-start')?.getBoundingClientRect();
     const side = document.querySelector('#screen .watch-home-actions > .action:last-child')?.getBoundingClientRect();
-    const coach = document.querySelector('#apprentice:not([hidden]) .lesson-locate');
-    const c = coach?.getBoundingClientRect();
-    if (c?.width) coachWidth = c.width;
     const hand = arena.querySelector('.watch-fighter.player .watch-actor'), key = hand?.dataset.weapon;
     const parent = hand?.offsetParent?.getBoundingClientRect() || a;
     const corner = tight ? cornerWidths(arena) : null;
     const kind = enemy.dataset.fpKind || 'boar', boss = enemy.hasAttribute('data-boss'), head = HEAD[kind] ?? .1;
     const ratio = boss ? RATIO[kind] || 2 / 3 : 1;
-    // The own readout: the skill row above the name. Lessons remaining: it ends 6px before the next-goal coach (D29).
-    const lessons = document.body.dataset.lesson === 'on' && !!start;
-    const bandW = lessons ? Math.floor(start.left + start.width / 2 - coachWidth / 2 - a.left - 6 - 6) : Math.min(cw * .46, 190);
+    const bandW = Math.min(cw * .46, 190);
     // ── writes that change the readouts' size ──
     arena.toggleAttribute('data-fp-tight', tight);
-    arena.toggleAttribute('data-fp-coach', lessons);
     arena.toggleAttribute('data-fp-side', tight && boss);
     arena.style.setProperty('--fp-band-w', bandW + 'px');
     let plateBox = null;
