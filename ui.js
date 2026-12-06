@@ -834,6 +834,36 @@ function forgeScrollRow(s) {
       (s.scrollOn ? '장착 해제' : '장착') + '" aria-pressed="' + !!s.scrollOn + '"' + (s.scrolls ? '' : ' disabled') + '>' +
       (s.scrollOn ? '장착 해제' : '장착') + '</button>', "shop/scroll-forge-10");
 }
+function renderScreen(screen, view) {
+  const map = screen.firstElementChild;
+  const card = !modal && map?.matches(".hunt-map[data-journey-map]") &&
+    map.querySelector(":scope > .journey-guide");
+  const reward = card && card.querySelector("button[data-act=firstJourneyGuide]");
+  const nextReward = reward && Game.firstJourney.guide(state);
+  if (nextReward?.claimable && reward.dataset.arg === String(nextReward.step)) {
+    const template = document.createElement("template");
+    template.innerHTML = view;
+    const next = template.content.firstChild;
+    if (next?.matches?.(".hunt-map[data-journey-map]:not([data-sheet-mode],[data-level-mode],[data-discovery-mode])") &&
+        !next.nextSibling && !map.nextSibling && !next.querySelector(".hm-details") &&
+        map.dataset.pathRun === next.dataset.pathRun && map.dataset.stageTier === next.dataset.stageTier) {
+      // Detaching the card between pointerdown and pointerup can cancel the browser's click.
+      for (const name of map.getAttributeNames()) {
+        if (!next.hasAttribute(name)) map.removeAttribute(name);
+      }
+      for (const { name, value } of next.attributes) {
+        if (map.getAttribute(name) !== value) map.setAttribute(name, value);
+      }
+      for (const child of Array.from(map.childNodes)) {
+        if (child !== card) child.remove();
+      }
+      map.prepend(...next.childNodes);
+      return;
+    }
+  }
+  screen.innerHTML = view;
+}
+
 function render() {
   if (!state || state.firstForest) return;
   const towerTrayScroll=document.querySelector(".tower-chest-tray")?.scrollLeft || 0;
@@ -925,7 +955,7 @@ function render() {
   const mapActionFocus = document.activeElement?.dataset.mapAction;
   const mapDiscoverySlot = document.activeElement?.dataset.discoverySlot;
   document.body.append(el("noticeSlot"));
-  screen.innerHTML = view;
+  renderScreen(screen, view);
   InventoryView.afterRender(state);
   const towerTray=screen.querySelector(".tower-chest-tray"); if(towerTray) towerTray.scrollLeft=towerTrayScroll;
   if(towerRulesOpen && screen.querySelector(".tower-rules")) screen.querySelector(".tower-rules").open=true;

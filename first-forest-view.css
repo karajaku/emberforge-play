@@ -241,21 +241,20 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
 /* Cut out the index only. Its extra length underneath overlaps the palm at the knuckle. */
 .journey-cue-finger {clip-path:inset(0 8px 12px 10px);transform-origin:14px 1px}
 .journey-cue-text {
-  left:var(--journey-bubble-left,0); bottom:25px; width:max-content; max-width:180px;
-  padding:3px 7px; border:1px solid #432d20; border-radius:5px;
-  background:#f6e8bd; color:#352517; font-size:11px; line-height:1.2; font-weight:800;
-  text-shadow:none; box-shadow:1px 2px 3px #19150c8c; word-break:keep-all;
+  left:var(--journey-bubble-left,0); top:var(--journey-bubble-top,0);
+  box-sizing:border-box; width:max-content; max-width:var(--journey-bubble-max,calc(100vw - 12px));
+  padding:6px 14px; border:1px solid #432d20; border-radius:5px;
+  background:#f6e8bd; color:#352517; font-size:22px; line-height:1.2; font-weight:800;
+  text-align:center; text-shadow:none; box-shadow:1px 2px 3px #19150c8c; word-break:keep-all; text-wrap:balance;
 }
 .journey-cue-text::after {
-  content:""; position:absolute; top:100%; left:clamp(4px,var(--journey-bubble-tail,10px),calc(100% - 8px));
+  content:""; position:absolute; top:100%; left:clamp(8px,var(--journey-bubble-tail,50%),calc(100% - 8px));
+  translate:-50% 0;
   border:4px solid transparent; border-top-color:#f6e8bd;
 }
-.journey-cue-below .journey-cue-text {top:29px; bottom:auto}
-.journey-cue-below .journey-cue-text::after {top:auto; bottom:100%; border-top-color:transparent; border-bottom-color:#f6e8bd}
-.journey-cue-beside .journey-cue-text {top:-9px; bottom:auto}
-.journey-cue-beside .journey-cue-text::after {
-  top:50%; left:100%; translate:0 -50%; border-top-color:transparent; border-left-color:#f6e8bd;
-}
+.journey-cue-text[data-side=below]::after {top:auto; bottom:100%; border-top-color:transparent; border-bottom-color:#f6e8bd}
+.journey-cue-text:is([data-side=left],[data-side=right])::after {top:50%; left:100%; translate:0 -50%; border-top-color:transparent; border-left-color:#f6e8bd}
+.journey-cue-text[data-side=right]::after {left:auto; right:100%; border-left-color:transparent; border-right-color:#f6e8bd}
 @media(prefers-reduced-motion:no-preference){
   body[data-motion=on] .journey-cue-hand {animation:journey-tap-hand 1.65s infinite}
   body[data-motion=on] .journey-cue-finger {animation:journey-tap-finger 1.65s infinite}

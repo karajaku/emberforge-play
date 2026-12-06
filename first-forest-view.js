@@ -490,35 +490,103 @@ const FirstForestView = (() => {
     gate.style.setProperty("--journey-gate-y",center-row.top+"px");
   }
 
+  function cueReader(target) {
+    return target.closest(".equipment-sheet #modalBody")||
+      target.closest("#screen > .journey-guide,#screen .bag-slot")?.closest("#screen");
+  }
+
+  function revealCueTarget(target, reader) {
+    const bounds=reader.getBoundingClientRect(), button=target.getBoundingClientRect();
+    if(button.top<bounds.top)reader.scrollTop-=bounds.top-button.top+6;
+    else if(button.bottom>bounds.bottom)reader.scrollTop+=button.bottom-bounds.bottom+6;
+  }
+
   function placeCue() {
     if(!guideCue || !guideTarget?.isConnected)return;
-    const box=guideTarget.getBoundingClientRect(), phone=document.querySelector("#mobileNav")?.getBoundingClientRect();
-    const left=phone?.width?phone.left:0, right=phone?.width?phone.right:innerWidth;
+    const box=guideTarget.getBoundingClientRect();
     const point=box.left+box.width/2, contact=box.top+box.height/2;
+    const reader=cueReader(guideTarget)?.getBoundingClientRect();
+    guideCue.hidden=!!reader && (contact<reader.top || contact>=reader.bottom);
+    if(guideCue.hidden)return;
+    const phone=document.querySelector("#mobileNav")?.getBoundingClientRect();
+    const viewport=window.visualViewport;
+    const viewLeft=viewport?.offsetLeft??0, viewTop=viewport?.offsetTop??0;
+    const viewRight=viewLeft+(viewport?.width??innerWidth), viewBottom=viewTop+(viewport?.height??innerHeight);
+    const left=Math.max(viewLeft,phone?.width?phone.left:viewLeft)+6;
+    const right=Math.min(viewRight,phone?.width?phone.right:viewRight)-6;
+    const top=viewTop+6, bottom=viewBottom-6;
     guideCue.style.left=point+"px";
     guideCue.style.top=contact+"px";
+    guideCue.classList.toggle("journey-cue-at-edge",right-point<19);
+
     const bubble=guideCue.querySelector(".journey-cue-text");
-    const beside=guideTarget.matches("[data-forge-action=forgeItemEnhance]");
-    const below=box.top<72;
-    const width=bubble.offsetWidth;
-    guideCue.classList.toggle("journey-cue-at-edge",right-point<25);
-    guideCue.classList.toggle("journey-cue-beside",beside);
-    guideCue.classList.toggle("journey-cue-below",below);
-    let min=left+6, max=right-width-6;
-    if(guideTarget.matches(".journey-boss-button")){
-      const row=guideTarget.closest(".hm-tools");
-      const effects=row.querySelector("[data-map-action=effects]");
-      const retreat=row.querySelector("[data-map-action=retreat]");
-      if(effects && retreat && contact-25-bubble.offsetHeight<row.getBoundingClientRect().bottom){
-        const safeLeft=effects.getBoundingClientRect().right+6;
-        const safeRight=retreat.getBoundingClientRect().left-width-6;
-        if(safeLeft<=safeRight){min=safeLeft;max=safeRight;}
+    bubble.style.setProperty("--journey-bubble-max",Math.max(0,right-left)+"px");
+    const width=bubble.offsetWidth, height=bubble.offsetHeight;
+    const modal=guideTarget.closest("#shade");
+    const controls=modal?"button,summary":"button:not(:disabled),summary";
+    const equipment=modal?.classList.contains("equipment-sheet");
+    const details=modal?
+      ".journey-notice h2,.journey-notice img,.journey-notice strong,.journey-notice p,"+
+      ".dialog-head,.equipment-art":
+      ".hm-heading,.hm-target,.hm-player,.journey-gate,.journey-gate-progress,[data-journey-card],"+
+      ".forge-step-stat,.forge-four-odds,.forge-layout .caption,.ff-drill-heading,.ff-drill-loadout,#ff-drill-gold";
+    const scene=modal||document.querySelector("main");
+    const occupied=[...scene.querySelectorAll(controls+","+details)];
+    if(!modal)occupied.push(...document.querySelectorAll("body>header,#mobileNav"));
+    const visible=el=>!el.closest("[hidden]") && getComputedStyle(el).visibility==="visible";
+    const obstacles=occupied.filter(el=>!el.contains(guideTarget) && !guideTarget.contains(el) && visible(el))
+      .map(el=>el.getBoundingClientRect());
+    if(equipment){
+      const range=document.createRange();
+      const reader=modal.querySelector("#modalBody").getBoundingClientRect();
+      const details=modal.querySelector(".equipment-tooltip");
+      const labels=document.createTreeWalker(details,NodeFilter.SHOW_TEXT);
+      while(labels.nextNode()){
+        const label=labels.currentNode;
+        if(!label.textContent.trim() || label.parentElement.closest("button,summary"))continue;
+        range.selectNodeContents(label);
+        for(const rect of range.getClientRects()){
+          if(rect.bottom>reader.top && rect.top<reader.bottom)obstacles.push(rect);
+        }
       }
     }
-    const preferred=point-width*(beside?1:.5)-(beside?18:0);
-    const offset=Math.min(max,Math.max(min,preferred))-point;
-    bubble.style.setProperty("--journey-bubble-left",offset+"px");
-    bubble.style.setProperty("--journey-bubble-tail",-offset+"px");
+    const regions=obstacles.filter(rect=>rect.width && rect.height && rect.bottom>top && rect.top<bottom);
+    function clamp(value, min, max){return Math.min(Math.max(value,min),Math.max(min,max));}
+    const centered=clamp(point-width/2,left,right-width);
+    const above=clamp(box.top-height-8,top,bottom-height);
+    const below=clamp(box.bottom+8,top,bottom-height);
+    const sideOf=(x,y)=>y+height<=box.top-4?"above":y>=box.bottom+4?"below":
+        x+width<=box.left-4?"left":x>=box.right+4?"right":null;
+    const overlap=(x,y,rect)=>Math.max(0,Math.min(x+width,rect.right)-Math.max(x,rect.left))*
+      Math.max(0,Math.min(y+height,rect.bottom)-Math.max(y,rect.top));
+    let best=[above,below].map(y=>({x:centered,y,side:sideOf(centered,y)}))
+      .find(({x,y,side})=>side && !regions.some(rect=>overlap(x,y,rect)));
+    if(!best){
+      const xs=new Set([centered,left,right-width,clamp(box.left-width-8,left,right-width),clamp(box.right+8,left,right-width)]);
+      const ys=new Set([above,below,clamp(contact-height/2,top,bottom-height)]);
+      for(const rect of regions){
+        xs.add(clamp(rect.left-width-6,left,right-width));
+        xs.add(clamp(rect.right+6,left,right-width));
+        ys.add(clamp(rect.top-height-6,top,bottom-height));
+        ys.add(clamp(rect.bottom+6,top,bottom-height));
+      }
+      for(const x of xs)for(const y of ys){
+        const side=sideOf(x,y);
+        if(!side)continue;
+        const dx=Math.max(box.left-x-width,x-box.right,0), dy=Math.max(box.top-y-height,y-box.bottom,0);
+        const collision=regions.reduce((area,rect)=>area+overlap(x,y,rect),0);
+        const sideways=side==="left" || side==="right";
+        const score=(collision?10000+collision*4:0)+dx+dy+
+          (sideways?Math.abs(y+height/2-contact):Math.abs(x+width/2-point)*.35)+
+          (side==="above"?0:side==="below"?9:14);
+        if(!best || score<best.score)best={x,y,side,score};
+      }
+    }
+    const spot=best??{x:left,y:top,side:"below"};
+    bubble.dataset.side=spot.side;
+    bubble.style.setProperty("--journey-bubble-left",spot.x-point+"px");
+    bubble.style.setProperty("--journey-bubble-top",spot.y-contact+"px");
+    bubble.style.setProperty("--journey-bubble-tail",point-spot.x+"px");
   }
 
   function scheduleGuidePlacement() {
@@ -542,11 +610,14 @@ const FirstForestView = (() => {
       else guideTarget.removeAttribute("aria-describedby");
     }
     if(target && guideTarget!==target){
-      const reader=target.closest(".equipment-sheet #modalBody");
-      if(reader){
-        const clipped=target.getBoundingClientRect().bottom-reader.getBoundingClientRect().bottom;
-        if(clipped>0)reader.scrollTop+=clipped+6;
-      }
+      const reader=cueReader(target);
+      if(reader?.id==="screen")requestAnimationFrame(()=>{
+        // A page change restores its scroll position after rendering the new target.
+        if(guideTarget!==target || !target.isConnected)return;
+        revealCueTarget(target,reader);
+        placeCue();
+      });
+      else if(reader)revealCueTarget(target,reader);
     }
     guideTarget=target??null;
     if(!target){guideCue?.remove();return;}
@@ -560,7 +631,8 @@ const FirstForestView = (() => {
         '<span class="journey-cue-finger">👆</span></span><span class="journey-cue-text" id="journey-cue-text"></span>';
     }
     if(!guideCue.isConnected)document.body.append(guideCue);
-    guideCue.querySelector(".journey-cue-text").textContent=hint;
+    const bubble=guideCue.querySelector(".journey-cue-text");
+    if(bubble.textContent!==hint)bubble.textContent=hint;
     target.classList.add(guideTargetClass);
     const described=(target.getAttribute("aria-describedby")||"").split(/\s+/).filter(Boolean);
     if(!described.includes("journey-cue-text"))target.setAttribute("aria-describedby",[...described,"journey-cue-text"].join(" "));
@@ -591,14 +663,14 @@ const FirstForestView = (() => {
     if(modalOpen){
       if(g.route==="bag/gear" && item){
         target=find('#modalBody [data-act="'+(sword?"bladeEquip":"bladeArmorEquip")+'"][data-arg="'+CSS.escape(item.id)+'"]');
-        hint=label+"을 장착하세요";
+        hint="장착";
       }
     }else if(g.claimable){
       target=guidePanel?.querySelector("[data-act]");
-      hint=g.step===1?"도착 보상을 받으세요":"가이드 보상을 받으세요";
+      hint=g.step===1?"도착 보상을 받으세요":id==="forest"?"가이드 보상을 받으세요":"수령";
     }else if(g.canBoss && id==="forest"){
       target=find("[data-journey-gate] [data-map-action=first-boss]");
-      hint="보스와 싸우기";
+      hint="보스 도전";
     }else if(g.route==="bag/gear"){
       if(id!=="bag"){
         target=find('#mobileNav [data-go="bag"]');
@@ -606,7 +678,7 @@ const FirstForestView = (() => {
       }else if(item){
         const selector='#screen [data-open="inventory-'+(sword?"blade-":"huntarmor-")+CSS.escape(item.id)+'"]';
         target=Array.from(document.querySelectorAll(selector)).find(button=>button.getClientRects().length);
-        hint=label+"을 선택하세요";
+        hint=label+" 선택";
         if(!target && phonePage(id)!=="gear"){
           target=find('#pageNav [data-go="bag/gear"]');
           hint="장비를 여세요";
@@ -619,7 +691,7 @@ const FirstForestView = (() => {
       }else if(phonePage(id)==="work"){
         const armorShown=find('#screen .ff-forge-equipment[src$="wood-armor.png"]');
         target=armorShown?find('#screen [data-forge-action="forgeItemEnhance"]:not(:disabled)'):find('#screen [data-gear="armor"]');
-        hint=armorShown?"나무갑옷을 강화하세요":"흉갑을 선택하세요";
+        hint=armorShown?"갑옷 강화":"흉갑을 선택하세요";
       }else{
         target=find('#pageNav [data-go="forge"]');
         hint="작업대를 여세요";
