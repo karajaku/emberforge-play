@@ -463,23 +463,62 @@ const FirstForestView = (() => {
       guidePanel.style.setProperty("--journey-card-bottom",Math.max(0,root.bottom-safe+8)+"px");
   }
 
+  function placeJourneyGate() {
+    const gate=document.querySelector(".hunt-map .journey-gate");
+    if(!gate || getComputedStyle(gate).visibility==="hidden")return;
+    const map=gate.closest(".hunt-map"), row=gate.parentElement.getBoundingClientRect();
+    const half=gate.offsetHeight/2, gap=6;
+    const viewport=window.visualViewport;
+    const preferred=(viewport?.offsetTop??0)+(viewport?.height??innerHeight)*.30;
+    let center=Math.max(preferred,row.bottom+half+gap);
+    const name=map.querySelector(".hm-target");
+    if(name){
+      const label=name.getBoundingClientRect();
+      const oldShift=parseFloat(name.style.getPropertyValue("--journey-name-shift"))||0;
+      const top=label.top-oldShift, bottom=label.bottom-oldShift;
+      let shift=0;
+      if(center+half+gap>top && center-half-gap<bottom){
+        const away=center+half+gap-top;
+        const cardTop=map.querySelector(".journey-guide")?.getBoundingClientRect().top??
+          map.querySelector(".hm-status-line").getBoundingClientRect().top;
+        const compact=map.getBoundingClientRect().width<=334;
+        if(compact && bottom+away+gap<cardTop)shift=away;
+        else center=bottom+half+gap;
+      }
+      if(shift!==oldShift)name.style.setProperty("--journey-name-shift",shift+"px");
+    }
+    gate.style.setProperty("--journey-gate-y",center-row.top+"px");
+  }
+
   function placeCue() {
     if(!guideCue || !guideTarget?.isConnected)return;
     const box=guideTarget.getBoundingClientRect(), phone=document.querySelector("#mobileNav")?.getBoundingClientRect();
     const left=phone?.width?phone.left:0, right=phone?.width?phone.right:innerWidth;
-    const leftAligned=guideTarget.closest("[data-journey-card], .journey-notice, .journey-boss-button");
-    const point=box.left+(leftAligned?17:Math.min(box.width*.26,25));
-    guideCue.classList.toggle("journey-cue-at-left",!!leftAligned);
+    const point=box.left+box.width/2, contact=box.top+box.height/2;
     guideCue.style.left=point+"px";
-    guideCue.style.top=(box.top+Math.min(box.height*.29,16))+"px";
+    guideCue.style.top=contact+"px";
     const bubble=guideCue.querySelector(".journey-cue-text");
     const beside=guideTarget.matches("[data-forge-action=forgeItemEnhance]");
+    const below=box.top<72;
+    const width=bubble.offsetWidth;
+    guideCue.classList.toggle("journey-cue-at-edge",right-point<25);
     guideCue.classList.toggle("journey-cue-beside",beside);
-    const preferred=point-bubble.offsetWidth*(beside?1:.5)-(beside?20:0);
-    const offset=Math.min(right-bubble.offsetWidth-6,Math.max(left+6,preferred))-point;
+    guideCue.classList.toggle("journey-cue-below",below);
+    let min=left+6, max=right-width-6;
+    if(guideTarget.matches(".journey-boss-button")){
+      const row=guideTarget.closest(".hm-tools");
+      const effects=row.querySelector("[data-map-action=effects]");
+      const retreat=row.querySelector("[data-map-action=retreat]");
+      if(effects && retreat && contact-25-bubble.offsetHeight<row.getBoundingClientRect().bottom){
+        const safeLeft=effects.getBoundingClientRect().right+6;
+        const safeRight=retreat.getBoundingClientRect().left-width-6;
+        if(safeLeft<=safeRight){min=safeLeft;max=safeRight;}
+      }
+    }
+    const preferred=point-width*(beside?1:.5)-(beside?18:0);
+    const offset=Math.min(max,Math.max(min,preferred))-point;
     bubble.style.setProperty("--journey-bubble-left",offset+"px");
     bubble.style.setProperty("--journey-bubble-tail",-offset+"px");
-    guideCue.classList.toggle("journey-cue-below",box.top<72);
   }
 
   function scheduleGuidePlacement() {
@@ -487,6 +526,7 @@ const FirstForestView = (() => {
     guideFrame=requestAnimationFrame(()=>{
       guideFrame=null;
       placeGuideCard();
+      placeJourneyGate();
       placeCue();
     });
   }
@@ -515,7 +555,9 @@ const FirstForestView = (() => {
       guideCue.className="journey-cue";
       guideCue.dataset.journeyCue="";
       guideCue.innerHTML='<span class="journey-cue-ring" aria-hidden="true"></span>'+
-        '<span class="journey-cue-hand" aria-hidden="true">👆</span><span class="journey-cue-text" id="journey-cue-text"></span>';
+        '<span class="journey-cue-wave" aria-hidden="true"></span>'+
+        '<span class="journey-cue-hand" aria-hidden="true"><span class="journey-cue-palm">👆</span>'+
+        '<span class="journey-cue-finger">👆</span></span><span class="journey-cue-text" id="journey-cue-text"></span>';
     }
     if(!guideCue.isConnected)document.body.append(guideCue);
     guideCue.querySelector(".journey-cue-text").textContent=hint;
@@ -556,7 +598,7 @@ const FirstForestView = (() => {
       hint=g.step===1?"도착 보상을 받으세요":"가이드 보상을 받으세요";
     }else if(g.canBoss && id==="forest"){
       target=find("[data-journey-gate] [data-map-action=first-boss]");
-      hint="고목왕에게 도전하세요";
+      hint="보스와 싸우기";
     }else if(g.route==="bag/gear"){
       if(id!=="bag"){
         target=find('#mobileNav [data-go="bag"]');
@@ -633,6 +675,11 @@ const FirstForestView = (() => {
       }else if(guidePanel.parentElement!==screen)screen.prepend(guidePanel);
       selectGuideTarget();
     }
+    if(hunt){
+      placeJourneyGate();
+      placeCue();
+      scheduleGuidePlacement();
+    }
     if(!guideObserver && (guideContext || s.firstJourney)){
       guideObserver=new MutationObserver(selectGuideTarget);
       guideObserver.observe(document.getElementById("shade"),{attributes:true,attributeFilter:["hidden"]});
@@ -641,6 +688,8 @@ const FirstForestView = (() => {
       resize.observe(document.querySelector("main"));
       addEventListener("resize",scheduleGuidePlacement);
       addEventListener("scroll",scheduleGuidePlacement,true);
+      window.visualViewport?.addEventListener("resize",scheduleGuidePlacement);
+      window.visualViewport?.addEventListener("scroll",scheduleGuidePlacement);
     }
   }
   return {render,training,mountGuide,journeyGate,journeyNotice,placeGuideCard,selectGuideTarget};
