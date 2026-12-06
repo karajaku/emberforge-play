@@ -1,0 +1,133 @@
+/* 320 x 568 is the approved scene coordinate system, including the four bottom slots. */
+body:has(>#firstForestRoot:not([hidden]))>:is(header,main,#mobileNav,#quest-dialogue,.hm-depth,#noticeSlot,#apprentice):not(#firstForestRoot){display:none!important}
+body:has(>#firstForestRoot:not([hidden])) #saveGuard:not([hidden]){position:fixed;z-index:2100}
+#firstForestRoot[hidden],#firstForestRoot [hidden]{display:none!important}
+#firstForestRoot{display:block;position:fixed;inset:0 auto 0 50%;transform:translateX(-50%);z-index:10;width:min(100%,480px);max-width:none;height:100vh;height:100dvh;margin:0;padding:0;overflow:hidden;background:#0d1e1b;color:#fff1d7;font:700 14px/1.2 "Malgun Gothic","맑은 고딕",system-ui,sans-serif}
+.ff-frame{position:absolute;left:50%;top:50%;width:320px;height:568px;transform:translate(-50%,-50%) scale(var(--ff-scale,1));transform-origin:center;overflow:hidden;isolation:isolate;background:#122527;user-select:none;box-shadow:0 4px 18px #10251c88}
+.ff-scene,.ff-overlay{position:absolute;inset:0}.ff-overlay{z-index:2}
+#firstForestRoot .ff-node{box-sizing:border-box;position:absolute;display:flex;align-items:center;justify-content:center;overflow:visible;pointer-events:none;margin:0;padding:0;border:0;min-width:0;min-height:0;background:none;border-radius:0;box-shadow:none;white-space:pre-wrap;line-height:1.2;font-family:inherit;font-weight:700;font-size:14px;color:#fff1d7;text-shadow:0 1px 3px #111d13,0 0 2px #17231b;overflow-wrap:anywhere;letter-spacing:-.4px}
+#firstForestRoot button.ff-node{pointer-events:auto;touch-action:manipulation;cursor:pointer}
+#firstForestRoot button.ff-node:disabled{cursor:default;opacity:1}
+#firstForestRoot button.ff-node:focus-visible{outline:2px solid #6ee1dc;outline-offset:-2px}
+#firstForestRoot .ff-image{background-position:center;background-size:contain;background-repeat:no-repeat;image-rendering:pixelated}
+#firstForestRoot [data-node=forest],#firstForestRoot [data-node=ground],#firstForestRoot [data-node=workshop]{background-size:cover}
+#firstForestRoot .ff-button{border:2px solid #a7855c;border-radius:3px;gap:5px;background-size:100% 100%;background-position:center;box-shadow:inset 0 0 4px #312615;overflow:hidden}
+.ff-node img{pointer-events:none;margin-left:3px;max-height:75%;width:25%;object-fit:contain;image-rendering:pixelated}
+#firstForestRoot .ff-bar{border:1px solid #b7a58a;padding:1px;background:#392a25;justify-content:flex-start;border-radius:2px}
+.ff-bar i{height:100%;display:block;background:#cc584c}
+#firstForestRoot .ff-outline{border:2px solid #ffe68d;border-radius:4px;pointer-events:none;animation:ff-area .72s both}
+#firstForestRoot .ff-stage{border-radius:3px;background-image:linear-gradient(105deg,#ffc87320 15%,transparent 30%,#ffdf7d20 38%,transparent 45%);border:1px solid #a37237;box-shadow:0 1px 2px #190f0b;gap:4px;justify-content:flex-start;overflow:hidden}
+.ff-stage img{width:22px;height:22px;max-height:none}
+#firstForestRoot .ff-boss-button{border:0;flex-direction:column;filter:drop-shadow(0 1px 2px #100e0c)}
+.ff-dot{display:grid;place-items:center;width:32px;height:30px;border-radius:50%;border:2px solid #efaf5c;background-image:radial-gradient(circle at 43% 33%,#ff935263,#1e010738 80%);box-shadow:inset 0 0 3px #efaf5c}
+.ff-dot img{margin:0;width:27px;height:25px;max-height:none}
+.ff-boss-button span{line-height:1.1;background:#4c251b;border-radius:3px;padding:0 3px}
+#firstForestRoot .ff-quest,#firstForestRoot .ff-questDone{justify-content:flex-start;border-radius:24px 7px 7px 24px;box-shadow:0 1px 4px #20191777;gap:5px;padding:1px 4px 1px 2px;letter-spacing:-.55px;color:#ffe19a}
+#firstForestRoot .ff-questDone{border:1.4px solid #f8d462;background-image:linear-gradient(106deg,#19090042,#ffdc4322,#13070554)}
+.ff-medal{width:36px;height:36px;flex:none;border-radius:50%;display:grid;place-items:center;background:#332d42;border:1.6px solid #ab9a80;box-shadow:inset 0 0 0 2px #5a485e}
+.ff-medal img{width:25px;height:25px;margin:0;max-height:none}
+.ff-copy{display:flex;min-width:0;flex-direction:column;justify-content:center;text-align:left;line-height:1.18;gap:3px}
+.ff-copy b{font-weight:800}.ff-copy small{font-size:9.5px;font-weight:bold;color:#fff5e1;letter-spacing:-.6px}
+.ff-questDone .ff-medal{border-color:#ffdc65}
+#firstForestRoot .ff-bubble{border:2px solid #28212a;border-radius:7px;box-shadow:1px 2px 0 #33233288;background:#fffdf5;color:#221e1c;text-shadow:none;font-weight:800;text-align:center;padding:2px 6px;line-height:1.12}
+.ff-bubble:before,.ff-bubble:after{content:"";position:absolute;left:var(--tail,45%);top:100%;width:0;height:0;transform:translateX(-50%);border:7px solid transparent;border-top-color:#28212a}
+.ff-bubble:after{transform:translate(-50%,-2.4px);border-top-color:#fffdf5}
+#firstForestRoot .ff-halo{border-radius:50%;border:3px solid #ffda52;background:radial-gradient(ellipse at center,transparent 39%,#ffe59766 66%,#ffe68d88 71%,transparent 77%);box-shadow:0 0 8px 5px #ffdc5b88,inset 0 0 8px #fff8b6}
+#firstForestRoot .ff-pointer{pointer-events:none;font:400 29px/1 "Segoe UI Emoji","Apple Color Emoji",sans-serif;color:#75c9ff;filter:grayscale(1) sepia(1) saturate(5) hue-rotate(175deg) brightness(1.07) drop-shadow(1px 0 #111b2b) drop-shadow(-1px 0 #111b2b) drop-shadow(0 1px #111b2b);text-shadow:none;transform:rotate(-25deg)}
+#firstForestRoot [data-node=sound]{background:none!important;border:0;box-shadow:none;color:#dacfb8;opacity:.8}
+#firstForestRoot .ff-hit,#firstForestRoot .ff-received{animation:ff-hit .72s both}
+.ff-fallen{animation:ff-fall .4s both}
+@keyframes ff-hit{0%,55%{opacity:1}100%{opacity:0;translate:0 -8px}}
+@keyframes ff-area{from{opacity:.95}to{opacity:0}}
+@keyframes ff-fall{from{opacity:.8}to{opacity:0;translate:0 6px}}
+[data-node=strikeHammer]{transform-origin:80% 90%;animation:ff-hammer .4s both}
+@keyframes ff-hammer{0%{opacity:0;rotate:30deg}35%{opacity:1}60%{rotate:-26deg}100%{opacity:0;rotate:4deg}}
+.ff-announcement{pointer-events:none;position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.ff-announcement.ff-visible-message{height:auto;width:min(95%,300px);clip-path:none;bottom:12%;left:50%;transform:translateX(-50%);text-align:center;background:#162623e8;color:#ffe6ae;padding:5px}
+.ff-frame[data-motion=false] :is(.ff-hit,.ff-received,.ff-fallen,.ff-outline,[data-node=strikeHammer]){animation:none}
+@media(prefers-reduced-motion:reduce){.ff-frame :is(.ff-hit,.ff-received,.ff-fallen,.ff-outline,[data-node=strikeHammer]){animation:none!important}}
+#firstForestRoot [data-node=gearBg]{background-size:cover;background-position:center}
+#firstForestRoot [data-node^="tab-"]{border:1px solid #756347;flex-direction:column;gap:0;box-shadow:inset 0 0 4px #1c2422;text-shadow:0 1px 3px #09151b}
+#firstForestRoot [data-node^="tab-"] img{width:24px;height:24px;max-height:24px;margin:0}
+#firstForestRoot [data-node^="tab-"] span{font-size:11px}
+#firstForestRoot :is([data-node=gearName],[data-node=sectionName]){text-shadow:0 2px 4px #101d19,0 0 8px #182421}
+#firstForestRoot :is([data-node=hammer],[data-node=noticeClose]){border-color:#c4a16b}
+.ff-copy{gap:1px;max-width:calc(100% - 40px)}.ff-copy b,.ff-copy small{word-break:keep-all}.ff-copy b{line-height:1.09;white-space:normal}.ff-copy small{line-height:1.1}
+#firstForestRoot :is([data-node^="item-"],[data-node^="slot-"]){border-color:#9b8256}
+#firstForestRoot [data-node^="area-"]{border-color:#fee39a;background:#ffc74a30;box-shadow:0 0 5px #7355205e}
+#firstForestRoot [data-node^="area-hand-"]{border-radius:50%}
+#firstForestRoot [data-node^="mobHp-"]{height:4px!important;border-radius:1px}
+#firstForestRoot [data-node^="gauge-"]{border:1px solid #9a8c64;border-radius:2px}
+.ff-fallen{filter:saturate(.4) brightness(1.35)}
+@media(prefers-reduced-motion:no-preference){.ff-frame[data-motion=true] .ff-halo{animation:ff-glow 1.05s ease-in-out infinite alternate}}
+@keyframes ff-glow{from{filter:brightness(.95)}to{filter:brightness(1.16)}}
+
+/* Feet and a strike share fieldY. Actors sort within this forest without covering the HUD or modal. */
+.ff-scene{isolation:isolate}
+#firstForestRoot .ff-scene[data-scene=forest]>.ff-node{z-index:4000}
+#firstForestRoot .ff-scene[data-scene=forest]>:is([data-node=forest],[data-node=ground]){z-index:0}
+#firstForestRoot .ff-scene[data-scene=forest]>.ff-outline{z-index:1}
+#firstForestRoot .ff-scene[data-scene=forest]>[data-node^="mob-"]{transform-origin:50% 100%;background-position:center bottom}
+#firstForestRoot .ff-scene[data-scene=forest]>.ff-walking{background-size:400% 100%;will-change:transform}
+
+/* The first-person blade crosses bodies. The quest, damage numbers and controls stay in front. */
+#firstForestRoot .ff-scene[data-scene=forest]>:is(.ff-boss,.ff-fallen,[data-node^="contactTarget-"]){z-index:3450}
+#firstForestRoot .ff-scene[data-scene=forest]>.ff-held{z-index:3500}
+
+/* The hero practices with the equipped weapon in the forge's existing training tab. */
+.ff-drill{box-sizing:border-box;position:relative;isolation:isolate;overflow:hidden;width:100%;height:clamp(292px,calc(100dvh - 263px),520px);color:#fff2ce;background:#242421 url("assets/hud/armory.webp") center/cover;image-rendering:pixelated;text-shadow:0 2px 2px #19120c,0 0 5px #17100b}
+.ff-drill::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,#211b19db 0%,#1b191bb0 14%,#20160e1f 43%,#18131064 63%,#191511e8 100%)}
+.ff-drill-heading,.ff-drill-loadout,.ff-drill-controls{position:absolute;left:12px;right:12px}
+.ff-drill .ff-drill-heading{top:12px;display:block;padding:0;margin:0;width:auto;height:auto;background:none;border:0;box-shadow:none;backdrop-filter:none;z-index:1;pointer-events:none}
+.ff-drill-heading h2,.ff-drill-heading p,.ff-drill-controls p{margin:0;line-height:1.28}
+.ff-drill-heading h2{color:#ffe1a1;font-size:19px}.ff-drill-heading p{margin-top:3px;color:#fff8e6;font-size:13px;font-weight:700}
+.ff-drill-actors{position:absolute;inset:58px 5% 95px;pointer-events:none}
+.ff-drill-dummy,.ff-drill-art{position:absolute;display:block;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(1px 3px 2px #0e0c0abe);pointer-events:none}
+.ff-drill-dummy{width:66%;height:auto;aspect-ratio:1;max-height:100%;left:1%;bottom:0;background:url("assets/scarecrow-sheet.png") left bottom/800% 100% no-repeat}
+.ff-drill-blade{right:3%;bottom:-3%;width:43%;height:94%;transform:rotate(8deg);transform-origin:80% 88%}
+.ff-drill-art.ff-drill-sheet{background-size:1200% 100%;background-position:left bottom;background-repeat:no-repeat}
+.ff-drill-loadout{top:12px;left:auto;max-width:49%;display:grid;justify-items:end;gap:2px;text-align:right;font-weight:700;font-size:11px;line-height:1.35;color:#fff1d0;pointer-events:none}
+.ff-drill-equipped{display:flex;align-items:center;justify-content:end;gap:4px}.ff-drill-loadout small{font-size:inherit}
+.ff-drill-loadout .ff-drill-armor{position:static;width:27px;height:32px}
+.ff-drill-controls{bottom:9px;display:grid;justify-items:center;gap:4px;text-align:center}
+.ff-drill-controls #ff-drill-stat{font-size:15px;font-weight:700}.ff-drill-controls #ff-drill-stat strong{color:#ffe396;font-size:18px}
+.ff-drill .ff-drill-action,.ff-drill .ff-drill-received{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:154px;min-height:49px;padding:3px 8px;gap:7px;font-size:15px}
+.ff-drill .ff-drill-action{border:2px solid #d4ad6b;border-radius:4px;background:linear-gradient(115deg,#755634e3,#43331fe8),url("assets/hud/iron.webp") center/cover;color:#fff1c8;box-shadow:inset 0 0 0 1px #8c7043,0 2px 4px #111b;text-shadow:0 1px 2px #23180f;cursor:pointer}
+.ff-drill-action img{width:27px;height:27px;object-fit:contain}.ff-drill-action span{display:grid;text-align:center;line-height:1.2}.ff-drill-action small{font-size:11px;color:#ffe4a3}
+.ff-drill-action:disabled{filter:saturate(.28);opacity:.7;cursor:default}.ff-drill-action:focus-visible{outline:3px solid #a3f1dc;outline-offset:2px}
+.ff-drill .ff-drill-received{color:#e4ca86}.ff-drill #ff-drill-gold{font-size:11px;font-weight:700;color:#fff1d0}
+.ff-drill[data-struck] .ff-drill-blade{animation:ff-practice-cut .30s var(--drill-age) both}
+.ff-drill[data-struck] .ff-drill-dummy{transform-origin:45% 95%;animation:ff-practice-hit .30s var(--drill-age) both}
+@keyframes ff-practice-cut{0%,100%{transform:rotate(8deg)}30%{transform:translate(3%,3%) rotate(17deg)}52%{transform:translate(-30%,-2%) rotate(-23deg)}64%{transform:translate(-32%,1%) rotate(-28deg)}}
+@keyframes ff-practice-hit{0%,48%,100%{transform:none}60%{transform:rotate(-4deg);filter:brightness(1.35) drop-shadow(1px 3px 2px #0e0c0abe)}}
+
+.ff-drill-notebook>summary{display:flex;align-items:center;gap:7px;box-sizing:border-box;min-height:44px;padding:7px 11px;cursor:pointer;font-weight:700;color:#e2c79a}
+.ff-drill-notebook>summary::before{content:"▸"}.ff-drill-notebook[open]>summary::before{content:"▾"}
+.ff-drill-notebook>summary:focus-visible{outline:2px solid #a3f1dc;outline-offset:-2px}
+
+.ui-game .forge-layout .scene .ff-forge-equipment{position:absolute;top:40%;left:50%;transform:translate(-50%,-50%);width:auto;height:clamp(65px,63%,224px);max-width:53%;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(1px 4px 3px #241912b3);pointer-events:none}
+body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 2.8s steps(3,end) infinite}
+
+@media(max-height:650px){
+  .ui-game .forge-layout .scene .ff-forge-equipment{top:calc((100% - 46px)/2);height:clamp(28px,calc(100% - 52px),115px)}
+}
+
+@media(min-height:568px) and (max-height:650px){
+  .ui-game #screen > .forge-bench-home:not(.has-notice) .stage-side .scene:has(.ff-forge-equipment){min-height:120px}
+}
+.journey-guide{box-sizing:border-box;margin:0;min-width:0;max-width:100%;pointer-events:none;color:#fff2cf;font-size:12px;line-height:1.2;text-align:left;text-shadow:0 1px 2px #160e08,0 0 4px #1c1109}
+.journey-guide-copy{display:grid;gap:2px;align-content:center;min-width:0}
+.journey-guide .journey-guide-copy b{font-size:12px;line-height:1.25;word-break:keep-all;color:#ffe2a4}
+.journey-guide .journey-guide-copy small{font-size:11px;line-height:1.2;color:#f0e5c9}
+.journey-guide button{pointer-events:auto;box-sizing:border-box;width:100%;min-height:44px;padding:3px 6px;display:flex;align-items:center;justify-content:space-between;gap:5px;text-align:left;border:1px solid #937449;border-radius:5px;background:linear-gradient(#4b3932,#2a201e);font:inherit;color:inherit;text-shadow:inherit}
+.journey-guide button strong{flex-shrink:0;font-size:12px;color:#ffdf86}
+.journey-guide-target{outline:2px solid #f3cb71!important;outline-offset:-3px}
+.journey-guide-target:focus-visible{outline:3px solid white!important;outline-offset:-4px}
+.hm-heading.journey-hunt-heading{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,46%);grid-template-rows:auto auto;align-content:center;align-items:center;justify-items:start;column-gap:6px;min-height:46px;text-align:left}
+.hm-heading.journey-hunt-heading h2{grid-area:1/1;font-size:clamp(16px,4.4vw,22px);align-self:end}
+.hm-heading.journey-hunt-heading>small{grid-area:2/1;align-self:start}
+.journey-hunt-heading>.journey-guide{grid-area:1/2/3/3;align-self:stretch;display:grid;align-content:center;justify-self:stretch}
+.hm-heading.journey-hunt-heading+.hm-tools{margin-top:0}
+#screen>.journey-guide{display:flex;align-items:center;justify-content:flex-end;padding:2px 4px;margin:0}
+#screen>.journey-guide>.journey-guide-copy{display:flex;align-items:baseline;gap:8px;padding:3px 2px}
+#screen>.journey-guide>button{width:auto;min-width:155px}

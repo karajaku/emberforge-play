@@ -5,7 +5,8 @@ const MapExpedition = (() => {
   const delivery = typeof module !== "undefined" ? require("./loot-delivery.js") : LootDelivery;
   const bag = typeof module !== "undefined" ? require("./hunt-bag.js") : HuntBag;
   const heroLevel = typeof module !== "undefined" ? require("./hero-level.js") : HeroLevel;
-  const actions = ["mapStart","mapStep","mapEvent","mapRetreat","mapHeal","mapLevel","heroLevelPick"];
+  const journey = typeof module !== "undefined" ? require("./first-journey.js") : FirstJourney;
+  const actions = ["mapStart","mapFirstBoss","mapStep","mapEvent","mapRetreat","mapHeal","mapLevel","heroLevelPick"];
   const positive = n => Number.isSafeInteger(n) && n > 0;
   const fail = message => ({ok:false,message});
   function status(s) {
@@ -27,6 +28,74 @@ const MapExpedition = (() => {
     if (!heroLevel.choices.includes(choice) || h.counts[choice] >= heroLevel.cap) return fail("고를 수 없는 능력입니다.");
     s.heroLevel = {...h, counts:{...h.counts, [choice]:h.counts[choice] + 1}, pending:h.pending - 1};
     return {ok:true, message:"", levelPick:choice};
+  }
+  function startJourney(s, act, arg, random, deps) {
+    const j=s.firstJourney, map=status(s), w=s.hunting, prior=map.run;
+    if (!journey.active(s) || arg?.serial !== w.serial+1 || !positive(arg.serial) || s.hunt ||
+        !deps.rules.unitAdmissible()) return fail("현재 사냥 상태를 확인하세요.");
+    const button=act==="mapFirstBoss";
+    if (button ? (!journey.canBoss(s) || (arg.id??null)!==(prior?.id??null)) : (prior || arg.tier!==1))
+      return fail("현재 사냥 또는 보스 도전 조건을 확인하세요.");
+    const pending=j.resumeBoss, mode=button||pending?"boss":"field";
+    const level=s.heroLevel??heroLevel.fresh(), id=w.id+"-"+arg.serial;
+    const hero=deps.snapshot(s,{armorRule:2,heroLevel:heroLevel.BASE});
+    const run=deps.rules.create(1,hero,pending?.seed??(Math.floor(random()*4294967296)>>>0),id,
+      deps.rules.pointsVersion,{level:level.level,xp:level.xp,counts:level.counts},{firstJourney:mode,bossSet:"rally"});
+    if (pending) {
+      run.hp=Math.max(1,Math.round(run.maxHp*pending.hero));
+      run.enemies[0].hp=Math.max(1,Math.round(run.enemies[0].maxHp*pending.enemy));
+      delete j.resumeBoss;
+    }
+    if (button) {j.runs++;j.gauge=0;}
+    j.autoField=true;
+    w.serial=arg.serial;
+    w.lastStart={request:arg.serial,id,rank:1,source:"journey"};
+    run.delivery={version:1,budget:100,paid:0};
+    run.pickups=[];
+    s.lootDelivery ??= {version:3};
+    s.instantHuntLoot ??= {version:1};
+    s.monsterHunt ??= {version:1};
+    map.version=run.version;
+    map.run=run;
+    map.last=null;
+    s.mapHunt=map;
+    syncLevel(s,run,deps.rules);
+    return {ok:true,message:""};
+  }
+  function journeyStep(s, act, map, run, next, deps) {
+    const j=s.firstJourney, field=next.firstJourney==="field";
+    const kills=act==="mapStep"?next.kills-run.kills:0, gold=kills*5;
+    if (!Number.isSafeInteger(s.gold+gold) || !Number.isSafeInteger(j.kills+kills))
+      return fail("골드 또는 사냥 기록 보관 한도에 도달했습니다.");
+    const drops=gold?next.hits.filter(hit=>hit.side==="player"&&hit.defeated).map(hit=>({
+      mapId:next.id,enemyId:hit.enemyId,at:hit.at,cell:hit.cell,kind:hit.enemyKind,grade:hit.enemyGrade,
+      items:[{type:"gold",rarity:"normal",name:"골드",count:5,icon:"coins"}],
+    })):[];
+    if (kills) {
+      s.gold+=gold;
+      j.kills+=kills;
+      j.gauge=Math.min(8,j.gauge+kills);
+      next.delivery={...run.delivery,paid:next.kills*5};
+    }
+    syncLevel(s,next,deps.rules);
+    const draw=act==="mapStep"||act==="mapHeal";
+    const result={ok:true,message:"",...(draw?{mapId:next.id,mapHits:next.hits,mapDrops:drops,
+      mapHeals:next.heals,...(next.levelFill?{mapLevelFill:next.levelFill}:{})}:{})};
+    const won=next.phase==="won", retreat=act==="mapRetreat", lost=next.phase==="lost";
+    if (!won && !lost && !retreat) {map.run=next;return result;}
+    map.run=null;
+    // A cleared set of ordinary enemies is a continuation, never a full stage clear.
+    if (field && won) return result;
+    if (retreat || field && lost) j.autoField=false;
+    if (!field && won && !j.wins) {
+      j.wins=1;
+      j.armorMaterial=1;
+    }
+    map.last={id:next.id,tier:1,firstJourney:next.firstJourney,won,retreated:retreat,elapsed:next.elapsed,
+      kills:next.kills,bossWins:next.bossWins,previousBest:null,gold:next.delivery.paid,gear:[],
+      pathDistance:deps.rules.approach(next).distance};
+    return {...result,kind:won?"win":"loss",
+      message:won?"고목왕 토벌 · 흉갑 강화 재료 1개":retreat?"사냥터에서 철수했습니다.":"사냥에서 패배했습니다."};
   }
   function start(s, arg, random, deps, t) {
     const map = status(s), w = s.hunting, tier = arg?.tier;
@@ -173,6 +242,7 @@ const MapExpedition = (() => {
       kind:won ? "win" : "loss",clearPickups};
   }
   function perform(s, act, arg, t, random, deps) {
+    if (act === "mapFirstBoss" || (act === "mapStart" && journey.active(s))) return startJourney(s,act,arg,random,deps);
     if (act === "mapStart") return start(s,arg,random,deps,t);
     if (act === "heroLevelPick") return pickOutside(s,arg);
     const map = s.mapHunt, stored = map?.run;
@@ -215,6 +285,7 @@ const MapExpedition = (() => {
       next = deps.rules.step(run,arg.ms);
       if (next === run) return fail(run.phase === "level" ? "능력을 고른 뒤 사냥을 이어가세요." : "발견을 마친 뒤 사냥을 이어가세요.");
     }
+    if (run.firstJourney) return journeyStep(s,act,map,run,next,deps);
     // Refuse before equipment, progression, wallet or food commits on any new kill.
     if(act==="mapStep"){
       const deaths=next.hits.filter(h=>h.side==="player" && h.defeated);

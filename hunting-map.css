@@ -403,6 +403,9 @@ body[data-motion=on] .hunt-map[data-playing=true] :is([data-kind=tree],[data-kin
   width:var(--weapon-size);height:auto;aspect-ratio:3/4;max-width:none;
   transform:rotate(var(--rest)) var(--hm-mirror,);transform-origin:61.98% 83.98%;object-fit:fill;
 }
+.hm-weapon[data-art="wood-sword"] > img {
+  position:absolute;left:25.9%;top:32.66%;width:42.19%;height:56.25%;image-rendering:pixelated;
+}
 .hunt-map[data-approach-row] .hm-foreground {translate:0 var(--hm-walk-bob,0px)}
 .hm-foreground > .hm-weapon:is([data-kind=axe],[data-kind=mace]) {--weapon-size:min(82cqw,92cqh,366px);--rest:-6deg}
 body[data-motion=on] .hunt-map[data-playing=true] .hm-weapon:not(.hm-swing):not([data-reaction]) {animation:hm-weapon-breath 2.6s ease-in-out infinite;animation-delay:var(--hm-breath-delay)}

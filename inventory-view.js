@@ -134,14 +134,14 @@ const InventoryView = (() => {
   function entries(s) {
     const bladeId = Game.blades.current(s).id, armorId = Game.blades.currentArmor(s).id;
     const items = [
-      ...Game.blades.state(s).items.map(item => ({gearItem:item, comparison:Game.compareGear(s,item,"blade"), key: "blade-"+item.id, group: "gear", name: Game.blades.name(item), rarity:Game.blades.itemRarity(item), equipmentMeta:ItemDisplay.metadata(item), mark: "+"+(item.growthLevel ?? item.level),
+      ...Game.blades.state(s).items.filter(item=>!item.firstJourneyEmpty).map(item => ({gearItem:item, comparison:Game.compareGear(s,item,"blade"), key: "blade-"+item.id, group: "gear", name: Game.blades.name(item), rarity:Game.blades.itemRarity(item), equipmentMeta:ItemDisplay.metadata(item), mark: "+"+(item.growthLevel ?? item.level),
         wornSlot:item.id === bladeId ? "weapon" : "", id:item.id,
         art: BladeView.artwork(item), status: Game.endgame.info(s).deployed.includes(item.id) ? "배치" : item.ascended ? "초월" : item.id === bladeId ? "주력" : "", detail: () => BladeView.itemDetail(s,item)})),
-      ...Game.blades.armors(s).map(item => ({gearItem:item, comparison:Game.compareGear(s,item,"chest"), key:"huntarmor-"+item.id, group:"gear", name:Game.blades.name(item), rarity:Game.blades.itemRarity(item), equipmentMeta:ItemDisplay.metadata(item), mark:"+"+item.level,
+      ...Game.blades.armors(s).filter(item=>!item.firstJourneyEmpty).map(item => ({gearItem:item, comparison:Game.compareGear(s,item,"chest"), key:"huntarmor-"+item.id, group:"gear", name:Game.blades.name(item), rarity:Game.blades.itemRarity(item), equipmentMeta:ItemDisplay.metadata(item), mark:"+"+item.level,
         wornSlot:item.id === armorId ? "chest" : "", id:item.id,
         art:BladeView.artwork(item), status:item.id===armorId?"장착":"", detail:()=>BladeView.armorDetail(s,item)})),
       ...OutfitView.entries(s),
-      equipment(s, s.weapon, "weapon", "weapon"), equipment(s, s.armor, "armor", "armor"),
+      ...(s.firstJourney ? [] : [equipment(s, s.weapon, "weapon", "weapon"), equipment(s, s.armor, "armor", "armor")]),
       ...s.bag.map((g, i) => equipment(s, g, "weapon", "stored-" + i, i)),
       ...s.field.map((g, i) => equipment(s, g, "weapon", "field-" + i, i)),
     ];

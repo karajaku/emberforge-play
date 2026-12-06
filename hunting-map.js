@@ -277,7 +277,7 @@ const HuntingMap = (() => {
   function monster(run,sequence,bossIndex=-1,gradeOverride) {
     const boss=bossIndex>=0, id=boss ? 61+bossIndex : sequence;
     const roll=salt=>randomAt(run.seed,id,salt);
-    const kind=boss?bosses[bossIndex][0]:packs[Math.floor(roll(2)*packs.length)];
+    const kind=boss?bosses[bossIndex][0]:run.firstJourney==="field"?"boar":packs[Math.floor(roll(2)*packs.length)];
     const def=trail.enemy(1,kind);
     const grade=boss?"boss":gradeOverride || gradeFor(roll(1)), g=grades.indexOf(grade);
     const base=boss?[445,540,670][bossIndex]:52 * (run.version>=2?1.20:1);
@@ -285,7 +285,9 @@ const HuntingMap = (() => {
     // Version 10: the sealed formula gives the stage's regular and boss health; grade and effects multiply it.
     const sized=hasUnits(run) ? (boss?run.threat["bossHp"+(bossIndex+1)]:run.threat.normalHp)
       : base*depth(run.tier)*(run.pressure?.hp ?? 1);
-    const maxHp=Math.max(1,Math.round(sized*factor*fx(run,"vitality")*
+    // Eight reference strikes from a +0 wooden sword (8 damage in the map's units).
+    const firstBossHealth=run.firstJourney==="boss" ? Math.min(sized, 8*8) : sized;
+    const maxHp=Math.max(1,Math.round(firstBossHealth*factor*fx(run,"vitality")*
       (g?fx(run,"elite"):1)*(boss?fx(run,"champion"):1)));
     const strikePower = run.version >= 3 ? 0.88 : 1;
     const earlyStrikeScale=1+(boss ? .10 : 1.5)*earlyDamageWeight(run);
@@ -445,7 +447,10 @@ const HuntingMap = (() => {
     const leveled=version>=levelVersion;
     if (leveled && (!heroLevel.validParts(lifeParts) || !validStart(levelStart,version))) throw TypeError("Invalid map level input");
     const revision=version>=unitVersion ? revisionFor(version) : undefined;
-    const rally=options?.rally===1, bossSet=rally ? "rally" : options?.bossSet;
+    const firstJourney=options?.firstJourney, journeyBoss=firstJourney==="boss";
+    const rally=options?.rally===1, bossSet=rally || journeyBoss ? "rally" : options?.bossSet;
+    if (firstJourney!==undefined && (!["field","boss"].includes(firstJourney) || rally || tier!==1 ||
+        version!==pointsVersion)) throw TypeError("Invalid first journey map input");
     if (options?.rally!==undefined && (!rally || !leveled || tier!==1 || revision<rallyRevision)) throw TypeError("Invalid rally map input");
     if (bossSet!==undefined && (!bossSets.includes(bossSet) || (rally && options.bossSet!==undefined && options.bossSet!=="rally") ||
         !leveled || tier!==1 || revision<rallyRevision)) throw TypeError("Invalid boss set input");
@@ -468,9 +473,10 @@ const HuntingMap = (() => {
     if (version >= unitVersion) Object.assign(run,{healCarry:0,counterCharges:0});
     if (leveled) Object.assign(run,{heroBase:bound,lifeParts:{...lifeParts},levelStart:start,picks:[]});
     if (version >= pointsVersion) run.levelAck = start.level;
-    if (rally) {
+    if (firstJourney) run.firstJourney=firstJourney;
+    if (rally || journeyBoss) {
       // The full map's third boss itself (id 63): its gold share, its gear roll and its numbers match the full map.
-      run.rally=1;
+      if (rally) run.rally=1;
       run.enemies.push(monster(run,0,2));
       advanceFront(run);
       return run;
@@ -505,6 +511,13 @@ const HuntingMap = (() => {
     run.hp=spend && run.version>=pointsVersion ? (full ? run.maxHp : Math.min(run.hp,run.maxHp)) :
       Math.min(run.maxHp,run.hp+Math.max(0,run.maxHp-before));
     return lv;
+  }
+  function rearmFirstField(run, snapshot) {
+    if (run?.firstJourney !== "field") return;
+    const {lifeParts,...whole}=snapshot;
+    run.heroBase=unitHero(whole,run.balance);
+    run.lifeParts=lifeParts;
+    applyLevel(run,true);
   }
   function rng(run) {
     run.rng=(Math.imul(1664525,run.rng)+1013904223)>>>0;
@@ -603,15 +616,15 @@ const HuntingMap = (() => {
     const levelBefore=run.version>=levelVersion ? levelOf(run).level : 0;
     // Settle the entire captured formation before advancing or spawning replacements.
     for(const unit of dead) {
-      const gear=rollGear(run.tier,unit.grade,randomAt(run.seed,unit.id,11),randomAt(run.seed,unit.id,12));
+      const gear=run.firstJourney ? null : rollGear(run.tier,unit.grade,randomAt(run.seed,unit.id,11),randomAt(run.seed,unit.id,12));
       const death=run.hits.findLast(h=>h.side==='player' && h.enemyId===unit.id && h.defeated);
       if(death)Object.assign(death,{enemyKind:unit.kind,enemyGrade:unit.grade,lootIndex:gear?run.loot.length:null});
-      if(gear) run.loot.push(gear);
+      if(gear && !run.firstJourney) run.loot.push(gear);
       if(run.version>=2) run.defeatedIds.push(unit.id);
       if(unit.grade==="boss") {
         run.bossWins++;
         // OB1-B §7.2 (PD R-a): a rally map holds the third boss alone and ends won on its first boss kill.
-        if(run.bossWins===3 || run.rally===1) run.phase="won";
+        if(run.bossWins===3 || run.rally===1 || run.firstJourney==="boss") run.phase="won";
         else {
           run.phase="event";run.event=run.bossWins===1?"food":"chest";
           // The rule clock stops at a discovery, so a cooldown must not outlast the fight.
@@ -619,6 +632,7 @@ const HuntingMap = (() => {
         }
       } else {
         run.kills++;
+        if(run.firstJourney==="field" && run.kills===20) run.phase="won";
         if(hasThreat(run)){
           // Kills, not speed, refill the flask; a full flask holds the gauge at the brim.
           let {charges,gauge}=run.potion;
@@ -760,7 +774,7 @@ const HuntingMap = (() => {
     if (run.version<discoveryVersion) return run.findChoices===undefined && run.supplyGold===undefined;
     const choices = run.findChoices;
     // A rally ledger holds the third boss's share alone (OB1-B §7.2a), and a rally map has no discovery.
-    if (run.rally===1) return obj(choices) && Object.keys(choices).length===2 && choices.food===null && choices.chest===null &&
+    if (run.rally===1 || run.firstJourney) return obj(choices) && Object.keys(choices).length===2 && choices.food===null && choices.chest===null &&
       int(run.delivery?.budget,1) && run.supplyGold===undefined && run.chestGold===undefined && run.foodPaid===undefined;
     if (!obj(choices) || Object.keys(choices).length!==2 || !int(run.delivery?.budget,63)) return false;
     for (const kind of ["food","chest"]) {
@@ -836,18 +850,20 @@ const HuntingMap = (() => {
     // A level-up stop keeps the phase it interrupted: the fight (enemies stand) or a discovery (run.event).
     const fighting = r.phase==="level" ? r.event===null : ["combat","lost"].includes(r.phase);
     // OB1-B §7.2: a rally map is the stage 1 third boss alone on revision 4 or later, won on its one boss kill.
-    const rally = r.rally!==undefined;
-    if (rally && (r.rally!==1 || r.version<levelVersion || !(r.balance>=rallyRevision) || r.tier!==1 || r.kills!==0 ||
+    const rally = r.rally!==undefined, solo = rally || r.firstJourney==="boss";
+    if (r.firstJourney!==undefined && (!["field","boss"].includes(r.firstJourney) || r.version!==pointsVersion ||
+        r.tier!==1 || rally || r.loot.length || (r.firstJourney==="field" && (r.bossWins!==0 || r.kills>20)))) return false;
+    if (solo && ((rally && r.rally!==1) || r.version<levelVersion || !(r.balance>=rallyRevision) || r.tier!==1 || r.kills!==0 ||
         !int(r.bossWins,0,1) || r.supplies!==0 || r.chests!==0 || r.event!==null || r.phase==="event")) return false;
     // OB1-B v3.4 §20.5: the sealed set. "first" is exactly the ember-guarantee map, a rally map is "rally"; the stage 1
     // maps after the first clear carry none (the save check compares it with mapHunt.highest).
     if (r.bossSet!==undefined && (!bossSets.includes(r.bossSet) || r.version<levelVersion || !(r.balance>=rallyRevision) ||
         r.tier!==1)) return false;
-    if (rally && r.bossSet!=="rally") return false;
+    if (solo && r.bossSet!=="rally") return false;
     if (r.balance>=rallyRevision && r.version>=levelVersion &&
         (r.delivery?.version===3 && r.delivery.guarantee===1)!==(r.bossSet==="first")) return false;
-    if((!rally && (r.kills<20*r.bossWins || r.kills>20*(r.bossWins+1))) || (r.hp===0)!==(r.phase==="lost") ||
-        (r.phase==="won")!==(r.bossWins===(rally ? 1 : 3)) || fighting!==(r.enemies.length>0) ||
+    if((!solo && (r.kills<20*r.bossWins || r.kills>20*(r.bossWins+1))) || (r.hp===0)!==(r.phase==="lost") ||
+        (r.phase==="won")!==(r.firstJourney==="field" ? r.kills===20 : r.bossWins===(solo ? 1 : 3)) || fighting!==(r.enemies.length>0) ||
         (r.bossWins===0 && r.supplies!==0)||(r.bossWins<2 && r.chests!==0)) return false;
     if (!validLevel(r)) return false;
     // HL2: the fill of the last command (one per kill, never on a map without levels).
@@ -882,11 +898,11 @@ const HuntingMap = (() => {
       if (!obj(r.threat) || Object.keys(r.threat).length!==keys.length || !keys.every(k=>near(r.threat[k],sealed[k])) ||
           !obj(p) || Object.keys(p).length!==4 || !int(p.charges,0,sealed.cap) || !int(p.gauge,0,sealed.need) || !int(p.readyAt,0) ||
           !Array.isArray(p.half) || new Set(p.half).size!==p.half.length ||
-          !p.half.every(id=>rally ? id===63 : int(id,61,Math.min(63,61+r.bossWins))) ||
+          !p.half.every(id=>solo ? id===63 : int(id,61,Math.min(63,61+r.bossWins))) ||
           !Array.isArray(r.heals) || r.heals.length>40 || !r.heals.every(h=>obj(h) && Object.keys(h).length===3 &&
             int(h.at,0,r.elapsed) && ["rally","potion","auto"].includes(h.kind) && int(h.amount,1,r.maxHp))) return false;
     } else if (r.threat !== undefined || r.potion !== undefined || r.heals !== undefined) return false;
-    if (rally) {
+    if (solo) {
       // The one boss (id 63) stands in the front post until it falls; it is the only defeated id and the only loot roll.
       if (!Array.isArray(r.defeatedIds) || JSON.stringify(r.defeatedIds)!==JSON.stringify(r.bossWins ? [63] : []) ||
           r.heldFormation!==undefined || r.enemies.length!==1-r.bossWins) return false;
@@ -898,6 +914,7 @@ const HuntingMap = (() => {
         const expected=monster(r,63,2);
         if(["name","grade","kind","attack","maxHp","skill","element"].some(k=>e[k]!==expected[k]))return false;
       }
+      if (r.firstJourney==="boss") return r.loot.length===0;
       const item=rollGear(1,"boss",randomAt(r.seed,63,11),randomAt(r.seed,63,12));
       return JSON.stringify(r.loot.map(l=>[l.type,l.rarity]))===JSON.stringify(r.bossWins && item ? [[item.type,item.rarity]] : []);
     }
@@ -944,6 +961,7 @@ const HuntingMap = (() => {
     }
     // Only credited kills can have pending equipment. Rebuild these few rolls from the
     // saved seed so a truncated or mixed-up receipt cannot be committed as map loot.
+    if (r.firstJourney==="field") return r.loot.length===0;
     let cursor=0;
     function checkDrop(id,grade) {
       const item=rollGear(r.tier,grade,randomAt(r.seed,id,11),randomAt(r.seed,id,12));
@@ -960,7 +978,7 @@ const HuntingMap = (() => {
     return r.loot.length===cursor;
   }
   return {skillPowers,bossAttackWeight,enemyTurn:battle,currentVersion,discoveryVersion,discoveryRewardVersion,fixedFormationVersion,earlyDamageVersion,threatVersion,threatRules,unitVersion,
-    levelVersion,pointsVersion,lastVersion,rallyRevision,enterDraftRevision,levelOf,pickLevel,foodHeld,revisionFor,useEquations,allowDraftBalance,unitAdmissible,approachMs,entryDelay,unitHero,gradeHp,gradeProfiles,threatAt,strikeFor,heal,hasFixedFormation,holdFormation,approach,create,preview,step,choose,validRun,rollGear,formation,weaponArea,
+    levelVersion,pointsVersion,lastVersion,rallyRevision,enterDraftRevision,levelOf,pickLevel,foodHeld,revisionFor,useEquations,allowDraftBalance,unitAdmissible,approachMs,entryDelay,unitHero,gradeHp,gradeProfiles,threatAt,strikeFor,heal,hasFixedFormation,holdFormation,approach,create,preview,step,choose,validRun,rollGear,formation,weaponArea,rearmFirstField,
     discovery,discoveryTable,discoveryRewardTable,discoveryTiers,discoveryTiersAt,rewardProfiles,goldReferenceProfiles};
 })();
 if(typeof module!=="undefined")module.exports=HuntingMap;

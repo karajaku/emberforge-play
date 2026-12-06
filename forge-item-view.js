@@ -95,7 +95,8 @@ const ForgeItemView = (() => {
       return openBtn(chest ? "bladeArmorFinal" : "bladeFinal", icon("hammer")+"돌파 계속<small>+20 마감</small>","primary");
     if (q.item.level === 20 && q.wornSlot && q.type !== "outfit")
       return openBtn(chest ? "bladeArmorCollection" : "bladeCollection",icon("check")+"강화 완료<small>+20 · 교체</small>","primary");
-    const fee = q.enhanceBlocked ? escapeHtml(q.enhanceBlocked) : fmt(q.cost) + " G" + (s.gold < q.cost ? " · 부족 " + fmt(q.cost - s.gold) + " G" : "");
+    const fee = q.enhanceBlocked ? escapeHtml(q.enhanceBlocked) : q.journeyMaterial ? "흉갑 강화 재료 1개" :
+      fmt(q.cost) + " G" + (s.gold < q.cost ? " · 부족 " + fmt(q.cost - s.gold) + " G" : "");
     const blocked = q.enhanceBlocked || s.gold < q.cost;
     // The first risky hit of a save opens the notice instead of striking.
     const target = !blocked && q.risk?.noticeNeeded ? 'data-forge-preview="risk"' : 'data-forge-action="forgeItemEnhance"';
@@ -234,7 +235,7 @@ const ForgeItemView = (() => {
     const slide = document.createElement("div");
     slide.className = "forge-slide";
     slide.toggleAttribute("data-empty", !q);
-    slide.append(...surface.querySelectorAll(":scope > canvas, :scope > .outfit-art, :scope > .caption"));
+    slide.append(...surface.querySelectorAll(":scope > :is(canvas, .outfit-art, .ff-forge-equipment, .caption)"));
     if (q) {
       surface.querySelector(".location")?.remove();
       slide.querySelector(".caption").insertAdjacentHTML("beforeend",summary(s,q));
@@ -244,7 +245,7 @@ const ForgeItemView = (() => {
   function previewSlide(direction) {
     const q = Game.forgeItems.quote(state,visible[neighborIndex(direction)].id);
     const template = document.createElement("template");
-    const artwork = q.type === "outfit" ? OutfitView.art(q.kind) : "";
+    const artwork = q.type === "outfit" ? OutfitView.art(q.kind) : BladeView.sceneArt(q.item);
     const sprite = artwork ? "" : BladeView.sprite(q.item);
     template.innerHTML = scene("forge",itemName(q),"","",sprite,0,null,artwork,q.item);
     const slide = makeSlide(state,template.content.firstElementChild,q);

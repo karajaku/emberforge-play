@@ -3,6 +3,7 @@ const Game = (() => {
   const economy = typeof module !== "undefined" ? require("./enhancement-economy.js") : EnhancementEconomy;
   const endgame = typeof module !== "undefined" ? require("./blade-endgame.js") : BladeEndgame;
   const blades = typeof module !== "undefined" ? require("./blade-rules.js") : BladeRules;
+  const firstJourney = typeof module !== "undefined" ? require("./first-journey.js") : FirstJourney;
   const outfit = typeof module !== "undefined" ? require("./regional-gear.js") : RegionalGear;
   const createForge = typeof module !== "undefined" ? require("./forge-item-rules.js") : createForgeItems;
   const journey = typeof module !== "undefined" ? require("./journey-rules.js") : JourneyRules;
@@ -59,8 +60,11 @@ const Game = (() => {
   // opts (HL1 §5.2.3): {armorRule, heroLevel}. A map seals the level-free hero (heroLevel BASE) and its health
   // parts; HeroLevel.applyMap puts the level on it. The default is the current level on armour rule 2.
   function mapSnapshot(s, opts = {}) {
-    const item = af.battleWeapon(s);
+    const worn = af.battleWeapon(s), bare = worn.firstJourneyEmpty;
+    // First-forest bare-hand to wood damage ratio on the shared strike resolver.
+    const item = bare ? {...worn,weaponKind:"dagger",boundAttack:Math.round(blades.attack(worn)*10/14)} : worn;
     const {lifeParts, ...st} = blades.skills(s, item, undefined, undefined, undefined, false, true, {...opts, parts:true});
+    if (bare) {st.opening=0;st.passesBlocks=false;}
     const kind = item.weaponKind || "sword";
     const haste = st.mods.haste || 0, lowHaste = st.affix?.applied.SN105 || 0;
     return { kind, skill: st.style, bladeId:item.id, armorId:blades.currentArmor(s).id,
@@ -481,7 +485,7 @@ const Game = (() => {
     return !!(s.journeyEconomy && g && (g.journeyArmor || (g.recordId && g.recordId === s.swordRecord?.id)));
   }
   function canAdoptSword(s) {
-    return !!s.journeyEconomy && ![s.weapon, ...s.bag, ...s.field].some(g => g.recordId === s.swordRecord.id);
+    return !!s.journeyEconomy && !s.firstJourney && ![s.weapon, ...s.bag, ...s.field].some(g => g.recordId === s.swordRecord.id);
   }
   function journeySmith(s) {
     const { xp } = s.journeyEconomy;
@@ -1461,13 +1465,21 @@ const Game = (() => {
       s.attackSpeed = { version: 1 };
   }
   function perform(s, ...rest) {
+    const activeField = s.mapHunt?.run?.firstJourney==="field" ? s.mapHunt.run : null;
+    const before = activeField && [activeField.hero.bladeId,activeField.hero.armorId];
     const result = performAction(s, ...rest);
+    if (result.ok && activeField && activeField===s.mapHunt?.run && (before[0]!==blades.current(s).id ||
+        before[1]!==blades.currentArmor(s).id || rest[0]==="forgeItemEnhance"))
+      mapRules.rearmFirstField(activeField,mapSnapshot(s,{armorRule:2,heroLevel:heroLevel.BASE}));
     markAttackSpeed(s);
     return result;
   }
   function performAction(s, act, arg, t = Date.now(), random = Math.random, pressedAt = t) {
     settle(s, t);
     const fail = (message) => ({ ok: false, message });
+    if (act === "soulRebirth" && firstJourney.active(s) &&
+        [...blades.state(s).items,...blades.armors(s)].some(item=>item.id===arg?.id&&firstJourney.requiredItem(s,item)))
+      return fail(firstJourney.protectedReason);
     const success = (message, kind = "info") => {
       s.log.unshift({ message, time: t, kind });
       s.log.length = Math.min(s.log.length, 30);
@@ -1485,6 +1497,14 @@ const Game = (() => {
     };
     if (act === "affixReroll" || act === "affixChoose") return af.cardAction(s, act, arg, random);
     if (s.affixWallet?.pending) return fail("대장간에서 새길 카드를 먼저 선택하세요.");
+    if (act === "firstJourneyGuide") {
+      const result=firstJourney.claim(s,arg,blades);
+      return result.ok?success(result.message,result.kind):fail(result.message);
+    }
+    if (act === "firstJourneyTrain" || act === "firstJourneyClaim") {
+      const result = firstJourney.act(s, act, arg);
+      return result.ok ? success(result.message, result.kind) : fail(result.message);
+    }
     if (act === "bagGearSalvage") {
       const result = forgeItems.bulkSalvage(s, arg);
       if (result.ok) success(result.message, result.kind);
@@ -2973,6 +2993,7 @@ const Game = (() => {
     return 1 - Math.abs((elapsed % 1800) / 900 - 1);
   }
   const api = {
+    firstJourney,
     monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, mapBalance, mapFoodAvailable, huntGoldTally, huntBag:bagReceipts.read,
     validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status,
     monsters,affixes,validEmberOffer:af.validPending,affixQuote:af.quote,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladeDuel, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,

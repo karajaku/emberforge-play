@@ -105,7 +105,9 @@ function createAffixForge({
     const preparingAddition = hunt?.powerHeld === true && [1, 2, 3, 4, 5].includes(n);
     const count = fit === 1 ? (w?.fit === 1 ? 1 : 0) : w?.counts[n - 1] || 0;
     let reason = "";
-    if (item.mods && !rules.validLines(item, blades.modDefs)) reason = "기존 옵션 구성을 확인하세요.";
+    const journey = typeof module !== "undefined" ? require("./first-journey.js") : FirstJourney;
+    if (n === 9 && journey.requiredItem(s,entry.source)) reason = journey.protectedReason;
+    else if (item.mods && !rules.validLines(item, blades.modDefs)) reason = "기존 옵션 구성을 확인하세요.";
     else if (item.corrupted) reason = "타락한 장비입니다.";
     else if (
       entry.deployed ||
@@ -227,6 +229,8 @@ function createAffixForge({
     const entry = list(s).find((e) => e.id === id),
       item = result.item;
     if (!item) {
+      const journey = typeof module !== "undefined" ? require("./first-journey.js") : FirstJourney;
+      if (journey.requiredItem(s,entry.source)) return {ok:false,message:journey.protectedReason};
       const rack = s.bladeForge;
       const inventory = [rack.items, rack.armors, rack.outfit?.items, s.bag].find((items) =>
         items?.includes(entry.source),

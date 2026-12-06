@@ -6,6 +6,7 @@ const BladeRules = (() => {
   const combat = typeof module !== "undefined" ? require("./affix-combat.js") : AffixCombat;
   const loot = typeof module !== "undefined" ? require("./hunt-loot.js") : HuntLoot;
   const heroLevel = typeof module !== "undefined" ? require("./hero-level.js") : HeroLevel;
+  const journey = typeof module !== "undefined" ? require("./first-journey.js") : FirstJourney;
   const styles = { heavy: "강공", counter: "반격", wound: "상처" };
   const names = [
     "이끼철",
@@ -111,7 +112,9 @@ const BladeRules = (() => {
   };
   const weaponKinds = Object.keys(weaponProfiles);
   const weaponProfile = (item, legacy=false) => (legacy ? legacyProfiles : weaponProfiles)[item.weaponKind ?? "sword"];
-  const name = item => item.unique ? affixes.uniqueNames[affixes.kinds.indexOf(affixes.kindOf(item))] : item.type === "armor" ? armorNames[item.base] :
+  const name = item => item.firstJourneyEmpty ? (item.type === "armor" ? "미착용" : "맨손") :
+    item.unique ? affixes.uniqueNames[affixes.kinds.indexOf(affixes.kindOf(item))] :
+    item.firstForestItem ? (item.type === "armor" ? "나무갑옷" : "나무검") : item.type === "armor" ? armorNames[item.base] :
     (item.base ? names[item.base - 1] : "순철") + " " + weaponProfile(item).name;
   // Keep the older powers for deployment income and for fights already in progress.
   const attack = (item, level = item.level, legacy = false, balanced = true) =>
@@ -241,7 +244,7 @@ const BladeRules = (() => {
     const enhancedDefense=Math.round(level*chest.per)+armor.grade*2+3*marks(weapon,"ward");
     const baseDefense=armor.lootVersion===1 ? enhancedDefense : Math.min(chest.cap,enhancedDefense);
     const defense=Math.min(45,baseDefense+Math.ceil(armor.base/3)+value(armor,"plating")+3*marks(armor,"ward"));
-    return {hp,defense,armorRating:armorRating(armor,level,balanced,armorRule)+outfitRating, outfitArmorRating:outfitRating};
+    return {hp,defense,armorRating:(armor.firstJourneyEmpty?0:armorRating(armor,level,balanced,armorRule))+outfitRating, outfitArmorRating:outfitRating};
   }
   // `legacy`: the kind numbers shipped before AS1-1 and none of the bound kind traits.
   // opts.parts: also return the health parts (lifeParts) — a map's snapshot seals them; stored fights do not carry them.
@@ -249,8 +252,12 @@ const BladeRules = (() => {
   // level; heroLevel "current" (the save), HeroLevel.BASE (level 1, no picks: item scores, a map's bound hero) or {level, counts}.
   function skills(s, item=current(s), armor=currentArmor(s), style=state(s).style, outfitRating, legacy=false, balanced=true, opts={}) {
     const armorRule = opts.armorRule ?? defaultRule, lv = armorRule === 2 ? heroLevel.resolve(s, opts.heroLevel ?? "current") : heroLevel.BASE;
-    const family = bases[item.base].family,
-      weapon = weaponStats(item, item.level, legacy, balanced), a = weapon.attack;
+    const family = bases[item.base].family, training = s.firstJourney?.attack ?? 0;
+    const weapon = weaponStats(item, item.level, legacy, balanced);
+    weapon.attack += training;
+    weapon.minDamage += training;
+    weapon.maxDamage += training;
+    const a = weapon.attack;
     const profile = weaponProfile(item, legacy);
     const mods=Object.fromEntries(item.mods.filter(m=>!affixes.defs[m.key]).map(m=>[m.key,affixes.effectiveValue(item,m)]));
     const combined={
@@ -431,6 +438,14 @@ const BladeRules = (() => {
   function enhance(s, item, base, itemName, rng, pay, useGuards = true) {
     if (item.finalTrial) return {ok:false, message:"진행 중인 마지막 돌파를 먼저 마치세요."};
     if (item.level >= 20) return {ok:false, message:"+20 완성 장비입니다."};
+    const firstArmor = journey.armorWork(s,item);
+    if (firstArmor !== null) {
+      if (firstArmor) return {ok:false,message:firstArmor};
+      item.level=1;
+      s.firstJourney.armorMaterial--;
+      return {ok:true,kind:"win",outcome:"success",message:itemName+" +1 강화 성공 · 흉갑 강화 재료 1개"};
+    }
+    if (journey.requiredItem(s,item) && base.destroy>0) return {ok:false,message:journey.protectedReason};
     // ST1: an equipped 10% scroll joins every ordinary strike (not a guarantee, which passes useGuards=false).
     if (useGuards) base = economy.scrolledQuote(s, base);
     const quote = useGuards ? economy.guardedQuote(s, base) : base;
@@ -496,6 +511,7 @@ const BladeRules = (() => {
       }
       case "bladeArmorSalvage": {
         const rack=armors(s), index=rack.findIndex(i=>i.id===arg);
+        if (journey.requiredItem(s,rack[index])) return fail(journey.protectedReason);
         if (index<0 || arg===item.id || arg===s.hunt?.armorId || rack[index].soulChoice) return fail("전투·장착 중인 방어구는 분해할 수 없습니다.");
         // Same guard as bulk salvage: a map run, running or stopped, keeps the armor it bound.
         if (arg===s.mapHunt?.run?.hero?.armorId) return fail("사냥 중인 장비는 지도가 끝난 뒤 분해할 수 있습니다.");
@@ -534,6 +550,7 @@ const BladeRules = (() => {
       }
       case "bladeSalvage": {
         const i = b.items.findIndex((x) => x.id === arg);
+        if (journey.requiredItem(s,b.items[i])) return fail(journey.protectedReason);
         if (i < 0 || arg === b.equipped || arg === s.hunt?.bladeId || deployed(arg) || b.items[i].soulChoice)
           return fail("전투·장착 중인 무기는 분해할 수 없습니다.");
         if (arg === s.mapHunt?.run?.hero?.bladeId) return fail("사냥 중인 장비는 지도가 끝난 뒤 분해할 수 있습니다.");
@@ -601,6 +618,10 @@ const BladeRules = (() => {
         (i.weaponKind !== undefined && (armor || !weaponKinds.includes(i.weaponKind))) ||
         typeof i.id !== "string" ||
         !(armor ? /^a[1-9]\d*$/ : /^b[1-9]\d*$/).test(i.id) ||
+        (i.firstForestItem !== undefined && (![armor ? "a1" : "b1", armor ? "a2" : "b2"].includes(i.id) ||
+          i.firstForestItem !== (armor ? "woodArmor-1" : "woodSword-1"))) ||
+        (i.firstJourneyEmpty !== undefined && (i.firstJourneyEmpty !== true || i.firstForestItem ||
+          i.id !== (armor ? "a1" : "b1") || i.level!==0 || i.base!==0 || i.mods?.length!==0)) ||
         Number(i.id.slice(1)) > (armor ? b.armorSerial : b.serial) ||
         ids.has(i.id) ||
         !nat(i.base) ||

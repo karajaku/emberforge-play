@@ -384,11 +384,16 @@ function forgeView(s) {
   if (page === "craft") return scene("forge", Game.name(s.weapon) + " +" + s.weapon.level, "", "검 제작", "blade" + (Game.bladeStage(s.weapon) || ""),0,null,"",s.weapon) + card("검 제작", patternView(s) + craftEntry(s) ||
     desc("검 +7부터 칼날 연마를 시작할 수 있습니다."), "anvil");
   if (page === "training") {
-    if (plan) return card('재련 수첩', journeyDetails(s, gear, plan), 'anvil') + (legacyView(s) || '');
     const w = s.weapon, recover = Game.midRecovery(w);
-    return card("단조 수첩 · 전승 수련", [recover ? recoveryView(s, recover) : "",
+    const notebook = plan ? card('재련 수첩', journeyDetails(s, gear, plan), 'anvil') + (legacyView(s) || '') :
+      card("단조 수첩 · 전승 수련", [recover ? recoveryView(s, recover) : "",
       notebookView(s, Game.enhancementCost(s, w), recover), legacyView(s)].filter(Boolean).join("") ||
       desc("검 +17부터 단조 수첩 · 첫 환생 이후 전승 수련"), "anvil");
+    if (s.firstJourney?.claimed === 5) {
+      return FirstForestView.training(Game.firstJourney.training(s, Game, BladeView.artPath)) +
+        '<details class="ff-drill-notebook"><summary>재련 수첩</summary>' + notebook + '</details>';
+    }
+    return notebook;
   }
   const stat = Game.stats(s), next = Game.nextEnhancementStats(s, gear);
   const finalChoice = !plan && weapon && g.level === 19 && Breakthrough.choices(g, Game.price).length > 0;

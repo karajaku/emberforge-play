@@ -3,6 +3,8 @@ const HuntingMapView = (() => {
   let tier = 0, legacy = false, panel = '', playing = false, liveId = '', busy = false, stamp = 0, generation = 0;
   let selectedResultId = '', heroArt = null;
   let startPending = false;
+  let firstFieldAttempt = '', returningField = '';
+  let guideFocus='';
   let discoveryBusy = false;
   let openingDiscovery = null;
   let discoveryClock = null, discoveryAnnouncement = null, discoveryTitleFocused = false;
@@ -106,6 +108,8 @@ const HuntingMapView = (() => {
   // Persistent scene controls are held across the application's screen render.
   // A flight's 24ms paint never recreates the button, list or its keyboard focus.
   function beforeRender(){
+    const guideButton=document.activeElement?.closest('.journey-guide button');
+    guideFocus=guideButton?.dataset.arg || guideButton?.dataset.mapAction || '';
     const dock=document.querySelector('[data-field-bag-dock]'),reader=document.querySelector('[data-field-bag-reader]');
     if(dock)fieldBagDock=dock;
     if(reader)fieldBagReader=reader;
@@ -996,7 +1000,7 @@ const HuntingMapView = (() => {
   }
   // Tip and grip coordinates in the approved 384×512 foreground artwork.
   const tips={blade:[141,153],blade1:[141,144],blade2:[162,138],blade3:[141,147],
-    'blade-axe':[287,207],'blade-dagger':[133,198],'blade-mace':[226,193]};
+    'wood-sword':[117,174],'blade-axe':[287,207],'blade-dagger':[133,198],'blade-mace':[226,193]};
   // The axe picture was drawn with its edge facing away from the enemy. Mirror it
   // across its own shaft (through the grip, degrees on screen): the grip, the shaft
   // and the silhouette stay where they were and only the edge turns to the enemy.
@@ -1625,10 +1629,17 @@ const HuntingMapView = (() => {
     // The run keeps the weapon picture it began with: a destroy at the forge moves its reference to the weapon
     // worn next (FD2 §6.4), and that weapon's picture must not replace it mid-run.
     const original=Game.blades.state(s).items.find(item=>item.id===r.hero.bladeId) || Game.blades.current(s);
-    if(heroArt?.run!==r.id || heroArt.id===r.hero.bladeId) heroArt={run:r.id,id:r.hero.bladeId,art:BladeView.sprite({...original,weaponKind:r.hero.kind})};
+    if(heroArt?.run!==r.id || heroArt.id===r.hero.bladeId){
+      const art=original.firstForestItem==="woodSword-1"&&r.hero.kind==="sword"?"wood-sword":BladeView.sprite({...original,weaponKind:r.hero.kind});
+      heroArt={run:r.id,id:r.hero.bladeId,art};
+    }
     const art=heroArt.art;
+    const hand=' class="hm-weapon" style="--hm-breath-delay:-'+Math.round(performance.now())+'ms'+
+      (mirrors[art]==null?'':';--hm-mirror:'+mirrorTransform(art))+'" data-art="'+html(art)+'" data-kind="'+html(r.hero.kind)+'"';
+    const weapon=original.firstJourneyEmpty?'':art==="wood-sword"?'<span'+hand+'><img alt="" src="assets/first-forest/wood-sword.png"></span>':
+      '<img'+hand+' alt="" src="'+HuntFP.art(art)+'">';
     return '<div class="hm-pack"'+(formed?' data-formation="'+r.version+'"':'')+'>'+mobs+'</div>'+(target?'<div class="hm-target"><b>'+html(target.name)+'</b> · '+html(grades[target.grade])+' Lv.'+r.tier+'<small>'+(!targetId?'접근 중':target.front?(threatRun(r)&&skillTurns(target)===1?'<b class="hm-skill-next">':'')+html(DiceCombat.enemySkills[target.skill]?.name || '기술')+' '+skillTurns(target)+'번 뒤'+(threatRun(r)&&skillTurns(target)===1?'</b>':''):'')+threats.map(e=>'<br>'+threatLine(r,e)).join('')+'</small></div>':'')+
-      '<div class="hm-foreground" aria-hidden="true"><img class="hm-weapon" style="--hm-breath-delay:-'+Math.round(performance.now())+'ms'+(mirrors[art]==null?'':';--hm-mirror:'+mirrorTransform(art))+'" data-art="'+html(art)+'" data-kind="'+html(r.hero.kind)+'" alt="" src="'+HuntFP.art(art)+'"></div><div class="hm-fx" aria-hidden="true"></div><div class="hm-outgoing'+(formed?' hm-cell-hits':'')+'" data-map-signals="enemy"></div>';
+      '<div class="hm-foreground" aria-hidden="true">'+weapon+'</div><div class="hm-fx" aria-hidden="true"></div><div class="hm-outgoing'+(formed?' hm-cell-hits':'')+'" data-map-signals="enemy"></div>';
   }
   // Attacks left until the skill, counting the skill itself: the rules hold skillIn = that + 1 (hunting-map.js
   // passes skillIn-1 as the cooldown and an attack fires the skill when it reaches 0), so skillIn 2 means the next attack.
@@ -1748,12 +1759,14 @@ const HuntingMapView = (() => {
       else void enter(next.tier);
     },Math.ceil(chainLeft(w))+1);
   }
-  async function enter(stage,extra={}){
+  async function enter(stage,extra={},fromInput=true){
     if(Game.mapStatus(state).run || startPending)return;
     startPending=true;
     try{
-      if(prefs.sound)GameSound.unlock();
-      GameMusic.unlock();
+      if(fromInput){
+        if(prefs.sound)GameSound.unlock();
+        GameMusic.unlock();
+      }
       const m=Game.mapStatus(state),ticket=stage>1 && stage>m.highest,serial=state.hunting.serial+1;
       await act('mapStart',{tier:stage,serial,finds:2,itemLevelRules:1,fixedFormation:1,goldRules:1,earlyDamageRules:1,threatRules:1,...(nextUnits()?{unitRules:1,levelRules:1,pointRules:1}:{}),...extra});
       const started=Game.mapStatus(state).run;
@@ -2201,7 +2214,9 @@ const HuntingMapView = (() => {
         (r?(event&&active?btn('pass','지나가기')+btn('take',event==='food'?'보급 받기':'상자 열기',true):mainButton(active?'pause':'resume',active?'잠시 멈춤':'사냥 재개',active?(chain?'연속 사냥 중':''):chainHint())):
         resting?mainButton('chain-stop','연속 중지'):mainButton('start',controlArt('hunt')+n+'단계 입장',chainHint()))+(!event?(potion?flask(r):go('world/map',controlArt('compass')+'모험 지도','hm-side')):'');
     const canRetry=!r&&Game.blades.state(s).cleared>=60;
-    return '<section class="hunt-map" data-stage-tier="'+n+'" data-playing="'+!!(active&&!find&&!picking)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(find&&!sheeting?' data-discovery-mode':'')+(picking?' data-level-mode':'')+(sheeting?' data-sheet-mode':'')+'><header class="hm-heading"><h2>'+n+'단계 · '+(r?.rally===1?'고목왕 설욕':'땅의 이끼숲')+'</h2><small>'+(r?.rally===1?'보스 3 / 3 · '+time(r.elapsed):r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+'</small></header>'+
+    const fieldProgress=r?.firstJourney==="field"?"처치 "+r.kills+" / 20 · "+time(r.elapsed):
+      r?.firstJourney==="boss"?"고목왕 토벌 · "+time(r.elapsed):"";
+    return '<section class="hunt-map" data-stage-tier="'+n+'" data-playing="'+!!(active&&!find&&!picking)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(find&&!sheeting?' data-discovery-mode':'')+(picking?' data-level-mode':'')+(sheeting?' data-sheet-mode':'')+'><header class="hm-heading"><h2>'+n+'단계 · '+(r?.rally===1?'고목왕 설욕':'땅의 이끼숲')+'</h2><small>'+(fieldProgress || (r?.rally===1?'보스 3 / 3 · '+time(r.elapsed):r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전')))+'</small></header>'+
       '<div class="hm-tools" data-boss-retry="'+canRetry+'">'+btn(r?'effects':'select',r?'지도 효과':'지도 선택')+(r?btn('retreat','지도 포기'):canRetry?btn('legacy','우두머리 재도전'):'')+'</div>'+
       // RL2: the rail's buttons come after the tools and before the hunt's own buttons in keyboard order.
       '<div class="recent-loot-host" data-recent-loot-host></div>'+
@@ -2211,6 +2226,12 @@ const HuntingMapView = (() => {
       '</div></footer>'+overlay+fieldBagHosts()+'</section>';
   }
   function afterRender() {
+    if(state?.firstJourney?.version===2 && current()==='forest')FirstForestView.mountGuide(state,'forest');
+    if(guideFocus && document.activeElement===document.body){
+      const button=document.querySelector('.journey-guide button');
+      if((button?.dataset.arg || button?.dataset.mapAction)===guideFocus)button.focus({preventScroll:true});
+      guideFocus='';
+    }
     updateFieldBag();
     observeRecent();updateRail();
     const scene=document.querySelector('.hunt-map');
@@ -2263,6 +2284,7 @@ const HuntingMapView = (() => {
     }
     refreshChainClock();
     refreshLevelClock();
+    continueFirstField();
     if(sheet && sheetFocus){
       sheetFocus=false;
       const pick=sheet.focusPick && document.querySelector('[data-sheet-pick="'+sheet.focusPick+'"]:not(:disabled)');
@@ -2271,6 +2293,28 @@ const HuntingMapView = (() => {
       sheetReturn=false;
       document.querySelector('[data-hero-sheet]:not([aria-disabled=true])')?.focus({preventScroll:true});
     }
+  }
+  // Use the ordinary map entrance and clock after a field wave or a trip to the bag.
+  function continueFirstField() {
+    const j=state?.firstJourney;
+    if(j?.version!==2 || j.claimed>=5 || !j.autoField || !allowed() || modal || chain || startPending || fieldBagOpen || sheet)return;
+    const m=Game.mapStatus(state);
+    if(m.run){
+      if(returningField===m.run.id && !playing){
+        returningField='';
+        play(m.run.id);
+        queueMicrotask(render);
+      }
+      return;
+    }
+    if(frames.length || drops.length || busy)return;
+    const key=state.hunting.id+':'+state.hunting.serial;
+    if(firstFieldAttempt===key)return;
+    firstFieldAttempt=key;
+    queueMicrotask(()=>{
+      if(allowed() && !modal && state.firstJourney?.autoField && !Game.mapStatus(state).run)void enter(1,{},false);
+      else firstFieldAttempt='';
+    });
   }
   // ---- LP1 character sheet (docs/level-points-design.md §6.2) ----
   // Opened from Lv (forest) or the hero line (growth). In the forest the hunt is held, not paused: the chain stays,
@@ -2342,6 +2386,7 @@ const HuntingMapView = (() => {
     finally {busy=drinking=false;}
   }
   async function tick() {
+    if(!playing && !busy && typeof state!=='undefined' && state?.firstJourney?.version===2)continueFirstField();
     if(!playing ||busy)return;
     const r=Game.mapStatus(state).run;
     if(!r || r.id!==liveId){pause();return;}
@@ -2370,7 +2415,10 @@ const HuntingMapView = (() => {
   window.addEventListener('hashchange',()=>{
     // LP1: the sheet closes with the page it was opened over.
     if(sheet && (sheet.from==='growth'?current()!=='growth':current()!=='forest'||phonePage()!=='hunt')){sheet=null;sheetFocus=false;}
-    if(current()!=='forest'||phonePage()!=='hunt'){cancelHold();stopChain({stop:'away'});clearPickups();pause();panel='';legacy=false;}});
+    if(current()!=='forest'||phonePage()!=='hunt'){
+      if(playing && Game.mapStatus(state).run?.firstJourney==='field')returningField=liveId;
+      cancelHold();stopChain({stop:'away'});clearPickups();pause();panel='';legacy=false;
+    }});
   document.addEventListener('keydown',e=>{if(e.key==='Escape' && sheet && !modal){e.preventDefault();closeSheet();}});
   // Pressing the entry or resume button for a second chains the maps (the forest hunt's hold).
   // A shorter press stays the usual single map; leaving the button cancels.
@@ -2485,6 +2533,17 @@ const HuntingMapView = (() => {
       await act('bladeMaster',Number(action.slice(-1)));HuntWatch.selectMaster();legacy=true;panel='';render();return;
     }
     switch(action){
+      case 'first-boss':{
+        if(startPending || busy || !Game.firstJourney.guide(state)?.canBoss || !allowed())return;
+        startPending=true;
+        try{
+          const serial=state.hunting.serial+1;
+          await act('mapFirstBoss',{id:r?.id??null,serial});
+          const next=Game.mapStatus(state).run;
+          if(next?.firstJourney==='boss' && next.id!==r?.id && allowed())play(next.id);
+        }finally{startPending=false;}
+        render();return;
+      }
       case 'maps': legacy=false;panel='';render();return;
       case 'legacy': if(!r && Game.blades.state(state).cleared>=60){panel='boss';render();}return;
       case 'loot':fieldBagOpen=true;updateFieldBag();syncLesson();return;

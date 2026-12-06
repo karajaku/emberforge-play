@@ -6,7 +6,17 @@ const saveLock = SaveStore.createLock({ get locks() { return navigator.locks; },
 let state = null, storageError = null, ready = false;
 // Synchronous count of act() bodies running inside the save lock; blocks automatic stories.
 let actInFlight = 0;
-function readState() { return store.load(); }
+function isOfficialPlay() {
+  return location.origin === "https://karajaku.github.io" &&
+    ["/emberforge-play/", "/emberforge-play/index.html"].includes(location.pathname);
+}
+function readState() { return store.load({ guardArchived: isOfficialPlay() }); }
+function newPlayerState() {
+  if (store.currentKey !== SaveStore.keys.current || !(isOfficialPlay() || FirstForestSession.isLocal()))
+    return Game.freshJourney();
+  history.replaceState(null, "", "#world");
+  return Game.firstJourney.join(null, Game);
+}
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const motionEnabled = () => prefs.motion && (prefs.motionOverride || !reducedMotion.matches);
 function syncMotion() {
@@ -93,6 +103,7 @@ function startAutoHunt(rank) {
   render(); repeatHunting.refresh();
 }
 function failSave(error) {
+  FirstForestSession.stopClock();
   cancelForgePress();
   HuntEffects.cancel();
   HuntWatch.stop('', false);
@@ -154,7 +165,7 @@ function showSaveGuard() {
   el("saveGuardTime").textContent = "마지막 정상 저장: " + time(store.lastSavedAt);
   if (repeatHunting.summary?.unconfirmed) el("saveGuardPending").textContent +=
     " 반복 요약은 정상 저장된 소비·결과만 집계합니다. 미확정 입장·결과·보물은 같은 후보의 저장 재시도 성공 후 한 번 반영하며 반복은 재개하지 않습니다.";
-  el("saveBackupInfo").textContent = backup ? "직전 정상본: " + time(backup._save?.savedAt || backup.last) +
+  el("saveBackupInfo").textContent = backup?.firstForest ? "직전 정상본: 첫 여정 · 완료한 가이드 " + backup.firstForest.claimed + "개 · " + fmt(backup.gold) + " G" : backup ? "직전 정상본: " + time(backup._save?.savedAt || backup.last) +
     " · 무기 +" + backup.weapon.level + " · " + fmt(backup.gold) + " G · 환생 " + backup.rebirths + "회" : "복구 가능한 직전 정상본 없음";
   el("saveRetry").hidden = storageError === "future" || storageError === "conflict";
   el("saveRecover").hidden = !backup || storageError === "future" || store.pending || storageError === "conflict";
@@ -166,6 +177,12 @@ function showSaveGuard() {
   el("saveGuardTitle").focus();
 }
 function resumeSaved() {
+  if (Game.firstJourney.canJoin(state)) {
+    state = Game.firstJourney.join(state, Game);
+    history.replaceState(null, "", state.firstJourney.claimed>=5 ? "#forge/training" : "#world");
+    save("firstForestHandoff");
+  }
+  FirstForestSession.unmount();
   Game.blades.state(state);
   HuntWatch.stop('', false);
   repeatHunting.stop("저장 복귀");
@@ -197,7 +214,7 @@ function storageAction(action) {
     if (!storageError) return; // Ignore already queued recovery/retry double-clicks.
     if (action === "recover") state = store.recover();
     else if (store.pending) save();
-    else { state = readState(); if (!state) { state = Game.freshJourney(); save(); } else if (store.needsMigration) save(); }
+    else { state = readState(); if (!state) { state = newPlayerState(); save(); } else if (store.needsMigration) save(); }
     if (InventoryView.cleanupSending)
       InventoryView.finishCleanup(state,{ok:false,message:"저장에 기록되지 않았습니다. 분해할 장비를 다시 확인하세요."});
     resumeSaved();
@@ -354,9 +371,21 @@ function sound(kind, delay = 0, layered = false) {
 }
 function syncMusic() {
   if (!state) return;
+  const options = { enabled: prefs.music, volume: prefs.musicVolume, hidden: document.hidden };
+  const forest = state.firstForest;
+  if (forest) {
+    const cue = forest.screen === "forest" ? (forest.boss ? "battle" : "forest") :
+      GameMusic.resolve({ route: forest.screen === "gear" ? "bag" : "forge" });
+    GameMusic.update(cue, options);
+    return;
+  }
   const route = current();
+  if (route === "forest" && state.mapHunt?.run?.firstJourney === "boss") {
+    GameMusic.update("battle", options);
+    return;
+  }
   GameMusic.update(GameMusic.resolve({ route, modal, story: storyScene, state, page: phonePage(route), towerMode }),
-    { enabled: prefs.music, volume: prefs.musicVolume, hidden: document.hidden });
+    options);
 }
 function soulQuote(s, arg) {
   const b = Game.blades.state(s), g = Game.endgame.info(s);
@@ -557,6 +586,8 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     }
     repeatHunting.stage(action, result, beforeHunt, arg);
     save();
+    if (result.ok && action === "firstJourneyGuide" && String(arg) === "5")
+      history.replaceState(null,"","#forge/training");
     if(result.ok && result.mapHits?.length) HuntingMapView.receiveHits(result.mapId,result.mapHits,beforeMap);
     if(result.ok && result.mapHeals?.length) HuntingMapView.receiveHeals(result.mapId,result.mapHeals);
     // HL2: a kill that raised the level, with the rules' fill (mapLevelFill), opens the level-up fanfare once.
@@ -780,12 +811,12 @@ function forgeScrollRow(s) {
       (s.scrollOn ? '장착 해제' : '장착') + '</button>', "shop/scroll-forge-10");
 }
 function render() {
+  if (!state || state.firstForest) return;
   const towerTrayScroll=document.querySelector(".tower-chest-tray")?.scrollLeft || 0;
   const towerActive=document.activeElement?.closest(".tower-play-scene button");
   const towerFocusKey=towerActive && ["act","towerModeChoice","towerTier","towerBatch","towerScreen","tower"].find(key=>towerActive.dataset[key]!==undefined);
   const towerFocusValue=towerFocusKey && towerActive.dataset[towerFocusKey];
   const towerRulesOpen=!!document.querySelector(".tower-rules[open]");
-  if (!state) return;
   // ST1: the board page left the adventure tab; its old address opens the shop (plan §8).
   if (location.hash === "#world/board") history.replaceState(history.state, "", "#shop");
   InventoryView.beforeRender();
@@ -885,6 +916,7 @@ function render() {
   }
   HuntWatch.afterRender();
   HuntingMapView.afterRender();
+  if (id !== "forest") FirstForestView.mountGuide(state,id);
   EmberView.afterRender();
   bindOutfitQuotes(screen);
   // OB1 §5.3: fill apprentice.seen once and record the chapter-1 stage-2 entry; persist only when it changed.
@@ -1091,13 +1123,14 @@ function questSpeech(tip, target) {
 }
 
 function syncLesson() {
+  if (state?.firstForest) return;
   const host = el("quest-dialogue");
   const previous = document.querySelector(".lesson-target");
   if (ready && current() !== "forge") {
     introReply = false;
     nextQuestReaction = "";
   }
-  const tip = canShowQuest() ? lessonMenuTarget() : null;
+  const tip = !Game.firstJourney.active(state) && canShowQuest() ? lessonMenuTarget() : null;
   const target = modal ? modalQuestControl(tip) : tip && state.apprentice.auto !== false ? questControl(tip) : null;
   const speech = modal ? null : questSpeech(tip, target);
   host.hidden = !speech;
@@ -2085,6 +2118,7 @@ document.addEventListener("input", (e) => {
   try { localStorage.setItem(settingsKey, JSON.stringify(prefs)); } catch {}
 });
 addEventListener("hashchange", () => {
+  if (state?.firstForest) return;
   if (current() === "forge" && state?.mapHunt?.firstFall) preparedAfterFall.add(state.mapHunt.firstFall.run);
   InventoryView.closeCleanup();
   cancelForgePress();
@@ -2100,6 +2134,10 @@ addEventListener("hashchange", () => {
   scrollTo(0, 0);
 });
 addEventListener("storage", (e) => {
+  if ((e.key === store.currentKey || e.key === null) && state?.firstForest && !storageError) {
+    locked(() => store.check(), true);
+    return;
+  }
   if ((e.key === store.currentKey || e.key === null) && ready && !storageError) {
     HuntWatch.stop('일시 중단');
     repeatHunting.stop("저장 충돌");
@@ -2134,6 +2172,7 @@ function flush() {
 document.addEventListener("visibilitychange", () => {
   document.body.dataset.visibility = document.hidden ? "hidden" : "visible";
   syncMusic();
+  if (state?.firstForest) return;
   if (document.hidden) {
     ForgeItemView.cancelSwipe();
     cancelForgePress();
@@ -2149,6 +2188,10 @@ document.addEventListener("visibilitychange", () => {
   tickTime = Date.now();
 });
 addEventListener("pagehide", () => {
+  if (state?.firstForest) {
+    GameMusic.update("forest", { hidden: true });
+    return;
+  }
   cancelForgePress();
   repeatHunting.stop("페이지 종료");
   autoCombat.stop();
@@ -2311,7 +2354,7 @@ el("brandIcon").innerHTML = icon("anvil");
 el("coinIcon").innerHTML = icon("coins");
 locked(() => {
   state = readState();
-  if (!state) { state = Game.freshJourney(); save(); }
+  if (!state) { state = newPlayerState(); save(); }
   else if (store.needsMigration) save();
   resumeSaved();
 }, true);

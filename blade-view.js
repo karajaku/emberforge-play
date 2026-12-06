@@ -31,7 +31,11 @@ const BladeView = (() => {
     return UnitDisplay.weapon(s,item);
   }
   const hitMark=(s,item,place)=>'<span class="gear-pace">'+hitLine(s,item,place)+'</span>';
-  const artwork = item => '<span class="gear-portrait" aria-hidden="true" style="background-image:url(assets/' + sprite(item) + '-sheet.png)"></span>';
+  const artPath = item => item.firstForestItem ? "assets/first-forest/wood-" + (item.type === "armor" ? "armor" : "sword") + ".png" :
+    "assets/" + sprite(item) + "-sheet.png";
+  const sceneArt = item => item.firstForestItem ? '<img class="ff-forge-equipment" alt="" src="' + artPath(item) + '">' : "";
+  const artwork = item => '<span class="gear-portrait" aria-hidden="true" style="background-image:url(' + artPath(item) + ')' +
+    (item.firstForestItem ? ';background-size:contain;background-position:center;background-repeat:no-repeat' : '') + '"></span>';
   function switches(type) {
     const quick = [["weapon","hunt","무기"],["armor","equip","흉갑"]].map(([id,ic,label]) =>
       '<button data-gear="' + id + '" aria-pressed="' + (type === id) + '">' + controlArt(ic) + label + "</button>");
@@ -45,7 +49,7 @@ const BladeView = (() => {
     const odds = ForgeItemView.odds(quote);
     const main = ForgeItemView.strike(s,quote);
     return '<div class="columns forge-layout blade-layout"><div class="stage-side">' + switches("weapon") +
-      scene("forge", label(item), "", [ItemDisplay.equipmentLevel(item) || ItemDisplay.baseGrade(item), b.styles[style] + " 검술"].filter(Boolean).join(" · "), sprite(item), 0, null, "", item) + '</div><section class="panel"><div class="stats">' +
+      scene("forge", label(item), "", [ItemDisplay.equipmentLevel(item) || ItemDisplay.baseGrade(item), b.styles[style] + " 검술"].filter(Boolean).join(" · "), item.firstForestItem ? "" : sprite(item), 0, null, sceneArt(item), item) + '</div><section class="panel"><div class="stats">' +
       line("초당 피해", UnitDisplay.weaponOf(s,item).dpsText + next) + '<div class="forge-odds journey-odds">' + odds + "</div></div>" + main +
       '<div class="actions forge-support">' + openBtn("bladeStyles", icon("swords")+"검술") + go("forest", controlArt("hunt")+"숲 사냥", "action") +
       '<button class="round" data-open="' + ForgeItemView.detailKey(quote) + '" aria-label="무기 능력과 강화 조건">' + icon("circle-help") + "</button></div></section></div>";
@@ -61,7 +65,7 @@ const BladeView = (() => {
     const meter=done ? "<b>방어구 완성</b><span>숲 적용 +20</span>" : ForgeItemView.odds(quote);
     const button=ForgeItemView.strike(s,quote);
     return '<div class="columns forge-layout blade-layout"><div class="stage-side">'+switches("armor")+
-      scene("forge",label(item),"",[ItemDisplay.equipmentLevel(item) || ItemDisplay.baseGrade(item), "착용 방어력 " + fmt(stats.armorRating)].filter(Boolean).join(" · "),"cuirass",0,null,"",item)+'</div><section class="panel"><div class="stats">'+
+      scene("forge",label(item),"",[ItemDisplay.equipmentLevel(item) || ItemDisplay.baseGrade(item), "착용 방어력 " + fmt(stats.armorRating)].filter(Boolean).join(" · "),item.firstForestItem ? "" : "cuirass",0,null,sceneArt(item),item)+'</div><section class="panel"><div class="stats">'+
       readout+'<div class="forge-odds journey-odds">'+meter+'</div></div>'+button+'<div class="actions forge-support">'+
       openBtn("bladeStyles",icon("swords")+"검술")+go("forest",controlArt("hunt")+"숲 사냥","action")+
       '<button class="round" data-open="'+ForgeItemView.detailKey(quote)+'" aria-label="방어구 능력">'+icon("circle-help")+'</button></div></section></div>';
@@ -89,8 +93,9 @@ const BladeView = (() => {
     const equip = on ? "" : btn("bladeEquip","이 무기 장착",item.id,"primary",deployed);
     // A map run keeps the weapon it began with until it ends (blade-rules: bladeSalvage refuses it).
     const mapBound = item.id===s.mapHunt?.run?.hero?.bladeId;
+    const guideBound = Game.firstJourney.requiredItem(s,item);
     const actions = equip + AffixView.link(item.id) + field + soulActions(s,item) + (on ? openBtn("bladeCraft","옵션 제작","primary") :
-      openBtn("bladeSalvage-" + item.id, mapBound ? "분해 · 사냥 중인 장비" : "분해 · 각인석 회수","action",deployed || item.id===s.hunt?.bladeId || mapBound || !!item.soulChoice));
+      openBtn("bladeSalvage-" + item.id, guideBound ? "분해 · 첫 여정에 필요" : mapBound ? "분해 · 사냥 중인 장비" : "분해 · 각인석 회수","action",guideBound || deployed || item.id===s.hunt?.bladeId || mapBound || !!item.soulChoice));
     return info(s,item,actions,{status:deployed ? "사냥터 배치 중" : on ? "착용 중" : "미착용",
       details:item.level >= 13 ? line("배치 수익",fmt(b.income(item)) + " G / 분") : "",
       warnings:s.hunt && !on ? desc("새 장착 무기는 다음 사냥에 적용됩니다.") : mapRunNote(s)});
@@ -140,16 +145,19 @@ const BladeView = (() => {
   }
   // RL2 §R2-5: a map run fights with the numbers it began with (forge-item-rules.js 93–104).
   function mapRunNote(s) {
-    return s.mapHunt?.run ? desc("진행 중인 지도는 출발 때 장비로 싸웁니다. 장착·강화는 다음 지도부터 적용됩니다.") : "";
+    const run=s.mapHunt?.run;
+    return !run ? "" : run.firstJourney==="field" ? desc("장착과 강화는 이끼숲에서 다음 공격부터 적용됩니다.") :
+      desc("진행 중인 지도는 출발 때 장비로 싸웁니다. 장착·강화는 다음 지도부터 적용됩니다.");
   }
   function armorDetail(s, item) {
     const b=rules(), current=b.currentArmor(s), equipped=item.id===current.id;
     const mapBound = item.id===s.mapHunt?.run?.hero?.armorId;
+    const guideBound = Game.firstJourney.requiredItem(s,item);
     return EquipmentTooltip.render(s,item,"chest",{art:artwork(item),
       details:GearGradeView.detail(item) + line("획득",item.itemLevel ? "사냥터 " + fmt(item.itemLevel) + "단계" : item.base ? "숲 "+item.rank+"단계" : "대장간 지급") +
         line("착용 방어력 합계",fmt(b.armorStats(s,item).armorRating)) + desc("방어력은 약한 타격일수록 받는 피해를 더 높은 비율로 줄입니다."),
       actions:(equipped ? "" : btn("bladeArmorEquip","이 방어구 장착",item.id,"primary")) + soulActions(s,item) +
-        (equipped ? openBtn("bladeArmorCraft","옵션 제작","primary") : openBtn("bladeArmorSalvage-"+item.id,mapBound ? "분해 · 사냥 중인 장비" : "분해 · 각인석 회수","action",item.id===s.hunt?.armorId || mapBound || !!item.soulChoice)),
+        (equipped ? openBtn("bladeArmorCraft","옵션 제작","primary") : openBtn("bladeArmorSalvage-"+item.id,guideBound ? "분해 · 첫 여정에 필요" : mapBound ? "분해 · 사냥 중인 장비" : "분해 · 각인석 회수","action",guideBound || item.id===s.hunt?.armorId || mapBound || !!item.soulChoice)),
       warnings:s.hunt && !equipped ? desc("새 방어구는 다음 사냥에 적용됩니다.") : mapRunNote(s)});
   }
   function armorModal(s, key) {
@@ -230,5 +238,5 @@ const BladeView = (() => {
       btn("bladeSalvage","각인석으로 분해",target.id,"action",target.id===item.id)];
     return [label(target),itemDetail(s,target),b.itemRarity(target)];
   }
-  return {forge, armor, switches, modal, sprite, artwork, damageRange, hitLine, hitMark, itemDetail, armorDetail, label, processes, soulActions};
+  return {forge, armor, switches, modal, sprite, artwork, artPath, sceneArt, damageRange, hitLine, hitMark, itemDetail, armorDetail, label, processes, soulActions};
 })();

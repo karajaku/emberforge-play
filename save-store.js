@@ -142,6 +142,13 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.firstJourney?.version === 2) return 46;
+    if (state?.firstJourney !== undefined) return 45;
+    if (state?.firstForest !== undefined) {
+      const f=state.firstForest;
+      if(Array.isArray(f?.mobs)&&f.mobs.some(m=>m?.approachLeft!==undefined))return 44;
+      return f?.notices === undefined ? 42 : 43;
+    }
     // LP1 (docs/level-points-design.md §5.2): map version 12 keeps level-up points (run.levelAck, a level start with points
     // left). v3.21 refuses a version 12 map as future by its map version; the mark says the same for the whole save.
     if (state?.mapHunt?.version >= game.mapRules.pointsVersion) return 41;
@@ -406,6 +413,7 @@ const SaveStore = (() => {
     }
     if (m.run !== null) {
       const r = m.run, entry = data.hunting.lastStart;
+      const journey = r?.firstJourney !== undefined;
       if (r?.delivery?.version > 3 || r?.delivery?.policyVersion > 1) throw fault("future");
       if (!game.mapRules.validRun(r) || r.version !== m.version || !["combat","event","level"].includes(r.phase) || data.hunt ||
           (r.itemLevelRules !== undefined && (r.itemLevelRules !== 1 || data.itemLevelVersion !== 1)) ||
@@ -417,6 +425,9 @@ const SaveStore = (() => {
       // (the clear only comes when a map ends, so it cannot happen under a map in progress).
       if (r.version >= game.mapRules.levelVersion && r.balance >= game.mapRules.rallyRevision && r.tier === 1 &&
           (r.bossSet !== undefined) !== (m.highest < 1)) throw fault("corrupt");
+      if (journey && (!game.firstJourney.active(data) || entry.source!=="journey" ||
+          r.delivery?.version!==1 || r.delivery.budget!==100 || r.delivery.paid!==r.kills*5 ||
+          (r.firstJourney==="boss" && (data.firstJourney.claimed!==3 || data.firstJourney.wins || data.firstJourney.gauge)))) throw fault("corrupt");
       if (data.instantHuntLoot || r.pickups !== undefined) {
         if (!data.instantHuntLoot || !Array.isArray(r.pickups) || r.pickups.length !== r.loot.length ||
             !r.pickups.every((item,i) => object(item) && ["ore",r.loot[i].type].includes(item.type) &&
@@ -426,7 +437,7 @@ const SaveStore = (() => {
               Number.isSafeInteger(item.count) && item.count > 0 && (item.type === "ore" || item.count === 1)))
           throw fault("corrupt");
       }
-      if((data.lootDelivery || r.delivery !== undefined) && (!data.lootDelivery || !delivery.valid(r) ||
+      if(!journey && (data.lootDelivery || r.delivery !== undefined) && (!data.lootDelivery || !delivery.valid(r) ||
           (r.version >= game.mapRules.earlyDamageVersion && ![2,3].includes(r.delivery?.version)) ||
           (r.delivery?.version >= 2 && data.lootDelivery.version < r.delivery.version) ||
           // S2: ledger version 3 belongs to revision 4 maps and only to them.
@@ -445,6 +456,10 @@ const SaveStore = (() => {
         throw fault("corrupt");
     }
     const l = m.last;
+    if (l?.firstJourney !== undefined && (data.firstJourney?.version!==2 ||
+        !["field","boss"].includes(l.firstJourney) || l.tier!==1 || l.gold!==l.kills*5 ||
+        (l.firstJourney==="boss" ? (l.kills!==0 || l.bossWins!==Number(l.won) || l.won&&!data.firstJourney.wins) :
+          (l.won || l.bossWins!==0 || l.kills>=20)))) throw fault("corrupt");
     if (l?.goldPolicy > 2) throw fault("future");
     if (l?.goldPolicy !== undefined && (l.goldPolicy !== 2 || ![2,3].includes(data.lootDelivery?.version))) throw fault("corrupt");
     // S1: a rally result is the stage 1 third boss alone: no kills, one boss win when won, no best of its own.
@@ -466,13 +481,28 @@ const SaveStore = (() => {
         !count(l.gold+(l.supplyGold ?? 0)+(l.chestGold ?? 0)) ||
         !count(l.kills) || l.kills > 60 || !count(l.bossWins) || l.bossWins > 3 ||
         !Array.isArray(l.gear) || !l.gear.every(name => typeof name === "string") ||
-        (l.won && l.rally === undefined && (l.retreated || l.kills !== 60 || l.bossWins !== 3 || !m.best[l.tier])) ||
+        (l.won && l.rally === undefined && l.firstJourney===undefined &&
+          (l.retreated || l.kills !== 60 || l.bossWins !== 3 || !m.best[l.tier])) ||
         !(l.previousBest === null || (count(l.previousBest) && l.previousBest > 0))))
       throw fault("corrupt");
   }
   function decode(raw) {
     let data;
     try { data = JSON.parse(raw); } catch { throw fault("corrupt"); }
+    if (data?.firstForest !== undefined) {
+      if (data.version > 3 || data.firstForest?.version > 1 || data._save?.format > 44) throw fault("future");
+      const rules = typeof module !== "undefined" ? require("./first-forest.js") : FirstForest;
+      const meta = data._save;
+      if (!rules.valid(data) || meta?.format !== saveFormat(data) || !Number.isSafeInteger(meta.revision) || meta.revision < 1 ||
+          typeof meta.generation !== "string" || !meta.generation || !Number.isSafeInteger(meta.savedAt) || meta.savedAt < 0) throw fault("corrupt");
+      return data;
+    }
+    if (data?.firstJourney?.version > 2 || (data?.firstJourney !== undefined &&
+        (data.version > 2 || data._save?.format > saveFormat(data)))) throw fault("future");
+    if (data?.firstJourney !== undefined &&
+        (!game.firstJourney.valid(data.firstJourney) || !game.firstJourney.validRack(data) ||
+          data._save?.format !== saveFormat(data) || !data.bladeForge?.armors))
+      throw fault("corrupt");
     if (data?.itemLevelVersion > 1) throw fault("future");
     if (data?.itemLevelVersion !== undefined && data.itemLevelVersion !== 1) throw fault("corrupt");
     if (data?.affixTierCurve > 1) throw fault("future");
@@ -777,6 +807,7 @@ const SaveStore = (() => {
           w.lastStart.id !== w.id + "-" + w.serial ||
           !stage(w.lastStart.rank) || (!hasMonsters && w.lastStart.rank > 60) ||
           !(["free", "purchased"].includes(w.lastStart.source) ||
+            (w.lastStart.source === "journey" && w.lastStart.rank === 1 && (data.firstJourney?.version === 2 || !data.mapHunt)) ||
             (w.lastStart.source === "retry" && w.lastStart.rank === 5 &&
               (retry === "used" || previousJourneyRetry)))) throw fault("corrupt");
     }
@@ -887,13 +918,8 @@ const SaveStore = (() => {
     const write = (name, value) => {
       try { getStorage().setItem(name, value); } catch (e) { throw storageFault(e, true); }
     };
-    // The journey conversion archived the last classic state under .preserved.<id>.
-    // Resume the newest verified snapshot in the SAME save generation, leaving
-    // the entire journey slot (including its backups) available to that build.
-    function beforeJourney(journey) {
-      const generation = journey._save?.generation;
-      if (!generation) return null;
-      const names = [standardKeys.previous, standardKeys.original];
+    function archiveKeys() {
+      const names = [];
       try {
         const storage = getStorage();
         for (let i = 0; i < storage.length; i++) {
@@ -901,6 +927,15 @@ const SaveStore = (() => {
           if (name?.startsWith(standardKeys.current + ".preserved.")) names.push(name);
         }
       } catch (e) { throw storageFault(e); }
+      return names;
+    }
+    // The journey conversion archived the last classic state under .preserved.<id>.
+    // Resume the newest verified snapshot in the SAME save generation, leaving
+    // the entire journey slot (including its backups) available to that build.
+    function beforeJourney(journey) {
+      const generation = journey._save?.generation;
+      if (!generation) return null;
+      const names = [standardKeys.previous, standardKeys.original, ...archiveKeys()];
       let best = null, revision = -1;
       for (const name of names) {
         const raw = read(name);
@@ -914,7 +949,7 @@ const SaveStore = (() => {
       }
       return best;
     }
-    function load() {
+    function load({ guardArchived = false } = {}) {
       const raw = read(standardKeys.current);
       let journey;
       try { journey = JSON.parse(raw); } catch { /* decode reports corrupt data below */ }
@@ -929,12 +964,13 @@ const SaveStore = (() => {
       }
       pending = null;
       if (expected === null) {
-        if (read(keys.previous) !== null || read(keys.original) !== null) throw fault("missing");
+        if (read(keys.previous) !== null || read(keys.original) !== null ||
+            (guardArchived && keys === standardKeys && archiveKeys().length > 0)) throw fault("missing");
         return null;
       }
       const state = decode(expected);
       const before = JSON.parse(expected);
-      needsMigration = before.version === 1 || !before._save || !before.hunting || before.journeyEconomy?.version !== 2 || !!(before.hunt && !before.hunt.id);
+      needsMigration = !state.firstForest && (before.version === 1 || !before._save || !before.hunting || before.journeyEconomy?.version !== 2 || !!(before.hunt && !before.hunt.id));
       lastSavedAt = state._save?.savedAt ?? state.last ?? null;
       return state;
     }
@@ -954,8 +990,8 @@ const SaveStore = (() => {
         // The last gate of the format-12 invariant: content of AS1-1 is never written without its mark.
         if (state.attackSpeed === undefined && needsAttackSpeedMark(state)) state = { ...state, attackSpeed: { version: 1 } };
         // ATC1: every save of this build may hold a tier an earlier tier cap rejects, so all of them carry the mark.
-        if (state.affixTierCurve === undefined) state = { ...state, affixTierCurve: 1 };
-        const value = { ...state, version: 2, _save: { format: saveFormat(state), revision: (state._save?.revision || 0) + 1,
+        if (!state.firstForest && state.affixTierCurve === undefined) state = { ...state, affixTierCurve: 1 };
+        const value = { ...state, version: state.firstForest ? 3 : 2, _save: { format: saveFormat(state), revision: (state._save?.revision || 0) + 1,
           generation, savedAt: Date.now() } };
         const raw = JSON.stringify(value);
         decode(raw);

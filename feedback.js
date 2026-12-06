@@ -49,7 +49,7 @@ const ForgeHammer = (() => {
   function geometry(host) {
     const scene = host?.closest?.(".scene") || host;
     if (!scene?.querySelector) return null;
-    const art = [...scene.querySelectorAll("canvas[data-sprite], .outfit-art")].find(visible);
+    const art = [...scene.querySelectorAll("canvas[data-sprite], .outfit-art, .ff-forge-equipment")].find(visible);
     if (!art) return null;
     // The hammer is clipped by the padding box of the picture's holder (the slide, or the scene itself).
     const holder = art.parentElement, hb = holder.getBoundingClientRect(), a = art.getBoundingClientRect();

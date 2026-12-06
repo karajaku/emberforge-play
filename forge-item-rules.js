@@ -2,14 +2,15 @@
 
 function createForgeItems(blades, outfit, craft, price, compareGear) {
   const economy = blades.economy;
+  const journey = typeof module !== "undefined" ? require("./first-journey.js") : FirstJourney;
   const salvageOre = (type, item) => type === "outfit" ? outfit.salvageOre(item) : blades.salvageOre(item);
   function list(s) {
     const rack = blades.state(s), kit = outfit.state(s);
     const worn = new Map(Object.entries(kit.equipped).map(([slot, id]) => [id, slot]));
     return [
-      ...rack.items.map(item => ({id:item.id, item, type:"blade", kind:"weapon",
+      ...rack.items.filter(item=>!item.firstJourneyEmpty).map(item => ({id:item.id, item, type:"blade", kind:"weapon",
         wornSlot:item.id === rack.equipped ? "weapon" : ""})),
-      ...blades.armors(s).map(item => ({id:item.id, item, type:"chest", kind:"chest",
+      ...blades.armors(s).filter(item=>!item.firstJourneyEmpty).map(item => ({id:item.id, item, type:"chest", kind:"chest",
         wornSlot:item.id === rack.armorEquipped ? "chest" : ""})),
       ...kit.items.map(item => ({id:item.id, item, type:"outfit", kind:item.kind, wornSlot:worn.get(item.id) || ""})),
     ];
@@ -130,6 +131,7 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     if (wornSlot) disposeBlocked = "착용 중인 장비입니다.";
     else if (hunting) disposeBlocked = "현재 사냥에서 사용 중인 장비입니다.";
     else if (item.soulChoice) disposeBlocked = "영혼각인 후보를 먼저 확정하세요.";
+    if (journey.requiredItem(s,item)) disposeBlocked = journey.protectedReason;
     let enhanceBlocked = recall;
     if (item.finalTrial) enhanceBlocked = "진행 중인 마지막 돌파를 먼저 마치세요.";
     else if (item.level >= 20) enhanceBlocked = "+20 완성 장비입니다.";
@@ -144,11 +146,16 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     const productionCost = standardCost(type, item);
     const value = economy.sale(item.level);
     const ore = salvageOre(type, item);
-    const base = economy.scrolledQuote(s, enhancementQuote(type, item));
+    const firstArmor = journey.armorWork(s,item), journeyMaterial = firstArmor !== null;
+    if (firstArmor) enhanceBlocked=firstArmor;
+    const base = journeyMaterial ? {cost:0,success:100,drop:0,destroy:0} : economy.scrolledQuote(s, enhancementQuote(type, item));
+    if (journey.requiredItem(s,item) && base.destroy>0) enhanceBlocked=journey.protectedReason;
     const baseOdds = {success:base.success, hold:100-base.success-base.drop-base.destroy, drop:base.drop, destroy:base.destroy};
-    const {cost, baseCost, success, drop, destroy, hold} = economy.guardedQuote(s, base);
+    const {cost, baseCost, success, drop, destroy, hold} = journeyMaterial ?
+      {cost:0,baseCost:0,success:100,drop:0,destroy:0,hold:0} : economy.guardedQuote(s, base);
     const permitId = s.artisanCache?.status === "claimed" && canUsePermit(s, entry) ? s.artisanCache.id : undefined;
     const token = JSON.stringify([item, wornSlot, hunting, deployed, cost, success, value, ore, permitId, baseOdds, drop, destroy, economy.version,
+      ...(journeyMaterial?[firstArmor]:[]),
       ...s.charms.map((count, i) => s.enabled[i] ? count : 0), base.scrolled ? s.scrolls : 0]);
     // Present only while this level can reset the item; a 0% table leaves every screen as it was.
     // Ranking the spares is only worth doing where a destroy can happen to something worn.
@@ -162,9 +169,9 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
       paths: safePaths(type, item, wornSlot, permitId !== undefined, deployed),
     } : null;
     return {...entry, cost, baseCost, baseOdds, success, hold, drop, destroy, risk, hunting, scrolled:base.scrolled,
-      unscrolledSuccess:enhancementQuote(type, item).success,
+      unscrolledSuccess:journeyMaterial ? 100 : enhancementQuote(type, item).success,
       value, productionCost, ore, enhanceBlocked, disposeBlocked, equipBlocked, equipTargets, token,
-      permitId, permitApplies: permitId !== undefined};
+      permitId, permitApplies: permitId !== undefined, journeyMaterial};
   }
 
   function act(s, action, request, rng, pay) {
@@ -225,7 +232,8 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     return list(s).map(entry => {
       const {id, item, type, wornSlot} = entry;
       let blocked = "";
-      if (wornSlot) blocked = "착용 중인 장비";
+      if (journey.requiredItem(s,item)) blocked = journey.protectedReason;
+      else if (wornSlot) blocked = "착용 중인 장비";
       else if (id === rack.deployed || id === rack.extraDeployed) blocked = "사냥터에 배치한 장비";
       else if (huntIds.has(id)) blocked = "진행 중인 사냥의 장비";
       else if (id === s.affixWallet?.pending?.id || item.soulChoice || item.work || item.finalTrial)

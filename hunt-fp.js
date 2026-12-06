@@ -244,6 +244,21 @@ const HuntFP = (() => {
     const r = arena.fpRest, a = r?.at;
     return r && {left: a.left + r.x, top: a.top + r.y, width: r.w, height: r.h, head: r.head};
   }
+  const swingDuration = 300, swingContact = .5;
+  // The tip vector starts at the weapon's resting grip, in the scene's coordinates.
+  function aimedSwing({grip,tip,target,rotation,scale,reach=1,minY=-Infinity}) {
+    const a=rotation*Math.PI/180;
+    const x=Math.cos(a)*tip[0]-Math.sin(a)*tip[1];
+    const y=Math.sin(a)*tip[0]+Math.cos(a)*tip[1];
+    const dx=target[0]-grip[0]-scale*reach*x;
+    const dy=Math.max(minY,target[1]-grip[1]-scale*reach*y);
+    const pose=(x,y,angle,zoom)=>'translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) rotate('+angle+'deg) scale('+zoom+')';
+    return [{transform:'none',easing:'ease-in'},
+      {transform:'translate(5%,8%) rotate(12deg) scale(.96)',offset:.3,easing:'cubic-bezier(.15,.8,.2,1)'},
+      {transform:pose(dx,dy,rotation,scale),offset:swingContact},
+      {transform:pose(dx-6,dy+4,rotation-10,Math.round(scale*.97*1000)/1000),offset:.62,easing:'ease-out'},
+      {transform:'none'}];
+  }
   // The aimed swing (S0b, H3·H3-2): at the contact (half of the 300ms swing) a point of the weapon lies on the enemy's body.
   // Swords put 98% of the blade (320: 112%) on the body's middle; the wide heads (axe, mace, dagger) aim at its lower right quarter.
   function swing(arena, event, body) {
@@ -266,23 +281,16 @@ const HuntFP = (() => {
     // The other enemies: a wide head strikes the lower part of the ink (no higher than 28% of the picture above its feet, 390·414 36%).
     else if (wide) C[1] = Math.max(C[1], body.top + body.height * (1 - (r.tight ? .28 : .36)));
     const heavy = ['heavyStrike', 'rupture'].includes(event.move), miss = event.check?.outcome === 'miss' && !event.damage;
-    const Z = (r.tight ? .9 : 1.15) * (REACH[r.key] ?? 1), z = heavy ? Z + (r.tight ? .05 : .15) : Z, deg = heavy ? -14 : -8, t = deg * Math.PI / 180;
+    const Z = (r.tight ? .9 : 1.15) * (REACH[r.key] ?? 1), z = heavy ? Z + (r.tight ? .05 : .15) : Z, deg = heavy ? -14 : -8;
     // The wide heads reach the ink's middle with their tip (390·414: 1.0, the prototype's .92 aimed at a lower point and covered more
     // than 25% once aimed at the ink's middle, H3-2 ②).
     const f = wide ? (r.tight ? (r.key === 'blade-axe' ? .97 : 1.02) : 1) : (r.tight ? 1.12 : .98);
-    const rv = [Math.cos(t) * v[0] - Math.sin(t) * v[1], Math.sin(t) * v[0] + Math.cos(t) * v[1]];
-    let T = [C[0] - g.x - z * f * rv[0], C[1] - g.y - z * f * rv[1]];
     // The forge's axe is short for its head: where the aim would lift its grip from behind the map button (the tall 414 scene,
     // the low scene) the grip stays there and the head lands that much lower on the enemy.
-    if (r.key === 'blade-axe') T[1] = Math.max(T[1], r.tight ? -5 : -3);
+    const minY = !miss && r.key === 'blade-axe' ? (r.tight ? -5 : -3) : -Infinity;
     // A miss stops short in front of the enemy: the tip reaches 70% of the way.
-    if (miss) { const at = [g.x + z * rv[0], g.y + z * rv[1]], aim = [g.x + (C[0] - g.x) * .7, g.y + (C[1] - g.y) * .7]; T = [aim[0] - at[0], aim[1] - at[1]]; }
-    const pose = (dx, dy, deg, s) => 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px) rotate(' + deg + 'deg) scale(' + s + ')';
-    return [{transform: 'none', easing: 'ease-in'},
-      {transform: 'translate(5%,8%) rotate(12deg) scale(.96)', offset: .3, easing: 'cubic-bezier(.15,.8,.2,1)'},
-      {transform: pose(T[0], T[1], deg, z), offset: .5},
-      {transform: pose(T[0] - 6, T[1] + 4, deg - 10, Math.round(z * .97 * 1000) / 1000), offset: .62, easing: 'ease-out'},
-      {transform: 'none'}];
+    const target=miss ? [g.x + (C[0]-g.x)*.7,g.y + (C[1]-g.y)*.7] : C;
+    return aimedSwing({grip:[g.x,g.y],tip:v,target,rotation:deg,scale:z,reach:miss ? 1 : f,minY});
   }
   // The guard: the pivot moves off the right edge, the blade and guard come in flat across the lower scene, the grip stays off screen.
   function guard(arena) {
@@ -306,5 +314,5 @@ const HuntFP = (() => {
     const r = arena.fpRest;
     return r && {x: r.x + r.w / 2, y: r.y + r.h - r.h * (1 - r.head) * .72};
   }
-  return {layout, prepare, preload, art, foeBox, swing, guard, approach, enemySpot, rot: key => ROT[key] ?? 16};
+  return {layout, prepare, preload, art, foeBox, swing, aimedSwing, swingDuration, swingContact, guard, approach, enemySpot, rot: key => ROT[key] ?? 16};
 })();

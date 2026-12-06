@@ -199,6 +199,7 @@ function automaticStoryAtPlace() {
   return storySafePlace() ? id : null;
 }
 function autoStory(release = false) {
+  if (state?.firstJourney?.version === 2 && state.firstJourney.claimed < 6) return;
   if (!ready || storageError || !state) return;
   if (release) releaseStoryHold();
   storyBadge();
