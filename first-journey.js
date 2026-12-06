@@ -5,6 +5,28 @@ const FirstJourney = (() => {
   const rewards = [30, 20, 10, 20, 30];
   const titles = ["맨손으로 이끼숲 도착", "일반 적 처치", "나무검 장착", "첫 보스 토벌", "나무갑옷 입고 강화"];
   const natural = value => Number.isSafeInteger(value) && value >= 0;
+  const noticeOrder = ["woodSword", "bossWon", "forgeOpen", "woodArmor", "trainingOpen"];
+  const notice = s => s?.firstJourney?.notices?.[0] ?? null;
+
+  function queueNotice(j, ...keys) {
+    (j.notices ??= []).push(...keys);
+  }
+
+  function confirmNotice(s, key) {
+    if (!key || key !== notice(s)) return {message: "현재 안내를 먼저 확인하세요."};
+    s.firstJourney.notices.shift();
+    return {ok:true,message:""};
+  }
+
+  function validNotices(j) {
+    if (j.notices === undefined) return true;
+    const unlocked = [j.claimed >= 2, j.wins === 1, j.wins === 1, j.claimed >= 4, j.claimed >= 5];
+    return j.version === 2 && Array.isArray(j.notices) && j.notices.length <= noticeOrder.length &&
+      j.notices.every((key,index) => {
+        const position = noticeOrder.indexOf(key);
+        return unlocked[position] && (index === 0 || position > noticeOrder.indexOf(j.notices[index-1]));
+      });
+  }
   const active = s => s?.firstJourney?.version === 2 && s.firstJourney.claimed < 5;
   const canJoin = s => !!s?.firstForest;
 
@@ -54,6 +76,7 @@ const FirstJourney = (() => {
         !natural(j.kills) || !natural(j.runs) || ![0,1].includes(j.wins) || j.runs < j.wins ||
         ![0,1].includes(j.armorMaterial) || j.armorMaterial > j.wins || (j.claimed >= 4 && !j.wins) ||
         (j.claimed >= 5 && j.armorMaterial !== 0)) return false;
+    if (!validNotices(j)) return false;
     if (j.version === 1) return j.claimed >= 5;
     return j.version === 2 && natural(j.gauge) && j.gauge <= 8 && typeof j.autoField === "boolean" &&
       (j.resumeBoss === undefined || (j.claimed === 3 && j.wins === 0 && j.runs > 0 &&
@@ -87,9 +110,16 @@ const FirstJourney = (() => {
     if (!g?.claimable || String(arg)!==String(g.step)) return {message:"현재 가이드 조건을 확인하세요."};
     if (!natural(s.gold + g.reward)) return {message:"골드 보유 한도를 확인하세요."};
     const j = s.firstJourney;
-    if (g.step === 2) addGear(s,blades,"weapon");
-    if (g.step === 4) addGear(s,blades,"armor");
+    if (g.step === 2) {
+      addGear(s,blades,"weapon");
+      queueNotice(j,"woodSword");
+    }
+    if (g.step === 4) {
+      addGear(s,blades,"armor");
+      queueNotice(j,"woodArmor");
+    }
     if (g.step === 5) {
+      queueNotice(j,"trainingOpen");
       j.autoField = false;
       const rack = blades.state(s);
       rack.items = rack.items.filter(i=>!i.firstJourneyEmpty);
@@ -149,6 +179,6 @@ const FirstJourney = (() => {
     };
   }
 
-  return {active,canJoin,join,valid,validRack,guide,canBoss,claim,armorWork,requiredItem,protectedReason,act,training};
+  return {active,canJoin,join,valid,validRack,guide,canBoss,claim,notice,queueNotice,confirmNotice,armorWork,requiredItem,protectedReason,act,training};
 })();
 if (typeof module !== "undefined") module.exports = FirstJourney;

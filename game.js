@@ -1497,6 +1497,10 @@ const Game = (() => {
     };
     if (act === "affixReroll" || act === "affixChoose") return af.cardAction(s, act, arg, random);
     if (s.affixWallet?.pending) return fail("대장간에서 새길 카드를 먼저 선택하세요.");
+    if (act === "firstJourneyNotice") {
+      const result = firstJourney.confirmNotice(s,arg);
+      return result.ok ? {ok:true,message:""} : fail(result.message);
+    }
     if (act === "firstJourneyGuide") {
       const result=firstJourney.claim(s,arg,blades);
       return result.ok?success(result.message,result.kind):fail(result.message);

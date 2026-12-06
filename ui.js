@@ -4,6 +4,7 @@ const saveKey = SaveStore.keys.current,
 const store = SaveStore.create(() => localStorage);
 const saveLock = SaveStore.createLock({ get locks() { return navigator.locks; }, get indexedDB() { return window.indexedDB; } });
 let state = null, storageError = null, ready = false;
+let openTrainingAfterSave = false;
 // Synchronous count of act() bodies running inside the save lock; blocks automatic stories.
 let actInFlight = 0;
 function isOfficialPlay() {
@@ -73,6 +74,10 @@ for (const id of [
 }
 function save(mode = "normal") {
   state = store.commit(state, mode);
+  if (openTrainingAfterSave) {
+    openTrainingAfterSave = false;
+    history.replaceState(null,"","#forge/training");
+  }
   repeatHunting.committed();
   if (bagGearPendingResult) {
     InventoryView.finishCleanup(state,bagGearPendingResult);
@@ -455,6 +460,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     }
   });
   function perform() {
+    if (action === "firstJourneyNotice" && Game.firstJourney.notice(state) !== arg) return;
     if (action === "bagGearSalvage") {
       if (!InventoryView.ownsCleanupRequest(arg) || current() !== "bag") return;
       sync();
@@ -585,9 +591,10 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
       return;
     }
     repeatHunting.stage(action, result, beforeHunt, arg);
+    const confirmedJourneyNotice = result.ok && action === "firstJourneyNotice";
+    if (confirmedJourneyNotice && arg === "trainingOpen") openTrainingAfterSave = true;
     save();
-    if (result.ok && action === "firstJourneyGuide" && String(arg) === "5")
-      history.replaceState(null,"","#forge/training");
+    if (confirmedJourneyNotice) closeModal(false);
     if(result.ok && result.mapHits?.length) HuntingMapView.receiveHits(result.mapId,result.mapHits,beforeMap);
     if(result.ok && result.mapHeals?.length) HuntingMapView.receiveHeals(result.mapId,result.mapHeals);
     // HL2: a kill that raised the level, with the rules' fill (mapLevelFill), opens the level-up fanfare once.
@@ -682,13 +689,17 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
         // Keep the receipt, keyboard focus and expanded comparisons stable between automatic turns.
         // RL2 §R2-5: the map keeps running behind a rail detail; its steps do not redraw the detail.
         const mapBehindDetail = action.startsWith("map") && HuntingMapView.railDetail(modal);
-        if ((!(automaticGuard || repeatGuard) || !HuntLootView.isReader(modal)) && !mapBehindDetail) displayModal();
+        if (modal !== "firstJourneyNotice" &&
+            (!(automaticGuard || repeatGuard) || !HuntLootView.isReader(modal)) && !mapBehindDetail) displayModal();
         if (result.ok && ["affixUse","affixReroll","affixChoose"].includes(action)) EmberScene.focus();
         if (action === "guard" && (modal === "forgeGuards" || modal === "guards")) {
           el("modalBody").querySelector('[data-act="guard"][data-arg="' + arg + '"]')?.focus({preventScroll:true});
         }
       } else closeModal(inventoryAction);
     }
+    if (confirmedJourneyNotice && !modal) requestAnimationFrame(() => {
+      if (!modal && !storageError) document.querySelector(".journey-guide-target")?.focus({preventScroll:true});
+    });
     if (result.impact && !stagedHit) showHuntDamage(document.querySelector("#screen .combat-hud"), result.impact, motionEnabled());
     if (result.ok && motionEnabled()) {
       const stage = document.querySelector("#screen .scene");
@@ -716,7 +727,9 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     }
     // A settled cart choice is shown as the receipt in the forest itself, not as a second toast.
     const sceneReceipt = result.ok && (action.startsWith("map") || (["huntChoose","artisanChoose"].includes(action) && current() === "forest" && phonePage("forest") === "hunt") || (["startTower","towerMode","pauseTower","resumeTower","stopTower","openTowerBatch"].includes(action) && current() === "tower"));
-    if (!repeatGuard && (!["affixUse","affixChoose","affixReroll"].includes(action) || !result.ok) && action !== "temperStart" && !sceneReceipt && !(result.ok && ["openChest", "openTowerChests"].includes(action)) && !result.battle && !result.impact && result.message)
+    const journeyReceipt = result.ok && (action === "firstJourneyTrain" ||
+      (action === "firstJourneyGuide" && !!Game.firstJourney.notice(state)));
+    if (!repeatGuard && (!["affixUse","affixChoose","affixReroll"].includes(action) || !result.ok) && action !== "temperStart" && !sceneReceipt && !journeyReceipt && !(result.ok && ["openChest", "openTowerChests"].includes(action)) && !result.battle && !result.impact && result.message)
     {
       // The rule's log line ends with the result's name; the notice titles it and says what is gone and what is worn now.
       const text = !destroyed ? result.message : result.message.replace(/ · 강화 파괴$/, "") +
@@ -781,7 +794,7 @@ function renderHuntMode() {
   }
 }
 function nav(id) {
-  if (state?.affixWallet?.pending) return;
+  if (state?.affixWallet?.pending || modal === "firstJourneyNotice") return;
   InventoryView.closeCleanup();
   cancelForgePress();
   Impacts.clear();
@@ -928,6 +941,7 @@ function render() {
   showLessonAlert();
   autoStory();
   bindForgeRequests(screen);
+  syncJourneyNotice();
   syncMusic();
 }
 function lessonBusy() {
@@ -1278,6 +1292,8 @@ function modalData() {
 }
 function modalDataContent() {
   const s = state;
+  if (modal === "firstJourneyNotice")
+    return ["첫 여정 안내",FirstForestView.journeyNotice(Game.firstJourney.notice(s))];
   if (modal.startsWith("forgeItem:")) return ForgeItemView.modalContent(modal);
   if (modal.startsWith("outfit:")) return OutfitView.modal(s, modal);
   if (modal.startsWith("soul:")) return SoulView.modal(s, modal);
@@ -1711,8 +1727,14 @@ function displayModal() {
   syncLesson();
   syncMusic();
 }
+function syncJourneyNotice() {
+  if (!ready || storageError || modal || state?.affixWallet?.pending || !Game.firstJourney.notice(state)) return;
+  HuntingMapView.holdForJourneyNotice();
+  showModal("firstJourneyNotice");
+}
+
 function showModal(key, trigger = document.activeElement) {
-  if (!ready || storageError) return;
+  if (!ready || storageError || (modal === "firstJourneyNotice" && key !== modal)) return;
   key=EmberScene.route(state,key);
   ForgeItemView.cancelSwipe();
   HuntLootView.open(state,key,modal);
@@ -1729,8 +1751,9 @@ function showModal(key, trigger = document.activeElement) {
   if(EmberScene.visible) {EmberScene.focus();return;}
   if (key === "forgeItem:filter") el("shade").scrollTop = 0;
   const focus = key === "confirmNewGame" ? el("modalBody").querySelector("[data-open=settings]") :
-    el("shade").querySelector(key === "forgeItem:filter" ? "[data-forge-filter]" : "button");
-  focus.focus({ preventScroll: true });
+    el("shade").querySelector(key === "firstJourneyNotice" ? '[data-act="firstJourneyNotice"]' :
+      key === "forgeItem:filter" ? "[data-forge-filter]" : "button");
+  focus?.focus({ preventScroll: true });
 }
 function closeModal(focus = true) {
   if (state?.affixWallet?.pending && ready && !storageError) {
@@ -1754,6 +1777,8 @@ function closeModal(focus = true) {
   syncMusic();
   if (provisionDialog) HuntWatch.refreshWallet();
   if (!focus) return;
+  syncJourneyNotice();
+  if (modal === "firstJourneyNotice") return;
   const key = lastFocus?.dataset.open;
   const targets = [
     lastFocus,
@@ -1769,6 +1794,7 @@ function closeModal(focus = true) {
     ?.focus({ preventScroll: true });
 }
 function dismissModal() {
+  if (modal === "firstJourneyNotice") return;
   if(EmberScene.closeDetail())return;
   Feedback.clear();
   GameSound.stop();
@@ -2126,7 +2152,7 @@ addEventListener("hashchange", () => {
   Feedback.clear();
   GameSound.stop();
   // A route change never closes an open story; a deferred locate runs when it closes.
-  if (modal !== "storyScene") closeModal(false);
+  if (modal !== "storyScene" && modal !== "firstJourneyNotice") closeModal(false);
   releaseStoryHold();
   render();
   el("screen").scrollTop = 0;

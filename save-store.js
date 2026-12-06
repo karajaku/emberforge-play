@@ -142,7 +142,7 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
-    if (state?.firstJourney?.version === 2) return 46;
+    if (state?.firstJourney?.version === 2) return state.firstJourney.notices === undefined ? 46 : 47;
     if (state?.firstJourney !== undefined) return 45;
     if (state?.firstForest !== undefined) {
       const f=state.firstForest;

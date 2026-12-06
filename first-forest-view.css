@@ -90,7 +90,7 @@ body:has(>#firstForestRoot:not([hidden])) #saveGuard:not([hidden]){position:fixe
 .ff-drill-equipped{display:flex;align-items:center;justify-content:end;gap:4px}.ff-drill-loadout small{font-size:inherit}
 .ff-drill-loadout .ff-drill-armor{position:static;width:27px;height:32px}
 .ff-drill-controls{bottom:9px;display:grid;justify-items:center;gap:4px;text-align:center}
-.ff-drill-controls #ff-drill-stat{font-size:15px;font-weight:700}.ff-drill-controls #ff-drill-stat strong{color:#ffe396;font-size:18px}
+.ff-drill-heading #ff-drill-stat{font-size:12px}.ff-drill-heading #ff-drill-stat strong{color:#ffe396}
 .ff-drill .ff-drill-action,.ff-drill .ff-drill-received{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:154px;min-height:49px;padding:3px 8px;gap:7px;font-size:15px}
 .ff-drill .ff-drill-action{border:2px solid #d4ad6b;border-radius:4px;background:linear-gradient(115deg,#755634e3,#43331fe8),url("assets/hud/iron.webp") center/cover;color:#fff1c8;box-shadow:inset 0 0 0 1px #8c7043,0 2px 4px #111b;text-shadow:0 1px 2px #23180f;cursor:pointer}
 .ff-drill-action img{width:27px;height:27px;object-fit:contain}.ff-drill-action span{display:grid;text-align:center;line-height:1.2}.ff-drill-action small{font-size:11px;color:#ffe4a3}
@@ -115,19 +115,150 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
 @media(min-height:568px) and (max-height:650px){
   .ui-game #screen > .forge-bench-home:not(.has-notice) .stage-side .scene:has(.ff-forge-equipment){min-height:120px}
 }
-.journey-guide{box-sizing:border-box;margin:0;min-width:0;max-width:100%;pointer-events:none;color:#fff2cf;font-size:12px;line-height:1.2;text-align:left;text-shadow:0 1px 2px #160e08,0 0 4px #1c1109}
-.journey-guide-copy{display:grid;gap:2px;align-content:center;min-width:0}
-.journey-guide .journey-guide-copy b{font-size:12px;line-height:1.25;word-break:keep-all;color:#ffe2a4}
-.journey-guide .journey-guide-copy small{font-size:11px;line-height:1.2;color:#f0e5c9}
-.journey-guide button{pointer-events:auto;box-sizing:border-box;width:100%;min-height:44px;padding:3px 6px;display:flex;align-items:center;justify-content:space-between;gap:5px;text-align:left;border:1px solid #937449;border-radius:5px;background:linear-gradient(#4b3932,#2a201e);font:inherit;color:inherit;text-shadow:inherit}
-.journey-guide button strong{flex-shrink:0;font-size:12px;color:#ffdf86}
-.journey-guide-target{outline:2px solid #f3cb71!important;outline-offset:-3px}
-.journey-guide-target:focus-visible{outline:3px solid white!important;outline-offset:-4px}
-.hm-heading.journey-hunt-heading{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,46%);grid-template-rows:auto auto;align-content:center;align-items:center;justify-items:start;column-gap:6px;min-height:46px;text-align:left}
-.hm-heading.journey-hunt-heading h2{grid-area:1/1;font-size:clamp(16px,4.4vw,22px);align-self:end}
-.hm-heading.journey-hunt-heading>small{grid-area:2/1;align-self:start}
-.journey-hunt-heading>.journey-guide{grid-area:1/2/3/3;align-self:stretch;display:grid;align-content:center;justify-self:stretch}
-.hm-heading.journey-hunt-heading+.hm-tools{margin-top:0}
-#screen>.journey-guide{display:flex;align-items:center;justify-content:flex-end;padding:2px 4px;margin:0}
-#screen>.journey-guide>.journey-guide-copy{display:flex;align-items:baseline;gap:8px;padding:3px 2px}
-#screen>.journey-guide>button{width:auto;min-width:155px}
+/* A hidden, inert socket tray must not take the narrow workbench's armor space. */
+@media(max-height:650px){
+  .ui-game #screen:has(>.journey-guide[data-step="5"]) > .forge-bench-home:has(.ff-forge-equipment[src$="wood-armor.png"])
+    .ember-home[inert][data-reveal=off] {display:none}
+  .ui-game #screen:has(>.journey-guide[data-step="5"]) > .forge-bench-home.has-notice
+    .stage-side .scene:has(.ff-forge-equipment[src$="wood-armor.png"]) {min-height:102px}
+  .ui-game #screen:has(>.journey-guide[data-step="5"]) > .forge-bench-home.has-notice
+    .scene .ff-forge-equipment[src$="wood-armor.png"] {top:calc((100% - 40px)/2); height:clamp(32px,calc(100% - 40px),115px)}
+  .ui-game #screen:has(>.journey-guide[data-step="5"]) > .forge-bench-home:has(.ff-forge-equipment[src$="wood-armor.png"])
+    .forge-odds:has(>.forge-guard-button[inert][data-reveal=off]) {
+    grid-template-columns:auto minmax(25px,1fr); grid-template-rows:auto auto;
+  }
+  .ui-game #screen:has(>.journey-guide[data-step="5"]) > .forge-bench-home:has(.ff-forge-equipment[src$="wood-armor.png"])
+    .forge-odds:has(>.forge-guard-button[inert][data-reveal=off]) > b {grid-area:1/1}
+  .ui-game #screen:has(>.journey-guide[data-step="5"]) > .forge-bench-home:has(.ff-forge-equipment[src$="wood-armor.png"])
+    .forge-odds:has(>.forge-guard-button[inert][data-reveal=off]) .odds-bar {grid-area:1/2}
+  .ui-game #screen:has(>.journey-guide[data-step="5"]) > .forge-bench-home:has(.ff-forge-equipment[src$="wood-armor.png"])
+    .forge-odds:has(>.forge-guard-button[inert][data-reveal=off]) .forge-four-odds {grid-area:2/1/3/-1}
+  .ui-game #screen:has(>.journey-guide[data-step="5"]) > .forge-bench-home:has(.ff-forge-equipment[src$="wood-armor.png"])
+    .forge-guard-button[inert][data-reveal=off] {display:none}
+}
+
+/* The guide sits in the live scene. It has no effect on the map's control rows. */
+.journey-guide {
+  box-sizing:border-box; margin:0; min-width:0; max-width:100%; pointer-events:none;
+  font-size:12px; line-height:1.18; text-align:left; color:#fff0ce;
+  text-shadow:0 1px 2px #160e08,0 0 4px #1c1109;
+}
+.hunt-map>.journey-guide {
+  position:absolute; bottom:var(--journey-card-bottom,120px); left:0;
+  width:min(212px,64%); z-index:25;
+}
+.journey-guide-copy {display:grid; gap:2px; align-content:center; min-width:0}
+.journey-guide .journey-guide-copy b {font-size:12px; line-height:1.18; word-break:keep-all; color:#ffe2a4}
+.journey-guide .journey-guide-copy small {font-size:11px; line-height:1.18; color:#fff1d5}
+.journey-guide .journey-guide-progress,.hunt-map .journey-guide button,.journey-guide[data-journey-card] button {
+  box-sizing:border-box; display:flex; align-items:center; gap:5px; width:100%; min-height:44px; padding:4px 6px;
+  text-align:left; font:inherit; color:inherit; text-shadow:inherit;
+}
+.hunt-map>.journey-guide :is(.journey-guide-progress,button) {min-height:56px}
+.journey-guide .journey-guide-progress {
+  background:radial-gradient(ellipse at left,#1c1d11e8 20%,#1c1d11b0 64%,transparent 100%);
+}
+.journey-guide img {width:24px; height:24px; flex:none; object-fit:contain; image-rendering:pixelated}
+.hunt-map .journey-guide button,.journey-guide[data-journey-card] button {
+  pointer-events:auto; border:2px ridge #e2b666; border-radius:6px;
+  background:linear-gradient(#675037,#392c1f); box-shadow:0 2px 2px #161308;
+}
+.journey-guide button strong {margin-inline-start:auto; flex:none; font-size:11px; color:#ffdf86}
+.journey-guide button:focus-visible,.journey-guide-target:focus-visible {outline:3px solid #fff3bf;outline-offset:-3px}
+#screen>.journey-guide {width:min(218px,100%); margin:0 auto 4px 0}
+
+.hunt-map[data-journey-map] .hm-heading {min-height:46px; justify-items:start; align-content:center; text-align:left}
+.hunt-map[data-journey-map] .hm-heading h2 {font-size:clamp(16px,4.4vw,22px)}
+.hunt-map[data-journey-map] .hm-tools {position:relative; min-height:44px; margin-top:0}
+.journey-gate {
+  position:absolute; z-index:1; inset-block-start:50%; inset-inline-start:50%; translate:-50% -50%;
+  width:min(42%,174px); display:flex; align-items:center; justify-content:flex-end; gap:3px;
+}
+.journey-gate-progress {display:grid; gap:4px; align-content:center; flex:auto; min-width:0; text-align:center}
+.journey-gauge {display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:2px}
+.journey-gauge i {height:5px; border:1px solid #ae925e; border-radius:2px; background:#1b291def;}
+.journey-gauge i[data-filled=true] {background:#ffd676}
+.journey-gate-progress>span {
+  color:#fff1cc; font-size:10px; line-height:1.08; word-break:keep-all;
+  text-shadow:0 1px 2px #10170c,0 0 3px #10170c;
+}
+.hunt-map .journey-boss-button {
+  position:relative; display:grid; align-content:center; justify-items:center; flex:0 0 44px;
+  width:44px; height:44px; padding:0; border-radius:50%; border:2px ridge #ce9f63;
+  background:radial-gradient(#7c4b38,#39302b 74%); line-height:1;
+}
+.hunt-map .journey-boss-button img {
+  display:block; width:25px; height:25px; object-fit:contain; image-rendering:pixelated;
+}
+.hunt-map .journey-boss-button span {white-space:nowrap; color:#ffe3a4; font-size:9px}
+.hunt-map .journey-boss-button:disabled {opacity:1; border-color:#817455; background:#28342c; color:#e3d4ae}
+.hunt-map .journey-boss-button:disabled img {filter:saturate(.55)}
+.hunt-map:is([data-sheet-mode],[data-level-mode],[data-discovery-mode]) .journey-gate,
+.hunt-map[data-field-bag-open=true]>.journey-guide,.hunt-map:has(.hm-details)>.journey-guide {visibility:hidden}
+
+.journey-cue {
+  position:fixed; width:0; height:0; z-index:1100; pointer-events:none; isolation:isolate;
+}
+.journey-cue>* {position:absolute; pointer-events:none}
+.journey-cue-ring {
+  left:-14px; top:-14px; width:28px; height:28px; border:2px solid #ffda52; border-radius:50%;
+  background:radial-gradient(ellipse at center,transparent 36%,#ffe59766 61%,#ffe68d88 72%,transparent 78%);
+  box-shadow:0 0 8px 3px #ffdc5b88,inset 0 0 6px #fff8b6;
+}
+.journey-cue-hand {
+  left:0; top:-2px; font:400 25px/1 "Segoe UI Emoji","Apple Color Emoji",sans-serif;
+  filter:grayscale(1) sepia(1) saturate(5) hue-rotate(175deg) brightness(1.07)
+    drop-shadow(1px 0 #111b2b) drop-shadow(-1px 0 #111b2b);
+  rotate:-25deg;
+}
+.journey-cue-at-left .journey-cue-hand {left:-9px}
+.journey-cue-text {
+  left:var(--journey-bubble-left,0); bottom:19px; width:max-content; max-width:180px;
+  padding:3px 7px; border:1px solid #432d20; border-radius:5px;
+  background:#fff5d7; color:#342319; font-size:11px; line-height:1.2; font-weight:800;
+  text-shadow:none; box-shadow:1px 2px 3px #19150c8c; word-break:keep-all;
+}
+.journey-cue-text::after {
+  content:""; position:absolute; top:100%; left:clamp(4px,var(--journey-bubble-tail,10px),calc(100% - 8px));
+  border:4px solid transparent; border-top-color:#fff5d7;
+}
+.journey-cue-below .journey-cue-text {top:24px; bottom:auto}
+.journey-cue-below .journey-cue-text::after {top:auto; bottom:100%; border-top-color:transparent; border-bottom-color:#fff5d7}
+.journey-cue-beside .journey-cue-text {top:-9px; bottom:auto}
+.journey-cue-beside .journey-cue-text::after {
+  top:50%; left:100%; translate:0 -50%; border-top-color:transparent; border-left-color:#fff5d7;
+}
+@media(prefers-reduced-motion:no-preference){
+  body[data-motion=on] .journey-cue-ring {animation:ff-glow 1.05s ease-in-out infinite alternate}
+}
+
+#shade:has(.journey-notice) {
+  display:grid; place-items:center; padding:8px;
+  background:radial-gradient(ellipse at center,#071015cf,#0a1317e8 75%);
+  backdrop-filter:none;
+}
+#shade[hidden]:has(.journey-notice) {display:none}
+#shade:has(.journey-notice) .dialog {
+  width:100%; padding:0; border:0; background:none; border-radius:0; box-shadow:none; overflow:visible;
+}
+#shade:has(.journey-notice) .dialog-head {
+  position:absolute; width:1px; height:1px; padding:0; margin:0; overflow:hidden; clip-path:inset(50%);
+}
+#shade:has(.journey-notice) [data-close] {display:none}
+.journey-notice {
+  display:grid; justify-items:center; align-content:center; gap:8px; padding:14px 12px; text-align:center;
+  color:#fff2d1; text-shadow:0 2px 3px #191008;
+  background:radial-gradient(ellipse at center,#263a42a0,transparent 78%);
+}
+.journey-notice h2,.journey-notice p {margin:0; text-wrap:balance}
+.journey-notice h2 {color:#ffe194; font-size:clamp(21px,5.2vw,25px); line-height:1.18}
+.journey-notice img {
+  width:min(36vw,132px); height:clamp(79px,19dvh,144px); margin:4px 0;
+  object-fit:contain; image-rendering:pixelated; filter:drop-shadow(0 4px 3px #070e16);
+}
+#shade .journey-notice strong,#shade .journey-notice p {font-size:14px; line-height:1.3; color:#fff5da; font-weight:700}
+.journey-notice button {
+  min-width:112px; min-height:44px; margin-top:28px; border:2px ridge #ce9f63; border-radius:5px;
+  background:linear-gradient(#715431,#47321c); color:#fff2cd; font-weight:800; text-shadow:0 1px #23180f;
+}
+.journey-notice button:focus-visible {outline:3px solid #fff7c7; outline-offset:-3px}

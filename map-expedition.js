@@ -90,6 +90,7 @@ const MapExpedition = (() => {
     if (!field && won && !j.wins) {
       j.wins=1;
       j.armorMaterial=1;
+      journey.queueNotice(j,"bossWon","forgeOpen");
     }
     map.last={id:next.id,tier:1,firstJourney:next.firstJourney,won,retreated:retreat,elapsed:next.elapsed,
       kills:next.kills,bossWins:next.bossWins,previousBest:null,gold:next.delivery.paid,gear:[],

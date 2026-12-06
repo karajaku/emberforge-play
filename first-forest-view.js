@@ -378,6 +378,7 @@ const FirstForestView = (() => {
         if(button.dataset.act==="firstJourneyTrain")requestedTrainingCount=Number(button.dataset.arg);
       };
       button.onkeydown=e=>{if(e.repeat&&(e.key==="Enter"||e.key===" "))e.preventDefault();};
+      selectGuideTarget();
     }
     if(previous?.classList.contains("ff-drill-action")&&!previous.isConnected&&document.activeElement===document.body){
       const next=button&&!button.disabled?button:document.querySelector(".ff-drill-received");
@@ -397,100 +398,251 @@ const FirstForestView = (() => {
     const attack=String(v.attack)+(v.count<v.max?' → '+v.nextAttack:'');
     const weapon=escapeHtml(v.weapon.name)+' +'+v.weapon.level;
     const armor=escapeHtml(v.armor.name)+' +'+v.armor.level;
-    const progress=v.count+' / '+v.max;
-    const status=v.claimed?'6번 보상 수령 완료':v.canClaim?'훈련 완료 · 보상을 받으세요':'공격 훈련 '+progress+'회';
+    const progress=v.count+'/'+v.max;
+    const status=v.claimed?'6번 보상 수령 완료':'공격력 훈련 '+progress;
     const action=v.canClaim?'firstJourneyClaim':'firstJourneyTrain';
     const enabled=v.canTrain||v.canClaim;
-    const fee=v.canClaim?'골드 +'+v.reward:v.cost+' G 사용';
+    const fee=(v.canClaim?v.reward:v.cost)+'G';
     const balance='보유 '+fmt(v.gold)+' G';
     const goldHint=!v.claimed&&!enabled&&v.gold<v.cost?balance+' · '+fmt(v.cost-v.gold)+' G 부족':balance;
     const primary=v.claimed?'<strong class="ff-drill-received" tabindex="-1">골드 +'+v.reward+' 수령</strong>':
       '<button type="button" class="ff-drill-action" data-act="'+action+'" data-arg="'+(v.canClaim?6:v.count)+'" aria-describedby="ff-drill-progress ff-drill-stat ff-drill-gold"'+
       (enabled?'':' disabled')+'><img src="assets/first-forest/'+(v.canClaim?'coin':'sword-icon')+'.png" alt=""><span><b>'+
-      (v.canClaim?'6번 보상 받기':'공격 훈련')+'</b><small>'+fee+'</small></span></button>';
+      (v.canClaim?'수령':'수련')+'</b><small>'+fee+'</small></span></button>';
     return '<section class="ff-drill" aria-labelledby="ff-drill-title"'+(moving?' data-struck style="--drill-age:-'+Math.round(age)+'ms"':'')+'>'+
-      '<header class="ff-drill-heading"><h2 id="ff-drill-title">6. 공격력 훈련</h2><p id="ff-drill-progress">'+status+'</p></header>'+
+      '<header class="ff-drill-heading"><h2 id="ff-drill-title">6. 공격력 훈련</h2><p id="ff-drill-progress">'+status+'</p>'+
+      '<p id="ff-drill-stat">지도 공격 <strong>'+attack+'</strong></p></header>'+
       '<div class="ff-drill-actors" aria-hidden="true"><span class="ff-drill-dummy"></span>'+trainingArt(v.weapon,'blade')+'</div>'+
       '<div class="ff-drill-loadout"><div class="ff-drill-equipped">'+trainingArt(v.armor,'armor')+'<span>'+weapon+'<br>'+armor+'</span></div><small>방어력 '+v.armorRating+' · 피해 감소 '+v.defense+'%</small></div>'+
-      '<div class="ff-drill-controls"><p id="ff-drill-stat">지도 공격 <strong>'+attack+'</strong></p>'+primary+
+      '<div class="ff-drill-controls">'+primary+
       '<p id="ff-drill-gold">'+goldHint+'</p></div></section>';
   }
-  let guideContext=null, guidePanel=null, guideSignature='', guideObserver=null;
-  const guideTargetClass='journey-guide-target';
+  const noticeViews = {
+    woodSword: {title:"나무검 획득", image:"woodSword", amount:"나무검 1자루", hint:"나무검을 선택해 직접 장착하세요"},
+    bossWon: {title:"고목왕 토벌", image:"elder", amount:"흉갑 강화 재료 1개"},
+    forgeOpen: {title:"대장간 개방", image:"anvil", hint:"나무갑옷을 얻어 첫 강화를 준비하세요"},
+    woodArmor: {title:"나무갑옷 획득", image:"woodArmor", amount:"나무갑옷 1벌", hint:"보관함에서 나무갑옷을 입으세요"},
+    trainingOpen: {title:"훈련소 개방", image:"hammer", hint:"대장간의 수련에서 공격력을 올리세요"},
+  };
+  function journeyNotice(key) {
+    const notice = noticeViews[key];
+    if (!notice) return "";
+    return '<section class="journey-notice" data-journey-notice="'+key+'" aria-labelledby="journey-notice-title">'+
+      '<h2 id="journey-notice-title">'+notice.title+'</h2><img src="'+art[notice.image]+'" alt="">'+
+      (notice.amount?'<strong>'+notice.amount+'</strong>':'')+(notice.hint?'<p>'+notice.hint+'</p>':'')+
+      '<button type="button" data-act="firstJourneyNotice" data-arg="'+key+'">확인</button></section>';
+  }
+
+  function journeyGate(s) {
+    const g=Game.firstJourney.guide(s);
+    if(!g)return "";
+    const j=s.firstJourney, fighting=s.mapHunt?.run?.firstJourney==="boss";
+    const status=fighting?"고목왕과 전투 중":j.wins?"고목왕 토벌 완료":
+      "처치 "+j.gauge+"/8"+(j.claimed<3?" · 3번 미수령":"");
+    const locked=!g.canBoss;
+    return '<div class="journey-gate" data-journey-gate data-ready="'+!locked+'">'+
+      '<div class="journey-gate-progress"><div class="journey-gauge" aria-hidden="true">'+
+      Array.from({length:8},(_,i)=>'<i data-journey-cell data-filled="'+(i<j.gauge)+'"></i>').join('')+
+      '</div><span id="journey-gate-status">'+status+'</span></div>'+
+      '<button type="button" class="journey-boss-button" data-map-action="first-boss" aria-label="고목왕 도전" '+
+      'aria-describedby="journey-gate-status"'+(locked?' disabled':'')+'><img src="'+art.elder+
+      '" alt=""><span>'+(fighting?"전투 중":j.wins?"완료":locked?"잠김":"도전")+'</span></button></div>';
+  }
+
+  let guideContext=null, guidePanel=null, guideSignature="", guideObserver=null;
+  let guideCue=null, guideTarget=null, guideFrame=null;
+  const guideTargetClass="journey-guide-target";
+
+  function placeGuideCard() {
+    const hunt=guidePanel?.closest(".hunt-map");
+    if(!hunt)return;
+    const root=hunt.getBoundingClientRect();
+    const landmarks=hunt.querySelectorAll(".hm-status-line, .hm-player, .field-bag-button");
+    const safe=Math.min(...Array.from(landmarks, el=>el.getBoundingClientRect().top));
+    if(Number.isFinite(safe))
+      guidePanel.style.setProperty("--journey-card-bottom",Math.max(0,root.bottom-safe+8)+"px");
+  }
+
+  function placeCue() {
+    if(!guideCue || !guideTarget?.isConnected)return;
+    const box=guideTarget.getBoundingClientRect(), phone=document.querySelector("#mobileNav")?.getBoundingClientRect();
+    const left=phone?.width?phone.left:0, right=phone?.width?phone.right:innerWidth;
+    const leftAligned=guideTarget.closest("[data-journey-card], .journey-notice, .journey-boss-button");
+    const point=box.left+(leftAligned?17:Math.min(box.width*.26,25));
+    guideCue.classList.toggle("journey-cue-at-left",!!leftAligned);
+    guideCue.style.left=point+"px";
+    guideCue.style.top=(box.top+Math.min(box.height*.29,16))+"px";
+    const bubble=guideCue.querySelector(".journey-cue-text");
+    const beside=guideTarget.matches("[data-forge-action=forgeItemEnhance]");
+    guideCue.classList.toggle("journey-cue-beside",beside);
+    const preferred=point-bubble.offsetWidth*(beside?1:.5)-(beside?20:0);
+    const offset=Math.min(right-bubble.offsetWidth-6,Math.max(left+6,preferred))-point;
+    bubble.style.setProperty("--journey-bubble-left",offset+"px");
+    bubble.style.setProperty("--journey-bubble-tail",-offset+"px");
+    guideCue.classList.toggle("journey-cue-below",box.top<72);
+  }
+
+  function scheduleGuidePlacement() {
+    if(guideFrame!==null)return;
+    guideFrame=requestAnimationFrame(()=>{
+      guideFrame=null;
+      placeGuideCard();
+      placeCue();
+    });
+  }
+
+  function cue(target, hint) {
+    if(target?.matches(":disabled, [aria-disabled=true]") ||
+        target && (!target.getClientRects().length || getComputedStyle(target).visibility!=="visible"))
+      target=null;
+    if(guideTarget!==target && guideTarget){
+      guideTarget.classList.remove(guideTargetClass);
+      const remaining=(guideTarget.getAttribute("aria-describedby")||"").split(/\s+/).filter(id=>id&&id!=="journey-cue-text");
+      if(remaining.length)guideTarget.setAttribute("aria-describedby",remaining.join(" "));
+      else guideTarget.removeAttribute("aria-describedby");
+    }
+    if(target && guideTarget!==target){
+      const reader=target.closest(".equipment-sheet #modalBody");
+      if(reader){
+        const clipped=target.getBoundingClientRect().bottom-reader.getBoundingClientRect().bottom;
+        if(clipped>0)reader.scrollTop+=clipped+6;
+      }
+    }
+    guideTarget=target??null;
+    if(!target){guideCue?.remove();return;}
+    if(!guideCue){
+      guideCue=document.createElement("div");
+      guideCue.className="journey-cue";
+      guideCue.dataset.journeyCue="";
+      guideCue.innerHTML='<span class="journey-cue-ring" aria-hidden="true"></span>'+
+        '<span class="journey-cue-hand" aria-hidden="true">👆</span><span class="journey-cue-text" id="journey-cue-text"></span>';
+    }
+    if(!guideCue.isConnected)document.body.append(guideCue);
+    guideCue.querySelector(".journey-cue-text").textContent=hint;
+    target.classList.add(guideTargetClass);
+    const described=(target.getAttribute("aria-describedby")||"").split(/\s+/).filter(Boolean);
+    if(!described.includes("journey-cue-text"))target.setAttribute("aria-describedby",[...described,"journey-cue-text"].join(" "));
+    placeCue();
+    scheduleGuidePlacement();
+  }
+
   function selectGuideTarget() {
-    document.querySelectorAll('.'+guideTargetClass).forEach(node=>node.classList.remove(guideTargetClass));
-    if(!guideContext)return;
-    const {s,id,g}=guideContext;
     const find=selector=>document.querySelector(selector);
-    const modalOpen=!find('#shade')?.hidden;
-    let target;
+    const modalOpen=!find("#shade")?.hidden;
+    const notice=modalOpen && find(".journey-notice [data-act=firstJourneyNotice]");
+    if(notice){cue(notice,"확인하고 계속하세요");return;}
+    if(!guideContext){cue(null);return;}
+    const {s,id,g}=guideContext;
+    if(!g){
+      const drill=!modalOpen && find(".ff-drill-action");
+      cue(drill,drill?.dataset.act==="firstJourneyClaim"?"수련 보상을 받으세요":"공격력을 훈련하세요");
+      return;
+    }
+    if(id==="forest" && find(".hunt-map[data-field-bag-open=true], .hm-details")){
+      cue(null);return;
+    }
+    const sword=g.step===3;
+    const rack=s.bladeForge;
+    const item=(sword?rack.items:rack.armors).find(it=>it.firstForestItem===(sword?"woodSword-1":"woodArmor-1"));
+    const label=sword?"나무검":"나무갑옷";
+    let target, hint;
     if(modalOpen){
-      if(g.route==='bag/gear'){
-        const equipment=g.step===3?s.bladeForge.items:s.bladeForge.armors;
-        const item=equipment.find(it=>it.firstForestItem===(g.step===3?'woodSword-1':'woodArmor-1'));
-        if(item)target=find('#modalBody [data-act="'+(g.step===3?'bladeEquip':'bladeArmorEquip')+'"][data-arg="'+CSS.escape(item.id)+'"]');
+      if(g.route==="bag/gear" && item){
+        target=find('#modalBody [data-act="'+(sword?"bladeEquip":"bladeArmorEquip")+'"][data-arg="'+CSS.escape(item.id)+'"]');
+        hint=label+"을 장착하세요";
       }
-    }else if(g.claimable)target=guidePanel?.querySelector('[data-act]');
-    else if(g.canBoss && id==='forest')target=guidePanel?.querySelector('[data-map-action="first-boss"]');
-    else if(g.route==='bag/gear'){
-      if(id!=='bag')target=find('#mobileNav [data-go="bag"]');
-      else if(phonePage(id)!=='gear')target=find('#pageNav [data-go="bag/gear"]');
-      else{
-        const item=(g.step===3?s.bladeForge.items:s.bladeForge.armors).find(it=>it.firstForestItem===(g.step===3?'woodSword-1':'woodArmor-1'));
-        if(item)target=find('#screen [data-open="inventory-'+(g.step===3?'blade-':'huntarmor-')+CSS.escape(item.id)+'"]');
+    }else if(g.claimable){
+      target=guidePanel?.querySelector("[data-act]");
+      hint=g.step===1?"도착 보상을 받으세요":"가이드 보상을 받으세요";
+    }else if(g.canBoss && id==="forest"){
+      target=find("[data-journey-gate] [data-map-action=first-boss]");
+      hint="고목왕에게 도전하세요";
+    }else if(g.route==="bag/gear"){
+      if(id!=="bag"){
+        target=find('#mobileNav [data-go="bag"]');
+        hint="보관함을 여세요";
+      }else if(item){
+        const selector='#screen [data-open="inventory-'+(sword?"blade-":"huntarmor-")+CSS.escape(item.id)+'"]';
+        target=Array.from(document.querySelectorAll(selector)).find(button=>button.getClientRects().length);
+        hint=label+"을 선택하세요";
+        if(!target && phonePage(id)!=="gear"){
+          target=find('#pageNav [data-go="bag/gear"]');
+          hint="장비를 여세요";
+        }
       }
-    }else if(g.route==='forge'){
-      if(id!=='forge')target=find('#mobileNav [data-go="forge"]');
-      else if(phonePage(id)==='work')target=find('#screen .ff-forge-equipment[src$="wood-armor.png"]')?
-        find('#screen [data-forge-action="forgeItemEnhance"]:not(:disabled)'):find('#screen [data-gear="armor"]');
-      else target=find('#pageNav [data-go="forge"]');
-    }else if(id!=='forest')target=find('#mobileNav [data-go="world"]');
-    if(target)target.classList.add(guideTargetClass);
+    }else if(g.route==="forge"){
+      if(id!=="forge"){
+        target=find('#mobileNav [data-go="forge"]');
+        hint="대장간을 여세요";
+      }else if(phonePage(id)==="work"){
+        const armorShown=find('#screen .ff-forge-equipment[src$="wood-armor.png"]');
+        target=armorShown?find('#screen [data-forge-action="forgeItemEnhance"]:not(:disabled)'):find('#screen [data-gear="armor"]');
+        hint=armorShown?"나무갑옷을 강화하세요":"흉갑을 선택하세요";
+      }else{
+        target=find('#pageNav [data-go="forge"]');
+        hint="작업대를 여세요";
+      }
+    }else if(id!=="forest"){
+      target=find('#mobileNav [data-go="world"]');
+      hint="이끼숲으로 돌아가세요";
+    }
+    cue(target,hint);
   }
+
   function mountGuide(s,id) {
-    const g=Game.firstJourney?.guide?.(s);
-    guideContext=null;
-    const screen=document.getElementById('screen');
-    const heading=id==='forest' && screen?.querySelector('.hunt-map:not([data-sheet-mode]):not([data-level-mode]):not([data-discovery-mode]) .hm-heading');
-    const outside=id==='bag' || id==='forge' && phonePage(id)==='work';
-    if(!g || !heading && !outside){
-      if(guidePanel)guidePanel.remove();
-      if(guideObserver){guideObserver.disconnect();guideObserver=null;}
-      selectGuideTarget();return;
+    const g=Game.firstJourney.guide(s);
+    const screen=document.getElementById("screen");
+    const hunt=id==="forest" && screen?.querySelector(".hunt-map:not([data-sheet-mode]):not([data-level-mode]):not([data-discovery-mode])");
+    const outside=id==="bag" || id==="forge" && phonePage(id)==="work";
+    guideContext=(g||s.firstJourney?.claimed===5)?{s,id,g}:null;
+    if(!g || !hunt && !outside){
+      guidePanel?.remove();
+      selectGuideTarget();
+    }else{
+      if(!guidePanel){
+        guidePanel=document.createElement("aside");
+        guidePanel.className="journey-guide";
+        guidePanel.dataset.journeyCard="";
+        guidePanel.setAttribute("aria-label","첫 여정 가이드");
+        guidePanel.addEventListener("keydown",e=>{
+          if(e.repeat && (e.key==="Enter" || e.key===" "))e.preventDefault();
+        });
+        guidePanel.addEventListener("click",e=>{
+          if(e.detail>1){e.preventDefault();e.stopPropagation();}
+        });
+      }
+      const fighting=s.mapHunt?.run?.firstJourney==="boss";
+      const progress=g.step===2?"일반 적 "+g.count+"/"+g.max:
+        fighting?"고목왕 전투 중":g.route?g.label:g.step===4&&!g.claimable?
+        (g.canBoss?"상단에서 고목왕 도전":"일반 처치 "+g.gauge+"/8"):"";
+      const reward=g.claimable?(g.step===2?"나무검 1자루 · ":g.step===4?"나무갑옷 1벌 · ":"")+g.reward+"G":"";
+      const signature=[g.step,g.title,progress,reward].join("|");
+      guidePanel.dataset.step=g.step;
+      if(signature!==guideSignature){
+        const iconArt=g.step===2||g.step===4?art.woodMaterial:art.coin;
+        const lines='<img src="'+iconArt+'" alt=""><span class="journey-guide-copy"><b>'+
+          escapeHtml(g.step+". "+g.title)+'</b>'+(progress?'<small>'+escapeHtml(progress)+'</small>':'')+
+          (reward?'<small>'+escapeHtml(reward)+'</small>':'')+'</span>';
+        guidePanel.innerHTML=g.claimable?'<button type="button" data-act="firstJourneyGuide" data-arg="'+g.step+'">'+
+          lines+'<strong>수령</strong></button>':'<span class="journey-guide-progress">'+lines+'</span>';
+        guideSignature=signature;
+      }
+      if(hunt){
+        if(guidePanel.parentElement!==hunt)hunt.append(guidePanel);
+        placeGuideCard();
+      }else if(guidePanel.parentElement!==screen)screen.prepend(guidePanel);
+      selectGuideTarget();
     }
-    if(!guidePanel){
-      guidePanel=document.createElement('aside');
-      guidePanel.className='journey-guide';
-      guidePanel.setAttribute('aria-label','첫 여정 가이드');
-      guidePanel.addEventListener('keydown',e=>{if(e.repeat && (e.key==='Enter' || e.key===' '))e.preventDefault();});
-      guidePanel.addEventListener('click',e=>{
-        if(e.detail>1){e.preventDefault();e.stopPropagation();}
-      });
-    }
-    guideContext={s,id,g};
-    const button=g.claimable?'claim':g.step===4 && g.canBoss && heading?'boss':'';
-    const fighting=s.mapHunt?.run?.firstJourney==='boss';
-    const text=g.claimable?(g.step===2?'나무검 · ':g.step===4?'나무갑옷 · ':'')+g.reward+'G':
-      fighting?'고목왕 전투 중':g.step===4?(g.canBoss?(heading?'처치 8 / 8 · 고목왕':'이끼숲에서 도전'):'일반 처치 '+g.gauge+' / 8'):
-      g.route?g.label:g.step===2?'일반 적 '+g.count+' / '+g.max:'이끼숲으로';
-    const signature=[g.step,g.title,text,button].join('|');
-    if(signature!==guideSignature){
-      const lines='<span class="journey-guide-copy"><b>'+escapeHtml(g.step+'. '+g.title)+'</b><small>'+escapeHtml(text)+'</small></span>';
-      const action=button==='claim'?'data-act="firstJourneyGuide" data-arg="'+g.step+'"': 'data-map-action="first-boss"';
-      guidePanel.innerHTML=button?'<button type="button" '+action+'>'+lines+'<strong>'+(button==='claim'?'수령':'도전')+'</strong></button>':lines;
-      guideSignature=signature;
-    }
-    if(heading){
-      heading.classList.add('journey-hunt-heading');
-      if(guidePanel.parentElement!==heading)heading.append(guidePanel);
-    }else if(guidePanel.parentElement!==screen)screen.prepend(guidePanel);
-    selectGuideTarget();
-    if(!guideObserver){
+    if(!guideObserver && (guideContext || s.firstJourney)){
       guideObserver=new MutationObserver(selectGuideTarget);
-      guideObserver.observe(document.getElementById('shade'),{attributes:true,attributeFilter:['hidden']});
-      guideObserver.observe(document.getElementById('modalBody'),{childList:true,subtree:true});
+      guideObserver.observe(document.getElementById("shade"),{attributes:true,attributeFilter:["hidden"]});
+      guideObserver.observe(document.getElementById("modalBody"),{childList:true});
+      const resize=new ResizeObserver(scheduleGuidePlacement);
+      resize.observe(document.querySelector("main"));
+      addEventListener("resize",scheduleGuidePlacement);
+      addEventListener("scroll",scheduleGuidePlacement,true);
     }
   }
-  return {render,training,mountGuide};
+  return {render,training,mountGuide,journeyGate,journeyNotice,placeGuideCard,selectGuideTarget};
 })();
 if(typeof window!=="undefined")window.FirstForestView=FirstForestView;
