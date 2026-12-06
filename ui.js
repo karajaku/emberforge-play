@@ -834,6 +834,31 @@ function forgeScrollRow(s) {
       (s.scrollOn ? '장착 해제' : '장착') + '" aria-pressed="' + !!s.scrollOn + '"' + (s.scrolls ? '' : ' disabled') + '>' +
       (s.scrollOn ? '장착 해제' : '장착') + '</button>', "shop/scroll-forge-10");
 }
+function renderMobileNav(parent) {
+  const menu = el("mobileNav");
+  if (!menu.firstElementChild) {
+    menu.innerHTML = navItems.map(([, label, art]) =>
+      '<button type="button" class="navitem">' + controlArt(art) + label + '</button>').join("");
+  }
+  const daily = dailyAvailable(state);
+  const points = heroPointsLeft(state);
+  // Keep the buttons connected while combat redraws, including during a native press.
+  navItems.forEach(([key], index) => {
+    const button = menu.children[index];
+    const active = parent === key;
+    const route = key === "shop" ? ShopView.tabTarget() : key;
+    const alert = key === "shop" && daily ? "상점 · 오늘의 보급품 받을 수 있음" :
+      key === "growth" && points ? "성장 · 능력 포인트 " + points : null;
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+    if (button.dataset.go !== route) button.dataset.go = route;
+    button.toggleAttribute("data-alert", !!alert);
+    if (alert) button.setAttribute("aria-label", alert);
+    else button.removeAttribute("aria-label");
+  });
+}
+
 function renderScreen(screen, view) {
   const map = screen.firstElementChild;
   const card = !modal && map?.matches(".hunt-map[data-journey-map]") &&
@@ -885,23 +910,7 @@ function render() {
   document.body.dataset.page = phonePage(id);
   phonePageNav(id);
   if (InventoryView.cleanupActive) el("pageNav").hidden = true;
-  const navHTML = navItems
-    .map(
-      ([key, label, ic]) =>
-        '<button class="navitem ' +
-        (parent === key ? "active" : "") +
-        '" ' +
-        (parent === key ? 'aria-current="page"' : "") +
-        ' data-go="' +
-        (key === "shop" ? ShopView.tabTarget() : key) +
-        '"' + (key === "shop" && dailyAvailable(state) ? ' data-alert aria-label="상점 · 오늘의 보급품 받을 수 있음"' :
-          key === "growth" && heroPointsLeft(state) ? ' data-alert aria-label="성장 · 능력 포인트 ' + heroPointsLeft(state) + '"' : "") + '>' +
-        controlArt(ic) +
-        label +
-        "</button>",
-    )
-    .join("");
-  el("mobileNav").innerHTML = navHTML;
+  renderMobileNav(parent);
   el("gold").textContent = brief(state.gold);
   const wallet = Game.huntingStatus(state);
   el("huntTickets").textContent = brief(wallet.free + wallet.purchased);

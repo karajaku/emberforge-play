@@ -555,24 +555,28 @@ const FirstForestView = (() => {
     const centered=clamp(point-width/2,left,right-width);
     const above=clamp(box.top-height-8,top,bottom-height);
     const below=clamp(box.bottom+8,top,bottom-height);
+    const aboveBagTab=guideTarget.matches('#mobileNav [data-go="bag"]');
     const sideOf=(x,y)=>y+height<=box.top-4?"above":y>=box.bottom+4?"below":
         x+width<=box.left-4?"left":x>=box.right+4?"right":null;
     const overlap=(x,y,rect)=>Math.max(0,Math.min(x+width,rect.right)-Math.max(x,rect.left))*
       Math.max(0,Math.min(y+height,rect.bottom)-Math.max(y,rect.top));
-    let best=[above,below].map(y=>({x:centered,y,side:sideOf(centered,y)}))
+    let best=(aboveBagTab?[above]:[above,below]).map(y=>({x:centered,y,side:sideOf(centered,y)}))
       .find(({x,y,side})=>side && !regions.some(rect=>overlap(x,y,rect)));
     if(!best){
-      const xs=new Set([centered,left,right-width,clamp(box.left-width-8,left,right-width),clamp(box.right+8,left,right-width)]);
+      const xs=new Set(aboveBagTab?[centered]:
+        [centered,left,right-width,clamp(box.left-width-8,left,right-width),clamp(box.right+8,left,right-width)]);
       const ys=new Set([above,below,clamp(contact-height/2,top,bottom-height)]);
       for(const rect of regions){
-        xs.add(clamp(rect.left-width-6,left,right-width));
-        xs.add(clamp(rect.right+6,left,right-width));
+        if(!aboveBagTab){
+          xs.add(clamp(rect.left-width-6,left,right-width));
+          xs.add(clamp(rect.right+6,left,right-width));
+        }
         ys.add(clamp(rect.top-height-6,top,bottom-height));
         ys.add(clamp(rect.bottom+6,top,bottom-height));
       }
       for(const x of xs)for(const y of ys){
         const side=sideOf(x,y);
-        if(!side)continue;
+        if(!side || aboveBagTab && side!=="above")continue;
         const dx=Math.max(box.left-x-width,x-box.right,0), dy=Math.max(box.top-y-height,y-box.bottom,0);
         const collision=regions.reduce((area,rect)=>area+overlap(x,y,rect),0);
         const sideways=side==="left" || side==="right";
@@ -582,7 +586,7 @@ const FirstForestView = (() => {
         if(!best || score<best.score)best={x,y,side,score};
       }
     }
-    const spot=best??{x:left,y:top,side:"below"};
+    const spot=best??(aboveBagTab?{x:centered,y:above,side:"above"}:{x:left,y:top,side:"below"});
     bubble.dataset.side=spot.side;
     bubble.style.setProperty("--journey-bubble-left",spot.x-point+"px");
     bubble.style.setProperty("--journey-bubble-top",spot.y-contact+"px");
