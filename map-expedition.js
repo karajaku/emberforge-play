@@ -32,6 +32,7 @@ const MapExpedition = (() => {
   function startJourney(s, act, arg, random, deps) {
     const j=s.firstJourney, map=status(s), w=s.hunting, prior=map.run;
     if (!journey.active(s) || arg?.serial !== w.serial+1 || !positive(arg.serial) || s.hunt ||
+        s.artisanCache?.status === "pending" ||
         !deps.rules.unitAdmissible()) return fail("현재 사냥 상태를 확인하세요.");
     const button=act==="mapFirstBoss";
     if (button ? (!journey.canBoss(s) || (arg.id??null)!==(prior?.id??null)) : (prior || arg.tier!==1))

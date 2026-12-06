@@ -12,9 +12,11 @@ function isOfficialPlay() {
     ["/emberforge-play/", "/emberforge-play/index.html"].includes(location.pathname);
 }
 function readState() { return store.load({ guardArchived: isOfficialPlay() }); }
+function startsInFirstJourney() {
+  return store.currentKey === SaveStore.keys.current && (isOfficialPlay() || FirstForestSession.isLocal());
+}
 function newPlayerState() {
-  if (store.currentKey !== SaveStore.keys.current || !(isOfficialPlay() || FirstForestSession.isLocal()))
-    return Game.freshJourney();
+  if (!startsInFirstJourney()) return Game.freshJourney();
   history.replaceState(null, "", "#world");
   return Game.firstJourney.join(null, Game);
 }
@@ -90,7 +92,7 @@ function sync() {
   return completed !== state.autoMine?.completed;
 }
 let queue = Promise.resolve();
-let restarting = false, lastLiningPress = -Infinity;
+let restarting = false, firstJourneyResetPending = false, lastLiningPress = -Infinity;
 const autoCombat = AutoCombat.create({
   game: Game, hunt: () => state?.hunt,
   allowed: () => ready && !storageError && !restarting && !document.hidden,
@@ -129,12 +131,12 @@ function locked(fn, maintenance = false) {
   queue = queue.catch(() => {}).then(() => saveLock(run)).catch(failSave);
   return queue;
 }
-function reloadAtForge() {
+function reloadNewGame() {
   HuntWatch.stop('', false);
   repeatHunting.stop("초기화");
   autoCombat.stop();
   restarting = true;
-  history.replaceState(null, "", "#forge");
+  history.replaceState(null, "", state.firstJourney ? "#world" : "#forge");
   location.reload();
 }
 function startNewGame() {
@@ -143,9 +145,11 @@ function startNewGame() {
   autoCombat.stop();
   return locked(() => {
     if (modal !== "confirmNewGame") return;
-    state = Game.resetProgress(state);
+    const startFirstJourney = startsInFirstJourney();
+    state = Game.resetProgress(state, Date.now(), { startFirstJourney });
+    firstJourneyResetPending = startFirstJourney;
     save("reset");
-    reloadAtForge();
+    reloadNewGame();
   });
 }
 function showSaveGuard() {
@@ -218,8 +222,15 @@ function storageAction(action) {
   return locked(() => {
     if (!storageError) return; // Ignore already queued recovery/retry double-clicks.
     if (action === "recover") state = store.recover();
-    else if (store.pending) save();
-    else { state = readState(); if (!state) { state = newPlayerState(); save(); } else if (store.needsMigration) save(); }
+    else if (store.pending) {
+      save();
+      if (firstJourneyResetPending) return reloadNewGame();
+    } else {
+      firstJourneyResetPending = false;
+      state = readState();
+      if (!state) { state = newPlayerState(); save(); }
+      else if (store.needsMigration) save();
+    }
     if (InventoryView.cleanupSending)
       InventoryView.finishCleanup(state,{ok:false,message:"저장에 기록되지 않았습니다. 분해할 장비를 다시 확인하세요."});
     resumeSaved();

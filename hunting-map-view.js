@@ -2318,7 +2318,7 @@ const HuntingMapView = (() => {
   // Use the ordinary map entrance and clock after a field wave or a trip to the bag.
   function continueFirstField() {
     const j=state?.firstJourney;
-    if(j?.version!==2 || j.claimed>=5 || !j.autoField || !allowed() || modal || chain || startPending || fieldBagOpen || sheet)return;
+    if(j?.version!==2 || j.claimed>=5 || !j.autoField || !allowed() || modal || chain || startPending || fieldBagOpen || sheet || usesLegacy(state))return;
     const m=Game.mapStatus(state);
     if(m.run){
       if(returningField===m.run.id && !playing){
@@ -2333,7 +2333,7 @@ const HuntingMapView = (() => {
     if(firstFieldAttempt===key)return;
     firstFieldAttempt=key;
     queueMicrotask(()=>{
-      if(allowed() && !modal && state.firstJourney?.autoField && !Game.mapStatus(state).run)void enter(1,{},false);
+      if(allowed() && !modal && state.firstJourney?.autoField && !usesLegacy(state) && !Game.mapStatus(state).run)void enter(1,{},false);
       else firstFieldAttempt='';
     });
   }

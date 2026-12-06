@@ -433,9 +433,10 @@ const Game = (() => {
     return { ...w, remaining: w.rechargeAt === null ? null :
       Math.max(0, w.rechargeAt + hunting.interval - w.observedAt) };
   }
-  function resetProgress(s, t = Date.now(), { keepFood = false } = {}) {
+  function resetProgress(s, t = Date.now(), { keepFood = false, startFirstJourney = false } = {}) {
     const wallet = settleHunting(s, t);
-    const next = s.journeyEconomy ? freshJourney(t) : fresh(t);
+    const next = startFirstJourney ? firstJourney.join(null, {freshJourney, blades}, t) :
+      s.journeyEconomy ? freshJourney(t) : fresh(t);
     next.hunting = { ...wallet, lastStart: wallet.lastStart && { ...wallet.lastStart } };
     // The exploration food ledger survives resets so a new run cannot re-earn its allowance.
     if (wallet.exploration !== undefined) next.hunting.exploration = JSON.parse(JSON.stringify(wallet.exploration));
