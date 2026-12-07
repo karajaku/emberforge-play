@@ -142,6 +142,9 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    // 49: GS1 (docs/graduate-stage1/plan.md §6.8) — a map in progress on balance revision 5 or later. Nothing of it stays in
+    // the save once the map ends, so the mark goes with the map.
+    if (state?.mapHunt?.run?.balance >= game.mapRules.gradRevision) return 49;
     // 48: cards 7~8 (docs/first-journey-next/plan.md §8.1) — the open forest mark, the two trainings, card 8's gear and notices.
     const j = state?.firstJourney;
     if (j && (j.forest !== undefined || j.life !== undefined || j.guard !== undefined || j.claimed >= 7 ||
@@ -430,6 +433,12 @@ const SaveStore = (() => {
       // (the clear only comes when a map ends, so it cannot happen under a map in progress).
       if (r.version >= game.mapRules.levelVersion && r.balance >= game.mapRules.rallyRevision && r.tier === 1 &&
           (r.bossSet !== undefined) !== (m.highest < 1)) throw fault("corrupt");
+      // GS1 (docs/graduate-stage1/plan.md §6.8): the graduate's set belongs to a save that opened the map after card 8, and on
+      // revision 5 that save's guarantee map carries no other set.
+      const graduate = data.firstJourney?.version === 2 && data.firstJourney.forest === 2;
+      if (r.bossSet === "grad" && !graduate) throw fault("corrupt");
+      if (r.balance >= game.mapRules.gradRevision && r.tier === 1 && r.delivery?.version === 3 && r.delivery.guarantee === 1 &&
+          (r.bossSet === "grad") !== graduate) throw fault("corrupt");
       if (journey && (!game.firstJourney.fieldOpen(data) || (r.firstJourney==="boss" && !game.firstJourney.active(data)) || entry.source!=="journey" ||
           r.delivery?.version!==1 || r.delivery.budget!==100 || r.delivery.paid!==r.kills*5 ||
           (r.firstJourney==="boss" && (data.firstJourney.claimed!==3 || data.firstJourney.wins || data.firstJourney.gauge)))) throw fault("corrupt");

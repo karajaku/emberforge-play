@@ -54,7 +54,9 @@ const HuntingMap = (() => {
   // OB1-B (docs/onboarding-story/plan.md §7, §9): the first revision with the rally map, the first-ember guarantee and
   // the first-fall refund (all sealed with ledger version 3).
   const rallyRevision = 4;
-  const bossSets = ["first","rally"];
+  // GS1 (docs/graduate-stage1/plan.md §6.1): "grad" is the guarantee map of a first-journey graduate, revision 5 on.
+  const gradRevision = 5;
+  const bossSets = ["first","rally","grad"];
   // Version 10 stays on the last revision before HL1 (armour rule 1, no level); version 11 enters the latest.
   function revisionFor(version) {
     const b=balanceOf();
@@ -453,7 +455,7 @@ const HuntingMap = (() => {
         version!==pointsVersion)) throw TypeError("Invalid first journey map input");
     if (options?.rally!==undefined && (!rally || !leveled || tier!==1 || revision<rallyRevision)) throw TypeError("Invalid rally map input");
     if (bossSet!==undefined && (!bossSets.includes(bossSet) || (rally && options.bossSet!==undefined && options.bossSet!=="rally") ||
-        !leveled || tier!==1 || revision<rallyRevision)) throw TypeError("Invalid boss set input");
+        !leveled || tier!==1 || revision<rallyRevision || (bossSet==="grad" && (revision<gradRevision || rally || firstJourney!==undefined)))) throw TypeError("Invalid boss set input");
     const bound=version>=unitVersion ? unitHero(snapshot,revision) : JSON.parse(JSON.stringify(snapshot));
     const start=leveled ? {level:levelStart.level,xp:levelStart.xp,counts:{...levelStart.counts}} : null;
     const hero=leveled ? heroLevel.applyMap(bound,lifeParts,start.level,start.counts,unitsOf(revision)) : bound;
@@ -858,10 +860,10 @@ const HuntingMap = (() => {
     // OB1-B v3.4 §20.5: the sealed set. "first" is exactly the ember-guarantee map, a rally map is "rally"; the stage 1
     // maps after the first clear carry none (the save check compares it with mapHunt.highest).
     if (r.bossSet!==undefined && (!bossSets.includes(r.bossSet) || r.version<levelVersion || !(r.balance>=rallyRevision) ||
-        r.tier!==1)) return false;
+        r.tier!==1 || (r.bossSet==="grad" && !(r.balance>=gradRevision)))) return false;
     if (solo && r.bossSet!=="rally") return false;
     if (r.balance>=rallyRevision && r.version>=levelVersion &&
-        (r.delivery?.version===3 && r.delivery.guarantee===1)!==(r.bossSet==="first")) return false;
+        (r.delivery?.version===3 && r.delivery.guarantee===1)!==(r.bossSet==="first" || r.bossSet==="grad")) return false;
     if((!solo && (r.kills<20*r.bossWins || r.kills>20*(r.bossWins+1))) || (r.hp===0)!==(r.phase==="lost") ||
         (r.phase==="won")!==(r.firstJourney==="field" ? r.kills===20 : r.bossWins===(solo ? 1 : 3)) || fighting!==(r.enemies.length>0) ||
         (r.bossWins===0 && r.supplies!==0)||(r.bossWins<2 && r.chests!==0)) return false;
@@ -978,7 +980,7 @@ const HuntingMap = (() => {
     return r.loot.length===cursor;
   }
   return {skillPowers,bossAttackWeight,enemyTurn:battle,currentVersion,discoveryVersion,discoveryRewardVersion,fixedFormationVersion,earlyDamageVersion,threatVersion,threatRules,unitVersion,
-    levelVersion,pointsVersion,lastVersion,rallyRevision,enterDraftRevision,levelOf,pickLevel,foodHeld,revisionFor,useEquations,allowDraftBalance,unitAdmissible,approachMs,entryDelay,unitHero,gradeHp,gradeProfiles,threatAt,strikeFor,heal,hasFixedFormation,holdFormation,approach,create,preview,step,choose,validRun,rollGear,formation,weaponArea,rearmFirstField,
+    levelVersion,pointsVersion,lastVersion,rallyRevision,gradRevision,enterDraftRevision,levelOf,pickLevel,foodHeld,revisionFor,useEquations,allowDraftBalance,unitAdmissible,approachMs,entryDelay,unitHero,gradeHp,gradeProfiles,threatAt,strikeFor,heal,hasFixedFormation,holdFormation,approach,create,preview,step,choose,validRun,rollGear,formation,weaponArea,rearmFirstField,
     discovery,discoveryTable,discoveryRewardTable,discoveryTiers,discoveryTiersAt,rewardProfiles,goldReferenceProfiles};
 })();
 if(typeof module!=="undefined")module.exports=HuntingMap;

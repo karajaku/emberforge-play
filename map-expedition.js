@@ -151,7 +151,11 @@ const MapExpedition = (() => {
       (!aw || (aw.counts.every(n => !n) && !aw.claimed.length && !aw.revision && !aw.pending && aw.fit === undefined));
     // v3.4 §8.2: the third-boss set, sealed for the whole map. The guarantee map is "first"; the rally and every other stage 1
     // entry before the first clear are "rally"; after the clear (and on other stages) there is none, as on revision 3.
-    const bossSet = !onboarding || tier !== 1 ? undefined : arg.rally === 1 ? "rally" : guarantee ? "first" :
+    // GS1 (docs/graduate-stage1/plan.md §6.1): a save that finished the first journey (card 8, then opened the map) meets the
+    // graduate's set on its guarantee map, revision 5 on. Every other save keeps "first".
+    const graduate = s.firstJourney?.version === 2 && s.firstJourney.forest === 2;
+    const bossSet = !onboarding || tier !== 1 ? undefined : arg.rally === 1 ? "rally" :
+      guarantee ? (graduate && revision >= deps.rules.gradRevision ? "grad" : "first") :
       map.highest < 1 ? "rally" : undefined;
     const snapshot = version >= deps.rules.unitVersion ?
       deps.snapshot(s, {armorRule:leveled ? 2 : 1, heroLevel:heroLevel.BASE}) : deps.snapshot(s);

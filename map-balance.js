@@ -48,7 +48,8 @@ const MapBalance = (() => {
     // admission: "first" for the save's first entry (the ember-guarantee map, S0) and "rally" for the rally and any other
     // stage 1 entry before the first clear (S1~S4). Revision 4 and later; a map with no set (after the clear, stage 2 on,
     // every other mode) carries no key at all, so it plays exactly like revision 3.
-    ...[["first","첫 입장(새 저장의 불씨 보장 판, S0)"],["rally","설욕·완주 전 재입장(S1~S4)"]].flatMap(([set,who]) => [
+    // GS1 (docs/graduate-stage1/plan.md §4.3): "grad" is the guarantee map of a save that finished the first journey (revision 5 on).
+    ...[["first","첫 입장(새 저장의 불씨 보장 판, S0)"],["rally","설욕·완주 전 재입장(S1~S4)"],["grad","첫 여정 졸업자의 첫 입장(불씨 보장 판)"]].flatMap(([set,who]) => [
       // v3.5 (PD 3·4): the registered range is the search bound; the real bound is the fairness check named in the meaning.
       {key:"stage1.finalBossLife."+set, group:"stage1", unit:"배", meaning:"1단계 셋째 우두머리(이끼숲의 고목왕) 체력 배수 k_H · "+who+
         ". 실제 상한은 셋째 전투 p90 ≤ 60초가 정함(등록 범위는 탐색 상한)",
@@ -91,6 +92,14 @@ const MapBalance = (() => {
       params:{...pb1, "level.refShare":.95, "armor.rule":2, "s1.bossShare":.055, "hit.skillBasis":"after",
         "stage1.finalBossLife.first":1.6, "stage1.finalBossHit.first":1.7, "stage1.finalBossSkill.first":1.9,
         "stage1.finalBossLife.rally":1.35, "stage1.finalBossHit.rally":1, "stage1.finalBossSkill.rally":3}},
+    // GS1 (docs/graduate-stage1/plan.md §4.3, §6.1): revision 4 plus the third-boss set of a first-journey graduate's guarantee
+    // map. Measured with the values slotted into "first" (docs/graduate-stage1/measure.md, 18 cells x 1600 maps: the lowest
+    // Wilson bound 89.2%, every loss an announced skill at the third boss). Every other key is revision 4's.
+    {id:5, date:"2026-12-07", note:"GS1: 첫 여정 졸업자의 1단계 첫 입장 묶음 grad(1.35·1·3). 그 밖의 값은 개정판 4와 같음", economy:"sword-raising-2026-11-30-guards",
+      params:{...pb1, "level.refShare":.95, "armor.rule":2, "s1.bossShare":.055, "hit.skillBasis":"after",
+        "stage1.finalBossLife.first":1.6, "stage1.finalBossHit.first":1.7, "stage1.finalBossSkill.first":1.9,
+        "stage1.finalBossLife.rally":1.35, "stage1.finalBossHit.rally":1, "stage1.finalBossSkill.rally":3,
+        "stage1.finalBossLife.grad":1.35, "stage1.finalBossHit.grad":1, "stage1.finalBossSkill.grad":3}},
   ]);
   // latest: the newest published revision (what the game admits and shows). newest: the newest of all, a draft included.
   const latest = () => { for (let i = revisions.length - 1; i >= 0; i--) if (!revisions[i].draft) return revisions[i].id; return revisions[revisions.length - 1].id; };

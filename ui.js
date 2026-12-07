@@ -1065,7 +1065,7 @@ function questControl(tip) {
     }
     if (tip.slot && !tip.item && shown?.wornSlot !== tip.slot)
       return pick('[data-gear="' + (tip.slot === "chest" ? "armor" : "weapon") + '"]') || availableQuestControl(bagTab);
-    if (tip.id === "c1.craft") return pick('[data-goal-step="ember-start"]') || pick('[data-goal-step="ember-pick"].ember-usable');
+    if (tip.id === "c1.craft" || tip.id === "q.craft") return pick('[data-goal-step="ember-start"]') || pick('[data-goal-step="ember-pick"].ember-usable');
     if (tip.id === "q.order") return pick('[data-go="forge/orders"]');
     return pick(tip.selector);
   }
@@ -1103,7 +1103,7 @@ function questControl(tip) {
 
 function modalQuestControl(tip) {
   if (!modal || !tip || state.apprentice.auto === false) return null;
-  if (EmberScene.visible && tip.id === "c1.craft" && state.affixWallet?.pending)
+  if (EmberScene.visible && (tip.id === "c1.craft" || tip.id === "q.craft") && state.affixWallet?.pending)
     return availableQuestControl('#emberStage[data-ember-cards] [data-affix-act="affixChoose"]');
   if (current() !== "bag" || !tip.item || !["c1.equip", "q.equip"].includes(tip.id)) return null;
   if (!["inventory-blade-", "inventory-huntarmor-"].some(prefix => modal === prefix + tip.item)) return null;
@@ -1150,7 +1150,7 @@ function rememberIntroReply() {
 const workshopReaction = {
   "c1.equip": "새 장비가 몸에 맞는구나.",
   "c1.craft": "불씨의 힘이 장비에 남았구나.",
-  "c1.weapon": "칼날이 잘 섰구나.",
+  "c1.weapon": "무기가 잘 벼려졌구나.",
   "c1.chest": "흉갑이 한결 든든하구나."
 };
 let nextQuestReaction = "";
@@ -1173,11 +1173,7 @@ function questSpeech(tip, target) {
     const who = here === "forest" ? tip.whoHunt : tip.who;
 
     let text = here === "forest" ? tip.sayHunt : tip.say;
-    if (here === "forge") {
-      const level = Apprentice.CHAPTER1_FORGE;
-      if (tip.id === "c1.weapon") text = "고목왕을 넘게 검을 +" + level + "까지 벼리자.";
-      if (tip.id === "c1.chest") text = "한 번 더 버티게 흉갑을 +" + level + "까지 손보자.";
-    }
+    if (here === "forge" && tip.sayForge) text = tip.sayForge;
     if (text) {
       const response = here === "forge" && nextQuestReaction;
       return { id: tip.id, who, text: response ? response + " " + text : text };

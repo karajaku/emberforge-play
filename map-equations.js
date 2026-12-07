@@ -207,7 +207,7 @@ const MapEquations = (() => {
         row.interval / 1000 / row.swing;
       const windupMs = 1000 * Math.max(p["windup.minSeconds"], p["windup.killRatio"] * rowSeconds);
       // OB1-B v3.4 §8.2: the third boss of stage 1 only (revision 4 on, a sealed set). Others carry no key at all.
-      const final = tier === 1 && (set === "first" || set === "rally") && p["stage1.finalBossLife." + set] !== undefined;
+      const final = tier === 1 && (set === "first" || set === "rally" || set === "grad") && p["stage1.finalBossLife." + set] !== undefined;
       return {normal: row.An * late, boss: row.Ab * late, normalHp: HPn,
         bossHp1: row.HPb1 * late, bossHp2: row.HPb2 * late, bossHp3: row.HPb3 * late * (final ? p["stage1.finalBossLife." + set] : 1), windupMs,
         ...(final ? {finalBossHit: p["stage1.finalBossHit." + set], finalBossSkill: p["stage1.finalBossSkill." + set]} : {}),

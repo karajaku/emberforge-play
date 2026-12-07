@@ -120,17 +120,23 @@ const Apprentice = (() => {
       { id: "c1.equip", verb: "착용", verbHunt: "새 장비 착용", say: ["yeonhwa", "주운 장비가 더 튼튼하구나.", "주운 장비를 살펴보자."],
         when: [["noRun"], ["mapEnded"]], done: [["noBetter"], ["entered", 2]], target: "equip",
         why: "주운 장비 가운데 지금보다 센 것이 있습니다. 강화하기 전에 먼저 갈아입으세요." },
-      { id: "c1.craft", verb: "불씨 세공", counted: true, say: ["yeonhwa", "숲 불씨로 검에 힘을 새기자.", "불씨로 검을 손보자."],
+      { id: "c1.craft", verb: "불씨 세공", counted: true, say: ["yeonhwa", "숲 불씨로 무기에 힘을 새기자.", "불씨로 무기를 손보자."],
         sayChest: ["yeonhwa", "숲 불씨로 흉갑을 손보자.", "불씨로 흉갑을 손보자."],
         when: [["noRun"], ["mapEnded"], ["emberUsable"], ["noBetter"]], done: [["crafted"], ["entered", 2]], target: "craft",
         why: "주운 불씨로 착용한 장비에 옵션 한 줄을 새깁니다." },
-      { id: "c1.weapon", verb: "무기 강화 +" + CHAPTER1_FORGE, verbHunt: "무기 강화", counted: true, say: ["yeonhwa", "고목왕을 넘게 칼날을 벼리자.", "칼날부터 벼리자."],
+      { id: "c1.weapon", verb: "무기 강화 +" + CHAPTER1_FORGE, verbHunt: "무기 강화", counted: true, say: ["yeonhwa", "고목왕을 넘게 무기를 벼리자.", "무기부터 벼리자."],
+        // GS1 §6.4: once stage 1 is cleared (first try or rally) the lines stop speaking of the boss. bubble: the forge speech.
+        sayWon: ["yeonhwa", "2단계 전에 무기를 벼려 두자.", "무기를 벼려 두자."],
+        bubble: "고목왕 전에 무기를 +" + CHAPTER1_FORGE + "까지 벼리자.", bubbleWon: "2단계 전에 무기를 +" + CHAPTER1_FORGE + "까지 벼리자.",
         when: [["noRun"], ["mapEnded"], ["noBetter"], ["wearing", "weapon"]], done: [["enhanced", "weapon", CHAPTER1_FORGE], ["entered", 2]], target: "weapon",
-        why: "고목왕을 빨리 쓰러뜨리려면 무기를 +" + CHAPTER1_FORGE + "까지 강화하세요." },
+        why: "고목왕을 빨리 쓰러뜨리려면 무기를 +" + CHAPTER1_FORGE + "까지 강화하세요.",
+        whyWon: "고목왕을 넘었습니다. +" + CHAPTER1_FORGE + "까지는 실패해도 단계가 내려가지 않습니다. 2단계 전에 무기를 강화해 두세요. 건너뛰고 2단계로 가도 됩니다." },
       { id: "c1.chest", verb: "흉갑 강화 +" + CHAPTER1_FORGE, verbHunt: "흉갑 강화", counted: true, say: ["yeonhwa", "고목왕을 버티게 흉갑을 손보자.", "흉갑을 손보고 오자."],
         sayWon: ["yeonhwa", "2단계는 더 세게 친다", "2단계는 더 세게 친다"],
+        bubble: "한 번 더 버티게 흉갑을 +" + CHAPTER1_FORGE + "까지 손보자.", bubbleWon: "2단계 전에 흉갑도 +" + CHAPTER1_FORGE + "까지 손보자.",
         when: [["noRun"], ["mapEnded"], ["noBetter"], ["wearing", "chest"]], done: [["enhanced", "chest", CHAPTER1_FORGE], ["entered", 2]], target: "chest",
-        why: "흉갑을 +" + CHAPTER1_FORGE + "까지 강화하면 받는 피해가 줄어듭니다." },
+        why: "흉갑을 +" + CHAPTER1_FORGE + "까지 강화하면 받는 피해가 줄어듭니다.",
+        whyWon: "2단계부터 적의 공격이 세집니다. 흉갑을 +" + CHAPTER1_FORGE + "까지 강화하면 받는 피해가 줄어듭니다. 건너뛰고 2단계로 가도 됩니다." },
       { id: "c1.rally", verb: "숲 사냥", verbHunt: "고목왕 설욕", counted: true, say: ["yeonhwa", "이번엔 고목왕을 넘자", "아버지가 저 고목 위에요"],
         sayHuntWho: "dani", when: [["noRun"], ["rallyOpen"]], done: [["stage", 1]], target: "rally",
         why: "준비를 마쳤으면 고목왕에게 곧장 다시 도전하세요. 식량 1개가 듭니다." },
@@ -175,6 +181,14 @@ const Apprentice = (() => {
     }
     const up = better(s);
     if (up) return tip("q.equip", "착용", "새 장비 착용", "forge", ".thumb-equip", "지금보다 센 장비가 있습니다. 먼저 갈아입으세요.", {item: up.item.id, slot: up.slot, fact: "+" + Math.round(up.delta)});
+    // GS1 §6.5: the one fitted ember of a save, for a player who went straight on from the stage 1 result.
+    const fit = wallet(s);
+    if (fit?.pending?.fit === 1) return tip("q.craft", "세공", "불씨 세공", "forge", "[data-ember-card]", "맞춤 불씨의 카드를 고르세요.",
+      {slot: chest(s)?.id === fit.pending.id ? "chest" : "weapon", fact: "맞춤 불씨"});
+    if (fit?.fit === 1 && !fit.pending) {
+      const slot = [["weapon", blade(s)], ["chest", chest(s)]].find(([, item]) => item && usableEmber(s, item, true))?.[0];
+      if (slot) return tip("q.craft", "세공", "불씨 세공", "forge", '[data-home-ember="fit"]', "쓰지 않은 맞춤 불씨가 있습니다. 착용한 장비에 옵션 한 줄을 새기세요.", {slot, fact: "맞춤 불씨"});
+    }
     const last = m.last;
     if (last && !last.won && !last.retreated && last.tier > (m.highest || 0)) {
       const pieces = [["weapon", blade(s)], ["chest", chest(s)]].filter(([, item]) => item);
@@ -191,8 +205,10 @@ const Apprentice = (() => {
       : tip("q.wait", "대기", "식량 대기", "forest", '[data-open="huntWallet"]', "식량이 없습니다. 비축 식량이 다시 찰 때까지 기다리세요.", {fact: "식량 0"});
     if ((s.unclaimed || 0) >= 1 && (rack?.deployed || rack?.extraDeployed || s.field?.length))
       return tip("q.collect", "수익", "수익 수령", "forest", '[data-act="collect"]', "모인 수익을 받으세요.", {fact: Math.floor(s.unclaimed).toLocaleString("ko-KR") + " G"});
-    const next = Math.min(Math.max(1, (m.highest || 0) + 1), 60 + 1);
-    return tip("q.enter", "입장", next + "단계 입장", "forest", '[data-map-action="start"]', next + "단계 지도에 들어가세요.", {fact: next + "단계"});
+    // GS1 §6.6: without a map for the next stage the guide names the stage that can be entered.
+    const top = m.highest || 0, open = (m.tickets || 0) > 0 || top < 1, next = Math.min(open ? top + 1 : top, 60 + 1);
+    return tip("q.enter", "입장", next + "단계 입장", "forest", '[data-map-action="start"]',
+      open ? next + "단계 지도에 들어가세요." : (top + 1) + "단계 지도가 없습니다. " + top + "단계를 다시 완주해 지도를 얻으세요.", {fact: next + "단계"});
   }
   function tip(id, verb, verbHunt, route, selector, why, extra = {}) {
     return { id, verb, verbHunt, button: verbHunt, route, selector, text: why, who: "", say: "", sayHunt: "", ...extra };
@@ -200,9 +216,10 @@ const Apprentice = (() => {
 
   // ---------- chapter 1 targets ----------
   function chapterTip(s, goal, now) {
-    const g = G(), won = (map(s).last?.won || highest(s) >= 1) && !map(s).firstFall;
+    const g = G(), cleared = highest(s) >= 1;
     let say = goal.say || ["", "", ""];
-    const base = { id: goal.id, verb: goal.verb, verbHunt: goal.verbHunt || goal.verb, button: goal.verbHunt || goal.verb, text: goal.why, fact: "" };
+    const base = { id: goal.id, verb: goal.verb, verbHunt: goal.verbHunt || goal.verb, button: goal.verbHunt || goal.verb,
+      text: cleared && goal.whyWon || goal.why, fact: "", cleared, sayForge: (cleared && goal.bubbleWon) || goal.bubble || "" };
     const target = {
       enter: () => ({ route: "forest", selector: '[data-map-action="start"]', spots: { forge: '[data-go="forest"]' } }),
       enter2: () => ({ route: "forest", selector: '[data-map-action="start"]', spots: { forge: '[data-go="forest"]' }, fact: "2단계 · 지도 1장" }),
@@ -233,7 +250,7 @@ const Apprentice = (() => {
       none: () => ({ route: "forest", selector: "" }),
       sheet: () => ({ route: "forest", selector: "[data-hero-sheet]", spots: { forge: '[data-go="forest"]' }, fact: "포인트 " + points(s) }),
     }[goal.target]();
-    if (goal.id === "c1.chest" && won && !map(s).firstFall) say = goal.sayWon;
+    if (cleared && goal.sayWon) say = goal.sayWon;
     const out = { ...base, ...target, who: say[0], whoHunt: goal.sayHuntWho || say[0], say: say[1], sayHunt: say[2] };
     // Gold or food shortfalls send the player to the real way out, never to an unaffordable press (plan §14).
     if (goal.target === "weapon" || goal.target === "chest") {
