@@ -217,6 +217,8 @@ const FirstJourney = (() => {
     j.forest = 2;
     j.autoField = false;
     if (s.mapHunt?.run?.firstJourney) s.mapHunt.run = null;
+    // The moss forest's last result goes with it: the story and the chapter 1 guide read mapHunt.last as "a food map was played".
+    if (s.mapHunt?.last?.firstJourney) s.mapHunt.last = null;
     queueNotice(j, "worldOpen");
     return { ok: true, message: "모험 지도 개방", kind: "info" };
   }
