@@ -31,7 +31,9 @@ const BladeView = (() => {
     return UnitDisplay.weapon(s,item);
   }
   const hitMark=(s,item,place)=>'<span class="gear-pace">'+hitLine(s,item,place)+'</span>';
-  const artPath = item => item.firstForestItem ? "assets/first-forest/wood-" + (item.type === "armor" ? "armor" : "sword") + ".png" :
+  // The first journey's own pictures: the stone-headed hammer, and the wooden pair for every other marked item.
+  const journeyArt = item => item.firstForestItem.startsWith("stoneHammer-") ? "stone-hammer" : item.type === "armor" ? "wood-armor" : "wood-sword";
+  const artPath = item => item.firstForestItem ? "assets/first-forest/" + journeyArt(item) + ".png" :
     "assets/" + sprite(item) + "-sheet.png";
   const sceneArt = item => item.firstForestItem ? '<img class="ff-forge-equipment" alt="" src="' + artPath(item) + '">' : "";
   const artwork = item => '<span class="gear-portrait" aria-hidden="true" style="background-image:url(' + artPath(item) + ')' +

@@ -2,10 +2,19 @@
 
 const FirstJourney = (() => {
   const max = 5, cost = 3, reward = 10;
+  // Cards 6~8 (docs/first-journey-next/plan.md §4): one training each, in this order. effect: raw equipment units a step adds
+  // (attack to the weapon, life to the sealed flat health, guard to the armour rating). last: the last card shipped.
+  const drills = ["attack", "life", "guard"], last = 8;
+  const effect = Object.freeze({attack:1, life:12, guard:15});
+  const drillNames = {attack:"공격 수련", life:"체력 수련", guard:"방어 수련"};
+  const spares = ["woodSword-2", "woodArmor-2", "stoneHammer-1"];
+  const stepsOf = j => ({attack:j?.attack ?? 0, life:j?.life ?? 0, guard:j?.guard ?? 0});
+  // What the trainings add to the hero, in raw equipment units. BladeRules.skills is the one place that adds them.
+  const trained = s => { const n = stepsOf(s?.firstJourney); return {attack:effect.attack*n.attack, life:effect.life*n.life, guard:effect.guard*n.guard}; };
   const rewards = [30, 20, 10, 20, 30];
   const titles = ["맨손으로 이끼숲 도착", "일반 적 처치", "나무검 장착", "첫 보스 토벌", "나무갑옷 입고 강화"];
   const natural = value => Number.isSafeInteger(value) && value >= 0;
-  const noticeOrder = ["woodSword", "bossWon", "forgeOpen", "woodArmor", "trainingOpen"];
+  const noticeOrder = ["woodSword", "bossWon", "forgeOpen", "woodArmor", "trainingOpen", "stoneHammer", "worldOpen"];
   const notice = s => s?.firstJourney?.notices?.[0] ?? null;
 
   function queueNotice(j, ...keys) {
@@ -20,14 +29,20 @@ const FirstJourney = (() => {
 
   function validNotices(j) {
     if (j.notices === undefined) return true;
-    const unlocked = [j.claimed >= 2, j.wins === 1, j.wins === 1, j.claimed >= 4, j.claimed >= 5];
+    const unlocked = [j.claimed >= 2, j.wins === 1, j.wins === 1, j.claimed >= 4, j.claimed >= 5, j.claimed >= 8, j.forest === 2];
     return j.version === 2 && Array.isArray(j.notices) && j.notices.length <= noticeOrder.length &&
       j.notices.every((key,index) => {
         const position = noticeOrder.indexOf(key);
         return unlocked[position] && (index === 0 || position > noticeOrder.indexOf(j.notices[index-1]));
       });
   }
+  // Cards 1~5: the boss gauge, the forced wooden gear and the claim cards on the forest.
   const active = s => s?.firstJourney?.version === 2 && s.firstJourney.claimed < 5;
+  // The food-free moss forest (plan §2): cards 1~5, and a save that claimed card 5 under these rules (forest 1) until
+  // the player opens the adventure map (forest 2). A save without the mark keeps the rules it was made under.
+  const fieldOpen = s => active(s) || (s?.firstJourney?.version === 2 && s.firstJourney.forest === 1);
+  // The onboarding story and the lesson hints wait for the forest to close.
+  const worldClosed = s => fieldOpen(s);
   const canJoin = s => !!s?.firstForest;
 
   function join(s, game, now = Date.now()) {
@@ -68,11 +83,16 @@ const FirstJourney = (() => {
     item.level = original?.level ?? 0;
     item.firstForestItem = original?.id ?? (weapon ? "woodSword-1" : "woodArmor-1");
     (weapon ? rack.items : rack.armors).push(item);
+    return item;
   }
 
   function valid(j) {
-    if (!j || !natural(j.claimed) || j.claimed > 6 || !natural(j.attack) || j.attack > max ||
-        (j.claimed === 6 && j.attack !== max) || (j.claimed < 5 && j.attack !== 0) ||
+    const drill = (value, from) => value === undefined ? j.claimed <= from :
+      Number.isSafeInteger(value) && value >= 1 && value <= max && j.claimed >= from && (j.claimed === from || value === max);
+    if (!j || !natural(j.claimed) || j.claimed > last || !natural(j.attack) || j.attack > max ||
+        (j.claimed >= 6 && j.attack !== max) || (j.claimed < 5 && j.attack !== 0) ||
+        !drill(j.life, 6) || !drill(j.guard, 7) ||
+        (j.forest !== undefined && (![1,2].includes(j.forest) || j.version !== 2 || j.claimed < 5 || (j.forest === 2 && j.claimed !== last))) ||
         !natural(j.kills) || !natural(j.runs) || ![0,1].includes(j.wins) || j.runs < j.wins ||
         ![0,1].includes(j.armorMaterial) || j.armorMaterial > j.wins || (j.claimed >= 4 && !j.wins) ||
         (j.claimed >= 5 && j.armorMaterial !== 0)) return false;
@@ -85,7 +105,7 @@ const FirstJourney = (() => {
   }
 
   function guide(s) {
-    if (!active(s)) return null;
+    if (!active(s)) return fieldOpen(s) ? fieldGuide(s) : null;
     const j = s.firstJourney, step = j.claimed + 1, rack = s.bladeForge;
     const sword = rack.items.find(item=>item.id===rack.equipped);
     const armor = rack.armors.find(item=>item.id===rack.armorEquipped);
@@ -100,6 +120,15 @@ const FirstJourney = (() => {
     return {step,title:titles[step-1],count,max,claimable,materials:j.armorMaterial,route,
       label:route === "bag/gear" ? "보관함에서 착용" : "대장간에서 강화",
       reward:rewards[step-1],gauge:j.gauge,canBoss:canBoss(s)};
+  }
+
+  // Cards 6~8 on the open forest: a card that points to the forge, then the card that opens the adventure map.
+  // No gauge and no boss (plan §2 rule 4): gauge is null so the forest draws neither.
+  function fieldGuide(s) {
+    const j = s.firstJourney, shared = {materials:0, gauge:null, canBoss:false, claimable:false};
+    if (j.claimed === last) return {...shared, step:last, kind:"open", title:"첫 여정 " + last + "/" + last, count:1, max:1, route:"", label:"모험 지도 열기", reward:0};
+    const key = drills[j.claimed - 5];
+    return {...shared, step:j.claimed + 1, kind:"drill", drill:key, title:drillNames[key], count:stepsOf(j)[key], max, route:"forge", label:"대장간에서 수련", reward};
   }
 
   const canBoss = s => active(s) && s.firstJourney.claimed===3 && !s.firstJourney.wins &&
@@ -119,12 +148,12 @@ const FirstJourney = (() => {
       queueNotice(j,"woodArmor");
     }
     if (g.step === 5) {
+      // The moss forest stays open through the cards shipped so far: the map in progress goes on.
       queueNotice(j,"trainingOpen");
-      j.autoField = false;
+      j.forest = 1;
       const rack = blades.state(s);
       rack.items = rack.items.filter(i=>!i.firstJourneyEmpty);
       rack.armors = rack.armors.filter(i=>!i.firstJourneyEmpty);
-      if (s.mapHunt?.run?.firstJourney === "field") s.mapHunt.run = null;
     }
     j.claimed = g.step;
     s.gold += g.reward;
@@ -136,49 +165,95 @@ const FirstJourney = (() => {
     return s.bladeForge.armorEquipped !== item.id ? "나무갑옷을 먼저 착용하세요." :
       !s.firstJourney.armorMaterial ? "흉갑 강화 재료가 필요합니다." : "";
   }
-  const requiredItem = (s,item) => active(s) && !!item?.firstForestItem;
+  // Marked gear stays until card 10 (plan §4.8): salvage, sale, rebirth, ember work and a destroying enhancement refuse it.
+  const requiredItem = (s,item) => !!s?.firstJourney && s.firstJourney.claimed < 10 && !!item?.firstForestItem;
   const protectedReason = "첫 여정에 필요한 장비입니다.";
 
   function validRack(s) {
-    if (!active(s)) return true;
     const {items,armors}=s.bladeForge??{};
-    if (!Array.isArray(items) || !Array.isArray(armors)) return false;
-    const claimed=s.firstJourney.claimed;
+    if (!Array.isArray(items) || !Array.isArray(armors)) return !active(s);
+    const claimed=s.firstJourney.claimed, count = mark => [...items,...armors].filter(i=>i?.firstForestItem===mark).length;
+    // Card 8's three: none before it, exactly one each while they are protected.
+    if (spares.some(mark => claimed < last ? count(mark) : count(mark) !== 1)) return false;
+    if (!active(s)) return count("woodSword-1") <= 1 && count("woodArmor-1") <= 1;
     return items.filter(i=>i?.firstForestItem==="woodSword-1").length===Number(claimed>=2) &&
       armors.filter(i=>i?.firstForestItem==="woodArmor-1").length===Number(claimed>=4);
   }
 
-  function act(s, action, arg) {
-    const j = s.firstJourney;
-    if (!j || j.claimed !== 5) return { message: "이미 완료했거나 아직 열리지 않은 훈련입니다." };
+  function act(s, action, arg, blades) {
+    const j = s.firstJourney, key = j && drills[j.claimed - 5];
+    if (!key) return { message: "이미 완료했거나 아직 열리지 않은 훈련입니다." };
+    const count = stepsOf(j)[key], attack = key === "attack";
     if (action === "firstJourneyTrain") {
-      if (j.attack >= max || String(arg) !== String(j.attack)) return { message: "현재 훈련 단계를 다시 확인하세요." };
+      if (count >= max || String(arg) !== String(count)) return { message: "현재 훈련 단계를 다시 확인하세요." };
       if (s.gold < cost) return { message: "훈련에 골드 " + cost + "G가 필요합니다." };
       s.gold -= cost;
-      j.attack += 1;
-      return { ok: true, message: "공격 훈련 " + j.attack + "/" + max + " · 공격력 +1", kind: "info" };
+      j[key] = count + 1;
+      return { ok: true, trained: key, kind: "info", message: attack ? "공격 훈련 " + j.attack + "/" + max + " · 공격력 +1" :
+        drillNames[key] + " " + j[key] + "/" + max + (key === "life" ? " · 최대 체력 증가" : " · 받는 피해 감소") };
     }
-    if (String(arg) !== "6" || j.attack !== max) return { message: "공격 훈련 5회를 먼저 마치세요." };
+    const step = j.claimed + 1;
+    if (String(arg) !== String(step) || count !== max) return { message: attack ? "공격 훈련 5회를 먼저 마치세요." : drillNames[key] + " 5회를 먼저 마치세요." };
     if (!natural(s.gold + reward)) return { message: "보상을 받을 수 있는 골드 한도를 확인하세요." };
-    j.claimed = 6;
+    if (step === last) {
+      // One save: the gold, the three items and the notice. No partial grant.
+      const rack = blades.state(s);
+      if (rack.items.length + 2 > 120 || rack.armors.length + 1 > 120) return { message: "보관함에 장비 세 개를 넣을 자리가 필요합니다." };
+      addGear(s, blades, "weapon", {id:"woodSword-2"});
+      addGear(s, blades, "armor", {id:"woodArmor-2"});
+      addGear(s, blades, "weapon", {id:"stoneHammer-1"}).weaponKind = "mace";
+      if (j.version === 2) queueNotice(j, "stoneHammer");
+    }
+    j.claimed = step;
     s.gold += reward;
-    return { ok: true, message: "6번 완료 · " + reward + "G 획득", kind: "loot" };
+    return { ok: true, message: step + "번 완료 · " + reward + "G 획득" + (step === last ? " · 돌머리망치 · 나무검 · 나무갑옷" : ""), kind: "loot" };
+  }
+
+  // The card after card 8 (plan §2 rule 6): one save closes the moss forest and opens the food maps.
+  function openWorld(s, arg) {
+    const j = s.firstJourney;
+    if (j?.version !== 2 || j.forest !== 1 || j.claimed !== last || String(arg) !== String(last))
+      return { message: "이미 열었거나 아직 열 수 없습니다." };
+    j.forest = 2;
+    j.autoField = false;
+    if (s.mapHunt?.run?.firstJourney) s.mapHunt.run = null;
+    queueNotice(j, "worldOpen");
+    return { ok: true, message: "모험 지도 개방", kind: "info" };
+  }
+
+  // The drill scene's numbers, in the units the map fights in (plan §4.5): the hero a map would bind right now.
+  function mapValues(s, game) {
+    const rev = game.mapRules.revisionFor(game.mapRules.pointsVersion), u = game.mapEquations.units(rev);
+    const {lifeParts, ...snapshot} = game.mapSnapshot(s, {armorRule:2, heroLevel:game.heroLevel.BASE});
+    const lv = game.heroLevel.resolve(s, "current");
+    const hero = game.heroLevel.applyMap(game.mapRules.unitHero(snapshot, rev), lifeParts, lv.level, lv.counts, u), st = hero.bladeCombat;
+    return {attack:hero.attack * (st.hitScale || 1), life:hero.hp,
+      guard:game.mapEquations.mitigated(game.mapEquations.threatAt(1, rev).normal, st.armorRating || 0, st.defense, u.rating)};
   }
 
   function training(s, game, artwork) {
-    const j = s.firstJourney;
+    const j = s.firstJourney, steps = stepsOf(j);
     const hero = game.mapSnapshot(s);
     const summarize = item => ({ name: game.blades.name(item), level: item.level, art: artwork(item) });
+    const key = drills[j.claimed - 5] ?? null, count = key ? steps[key] : max;
+    const values = mapValues(s, game);
+    let next = null;
+    if (key && count < max) {
+      const after = {...s, firstJourney:{...j, [key]:count + 1}};
+      next = mapValues(after, game)[key];
+    }
     return {
-      count: j.attack, max, cost, reward, claimed: j.claimed === 6, gold: s.gold,
-      canTrain: j.claimed === 5 && j.attack < max && s.gold >= cost,
-      canClaim: j.claimed === 5 && j.attack === max,
+      step: Math.min(last, j.claimed + 1), drill: key, title: key ? drillNames[key] : null, steps, values,
+      now: key ? values[key] : null, next,
+      count, max, cost, reward, claimed: !key, gold: s.gold,
+      canTrain: !!key && count < max && s.gold >= cost,
+      canClaim: !!key && count === max,
       weapon: summarize(game.blades.current(s)), armor: summarize(game.blades.currentArmor(s)),
-      attack: hero.attack, nextAttack: hero.attack + Number(j.attack < max),
+      attack: hero.attack, nextAttack: hero.attack + Number(key === "attack" && j.attack < max),
       defense: hero.defense, armorRating: hero.bladeCombat.armorRating,
     };
   }
 
-  return {active,canJoin,join,valid,validRack,guide,canBoss,claim,notice,queueNotice,confirmNotice,armorWork,requiredItem,protectedReason,act,training};
+  return {active,fieldOpen,worldClosed,last,drills,effect,spares,stepsOf,trained,canJoin,join,valid,validRack,guide,canBoss,claim,notice,queueNotice,confirmNotice,armorWork,requiredItem,protectedReason,act,openWorld,training,mapValues};
 })();
 if (typeof module !== "undefined") module.exports = FirstJourney;

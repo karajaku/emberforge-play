@@ -1004,7 +1004,7 @@ const HuntingMapView = (() => {
   }
   // Tip and grip coordinates in the approved 384×512 foreground artwork.
   const tips={blade:[141,153],blade1:[141,144],blade2:[162,138],blade3:[141,147],
-    'wood-sword':[117,174],'blade-axe':[287,207],'blade-dagger':[133,198],'blade-mace':[226,193]};
+    'wood-sword':[117,174],'stone-hammer':[160,168],'blade-axe':[287,207],'blade-dagger':[133,198],'blade-mace':[226,193]};
   // The axe picture was drawn with its edge facing away from the enemy. Mirror it
   // across its own shaft (through the grip, degrees on screen): the grip, the shaft
   // and the silhouette stay where they were and only the edge turns to the enemy.
@@ -1634,13 +1634,15 @@ const HuntingMapView = (() => {
     // worn next (FD2 §6.4). The first journey field is rearmed by the rules after actual equipment changes.
     const original=Game.blades.state(s).items.find(item=>item.id===r.hero.bladeId) || Game.blades.current(s);
     if(heroArt?.run!==r.id || heroArt.id===r.hero.bladeId || r.firstJourney==="field"){
-      const art=original.firstForestItem==="woodSword-1"&&r.hero.kind==="sword"?"wood-sword":BladeView.sprite({...original,weaponKind:r.hero.kind});
+      const mark=original.firstForestItem||"";
+      const art=mark.startsWith("woodSword-")&&r.hero.kind==="sword"?"wood-sword":
+        mark.startsWith("stoneHammer-")&&r.hero.kind==="mace"?"stone-hammer":BladeView.sprite({...original,weaponKind:r.hero.kind});
       heroArt={run:r.id,id:r.hero.bladeId,art};
     }
     const art=heroArt.art;
     const hand=' class="hm-weapon" style="--hm-breath-delay:-'+Math.round(performance.now())+'ms'+
       (mirrors[art]==null?'':';--hm-mirror:'+mirrorTransform(art))+'" data-art="'+html(art)+'" data-kind="'+html(r.hero.kind)+'"';
-    const weapon=original.firstJourneyEmpty?'':art==="wood-sword"?'<span'+hand+'><img alt="" src="assets/first-forest/wood-sword.png"></span>':
+    const weapon=original.firstJourneyEmpty?'':art==="wood-sword"||art==="stone-hammer"?'<span'+hand+'><img alt="" src="assets/first-forest/'+art+'.png"></span>':
       '<img'+hand+' alt="" src="'+HuntFP.art(art)+'">';
     return '<div class="hm-pack"'+(formed?' data-formation="'+r.version+'"':'')+'>'+mobs+'</div>'+(target?'<div class="hm-target"><b>'+html(target.name)+'</b> · '+html(grades[target.grade])+' Lv.'+r.tier+'<small>'+(!targetId?'접근 중':target.front?(threatRun(r)&&skillTurns(target)===1?'<b class="hm-skill-next">':'')+html(DiceCombat.enemySkills[target.skill]?.name || '기술')+' '+skillTurns(target)+'번 뒤'+(threatRun(r)&&skillTurns(target)===1?'</b>':''):'')+threats.map(e=>'<br>'+threatLine(r,e)).join('')+'</small></div>':'')+
       '<div class="hm-foreground" aria-hidden="true">'+weapon+'</div><div class="hm-fx" aria-hidden="true"></div><div class="hm-outgoing'+(formed?' hm-cell-hits':'')+'" data-map-signals="enemy"></div>';
@@ -2221,7 +2223,7 @@ const HuntingMapView = (() => {
     const journeyGate=FirstForestView.journeyGate(s);
     const fieldProgress=r?.firstJourney==="field"?"처치 "+r.kills+" / 20 · "+time(r.elapsed):
       r?.firstJourney==="boss"?"고목왕 토벌 · "+time(r.elapsed):"";
-    return '<section class="hunt-map" data-stage-tier="'+n+'" data-playing="'+!!(active&&!find&&!picking)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(find&&!sheeting?' data-discovery-mode':'')+(picking?' data-level-mode':'')+(sheeting?' data-sheet-mode':'')+(journeyGate?' data-journey-map':'')+'><header class="hm-heading"><h2>'+n+'단계 · '+(r?.rally===1?'고목왕 설욕':'땅의 이끼숲')+'</h2><small>'+(fieldProgress || (r?.rally===1?'보스 3 / 3 · '+time(r.elapsed):r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전')))+'</small></header>'+
+    return '<section class="hunt-map" data-stage-tier="'+n+'" data-playing="'+!!(active&&!find&&!picking)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(find&&!sheeting?' data-discovery-mode':'')+(picking?' data-level-mode':'')+(sheeting?' data-sheet-mode':'')+(journeyGate||Game.firstJourney.guide(s)?' data-journey-map':'')+'><header class="hm-heading"><h2>'+n+'단계 · '+(r?.rally===1?'고목왕 설욕':'땅의 이끼숲')+'</h2><small>'+(fieldProgress || (r?.rally===1?'보스 3 / 3 · '+time(r.elapsed):r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전')))+'</small></header>'+
       '<div class="hm-tools" data-boss-retry="'+canRetry+'">'+btn(r?'effects':'select',r?'지도 효과':'지도 선택')+journeyGate+(r?btn('retreat','지도 포기'):canRetry?btn('legacy','우두머리 재도전'):'')+'</div>'+
       // RL2: the rail's buttons come after the tools and before the hunt's own buttons in keyboard order.
       '<div class="recent-loot-host" data-recent-loot-host></div>'+
@@ -2318,7 +2320,7 @@ const HuntingMapView = (() => {
   // Use the ordinary map entrance and clock after a field wave or a trip to the bag.
   function continueFirstField() {
     const j=state?.firstJourney;
-    if(j?.version!==2 || j.claimed>=5 || !j.autoField || !allowed() || modal || chain || startPending || fieldBagOpen || sheet || usesLegacy(state))return;
+    if(!Game.firstJourney.fieldOpen(state) || !j.autoField || !allowed() || modal || chain || startPending || fieldBagOpen || sheet || usesLegacy(state))return;
     const m=Game.mapStatus(state);
     if(m.run){
       if(returningField===m.run.id && !playing){

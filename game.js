@@ -1470,7 +1470,7 @@ const Game = (() => {
     const before = activeField && [activeField.hero.bladeId,activeField.hero.armorId];
     const result = performAction(s, ...rest);
     if (result.ok && activeField && activeField===s.mapHunt?.run && (before[0]!==blades.current(s).id ||
-        before[1]!==blades.currentArmor(s).id || rest[0]==="forgeItemEnhance"))
+        before[1]!==blades.currentArmor(s).id || rest[0]==="forgeItemEnhance" || rest[0]==="firstJourneyTrain"))
       mapRules.rearmFirstField(activeField,mapSnapshot(s,{armorRule:2,heroLevel:heroLevel.BASE}));
     markAttackSpeed(s);
     return result;
@@ -1478,7 +1478,7 @@ const Game = (() => {
   function performAction(s, act, arg, t = Date.now(), random = Math.random, pressedAt = t) {
     settle(s, t);
     const fail = (message) => ({ ok: false, message });
-    if (act === "soulRebirth" && firstJourney.active(s) &&
+    if (act === "soulRebirth" &&
         [...blades.state(s).items,...blades.armors(s)].some(item=>item.id===arg?.id&&firstJourney.requiredItem(s,item)))
       return fail(firstJourney.protectedReason);
     const success = (message, kind = "info") => {
@@ -1507,7 +1507,11 @@ const Game = (() => {
       return result.ok?success(result.message,result.kind):fail(result.message);
     }
     if (act === "firstJourneyTrain" || act === "firstJourneyClaim") {
-      const result = firstJourney.act(s, act, arg);
+      const result = firstJourney.act(s, act, arg, blades);
+      return result.ok ? success(result.message, result.kind) : fail(result.message);
+    }
+    if (act === "firstJourneyOpen") {
+      const result = firstJourney.openWorld(s, arg);
       return result.ok ? success(result.message, result.kind) : fail(result.message);
     }
     if (act === "bagGearSalvage") {

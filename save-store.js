@@ -142,6 +142,11 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    // 48: cards 7~8 (docs/first-journey-next/plan.md §8.1) — the open forest mark, the two trainings, card 8's gear and notices.
+    const j = state?.firstJourney;
+    if (j && (j.forest !== undefined || j.life !== undefined || j.guard !== undefined || j.claimed >= 7 ||
+        j.notices?.some(key => ["stoneHammer","worldOpen"].includes(key)) ||
+        [...(state.bladeForge?.items ?? []), ...(state.bladeForge?.armors ?? [])].some(i => game.firstJourney.spares.includes(i?.firstForestItem)))) return 48;
     if (state?.firstJourney?.version === 2) return state.firstJourney.notices === undefined ? 46 : 47;
     if (state?.firstJourney !== undefined) return 45;
     if (state?.firstForest !== undefined) {
@@ -425,7 +430,7 @@ const SaveStore = (() => {
       // (the clear only comes when a map ends, so it cannot happen under a map in progress).
       if (r.version >= game.mapRules.levelVersion && r.balance >= game.mapRules.rallyRevision && r.tier === 1 &&
           (r.bossSet !== undefined) !== (m.highest < 1)) throw fault("corrupt");
-      if (journey && (!game.firstJourney.active(data) || entry.source!=="journey" ||
+      if (journey && (!game.firstJourney.fieldOpen(data) || (r.firstJourney==="boss" && !game.firstJourney.active(data)) || entry.source!=="journey" ||
           r.delivery?.version!==1 || r.delivery.budget!==100 || r.delivery.paid!==r.kills*5 ||
           (r.firstJourney==="boss" && (data.firstJourney.claimed!==3 || data.firstJourney.wins || data.firstJourney.gauge)))) throw fault("corrupt");
       if (data.instantHuntLoot || r.pickups !== undefined) {

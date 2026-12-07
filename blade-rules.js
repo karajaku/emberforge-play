@@ -114,7 +114,7 @@ const BladeRules = (() => {
   const weaponProfile = (item, legacy=false) => (legacy ? legacyProfiles : weaponProfiles)[item.weaponKind ?? "sword"];
   const name = item => item.firstJourneyEmpty ? (item.type === "armor" ? "미착용" : "맨손") :
     item.unique ? affixes.uniqueNames[affixes.kinds.indexOf(affixes.kindOf(item))] :
-    item.firstForestItem ? (item.type === "armor" ? "나무갑옷" : "나무검") : item.type === "armor" ? armorNames[item.base] :
+    item.firstForestItem ? (item.type === "armor" ? "나무갑옷" : item.firstForestItem === "stoneHammer-1" ? "돌머리망치" : "나무검") : item.type === "armor" ? armorNames[item.base] :
     (item.base ? names[item.base - 1] : "순철") + " " + weaponProfile(item).name;
   // Keep the older powers for deployment income and for fights already in progress.
   const attack = (item, level = item.level, legacy = false, balanced = true) =>
@@ -252,7 +252,9 @@ const BladeRules = (() => {
   // level; heroLevel "current" (the save), HeroLevel.BASE (level 1, no picks: item scores, a map's bound hero) or {level, counts}.
   function skills(s, item=current(s), armor=currentArmor(s), style=state(s).style, outfitRating, legacy=false, balanced=true, opts={}) {
     const armorRule = opts.armorRule ?? defaultRule, lv = armorRule === 2 ? heroLevel.resolve(s, opts.heroLevel ?? "current") : heroLevel.BASE;
-    const family = bases[item.base].family, training = s.firstJourney?.attack ?? 0;
+    // First journey trainings (docs/first-journey-next/plan.md §4.3): attack on the weapon, guard on the armour rating,
+    // life on the flat health the map seals. This is the one place that adds them.
+    const family = bases[item.base].family, trained = journey.trained(s), training = trained.attack;
     const weapon = weaponStats(item, item.level, legacy, balanced);
     weapon.attack += training;
     weapon.minDamage += training;
@@ -304,9 +306,11 @@ const BladeRules = (() => {
       lining:1+.04*(s.huntLining||0)
     };
     const built = combat.apply(stats,[item,armor,...parts],hpBase,balanced);
+    if (trained.guard) built.armorRating = (built.armorRating || 0) + trained.guard;
     if (armorRule !== 2) return built;
     // The health parts the equipment adds (HL1 §5.2.1): the map seals them and HeroLevel.rawHp rebuilds the health.
-    const {lifeParts = {flat:0, bonus:hpBase.bonus, lining:hpBase.lining, cloak:1}, ...rest} = built;
+    const {lifeParts:sealed = {flat:0, bonus:hpBase.bonus, lining:hpBase.lining, cloak:1}, ...rest} = built;
+    const lifeParts = trained.life ? {...sealed, flat:sealed.flat + trained.life} : sealed;
     return {...heroLevel.applyRaw(rest, lv.counts), hp:heroLevel.rawHp(lifeParts, lv.level, lv.counts.life), ...(opts.parts ? {lifeParts} : {})};
   }
   const anchors = [
@@ -618,8 +622,10 @@ const BladeRules = (() => {
         (i.weaponKind !== undefined && (armor || !weaponKinds.includes(i.weaponKind))) ||
         typeof i.id !== "string" ||
         !(armor ? /^a[1-9]\d*$/ : /^b[1-9]\d*$/).test(i.id) ||
-        (i.firstForestItem !== undefined && (![armor ? "a1" : "b1", armor ? "a2" : "b2"].includes(i.id) ||
-          i.firstForestItem !== (armor ? "woodArmor-1" : "woodSword-1"))) ||
+        (i.firstForestItem !== undefined && !(i.firstForestItem === (armor ? "woodArmor-1" : "woodSword-1") ?
+          [armor ? "a1" : "b1", armor ? "a2" : "b2"].includes(i.id) :
+          (armor ? i.firstForestItem === "woodArmor-2" : ["woodSword-2","stoneHammer-1"].includes(i.firstForestItem)) && i.base === 0 &&
+            (i.weaponKind === "mace") === (i.firstForestItem === "stoneHammer-1"))) ||
         (i.firstJourneyEmpty !== undefined && (i.firstJourneyEmpty !== true || i.firstForestItem ||
           i.id !== (armor ? "a1" : "b1") || i.level!==0 || i.base!==0 || i.mods?.length!==0)) ||
         Number(i.id.slice(1)) > (armor ? b.armorSerial : b.serial) ||

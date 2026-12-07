@@ -31,7 +31,7 @@ const MapExpedition = (() => {
   }
   function startJourney(s, act, arg, random, deps) {
     const j=s.firstJourney, map=status(s), w=s.hunting, prior=map.run;
-    if (!journey.active(s) || arg?.serial !== w.serial+1 || !positive(arg.serial) || s.hunt ||
+    if (!journey.fieldOpen(s) || arg?.serial !== w.serial+1 || !positive(arg.serial) || s.hunt ||
         s.artisanCache?.status === "pending" ||
         !deps.rules.unitAdmissible()) return fail("현재 사냥 상태를 확인하세요.");
     const button=act==="mapFirstBoss";
@@ -244,7 +244,7 @@ const MapExpedition = (() => {
       kind:won ? "win" : "loss",clearPickups};
   }
   function perform(s, act, arg, t, random, deps) {
-    if (act === "mapFirstBoss" || (act === "mapStart" && journey.active(s))) return startJourney(s,act,arg,random,deps);
+    if (act === "mapFirstBoss" || (act === "mapStart" && journey.fieldOpen(s))) return startJourney(s,act,arg,random,deps);
     if (act === "mapStart") return start(s,arg,random,deps,t);
     if (act === "heroLevelPick") return pickOutside(s,arg);
     const map = s.mapHunt, stored = map?.run;

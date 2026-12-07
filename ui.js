@@ -471,7 +471,8 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     }
   });
   function perform() {
-    if (action === "firstJourneyNotice" && Game.firstJourney.notice(state) !== arg) return;
+    if (action === "firstJourneyNotice" && (Game.firstJourney.notice(state) !== arg || !FirstForestView.noticeReady(arg))) return;
+    if ((action === "firstJourneyTrain" || action === "firstJourneyClaim") && !FirstForestView.drillReady()) return;
     if (action === "bagGearSalvage") {
       if (!InventoryView.ownsCleanupRequest(arg) || current() !== "bag") return;
       sync();
@@ -738,8 +739,9 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     }
     // A settled cart choice is shown as the receipt in the forest itself, not as a second toast.
     const sceneReceipt = result.ok && (action.startsWith("map") || (["huntChoose","artisanChoose"].includes(action) && current() === "forest" && phonePage("forest") === "hunt") || (["startTower","towerMode","pauseTower","resumeTower","stopTower","openTowerBatch"].includes(action) && current() === "tower"));
-    const journeyReceipt = result.ok && (action === "firstJourneyTrain" ||
-      (action === "firstJourneyGuide" && !!Game.firstJourney.notice(state)));
+    // The drill scene is its own receipt: a notice above it would move the button the next tap is aimed at.
+    const journeyReceipt = result.ok && (action === "firstJourneyTrain" || action === "firstJourneyClaim" ||
+      (["firstJourneyGuide","firstJourneyOpen"].includes(action) && !!Game.firstJourney.notice(state)));
     if (!repeatGuard && (!["affixUse","affixChoose","affixReroll"].includes(action) || !result.ok) && action !== "temperStart" && !sceneReceipt && !journeyReceipt && !(result.ok && ["openChest", "openTowerChests"].includes(action)) && !result.battle && !result.impact && result.message)
     {
       // The rule's log line ends with the result's name; the notice titles it and says what is gone and what is worn now.
@@ -863,9 +865,9 @@ function renderScreen(screen, view) {
   const map = screen.firstElementChild;
   const card = !modal && map?.matches(".hunt-map[data-journey-map]") &&
     map.querySelector(":scope > .journey-guide");
-  const reward = card && card.querySelector("button[data-act=firstJourneyGuide]");
+  const reward = card && card.querySelector("button[data-act=firstJourneyGuide],button[data-act=firstJourneyOpen]");
   const nextReward = reward && Game.firstJourney.guide(state);
-  if (nextReward?.claimable && reward.dataset.arg === String(nextReward.step)) {
+  if ((nextReward?.claimable || nextReward?.kind === "open") && reward.dataset.arg === String(nextReward.step)) {
     const template = document.createElement("template");
     template.innerHTML = view;
     const next = template.content.firstChild;
@@ -1194,7 +1196,7 @@ function syncLesson() {
     introReply = false;
     nextQuestReaction = "";
   }
-  const tip = !Game.firstJourney.active(state) && canShowQuest() ? lessonMenuTarget() : null;
+  const tip = !Game.firstJourney.worldClosed(state) && canShowQuest() ? lessonMenuTarget() : null;
   const target = modal ? modalQuestControl(tip) : tip && state.apprentice.auto !== false ? questControl(tip) : null;
   const speech = modal ? null : questSpeech(tip, target);
   host.hidden = !speech;

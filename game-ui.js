@@ -102,6 +102,12 @@ const GameUI = (() => {
           craft.insertAdjacentHTML('beforeend','<small>+'+Swordcraft.stages[0].target+' 제작</small>');
         }
       }
+      // Cards 6~8 of the first journey train in the drill scene: this is the way back to it from the bench.
+      const drillOpen = state.firstJourney && state.firstJourney.claimed >= 5 && state.firstJourney.claimed < Game.firstJourney.last;
+      if (drillOpen && !rail.querySelector('[data-go="forge/training"]')) {
+        rail.insertAdjacentHTML('afterbegin', go('forge/training',icon('hammer')+'<span>수련</span>', ''));
+        queueMicrotask(() => FirstForestView.selectGuideTarget());
+      }
       const orderButton = rail.querySelector('[data-go="forge/orders"]');
       if (orderButton) {
         const order = Game.currentOrder(state);

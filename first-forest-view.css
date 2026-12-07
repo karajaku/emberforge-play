@@ -90,7 +90,14 @@ body:has(>#firstForestRoot:not([hidden])) #saveGuard:not([hidden]){position:fixe
 .ff-drill-equipped{display:flex;align-items:center;justify-content:end;gap:4px}.ff-drill-loadout small{font-size:inherit}
 .ff-drill-loadout .ff-drill-armor{position:static;width:27px;height:32px}
 .ff-drill-controls{bottom:9px;display:grid;justify-items:center;gap:4px;text-align:center}
-.ff-drill-heading #ff-drill-stat{font-size:12px}.ff-drill-heading #ff-drill-stat strong{color:#ffe396}
+.ff-drill-heading #ff-drill-stat strong,.ff-trained strong{color:#ffe396}
+.ff-drill-heading h2:focus{outline:none}
+.ff-drill-mark{width:22px;height:22px;margin-right:5px;vertical-align:-4px;object-fit:contain;image-rendering:pixelated}
+.ff-drill-heading #ff-drill-stat p{white-space:nowrap}
+/* With no button the figures stand lower, clear of the three lines. */
+.ff-drill[data-drill=done] .ff-drill-actors{inset:108px 5% 45px}
+.ff-trained{margin:0 0 8px;padding:0 12px;font-size:13px;font-weight:700;line-height:1.35;color:#fff1d0;text-shadow:0 2px 2px #19120c,0 0 5px #17100b}
+.ff-trained p{margin:0}
 .ff-drill .ff-drill-action,.ff-drill .ff-drill-received{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:154px;min-height:49px;padding:3px 8px;gap:7px;font-size:15px}
 .ff-drill .ff-drill-action{border:2px solid #d4ad6b;border-radius:4px;background:linear-gradient(115deg,#755634e3,#43331fe8),url("assets/hud/iron.webp") center/cover;color:#fff1c8;box-shadow:inset 0 0 0 1px #8c7043,0 2px 4px #111b;text-shadow:0 1px 2px #23180f;cursor:pointer}
 .ff-drill-action img{width:27px;height:27px;object-fit:contain}.ff-drill-action span{display:grid;text-align:center;line-height:1.2}.ff-drill-action small{font-size:11px;color:#ffe4a3}
@@ -147,6 +154,8 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
   position:absolute; bottom:var(--journey-card-bottom,120px); left:0;
   width:min(212px,64%); z-index:25;
 }
+/* 320: the last card leaves the pack's front row and stands in the left column under the target lines. */
+.hunt-map>.journey-guide[data-lift] {top:var(--journey-card-top,147px); bottom:auto; width:152px}
 .journey-guide-copy {display:grid; gap:2px; align-content:center; min-width:0}
 .journey-guide .journey-guide-copy b {font-size:12px; line-height:1.18; word-break:keep-all; color:#ffe2a4}
 .journey-guide .journey-guide-copy small {font-size:11px; line-height:1.18; color:#fff1d5}
@@ -224,6 +233,7 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
   left:0; top:0; width:21px; height:21px; box-sizing:border-box; translate:-50% -50%;
   border:1px solid #ffe297; border-radius:50%;
 }
+.journey-cue[data-quiet] :is(.journey-cue-ring,.journey-cue-wave,.journey-cue-hand) {display:none}
 .journey-cue-ring {box-shadow:0 0 4px 1px #ffdc5b86,inset 0 0 3px #fff8b6a8}
 .journey-cue-wave {opacity:0;box-shadow:0 0 2px #ffe9a8a6}
 .journey-cue-hand {

@@ -9,6 +9,7 @@ const FirstForestView = (() => {
     swordIcon:base+"sword-icon.png", guardSymbol:base+"guard-symbol.png",
     anvil:base+"anvil.png", mapicon:base+"mapicon.png", crystal:base+"crystal.png",
     woodSword:base+"wood-sword.png", woodArmor:base+"wood-armor.png",
+    stoneHammer:base+"stone-hammer.png", healthSymbol:base+"health-symbol.png",
     woodMaterial:"assets/hud/wood.webp", hammer:"assets/hammer.png",
     workshop:"assets/hud/workshop.webp", trainingHall:"assets/hud/armory.webp",
     foregroundHammer:"assets/fp-hammer.webp",
@@ -371,17 +372,24 @@ const FirstForestView = (() => {
     return '<img class="ff-drill-art ff-drill-'+kind+'" src="'+artPath+'" alt="">';
   }
   let requestedTrainingCount=null,lastTrainingAt=-Infinity;
+  // The next card's button stands where the claim was: a second tap within 300ms must not spend its gold.
+  let shownDrill=null,drillShownAt=-Infinity;
+  const drillReady=()=>performance.now()-drillShownAt>=300;
+  const drillMarks={attack:"swordIcon",life:"healthSymbol",guard:"guardSymbol"};
+  const drillStats={attack:"한 방",life:"최대 체력",guard:"멧돼지 한 방"};
+  // The map's own units (plan §4.5): a whole number for health, one decimal for an expected hit.
+  const drillValue=(key,value)=>key==="life"?fmt(value):value.toFixed(1);
   function bindTrainingControl(previous) {
     const button=document.querySelector(".ff-drill-action");
     if(button){
       button.onclick=()=>{
-        if(button.dataset.act==="firstJourneyTrain")requestedTrainingCount=Number(button.dataset.arg);
+        if(button.dataset.act==="firstJourneyTrain"&&drillReady())requestedTrainingCount=Number(button.dataset.arg);
       };
       button.onkeydown=e=>{if(e.repeat&&(e.key==="Enter"||e.key===" "))e.preventDefault();};
-      selectGuideTarget();
     }
+    selectGuideTarget();
     if(previous?.classList.contains("ff-drill-action")&&!previous.isConnected&&document.activeElement===document.body){
-      const next=button&&!button.disabled?button:document.querySelector(".ff-drill-received");
+      const next=button&&!button.disabled?button:document.querySelector("#ff-drill-title");
       next?.focus({preventScroll:true});
     }
   }
@@ -389,33 +397,44 @@ const FirstForestView = (() => {
     const previous=document.activeElement;
     queueMicrotask(()=>bindTrainingControl(previous));
     const now=performance.now();
+    if(v.drill!==shownDrill){
+      if(shownDrill)drillShownAt=now;
+      shownDrill=v.drill;
+    }
     if(requestedTrainingCount!==null){
       if(v.count===requestedTrainingCount+1)lastTrainingAt=now;
       requestedTrainingCount=null;
     }
     const age=now-lastTrainingAt;
     const moving=age<300&&motionEnabled();
-    const attack=String(v.attack)+(v.count<v.max?' → '+v.nextAttack:'');
+    const line=key=>drillStats[key]+' <strong>'+drillValue(key,v.values[key])+
+      (key===v.drill&&v.next!==null?' → '+drillValue(key,v.next):'')+'</strong>';
     const weapon=escapeHtml(v.weapon.name)+' +'+v.weapon.level;
     const armor=escapeHtml(v.armor.name)+' +'+v.armor.level;
-    const progress=v.count+'/'+v.max;
-    const status=v.claimed?'6번 보상 수령 완료':'공격력 훈련 '+progress;
+    const mark=v.drill?art[drillMarks[v.drill]]:'';
+    const title=v.drill?'<img class="ff-drill-mark" src="'+mark+'" alt="">'+v.title+' '+v.count+'/'+v.max:'수련 완료';
+    const stats=v.drill?'<p id="ff-drill-stat">'+line(v.drill)+'</p>':
+      '<div id="ff-drill-stat">'+["attack","life","guard"].map(key=>'<p>'+line(key)+'</p>').join('')+'</div>';
     const action=v.canClaim?'firstJourneyClaim':'firstJourneyTrain';
     const enabled=v.canTrain||v.canClaim;
     const fee=(v.canClaim?v.reward:v.cost)+'G';
     const balance='보유 '+fmt(v.gold)+' G';
-    const goldHint=!v.claimed&&!enabled&&v.gold<v.cost?balance+' · '+fmt(v.cost-v.gold)+' G 부족':balance;
-    const primary=v.claimed?'<strong class="ff-drill-received" tabindex="-1">골드 +'+v.reward+' 수령</strong>':
-      '<button type="button" class="ff-drill-action" data-act="'+action+'" data-arg="'+(v.canClaim?6:v.count)+'" aria-describedby="ff-drill-progress ff-drill-stat ff-drill-gold"'+
-      (enabled?'':' disabled')+'><img src="assets/first-forest/'+(v.canClaim?'coin':'sword-icon')+'.png" alt=""><span><b>'+
-      (v.canClaim?'수령':'수련')+'</b><small>'+fee+'</small></span></button>';
-    return '<section class="ff-drill" aria-labelledby="ff-drill-title"'+(moving?' data-struck style="--drill-age:-'+Math.round(age)+'ms"':'')+'>'+
-      '<header class="ff-drill-heading"><h2 id="ff-drill-title">6. 공격력 훈련</h2><p id="ff-drill-progress">'+status+'</p>'+
-      '<p id="ff-drill-stat">지도 공격 <strong>'+attack+'</strong></p></header>'+
+    const goldHint=!enabled&&v.gold<v.cost?balance+' · '+fmt(v.cost-v.gold)+' G 부족':balance;
+    const controls=!v.drill?'':'<div class="ff-drill-controls">'+
+      '<button type="button" class="ff-drill-action" data-act="'+action+'" data-arg="'+(v.canClaim?v.step:v.count)+'" aria-describedby="ff-drill-stat ff-drill-gold"'+
+      (enabled?'':' disabled')+'><img src="'+(v.canClaim?art.coin:mark)+'" alt=""><span><b>'+
+      (v.canClaim?'수령':'수련')+'</b><small>'+fee+'</small></span></button>'+
+      '<p id="ff-drill-gold">'+goldHint+'</p></div>';
+    return '<section class="ff-drill" data-drill="'+(v.drill??'done')+'" aria-labelledby="ff-drill-title"'+(moving?' data-struck style="--drill-age:-'+Math.round(age)+'ms"':'')+'>'+
+      '<header class="ff-drill-heading"><h2 id="ff-drill-title" tabindex="-1">'+title+'</h2>'+stats+'</header>'+
       '<div class="ff-drill-actors" aria-hidden="true"><span class="ff-drill-dummy"></span>'+trainingArt(v.weapon,'blade')+'</div>'+
-      '<div class="ff-drill-loadout"><div class="ff-drill-equipped">'+trainingArt(v.armor,'armor')+'<span>'+weapon+'<br>'+armor+'</span></div><small>방어력 '+v.armorRating+' · 피해 감소 '+v.defense+'%</small></div>'+
-      '<div class="ff-drill-controls">'+primary+
-      '<p id="ff-drill-gold">'+goldHint+'</p></div></section>';
+      '<div class="ff-drill-loadout"><div class="ff-drill-equipped">'+trainingArt(v.armor,'armor')+'<span>'+weapon+'<br>'+armor+'</span></div></div>'+
+      controls+'</section>';
+  }
+  // After the open forest closes the forge keeps its notebook: the three trained values stand above it, a line each.
+  function trainedValues(v) {
+    return '<div class="ff-trained" role="group" aria-label="수련 완료">'+["attack","life","guard"].map(key=>
+      '<p>'+drillStats[key]+' <strong>'+drillValue(key,v.values[key])+'</strong></p>').join('')+'</div>';
   }
   const noticeViews = {
     woodSword: {title:"나무검 획득", image:"woodSword", amount:"나무검 1자루", hint:"나무검을 선택해 직접 장착하세요"},
@@ -423,10 +442,18 @@ const FirstForestView = (() => {
     forgeOpen: {title:"대장간 개방", image:"anvil", hint:"나무갑옷을 얻어 첫 강화를 준비하세요"},
     woodArmor: {title:"나무갑옷 획득", image:"woodArmor", amount:"나무갑옷 1벌", hint:"보관함에서 나무갑옷을 입으세요"},
     trainingOpen: {title:"훈련소 개방", image:"hammer", hint:"대장간의 수련에서 공격력을 올리세요"},
+    stoneHammer: {title:"돌머리망치 획득", image:"stoneHammer", amount:"돌머리망치 1자루", hint:"나무검 1자루 · 나무갑옷 1벌"},
+    worldOpen: {title:"모험 지도 개방", image:"mapicon", hint:"모험에서 지도를 골라 입장하세요"},
   };
+  // These two open where the claim button was pressed: they take no input for their first 300ms.
+  const guardedNotices=new Set(["stoneHammer","worldOpen"]);
+  let shownNotice=null,noticeShownAt=-Infinity,hammerGuide=false;
+  const noticeReady=key=>!guardedNotices.has(key)||key!==shownNotice||performance.now()-noticeShownAt>=300;
   function journeyNotice(key) {
     const notice = noticeViews[key];
     if (!notice) return "";
+    if (key !== shownNotice) {shownNotice = key; noticeShownAt = performance.now();}
+    if (key === "stoneHammer") hammerGuide = true;
     return '<section class="journey-notice" data-journey-notice="'+key+'" aria-labelledby="journey-notice-title">'+
       '<h2 id="journey-notice-title">'+notice.title+'</h2><img src="'+art[notice.image]+'" alt="">'+
       (notice.amount?'<strong>'+notice.amount+'</strong>':'')+(notice.hint?'<p>'+notice.hint+'</p>':'')+
@@ -435,7 +462,8 @@ const FirstForestView = (() => {
 
   function journeyGate(s) {
     const g=Game.firstJourney.guide(s);
-    if(!g)return "";
+    // No gauge once the elder has fallen: nothing there can be pressed (plan §2 rule 4).
+    if(!g || g.gauge===null || s.firstJourney.wins)return "";
     const j=s.firstJourney, fighting=s.mapHunt?.run?.firstJourney==="boss";
     const status=fighting?"고목왕과 전투 중":j.wins?"고목왕 토벌 완료":
       "처치 "+j.gauge+"/8"+(j.claimed<3?" · 3번 미수령":"");
@@ -461,6 +489,12 @@ const FirstForestView = (() => {
     const safe=Math.min(...Array.from(landmarks, el=>el.getBoundingClientRect().top));
     if(Number.isFinite(safe))
       guidePanel.style.setProperty("--journey-card-bottom",Math.max(0,root.bottom-safe+8)+"px");
+    // The last card stays until it is pressed. On a compact field its usual place is the front row of the pack,
+    // so it stands under the target lines (four at most, 52px) and above the back row's health bars.
+    const scene=hunt.querySelector(".hm-scene");
+    const lift=root.width<=334 && !!scene && !!guidePanel.querySelector("button[data-act=firstJourneyOpen]");
+    guidePanel.toggleAttribute("data-lift",lift);
+    if(lift)guidePanel.style.setProperty("--journey-card-top",scene.getBoundingClientRect().top-root.top+57+"px");
   }
 
   function placeJourneyGate() {
@@ -603,8 +637,9 @@ const FirstForestView = (() => {
     });
   }
 
-  function cue(target, hint) {
-    if(target?.matches(":disabled, [aria-disabled=true]") ||
+  // quiet: the words alone beside a control that cannot be pressed now. No hand and no ring.
+  function cue(target, hint, quiet=false) {
+    if(!quiet && target?.matches(":disabled, [aria-disabled=true]") ||
         target && (!target.getClientRects().length || getComputedStyle(target).visibility!=="visible"))
       target=null;
     if(guideTarget!==target && guideTarget){
@@ -635,6 +670,7 @@ const FirstForestView = (() => {
         '<span class="journey-cue-finger">👆</span></span><span class="journey-cue-text" id="journey-cue-text"></span>';
     }
     if(!guideCue.isConnected)document.body.append(guideCue);
+    guideCue.toggleAttribute("data-quiet",quiet);
     const bubble=guideCue.querySelector(".journey-cue-text");
     if(bubble.textContent!==hint)bubble.textContent=hint;
     target.classList.add(guideTargetClass);
@@ -650,10 +686,44 @@ const FirstForestView = (() => {
     const notice=modalOpen && find(".journey-notice [data-act=firstJourneyNotice]");
     if(notice){cue(notice,"확인하고 계속하세요");return;}
     if(!guideContext){cue(null);return;}
-    const {s,id,g}=guideContext;
-    if(!g){
-      const drill=!modalOpen && find(".ff-drill-action");
-      cue(drill,drill?.dataset.act==="firstJourneyClaim"?"수련 보상을 받으세요":"공격력을 훈련하세요");
+    const {s,id,g,poor}=guideContext;
+    const drill=!modalOpen && find(".ff-drill-action");
+    if(drill){
+      const words={attack:"공격을 수련하세요",life:"체력을 수련하세요",guard:"방어를 수련하세요"};
+      if(drill.disabled)cue(drill,"골드 "+Game.firstJourney.training(s,Game,BladeView.artPath).cost+"G가 필요합니다",true);
+      else cue(drill,drill.dataset.act==="firstJourneyClaim"?"보상을 받으세요":words[drill.closest(".ff-drill").dataset.drill]);
+      return;
+    }
+    // Card 8's hammer: one optional walk to the bag. Wearing it, or going out to the forest, folds it.
+    const hammer=hammerGuide && s.bladeForge.items.find(it=>it.firstForestItem==="stoneHammer-1");
+    if(hammerGuide && (!hammer || s.bladeForge.equipped===hammer.id || id==="forest" || s.firstJourney?.claimed!==Game.firstJourney.last))hammerGuide=false;
+    if(hammerGuide){
+      let target, hint="돌머리망치를 들어 보세요";
+      if(modalOpen){
+        target=find('#modalBody [data-act="bladeEquip"][data-arg="'+CSS.escape(hammer.id)+'"]');
+        hint="장착";
+      }else if(id!=="bag")target=find('#mobileNav [data-go="bag"]');
+      else{
+        target=Array.from(document.querySelectorAll('#screen [data-open="inventory-blade-'+CSS.escape(hammer.id)+'"]')).find(button=>button.getClientRects().length);
+        if(!target && phonePage(id)!=="gear"){
+          target=find('#pageNav [data-go="bag/gear"]');
+          hint="장비를 여세요";
+        }
+      }
+      cue(target,hint);
+      return;
+    }
+    if(!g || g.kind==="open"){cue(null);return;}
+    if(g.kind==="drill"){
+      // The claim is the drill button's. From here the hand only leads to it, and not at all while gold is short.
+      let target, hint=g.count===g.max?"보상을 받으세요":"대장간에서 수련하세요";
+      if(modalOpen || poor || id==="forest" && find(".hunt-map[data-field-bag-open=true], .hm-details"))target=null;
+      else if(id!=="forge")target=find('#mobileNav [data-go="forge"]');
+      else{
+        target=find('.ui-forge-rail [data-go="forge/training"]') || find('#pageNav [data-go="forge/training"]');
+        hint="수련을 여세요";
+      }
+      cue(target,hint);
       return;
     }
     if(id==="forest" && find(".hunt-map[data-field-bag-open=true], .hm-details")){
@@ -712,7 +782,9 @@ const FirstForestView = (() => {
     const screen=document.getElementById("screen");
     const hunt=id==="forest" && screen?.querySelector(".hunt-map:not([data-sheet-mode]):not([data-level-mode]):not([data-discovery-mode])");
     const outside=id==="bag" || id==="forge" && phonePage(id)==="work";
-    guideContext=(g||s.firstJourney?.claimed===5)?{s,id,g}:null;
+    const drilling=g?.kind==="drill" && Game.firstJourney.training(s,Game,BladeView.artPath);
+    const poor=!!drilling && drilling.count<drilling.max && drilling.gold<drilling.cost;
+    guideContext=(g||s.firstJourney?.claimed>=5)?{s,id,g,poor}:null;
     if(!g || !hunt && !outside){
       guidePanel?.remove();
       selectGuideTarget();
@@ -730,19 +802,24 @@ const FirstForestView = (() => {
         });
       }
       const fighting=s.mapHunt?.run?.firstJourney==="boss";
-      const progress=g.step===2?"일반 적 "+g.count+"/"+g.max:
+      // The last card opens the adventure map from the forest only: its one place, in the thumb's half of the screen.
+      const opening=g.kind==="open", pressable=g.claimable || opening && !!hunt;
+      const progress=opening?(hunt?"모험 지도":"모험에서 지도 열기"):
+        g.kind==="drill"?g.count+"/"+g.max+" · "+(g.count===g.max?"대장간에서 수령":poor?"골드 "+drilling.cost+"G 필요":g.label):
+        g.step===2?"일반 적 "+g.count+"/"+g.max:
         fighting?"고목왕 전투 중":g.route?g.label:g.step===4&&!g.claimable?
         (g.canBoss?"상단에서 고목왕 도전":"일반 처치 "+g.gauge+"/8"):"";
       const reward=g.claimable?(g.step===2?"나무검 1자루 · ":g.step===4?"나무갑옷 1벌 · ":"")+g.reward+"G":"";
-      const signature=[g.step,g.title,progress,reward].join("|");
+      const heading=opening?g.title:g.step+". "+g.title;
+      const signature=[g.step,heading,progress,reward,pressable].join("|");
       guidePanel.dataset.step=g.step;
       if(signature!==guideSignature){
-        const iconArt=g.step===2||g.step===4?art.woodMaterial:art.coin;
+        const iconArt=opening?art.mapicon:g.kind==="drill"?art[drillMarks[g.drill]]:g.step===2||g.step===4?art.woodMaterial:art.coin;
         const lines='<img src="'+iconArt+'" alt=""><span class="journey-guide-copy"><b>'+
-          escapeHtml(g.step+". "+g.title)+'</b>'+(progress?'<small>'+escapeHtml(progress)+'</small>':'')+
+          escapeHtml(heading)+'</b>'+(progress?'<small>'+escapeHtml(progress)+'</small>':'')+
           (reward?'<small>'+escapeHtml(reward)+'</small>':'')+'</span>';
-        guidePanel.innerHTML=g.claimable?'<button type="button" data-act="firstJourneyGuide" data-arg="'+g.step+'">'+
-          lines+'<strong>수령</strong></button>':'<span class="journey-guide-progress">'+lines+'</span>';
+        guidePanel.innerHTML=pressable?'<button type="button" data-act="'+(opening?"firstJourneyOpen":"firstJourneyGuide")+'" data-arg="'+g.step+'">'+
+          lines+'<strong>'+(opening?"열기":"수령")+'</strong></button>':'<span class="journey-guide-progress">'+lines+'</span>';
         guideSignature=signature;
       }
       if(hunt){
@@ -768,6 +845,6 @@ const FirstForestView = (() => {
       window.visualViewport?.addEventListener("scroll",scheduleGuidePlacement);
     }
   }
-  return {render,training,mountGuide,journeyGate,journeyNotice,placeGuideCard,selectGuideTarget};
+  return {render,training,trainedValues,drillReady,noticeReady,mountGuide,journeyGate,journeyNotice,placeGuideCard,selectGuideTarget};
 })();
 if(typeof window!=="undefined")window.FirstForestView=FirstForestView;

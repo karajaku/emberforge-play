@@ -389,9 +389,13 @@ function forgeView(s) {
       card("단조 수첩 · 전승 수련", [recover ? recoveryView(s, recover) : "",
       notebookView(s, Game.enhancementCost(s, w), recover), legacyView(s)].filter(Boolean).join("") ||
       desc("검 +17부터 단조 수첩 · 첫 환생 이후 전승 수련"), "anvil");
-    if (s.firstJourney?.claimed === 5) {
-      return FirstForestView.training(Game.firstJourney.training(s, Game, BladeView.artPath)) +
+    // Cards 6~8 train in the drill scene. After card 8 it shows the three values until the forest closes
+    // (plan §2.1); from then on, and on a save without the open forest, the values stand above the notebook.
+    if (s.firstJourney && s.firstJourney.claimed >= 5) {
+      const drill = Game.firstJourney.training(s, Game, BladeView.artPath);
+      if (drill.drill || Game.firstJourney.fieldOpen(s)) return FirstForestView.training(drill) +
         '<details class="ff-drill-notebook"><summary>재련 수첩</summary>' + notebook + '</details>';
+      return FirstForestView.trainedValues(drill) + notebook;
     }
     return notebook;
   }
