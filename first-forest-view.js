@@ -88,7 +88,7 @@ const FirstForestView = (() => {
     forgeOpen: {title:"대장간 개방", image:"anvil", hint:"나무갑옷을 얻어 첫 강화를 준비하세요"},
     woodArmor: {title:"나무갑옷 획득", image:"woodArmor", amount:"나무갑옷 1벌", hint:"보관함에서 나무갑옷을 입으세요"},
     trainingOpen: {title:"훈련소 개방", image:"hammer", hint:"대장간의 수련에서 공격력을 올리세요"},
-    stoneHammer: {title:"돌머리망치 획득", image:"stoneHammer", amount:"돌머리망치 1자루", hint:"나무검 1자루 · 나무갑옷 1벌"},
+    stoneHammer: {title:"돌머리망치 획득", image:"stoneHammer", amount:"돌머리망치 1자루"},
     worldOpen: {title:"모험 지도 개방", image:"mapicon", hint:"모험에서 지도를 골라 입장하세요"},
   };
   // These two open where the claim button was pressed: they take no input for their first 300ms.
@@ -126,6 +126,18 @@ const FirstForestView = (() => {
   let guideContext=null, guidePanel=null, guideSignature="", guideObserver=null;
   let guideCue=null, guideTarget=null, guideFrame=null;
   const guideTargetClass="journey-guide-target";
+
+  const rewardArt={gold:"coin",woodSword:"woodSword",woodArmor:"woodArmor",stoneHammer:"stoneHammer"};
+  // The reward box of cards 1~8: each reward's picture with its amount under it. Dark while the step is on its way,
+  // on the face of the map's buttons and glowing when it can be taken (plan §4.2·4.3). Words to read are in the
+  // button's name when it gives now, and in a hidden line while it does not.
+  function rewardBox(items,ready) {
+    const cells=GuideRewards.cells(items);
+    const cell=c=>'<span class="journey-guide-reward-item" data-reward="'+c.kind+'"><img src="'+art[rewardArt[c.kind]]+'" alt="">'+
+      '<small aria-hidden="true">'+escapeHtml(c.text)+'</small></span>';
+    return '<span class="journey-guide-reward" data-guide-reward data-ready="'+ready+'" data-count="'+cells.length+'">'+cells.map(cell).join('')+
+      (ready?'':'<span class="journey-guide-voice">보상: '+escapeHtml(GuideRewards.speech(items))+'</span>')+'</span>';
+  }
 
   function placeGuideCard() {
     const hunt=guidePanel?.closest(".hunt-map");
@@ -181,6 +193,8 @@ const FirstForestView = (() => {
   // picture's upper edge "artTop").
   //   tab    a bottom tab: down onto the tab's picture, clear of the tab's name
   //   press  the card's word and the forge's strike: down onto the upper edge, clear of their words
+//   reward the first journey's card that gives now: down onto its reward box, 10px below the box's upper edge, clear
+//          of the amounts under the pictures (reward-button plan §4.5)
   //   slot   a storage cell: up onto the top of the item's picture, the hand over the picture and clear of the name
   //   else   any other control: down onto its upper edge or up onto its lower edge, whichever covers less
   // Of the ways of a kind, and of the two leans of the hand, the one that covers the least of the controls and
@@ -189,12 +203,14 @@ const FirstForestView = (() => {
   const cueContact={
     tab:[{flip:true,from:"art",dy:0}],
     press:[{flip:true,from:"top",dy:2}],
+    reward:[{flip:true,from:"rewardTop",dy:10}],
     slot:[{flip:false,from:"artTop",dy:0}],
     else:[{flip:true,from:"top",dy:2},{flip:false,from:"bottom",dy:-2}],
     body:{lean:40,back:14,length:48}
   };
   function cueKind(target) {
     return target.closest("#mobileNav")?"tab":
+      target.matches("[data-journey-card] button") && target.querySelector("[data-guide-reward]")?"reward":
       target.matches('[data-journey-card] button,.forge-strike,[data-forge-action="forgeItemEnhance"]')?"press":
       target.closest("#screen .bag-slot")?"slot":"else";
   }
@@ -202,7 +218,10 @@ const FirstForestView = (() => {
   function placeCue() {
     if(!guideCue || !guideTarget?.isConnected)return;
     const box=guideTarget.getBoundingClientRect();
-    const word=guideTarget.matches("[data-journey-card] button") && guideTarget.querySelector("strong")?.getBoundingClientRect();
+    // On the card the hand comes down on what is pressed: its reward box, or its word (`열기`).
+    const card=guideTarget.matches("[data-journey-card] button");
+    const reward=card && guideTarget.querySelector("[data-guide-reward]")?.getBoundingClientRect();
+    const word=reward || card && guideTarget.querySelector("strong")?.getBoundingClientRect();
     const point=word?word.left+word.width/2:box.left+box.width/2;
     const phone=document.querySelector("#mobileNav")?.getBoundingClientRect();
     const viewport=window.visualViewport;
@@ -250,7 +269,8 @@ const FirstForestView = (() => {
       Math.max(0,Math.min(a.bottom,rect.bottom)-Math.max(a.top,rect.top));
     let hand=null;
     for(const way of cueContact[cueKind(guideTarget)])for(const mirrored of [false,true]){
-      const y=(way.from==="top"?box.top:way.from==="bottom"?box.bottom:way.from==="artTop"?art.top:art.top+art.height/2)+way.dy;
+      const y=(way.from==="top"?box.top:way.from==="bottom"?box.bottom:way.from==="rewardTop"?reward.top:
+        way.from==="artTop"?art.top:art.top+art.height/2)+way.dy;
       // Unturned, the hand leans right and hangs below its fingertip; turned over, it leans left and stands above.
       const toRight=way.flip===mirrored;
       const room={left:point-(toRight?body.back:body.lean),right:point+(toRight?body.lean:body.back),
@@ -323,6 +343,7 @@ const FirstForestView = (() => {
   }
 
   // quiet: the words alone beside a control that cannot be pressed now. No hand and no ring.
+  // voice: "reward" is the card's reward words: one row at 15px (plan v1.4 §0.1).
   // voice: "silent" keeps the ring and the hand and leaves the words to screen readers. A bottom-menu tab is always
   // silent, on every screen (plan-C §5.2): its words covered the forge's cost line and the forest's bottom group.
   function cue(target, hint, quiet=false, voice="") {
@@ -359,6 +380,7 @@ const FirstForestView = (() => {
     if(!guideCue.isConnected)document.body.append(guideCue);
     guideCue.toggleAttribute("data-quiet",quiet);
     guideCue.toggleAttribute("data-silent",voice==="silent" || !!target.closest("#mobileNav"));
+    guideCue.toggleAttribute("data-reward",voice==="reward");
     const bubble=guideCue.querySelector(".journey-cue-text");
     if(bubble.textContent!==hint)bubble.textContent=hint;
     target.classList.add(guideTargetClass);
@@ -509,7 +531,8 @@ const FirstForestView = (() => {
       return;
     }
     if(g.claimable){
-      if(forest)cue(guidePanel?.querySelector("button[data-act]"),g.step===1?"도착 보상을 받으세요":"가이드 보상을 받으세요",false,"silent");
+      // The hand on the reward box and the words above it, the same words on every card (reward-button plan §4.6).
+      if(forest)cue(guidePanel?.querySelector("button[data-act]"),"가이드 완료 보상을 받으세요",false,"reward");
       else home("모험에서 보상을 받으세요");
       return;
     }
@@ -609,22 +632,25 @@ const FirstForestView = (() => {
       const fighting=s.mapHunt?.run?.firstJourney==="boss";
       // The last card opens the adventure map from the forest only: its one place, in the thumb's half of the screen.
       const opening=g.kind==="open", pressable=g.claimable || opening;
+      // The progress alone: what a card gives stands in its reward box (reward-button plan §4.1).
       const progress=opening?"모험 지도":
-        g.kind==="drill"?g.count+"/"+g.max+" · "+(g.claimable?g.reward+"G"+(g.step===Game.firstJourney.last?" · 장비 3개":""):poor?"골드 "+drilling.cost+"G 필요":g.label):
+        g.kind==="drill"?g.count+"/"+g.max+(g.claimable?"":" · "+(poor?"골드 "+drilling.cost+"G 필요":g.label)):
         g.step===2?"일반 적 "+g.count+"/"+g.max:
         fighting?"고목왕 전투 중":g.route?g.label:g.step===4&&!g.claimable?
         (g.canBoss?"상단에서 고목왕 도전":"일반 처치 "+g.gauge+"/8"):"";
-      const reward=g.claimable&&g.kind!=="drill"?(g.step===2?"나무검 1자루 · ":g.step===4?"나무갑옷 1벌 · ":"")+g.reward+"G":"";
       const heading=opening?g.title:g.step+". "+g.title;
-      const signature=[g.step,heading,progress,reward,pressable].join("|");
+      const rewards=opening?[]:GuideRewards.list(g,Game.firstJourney);
+      const ready=g.claimable&&!opening;
+      const signature=[g.step,heading,progress,JSON.stringify(rewards),ready,pressable].join("|");
       guidePanel.dataset.step=g.step;
       if(signature!==guideSignature){
-        const iconArt=opening?art.mapicon:g.kind==="drill"?art[drillMarks[g.drill]]:g.step===2||g.step===4?art.woodMaterial:art.coin;
-        const lines='<img src="'+iconArt+'" alt=""><span class="journey-guide-copy"><b>'+
-          escapeHtml(heading)+'</b>'+(progress?'<small>'+escapeHtml(progress)+'</small>':'')+
-          (reward?'<small>'+escapeHtml(reward)+'</small>':'')+'</span>';
-        guidePanel.innerHTML=pressable?'<button type="button" data-act="'+(opening?"firstJourneyOpen":g.kind==="drill"?"firstJourneyClaim":"firstJourneyGuide")+'" data-arg="'+g.step+'">'+
-          lines+'<strong>'+(opening?"열기":"수령")+'</strong></button>':'<span class="journey-guide-progress">'+lines+'</span>';
+        const copy='<span class="journey-guide-copy"><b>'+escapeHtml(heading)+'</b>'+
+          (progress?'<small>'+escapeHtml(progress)+'</small>':'')+'</span>';
+        // The last card opens the map: its picture and its word stay. Cards 1~8 lead with what they give.
+        const lines=opening?'<img src="'+art.mapicon+'" alt="">'+copy:rewardBox(rewards,ready)+copy;
+        guidePanel.innerHTML=pressable?'<button type="button" data-act="'+(opening?"firstJourneyOpen":g.kind==="drill"?"firstJourneyClaim":"firstJourneyGuide")+'" data-arg="'+g.step+'"'+
+          (opening?'':' aria-label="'+escapeHtml(GuideRewards.label(heading,progress,rewards))+'"')+'>'+
+          lines+(opening?'<strong>열기</strong>':'')+'</button>':'<span class="journey-guide-progress">'+lines+'</span>';
         guideSignature=signature;
       }
       if(guidePanel.parentElement!==hunt)hunt.append(guidePanel);

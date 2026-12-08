@@ -1,17 +1,20 @@
 "use strict";
 
 const FirstJourney = (() => {
-  const max = 5, cost = 3, reward = 10;
+  const max = 5, cost = 3;
   // Cards 6~8 (docs/first-journey-next/plan.md §4): one training each, in this order. effect: raw equipment units a step adds
   // (attack to the weapon, life to the sealed flat health, guard to the armour rating). last: the last card shipped.
   const drills = ["attack", "life", "guard"], last = 8;
   const effect = Object.freeze({attack:1, life:12, guard:15});
   const drillNames = {attack:"공격 수련", life:"체력 수련", guard:"방어 수련"};
-  const spares = ["woodSword-2", "woodArmor-2", "stoneHammer-1"];
+  // One reward a card (reward-button plan v1.4 §0.1): card 8 gives the hammer alone, cards 6·7 their gold.
+  const drillRewards = [10, 10, 0];
+  const spares = ["stoneHammer-1"];
   const stepsOf = j => ({attack:j?.attack ?? 0, life:j?.life ?? 0, guard:j?.guard ?? 0});
   // What the trainings add to the hero, in raw equipment units. BladeRules.skills is the one place that adds them.
   const trained = s => { const n = stepsOf(s?.firstJourney); return {attack:effect.attack*n.attack, life:effect.life*n.life, guard:effect.guard*n.guard}; };
-  const rewards = [30, 20, 10, 20, 30];
+  // Cards 2 and 4 give their gear alone (plan v1.4 §0.1).
+  const rewards = [30, 0, 10, 0, 30];
   const titles = ["맨손으로 이끼숲 도착", "일반 적 처치", "나무검 장착", "첫 보스 토벌", "나무갑옷 입고 강화"];
   const natural = value => Number.isSafeInteger(value) && value >= 0;
   const noticeOrder = ["woodSword", "bossWon", "forgeOpen", "woodArmor", "trainingOpen", "stoneHammer", "worldOpen"];
@@ -129,7 +132,7 @@ const FirstJourney = (() => {
     if (j.claimed === last) return {...shared, step:last, kind:"open", title:"첫 여정 " + last + "/" + last, count:1, max:1, route:"", label:"모험 지도 열기", reward:0};
     const key = drills[j.claimed - 5], count = stepsOf(j)[key];
     // The reward is taken on the forest's card (tutorial-guide plan §5.4): five steps make the card claimable.
-    return {...shared, claimable:count === max, step:j.claimed + 1, kind:"drill", drill:key, title:drillNames[key], count, max, route:"forge", label:"대장간에서 수련", reward};
+    return {...shared, claimable:count === max, step:j.claimed + 1, kind:"drill", drill:key, title:drillNames[key], count, max, route:"forge", label:"대장간에서 수련", reward:drillRewards[j.claimed - 5]};
   }
 
   const canBoss = s => active(s) && s.firstJourney.claimed===3 && !s.firstJourney.wins &&
@@ -159,7 +162,7 @@ const FirstJourney = (() => {
     }
     j.claimed = g.step;
     s.gold += g.reward;
-    return {ok:true,message:g.step+"번 완료 · "+g.reward+"G"+(g.step===2?" · 나무검":g.step===4?" · 나무갑옷":""),kind:"loot"};
+    return {ok:true,message:g.step+"번 완료 · "+(g.step===2?"나무검":g.step===4?"나무갑옷":g.reward+"G"),kind:"loot"};
   }
 
   function armorWork(s, item) {
@@ -175,8 +178,10 @@ const FirstJourney = (() => {
     const {items,armors}=s.bladeForge??{};
     if (!Array.isArray(items) || !Array.isArray(armors)) return !active(s);
     const claimed=s.firstJourney.claimed, count = mark => [...items,...armors].filter(i=>i?.firstForestItem===mark).length;
-    // Card 8's three: none before it, exactly one each while they are protected.
+    // Card 8's hammer: none before it, exactly one while it is protected.
     if (spares.some(mark => claimed < last ? count(mark) : count(mark) !== 1)) return false;
+    // The spare sword and armour card 8 gave before plan v1.4: none before it, at most one each after.
+    if (["woodSword-2", "woodArmor-2"].some(mark => claimed < last ? count(mark) : count(mark) > 1)) return false;
     if (!active(s)) return count("woodSword-1") <= 1 && count("woodArmor-1") <= 1;
     return items.filter(i=>i?.firstForestItem==="woodSword-1").length===Number(claimed>=2) &&
       armors.filter(i=>i?.firstForestItem==="woodArmor-1").length===Number(claimed>=4);
@@ -194,21 +199,19 @@ const FirstJourney = (() => {
       return { ok: true, trained: key, kind: "info", message: attack ? "공격 훈련 " + j.attack + "/" + max + " · 공격력 +1" :
         drillNames[key] + " " + j[key] + "/" + max + (key === "life" ? " · 최대 체력 증가" : " · 받는 피해 감소") };
     }
-    const step = j.claimed + 1;
+    const step = j.claimed + 1, reward = drillRewards[j.claimed - 5];
     if (String(arg) !== String(step) || count !== max) return { message: attack ? "공격 훈련 5회를 먼저 마치세요." : drillNames[key] + " 5회를 먼저 마치세요." };
     if (!natural(s.gold + reward)) return { message: "보상을 받을 수 있는 골드 한도를 확인하세요." };
     if (step === last) {
-      // One save: the gold, the three items and the notice. No partial grant.
+      // One save: the hammer and its notice. No partial grant.
       const rack = blades.state(s);
-      if (rack.items.length + 2 > 120 || rack.armors.length + 1 > 120) return { message: "보관함에 장비 세 개를 넣을 자리가 필요합니다." };
-      addGear(s, blades, "weapon", {id:"woodSword-2"});
-      addGear(s, blades, "armor", {id:"woodArmor-2"});
+      if (rack.items.length + 1 > 120) return { message: "보관함에 돌머리망치를 넣을 자리가 필요합니다." };
       addGear(s, blades, "weapon", {id:"stoneHammer-1"}).weaponKind = "mace";
       if (j.version === 2) queueNotice(j, "stoneHammer");
     }
     j.claimed = step;
     s.gold += reward;
-    return { ok: true, message: step + "번 완료 · " + reward + "G 획득" + (step === last ? " · 돌머리망치 · 나무검 · 나무갑옷" : ""), kind: "loot" };
+    return { ok: true, message: step + "번 완료 · " + (step === last ? "돌머리망치 획득" : reward + "G 획득"), kind: "loot" };
   }
 
   // The card after card 8 (plan §2 rule 6): one save closes the moss forest and opens the food maps.
@@ -249,7 +252,7 @@ const FirstJourney = (() => {
     return {
       step: Math.min(last, j.claimed + 1), drill: key, title: key ? drillNames[key] : null, steps, values,
       now: key ? values[key] : null, next,
-      count, max, cost, reward, claimed: !key, gold: s.gold,
+      count, max, cost, reward: key ? drillRewards[j.claimed - 5] : 0, claimed: !key, gold: s.gold,
       canTrain: !!key && count < max && s.gold >= cost,
       weapon: summarize(game.blades.current(s)), armor: summarize(game.blades.currentArmor(s)),
       attack: hero.attack, nextAttack: hero.attack + Number(key === "attack" && j.attack < max),

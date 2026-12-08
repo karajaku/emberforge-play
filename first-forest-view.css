@@ -95,6 +95,32 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
 /* On the narrowest screen the button face is slimmer, so that three rows of words still fit the 56px card. */
 @media(max-width:350px){.journey-guide {--guide-word-pad:7px 5px}}
 .journey-guide button:focus-visible,.journey-guide-target:focus-visible {outline:3px solid #fff3bf;outline-offset:-3px}
+/* The reward box of the first journey's cards 1~8 (reward-button plan §4.2·4.3): where the card's picture stood, each
+   reward's picture with its amount under it. On its way: no edge and no face, the pictures dark and the amounts
+   readable. Can be taken: the face of the map's buttons (the word `수령` stood on it) with a gold glow; the whole
+   card is still what is pressed. The edge is there in both, clear, so the box keeps its size. */
+.journey-guide-reward {
+  --reward-glow:0 0 7px 2px #ffcf4dad;
+  position:relative; box-sizing:border-box; flex:none; display:flex; align-items:center; justify-content:center; gap:2px;
+  min-width:44px; height:44px; padding:0 3px; border:2px solid transparent; border-radius:5px;
+}
+.journey-guide-reward[data-ready=true] {
+  border:2px ridge #ad8753; background:linear-gradient(#414a38ed,#242c23f2); box-shadow:0 3px 0 #182219,var(--reward-glow);
+}
+.journey-guide-reward-item {display:grid; justify-items:center; align-content:center; width:28px; min-width:0}
+.journey-guide-reward-item small {
+  font-size:11px; font-weight:800; line-height:1.18; color:#fff; white-space:nowrap; font-variant-numeric:tabular-nums;
+}
+.journey-guide-reward[data-ready=false] img {filter:brightness(.55) saturate(.45)}
+.journey-guide-voice {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
+@media(prefers-reduced-motion:no-preference){
+  body[data-motion=on] .hunt-map .journey-guide-reward[data-ready=true] {animation:journey-reward-glow 3.3s steps(1,end) infinite}
+}
+/* Two beats of the hand to a beat of the glow, in two steps: brighter while the hand is down. */
+@keyframes journey-reward-glow {
+  0%,62%,100% {box-shadow:0 3px 0 #182219,var(--reward-glow)}
+  20%,50% {box-shadow:0 3px 0 #182219,0 0 11px 4px #ffcf4de0}
+}
 
 .hunt-map[data-journey-map] .hm-heading {min-height:46px; justify-items:start; align-content:center; text-align:left}
 .hunt-map[data-journey-map] .hm-heading h2 {font-size:clamp(16px,4.4vw,22px)}
@@ -157,7 +183,8 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
   border:1px solid #ffe297; border-radius:50%;
 }
 .journey-cue[data-quiet] :is(.journey-cue-ring,.journey-cue-wave,.journey-cue-hand) {display:none}
-/* The forest's card and bottom group keep their own words: the cue's are left to screen readers. */
+/* The bottom group keeps its own words: the cue's are left to screen readers. The card that gives now shows its
+   words (reward-button plan §4.6). */
 .journey-cue[data-silent] .journey-cue-text {width:1px; height:1px; padding:0; border:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; box-shadow:none}
 .journey-cue[data-silent] .journey-cue-text::after {content:none}
 .journey-cue-ring {box-shadow:0 0 4px 1px #ffdc5b86,inset 0 0 3px #fff8b6a8}
@@ -186,6 +213,8 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
   background:#f6e8bd; color:#352517; font-size:22px; line-height:1.2; font-weight:800;
   text-align:center; text-shadow:none; box-shadow:1px 2px 3px #19150c8c; word-break:keep-all; text-wrap:balance;
 }
+/* The reward's words (reward-button plan v1.4 §0.1): one row at 15px, about the size of the guide card. */
+.journey-cue[data-reward] .journey-cue-text {white-space:nowrap; font-size:15px; padding:4px 10px}
 .journey-cue-text::after {
   content:""; position:absolute; top:100%; left:clamp(8px,var(--journey-bubble-tail,50%),calc(100% - 8px));
   translate:-50% 0;
