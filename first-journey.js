@@ -144,6 +144,9 @@ const FirstJourney = (() => {
     if (!g?.claimable || g.kind || String(arg)!==String(g.step)) return {message:"현재 가이드 조건을 확인하세요."};
     if (!natural(s.gold + g.reward)) return {message:"골드 보유 한도를 확인하세요."};
     const j = s.firstJourney;
+    // Card 2 counts from its own start (user, 2026-12-09): from here kills holds the kills since card 1 was taken,
+    // and card 2's progress is the only place that reads it.
+    if (g.step === 1) j.kills = 0;
     if (g.step === 2) {
       addGear(s,blades,"weapon");
       queueNotice(j,"woodSword");

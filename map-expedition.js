@@ -75,7 +75,8 @@ const MapExpedition = (() => {
     if (kills) {
       s.gold+=gold;
       j.kills+=kills;
-      j.gauge=Math.min(8,j.gauge+kills);
+      // The boss gauge fills while card 4 is on (taken 3, boss not yet beaten): it starts with its card (2026-12-09).
+      if (j.claimed===3 && !j.wins) j.gauge=Math.min(8,j.gauge+kills);
       next.delivery={...run.delivery,paid:next.kills*5};
     }
     syncLevel(s,next,deps.rules);
