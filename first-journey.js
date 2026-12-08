@@ -127,8 +127,9 @@ const FirstJourney = (() => {
   function fieldGuide(s) {
     const j = s.firstJourney, shared = {materials:0, gauge:null, canBoss:false, claimable:false};
     if (j.claimed === last) return {...shared, step:last, kind:"open", title:"첫 여정 " + last + "/" + last, count:1, max:1, route:"", label:"모험 지도 열기", reward:0};
-    const key = drills[j.claimed - 5];
-    return {...shared, step:j.claimed + 1, kind:"drill", drill:key, title:drillNames[key], count:stepsOf(j)[key], max, route:"forge", label:"대장간에서 수련", reward};
+    const key = drills[j.claimed - 5], count = stepsOf(j)[key];
+    // The reward is taken on the forest's card (tutorial-guide plan §5.4): five steps make the card claimable.
+    return {...shared, claimable:count === max, step:j.claimed + 1, kind:"drill", drill:key, title:drillNames[key], count, max, route:"forge", label:"대장간에서 수련", reward};
   }
 
   const canBoss = s => active(s) && s.firstJourney.claimed===3 && !s.firstJourney.wins &&
@@ -136,7 +137,8 @@ const FirstJourney = (() => {
 
   function claim(s, arg, blades) {
     const g = guide(s);
-    if (!g?.claimable || String(arg)!==String(g.step)) return {message:"현재 가이드 조건을 확인하세요."};
+    // Cards 1~5 only. A finished drill's card is claimable too, and act() pays it (card 8 brings its three items there).
+    if (!g?.claimable || g.kind || String(arg)!==String(g.step)) return {message:"현재 가이드 조건을 확인하세요."};
     if (!natural(s.gold + g.reward)) return {message:"골드 보유 한도를 확인하세요."};
     const j = s.firstJourney;
     if (g.step === 2) {
@@ -249,7 +251,6 @@ const FirstJourney = (() => {
       now: key ? values[key] : null, next,
       count, max, cost, reward, claimed: !key, gold: s.gold,
       canTrain: !!key && count < max && s.gold >= cost,
-      canClaim: !!key && count === max,
       weapon: summarize(game.blades.current(s)), armor: summarize(game.blades.currentArmor(s)),
       attack: hero.attack, nextAttack: hero.attack + Number(key === "attack" && j.attack < max),
       defense: hero.defense, armorRating: hero.bladeCombat.armorRating,

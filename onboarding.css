@@ -1,43 +1,5 @@
-/* QD1 voices are text over the scene. Gold stays on the original control. */
 .ui-game [data-reveal="off"] { visibility:hidden !important; pointer-events:none !important; }
 
-#quest-dialogue:not([hidden]) {
-  position:fixed; z-index:6; left:var(--quest-left,50%); bottom:calc(100dvh - var(--quest-floor,0px));
-  transform:translateX(-50%); width:max-content; max-width:var(--quest-width,min(330px,calc(100% - 30px)));
-  display:flex; gap:8px; align-items:center; padding:0 4px;
-  color:#fff3d9; text-align:left; pointer-events:none; overflow-wrap:anywhere;
-  text-shadow:0 1px 3px #090b08,0 0 6px #090b08,0 0 12px #090b08;
-}
-#quest-dialogue img { flex:none; width:32px; height:32px; object-fit:cover; image-rendering:pixelated; }
-#quest-dialogue b { display:block; margin-bottom:2px; color:#ffe09e; font-size:12px; line-height:1.15; }
-#quest-dialogue p { margin:0; font-size:14px; line-height:1.35; word-break:keep-all; }
-#quest-dialogue[data-compact] { gap:5px; }
-#quest-dialogue[data-compact] img { width:24px; height:24px; }
-#quest-dialogue[data-compact] p { font-size:13px; }
-#quest-dialogue[data-occluded] { visibility:hidden; }
-.quest-speech-status { position:fixed; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
-
-@media (max-width:359px) {
-  #quest-dialogue img { width:26px; height:26px; }
-  #quest-dialogue p { font-size:13px; }
-}
-
-/* ---------- the gold goal frame (one control at a time) ---------- */
-.ui-game .lesson-target:not(:focus-visible) { outline:none; }
-.ui-game .lesson-target-anchor { position:relative; }
-.ui-game .lesson-target::before {
-  content:""; position:absolute; inset:0; z-index:3; pointer-events:none;
-  border:8px solid transparent; border-image:url("assets/hud/level-pick-on.webp") 48 / 8px stretch;
-}
-/* The small controls keep their label or count clear of the glowing edge. */
-.ui-game :is(.ember-home-item,.bag-slot,.forge-actions [data-go="forest"]).lesson-target::before {
-  border-width:5px; border-image-width:5px;
-}
-.ui-game :is(#mobileNav .navitem,[data-hero-sheet]).lesson-target::before {
-  border-width:4px; border-image-width:4px;
-}
-body[data-motion="on"].ui-game .lesson-target::before { animation:goal-glow 1.4s ease-in-out infinite; }
-@keyframes goal-glow { 0%,100% { filter:brightness(1); } 50% { filter:brightness(1.55) drop-shadow(0 0 3px #ffd77e); } }
 /* ---------- the 숲 사냥 cell keeps its width with the damage line (D1) ---------- */
 .ui-game .forge-actions > [data-go="forest"] { min-width:0; overflow:hidden; }
 /* The same 69 px box as without the line (measured at 320/390/414), so the cell never changes size (D1). */
@@ -49,7 +11,7 @@ body[data-motion="on"].ui-game .lesson-target::before { animation:goal-glow 1.4s
 }
 
 /* ---------- 320 px rails (D9, PD R10): two columns over the item name, one row per side ----------
-   Folded here (each has a working way in on 320, measured in tools/qa-onboarding-screens.cjs): 무기함 (bag tab and
+   Folded here (each has a working way in on 320, measured by the retired tools/qa-onboarding-screens.cjs): 무기함 (bag tab and
    the item arrows), 분해 (bag tab), 검술 (hunt menu > 사냥 규칙 > 검술과 능력 확인). 옵션 제작, 의뢰, 오늘의 시검 and 판매 stay. */
 @media (max-width:359px) {
   .ui-game .forge-layout .ui-forge-rail.notice-bounded {
@@ -67,15 +29,5 @@ body[data-motion="on"].ui-game .lesson-target::before { animation:goal-glow 1.4s
   .ui-game .forge-layout .forge-dispose-rail > [data-forge-preview="salvage"] { display:none; }
 }
 
-/* ---------- OB1-B rally (design-review-v3 R6, #10): the main button's second line at 12 px, the 처음부터 cell ---------- */
-.hunt-map .hm-primary[data-map-action=rally] .hm-chain-note { font-size:12px; }
-.hunt-map .hm-primary[data-map-action=rally] .control-art { width:20px; height:20px; --art-size:20px; }
-.hunt-map .hm-side.hm-restart { gap:1px; font-size:12px; font-weight:800; line-height:1.15; white-space:nowrap; }
-.hunt-map .hm-side.hm-restart > span:first-child { font-size:11px; font-weight:700; color:#d3c196; }
 /* The fitted ember (OB1-B §9.2) shares ember 1's picture; its word replaces the count. */
 .ember-home-item.ember-fit-item small { color:#ffe59b; font-weight:800; }
-@media (max-width:359px) {
-  /* 320: the 처음부터 cell keeps the width of the income cell it replaces, so 모험 지도 keeps its one line. */
-  .hunt-map .hm-side.hm-restart { min-width:55px; padding-inline:3px; font-size:11px; }
-  .hunt-map .hm-side.hm-restart > span:first-child { font-size:10px; }
-}

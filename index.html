@@ -9,25 +9,25 @@
     <link rel="apple-touch-icon" href="assets/icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <link rel="stylesheet" href="style.css?v=1.99.1" />
-    <link rel="stylesheet" href="workshop.css?v=1.22" />
-    <link rel="stylesheet" href="story.css?v=1.22-ob1b" />
-    <link rel="stylesheet" href="mobile.css?v=1.25" />
+    <link rel="stylesheet" href="style.css?v=3.27.0" />
+    <link rel="stylesheet" href="workshop.css?v=3.27.0" />
+    <link rel="stylesheet" href="story.css?v=3.27.0" />
+    <link rel="stylesheet" href="mobile.css?v=3.27.0" />
     <link rel="stylesheet" href="combat.css?v=1.30" />
     <link rel="stylesheet" href="feedback.css?v=3.14.0" />
     <link rel="stylesheet" href="save.css?v=1.99.1" />
-    <link rel="stylesheet" href="visual-ui.css?v=2.0.6" />
-    <link rel="stylesheet" href="game-ui.css?v=3.14.1-lp1" />
-    <link rel="stylesheet" href="hunt-watch.css?v=3.5.5" />
+    <link rel="stylesheet" href="visual-ui.css?v=3.27.0" />
+    <link rel="stylesheet" href="game-ui.css?v=3.27.0" />
+    <link rel="stylesheet" href="hunt-watch.css?v=3.27.0" />
     <link rel="stylesheet" href="hunt-fp.css?v=3.16.1" />
     <link rel="stylesheet" href="thumb-ui.css?v=2.0.17" />
     <link rel="stylesheet" href="affix.css?v=3.19.1-portrait" />
     <link rel="stylesheet" href="equipment-tooltip.css?v=3.3.0" />
     <link rel="stylesheet" href="item-display.css?v=3.8.0" />
-    <link rel="stylesheet" href="hunting-map.css?v=3.25.0" />
-    <link rel="stylesheet" href="shop.css?v=st1b" />
-    <link rel="stylesheet" href="onboarding.css?v=3.23.0" />
-    <link rel="stylesheet" href="first-forest-view.css?v=3.25.0" />
+    <link rel="stylesheet" href="hunting-map.css?v=3.27.0" />
+    <link rel="stylesheet" href="shop.css?v=3.27.0" />
+    <link rel="stylesheet" href="onboarding.css?v=3.27.0" />
+    <link rel="stylesheet" href="first-forest-view.css?v=3.27.0" />
   </head>
   <body class="ui-game">
     <div class="hm-depth" aria-hidden="true">
@@ -44,7 +44,7 @@
         <div class="resources">
           <span class="wallet" title="보유 골드"
             ><i id="coinIcon"></i><b id="gold"></b><small>G</small></span
-          ><button class="ticket-wallet" data-open="huntWallet" aria-labelledby="huntFoodLabel huntTickets" title="비축 식량과 보급"><img class="hunt-food-icon" src="assets/hunt-food.png" alt=""><span id="huntFoodLabel" hidden>비축 식량</span><b id="huntTickets">—</b></button>
+          ><button class="ticket-wallet" hidden data-open="huntWallet" aria-labelledby="huntFoodLabel huntTickets" title="비축 식량과 보급"><img class="hunt-food-icon" src="assets/hunt-food.png" alt=""><span id="huntFoodLabel" hidden>비축 식량</span><b id="huntTickets">—</b></button>
         </div>
       </div>
     </header>
@@ -59,8 +59,7 @@
       <nav id="pageNav" aria-label="현재 지역의 화면" hidden></nav>
       <div id="screen"></div>
     </main>
-    <aside id="quest-dialogue" aria-label="동료 대화와 현재 목표" hidden></aside>
-    <span class="quest-speech-status" id="quest-speech-status" role="status"></span>
+    <span id="guide-status" role="status"></span>
     <nav id="mobileNav" aria-label="게임 메뉴"></nav>
     <div id="shade" hidden>
       <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
@@ -94,7 +93,7 @@
     <script src="journey-rules.js?v=2.4.1"></script>
     <script src="swordcraft.js?v=2.4.1"></script>
     <script src="breakthrough.js?v=2.4.1"></script>
-    <script src="charcoal-story.js?v=3.23.0"></script>
+    <script src="charcoal-story.js?v=3.27.0"></script>
     <script src="hunt-monsters.js?v=2.4.1"></script>
     <script src="hunt-loot.js?v=3.8.0"></script>
     <script src="equipment-balance.js?v=3.8.0"></script>
@@ -104,9 +103,9 @@
     <script src="affix-forge.js?v=3.24.5"></script>
     <script src="enhancement-economy.js?v=2.8.2-st1"></script>
     <script src="hero-level.js?v=hl1"></script>
-    <script src="first-journey.js?v=3.25.1"></script>
+    <script src="first-journey.js?v=3.27.0"></script>
     <script src="blade-rules.js?v=3.25.0"></script>
-    <script src="blade-endgame.js?v=2.4.1"></script>
+    <script src="blade-endgame.js?v=3.27.0"></script>
     <script src="hunt-trail.js?v=3.16.0-hl1"></script>
     <script src="exploration-rules.js?v=2.4.1"></script>
     <script src="regional-gear.js?v=3.8.0"></script>
@@ -127,18 +126,18 @@
     <script src="loot-delivery.js?v=3.12.0-ob1b"></script>
     <script src="map-rewards.js?v=3.18.0"></script>
     <script src="hunt-bag.js?v=3.8.0"></script>
-    <script src="map-expedition.js?v=3.26.0"></script>
-    <script src="map-continuous.js?v=3.14.0-hl1"></script>
-    <script src="game.js?v=3.25.0"></script>
+    <script src="map-expedition.js?v=3.27.0"></script>
+    <script src="auto-hunt.js?v=3.27.0"></script>
+    <script src="game.js?v=3.27.0"></script>
     <script src="unit-display.js?v=3.16.0-hl1"></script>
-    <script src="apprentice.js?v=3.26.0"></script>
+    <script src="apprentice.js?v=3.27.0"></script>
     <script src="views.js?v=3.25.0"></script>
     <script src="shop-view.js?v=st1b"></script>
     <script src="ember-view.js?v=2.8.4"></script>
     <script src="affix-view.js?v=3.15.1"></script>
     <script src="equipment-tooltip.js?v=3.16.0-hl1"></script>
     <script src="ember-timing.js?v=2.5.0"></script>
-    <script src="ember-scene.js?v=3.23.0"></script>
+    <script src="ember-scene.js?v=3.27.0"></script>
     <script src="blade-view.js?v=3.25.0"></script>
     <script src="outfit-view.js?v=3.8.0-st1"></script>
     <script src="soul-view.js?v=3.15.1-hl1"></script>
@@ -147,17 +146,17 @@
     <script src="final-view.js?v=2.4.1"></script>
     <script src="effects.js?v=2.4.1"></script>
     <script src="sound.js?v=3.21.0-hl2"></script>
-    <script src="music.js?v=2.4.1"></script>
+    <script src="music.js?v=3.27.0"></script>
     <script src="feedback.js?v=3.24.4"></script>
     <script src="combat-hud.js?v=3.16.0"></script>
-    <script src="story-view.js?v=3.25.0"></script>
+    <script src="story-view.js?v=3.27.0"></script>
     <script src="mobile.js?v=2.4.2-lp1"></script>
-    <script src="first-forest.js?v=3"></script>
+    <script src="first-forest.js?v=3.27.0"></script>
     <script src="save-store.js?v=3.26.0"></script>
     <script src="repeat-hunting.js?v=2.4.1"></script>
     <script src="auto-combat.js?v=2.4.1"></script>
     <script src="forge-item-view.js?v=3.24.5"></script>
-    <script src="game-ui.js?v=3.25.0"></script>
+    <script src="game-ui.js?v=3.27.0"></script>
     <script src="monster-motion.js?v=3.11.3"></script>
     <script src="hunt-fp.js?v=3.24.3"></script>
     <script src="hunt-effects.js?v=3.16.0"></script>
@@ -168,9 +167,8 @@
     <script src="hunt-depth.js?v=3.11.0"></script>
     <script src="recent-loot.js?v=3.18.0"></script>
     <script src="hero-sheet.js?v=lp1b"></script>
-    <script src="hunting-map-view.js?v=3.25.0"></script>
-    <script src="first-forest-view.js?v=3.25.0"></script>
-    <script src="first-forest-session.js?v=5"></script>
-    <script src="ui.js?v=3.26.0"></script>
+    <script src="hunting-map-view.js?v=3.27.0"></script>
+    <script src="first-forest-view.js?v=3.27.0"></script>
+    <script src="ui.js?v=3.27.0"></script>
   </body>
 </html>

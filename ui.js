@@ -11,9 +11,11 @@ function isOfficialPlay() {
   return location.origin === "https://karajaku.github.io" &&
     ["/emberforge-play/", "/emberforge-play/index.html"].includes(location.pathname);
 }
+// A local development address starts a new player on the first journey, as the published game does.
+function isLocalPlay() { return ["localhost","127.0.0.1","[::1]"].includes(location.hostname); }
 function readState() { return store.load({ guardArchived: isOfficialPlay() }); }
 function startsInFirstJourney() {
-  return store.currentKey === SaveStore.keys.current && (isOfficialPlay() || FirstForestSession.isLocal());
+  return store.currentKey === SaveStore.keys.current && (isOfficialPlay() || isLocalPlay());
 }
 function newPlayerState() {
   if (!startsInFirstJourney()) return Game.freshJourney();
@@ -52,7 +54,8 @@ const allRoutes = ["forge", "world", "bag", "shop", "growth", ...Object.keys(zon
 const current = () => {
   const [id, page] = location.hash.slice(1).split("/");
   if (id === "world" && !page) return "forest";
-  return allRoutes.includes(id) ? id : "forge";
+  // The main screen is the adventure (the forest): an unknown or missing place is that screen.
+  return allRoutes.includes(id) ? id : "forest";
 };
 const images = {};
 for (const id of [
@@ -110,7 +113,6 @@ function startAutoHunt(rank) {
   render(); repeatHunting.refresh();
 }
 function failSave(error) {
-  FirstForestSession.stopClock();
   cancelForgePress();
   HuntEffects.cancel();
   HuntWatch.stop('', false);
@@ -182,16 +184,17 @@ function showSaveGuard() {
   el("saveReset").hidden = true;
   el("saveReload").textContent = store.pending ? "미저장 진행을 포기하고 최신 저장 읽기" : "최신 저장 다시 읽기";
   el("saveGuard").hidden = false;
-  for (const node of document.querySelectorAll("body > header, body > main, #noticeSlot, #quest-dialogue, #quest-speech-status, #mobileNav, #shade")) node.inert = true;
+  for (const node of document.querySelectorAll("body > header, body > main, #noticeSlot, #guide-status, #mobileNav, #shade")) node.inert = true;
   el("saveGuardTitle").focus();
 }
 function resumeSaved() {
+  // 2026-12-08: the game opens on the adventure (forest) screen. An address that names a place is kept.
+  if (!location.hash) history.replaceState(history.state, "", "#world");
   if (Game.firstJourney.canJoin(state)) {
     state = Game.firstJourney.join(state, Game);
     history.replaceState(null, "", state.firstJourney.claimed>=5 ? "#forge/training" : "#world");
     save("firstForestHandoff");
   }
-  FirstForestSession.unmount();
   Game.blades.state(state);
   HuntWatch.stop('', false);
   repeatHunting.stop("저장 복귀");
@@ -209,7 +212,7 @@ function resumeSaved() {
 }
 // An animation that ends by itself re-checks the story it deferred, once.
 Feedback.onIdle(() => {
-  syncLesson();
+  refreshGuide();
   autoStory();
 });
 function storageAction(action) {
@@ -236,14 +239,16 @@ function storageAction(action) {
     resumeSaved();
   }, true);
 }
+// A notice moves the screen under it: the bag and the map's gold are placed again on the flask's cell.
+const replaceFieldBag = () => { if (ready && current() === "forest" && typeof HuntingMapView !== "undefined") HuntingMapView.refreshFieldBag(); };
 const toast = el("toast");
 let toastTimer = 0, toastRevision = 0, toastDeadline = 0, toastRemaining = 4500, toastPaused = false;
 function dismissToast() {
   clearTimeout(toastTimer);
   toast.classList.remove("on");
   el("noticeSlot").hidden = true;
-  syncLesson();
-  requestAnimationFrame(() => { fitNoticeRails(); placeLesson(); showLessonAlert(); });
+  refreshGuide();
+  requestAnimationFrame(() => { fitNoticeRails(); showLessonAlert(); replaceFieldBag(); });
   document.querySelectorAll(".has-notice").forEach(node => node.classList.remove("has-notice"));
 }
 // Bound side actions by the measured caption, including wrapped names and summaries.
@@ -305,7 +310,7 @@ function revealNoticeRailButton(button) {
 }
 function observeNoticeRails() {
   forgeRailObserver?.disconnect();
-  forgeRailObserver = new ResizeObserver(() => { fitNoticeRails(); placeLesson(); });
+  forgeRailObserver = new ResizeObserver(() => { fitNoticeRails(); });
   for (const node of document.querySelectorAll('#screen > .forge-layout .stage-side, #screen > .forge-layout .caption')) forgeRailObserver.observe(node);
   fitNoticeRails();
 }
@@ -326,7 +331,7 @@ function placeToast() {
   host.prepend(slot);
   host.classList.add("has-notice");
   slot.hidden = false;
-  requestAnimationFrame(() => { fitNoticeRails(); placeLesson(); scheduleToastDismissal(); });
+  requestAnimationFrame(() => { fitNoticeRails(); scheduleToastDismissal(); replaceFieldBag(); });
 }
 function scheduleToastDismissal() {
   clearTimeout(toastTimer);
@@ -379,7 +384,7 @@ function notify(msg, kind = "info", forgeItem = false, title = "") {
   toast.className = "on " + kind + (forgeItem ? " forge-item-notice" : "");
   el("noticeText").scrollTop = 0;
   placeToast();
-  syncLesson();
+  refreshGuide();
 }
 // `layered`: the sound joins the ones still playing instead of ending them (two strikes of one instant).
 function sound(kind, delay = 0, layered = false) {
@@ -388,13 +393,6 @@ function sound(kind, delay = 0, layered = false) {
 function syncMusic() {
   if (!state) return;
   const options = { enabled: prefs.music, volume: prefs.musicVolume, hidden: document.hidden };
-  const forest = state.firstForest;
-  if (forest) {
-    const cue = forest.screen === "forest" ? (forest.boss ? "battle" : "forest") :
-      GameMusic.resolve({ route: forest.screen === "gear" ? "bag" : "forge" });
-    GameMusic.update(cue, options);
-    return;
-  }
   const route = current();
   if (route === "forest" && state.mapHunt?.run?.firstJourney === "boss") {
     GameMusic.update("battle", options);
@@ -465,14 +463,14 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
       // One automatic-story check per successful action, after Feedback has started.
       // If an animation is still on screen, Feedback.onIdle re-checks when it ends.
       if (settled) {
-        syncLesson();
+        refreshGuide();
         autoStory(true);
       }
     }
   });
   function perform() {
     if (action === "firstJourneyNotice" && (Game.firstJourney.notice(state) !== arg || !FirstForestView.noticeReady(arg))) return;
-    if ((action === "firstJourneyTrain" || action === "firstJourneyClaim") && !FirstForestView.drillReady()) return;
+    if (action === "firstJourneyTrain" && !FirstForestView.drillReady()) return;
     if (action === "bagGearSalvage") {
       if (!InventoryView.ownsCleanupRequest(arg) || current() !== "bag") return;
       sync();
@@ -569,10 +567,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     const goneSlide = action === "forgeItemEnhance" ? ForgeItemView.slide() : null;
     const priorOffer = state.affixWallet?.pending;
     const affixDisplayLabel=action==="affixUse" ? Game.affixList(state).find(x=>x.id===arg.id)?.label : "";
-    const beforeWorkshop = ["forgeItemEquip", "bladeEquip", "bladeArmorEquip", "affixUse", "affixChoose", "forgeItemEnhance"]
-      .includes(action) && !Apprentice.progress(state).finished ? [...state.apprentice.c1Done || []] : null;
     const result = Game.perform(state, action, arg, undefined, undefined, pressedAt);
-    if (result.ok && beforeWorkshop) recordQuestReaction(beforeWorkshop);
     if(action==="affixUse" && result.ok){result.displayLabel=affixDisplayLabel;dismissToast();}
     if(action === "openTowerBatch") {
       towerSceneError=result.ok ? "" : result.message;
@@ -740,6 +735,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     // A settled cart choice is shown as the receipt in the forest itself, not as a second toast.
     const sceneReceipt = result.ok && (action.startsWith("map") || (["huntChoose","artisanChoose"].includes(action) && current() === "forest" && phonePage("forest") === "hunt") || (["startTower","towerMode","pauseTower","resumeTower","stopTower","openTowerBatch"].includes(action) && current() === "tower"));
     // The drill scene is its own receipt: a notice above it would move the button the next tap is aimed at.
+    // A drill's reward taken on the forest's card is the same: its notice would still stand over the next drill's button.
     const journeyReceipt = result.ok && (action === "firstJourneyTrain" || action === "firstJourneyClaim" ||
       (["firstJourneyGuide","firstJourneyOpen"].includes(action) && !!Game.firstJourney.notice(state)));
     if (!repeatGuard && (!["affixUse","affixChoose","affixReroll"].includes(action) || !result.ok) && action !== "temperStart" && !sceneReceipt && !journeyReceipt && !(result.ok && ["openChest", "openTowerChests"].includes(action)) && !result.battle && !result.impact && result.message)
@@ -865,7 +861,7 @@ function renderScreen(screen, view) {
   const map = screen.firstElementChild;
   const card = !modal && map?.matches(".hunt-map[data-journey-map]") &&
     map.querySelector(":scope > .journey-guide");
-  const reward = card && card.querySelector("button[data-act=firstJourneyGuide],button[data-act=firstJourneyOpen]");
+  const reward = card && card.querySelector("button[data-act=firstJourneyGuide],button[data-act=firstJourneyClaim],button[data-act=firstJourneyOpen]");
   const nextReward = reward && Game.firstJourney.guide(state);
   if ((nextReward?.claimable || nextReward?.kind === "open") && reward.dataset.arg === String(nextReward.step)) {
     const template = document.createElement("template");
@@ -892,7 +888,7 @@ function renderScreen(screen, view) {
 }
 
 function render() {
-  if (!state || state.firstForest) return;
+  if (!state) return;
   const towerTrayScroll=document.querySelector(".tower-chest-tray")?.scrollLeft || 0;
   const towerActive=document.activeElement?.closest(".tower-play-scene button");
   const towerFocusKey=towerActive && ["act","towerModeChoice","towerTier","towerBatch","towerScreen","tower"].find(key=>towerActive.dataset[key]!==undefined);
@@ -981,6 +977,8 @@ function render() {
   }
   HuntWatch.afterRender();
   HuntingMapView.afterRender();
+  // Food is the old hunt screen's entry cost only (plan §3.4): its wallet shows while that screen stands.
+  document.querySelector(".ticket-wallet").hidden = !screen.querySelector(".watch-ground");
   if (id !== "forest") FirstForestView.mountGuide(state,id);
   EmberView.afterRender();
   bindOutfitQuotes(screen);
@@ -989,292 +987,34 @@ function render() {
   GameUI.shell();
   observeNoticeRails();
   placeToast();
-  syncLesson();
   showLessonAlert();
   autoStory();
   bindForgeRequests(screen);
   syncJourneyNotice();
   syncMusic();
 }
-function lessonBusy() {
-  return HuntingMapView.active || HuntWatch.active || repeatHunting.active || autoCombat.active || !!repeatHunting.summary?.unconfirmed;
-}
-
-function clearLessonTarget() {
-  const target = document.querySelector(".lesson-target");
-  if (!target) return;
-  target.classList.remove("lesson-target", "lesson-target-anchor");
-  const description = (target.getAttribute("aria-describedby") || "").split(/\s+/)
-    .filter(id => id && id !== "quest-dialogue-line");
-  if (description.length) target.setAttribute("aria-describedby", description.join(" "));
-  else target.removeAttribute("aria-describedby");
-}
-
-function frameLessonTarget(target, describe) {
-  target.classList.add("lesson-target");
-  if (getComputedStyle(target).position === "static") target.classList.add("lesson-target-anchor");
-  if (describe) {
-    const previous = target.getAttribute("aria-describedby");
-    target.setAttribute("aria-describedby", [previous, "quest-dialogue-line"].filter(Boolean).join(" "));
-  }
-}
-
 const preparedAfterFall = new Set();
+// Where food can still be spent: a saved old hunt, or the boss retry that opens after stage 60.
+const foodInUse = s => !!s.hunt || Game.blades.state(s).cleared >= 60;
 
-function lessonMenuTarget() {
-  const forestResult = current() === "forest" && phonePage("forest") === "hunt" && !state.mapHunt?.run;
+// What the screen knows and the guide's reading needs (web/apprentice.js choose and card). null while the save is
+// not ready: no card and no hand then.
+function lessonContext() {
+  if (!ready || storageError || !state) return null;
+  const forest = current() === "forest" && phonePage("forest") === "hunt";
   const firstFall = state.mapHunt?.firstFall?.run;
-  const afterRescue = forestResult && firstFall && state.mapHunt?.last?.id === firstFall && !preparedAfterFall.has(firstFall);
-  const bypass = state.story.quiet ? ["c1.story"] : [];
-  if (afterRescue) bypass.push("c1.pick");
-  const tip = Apprentice.target(state, Date.now(), bypass);
-  if (Apprentice.progress(state).finished || current() !== "forest" || phonePage("forest") !== "hunt" ||
-      !state.mapHunt?.last?.won || state.mapHunt.last.tier !== 1 || state.mapHunt.run) return tip;
-  const wallet = Game.huntingStatus(state);
-  if (wallet.free + wallet.purchased < 1) return Apprentice.supply(state, Date.now());
-  return { id: "c1.next", verb: "숲 사냥", verbHunt: "2단계 입장", route: "forest",
-    selector: '[data-map-action="start"]', who: "dani", whoHunt: "dani",
-    say: "다리 너머로 가는 길을 찾았어요.", sayHunt: "이제 아버지와 수레가 다리를 건널 수 있어요.",
-    text: "고목왕을 넘었습니다. 다리 너머 2단계 지도를 펼치세요." };
+  const afterRescue = !!(forest && !state.mapHunt?.run && firstFall && state.mapHunt?.last?.id === firstFall && !preparedAfterFall.has(firstFall));
+  return { forest, afterRescue, auto: state.apprentice?.auto !== false };
 }
-
-function availableQuestControl(selector, root = document) {
-  if (!selector) return null;
-  return [...root.querySelectorAll(selector)].find(node => {
-    if (!node.matches("button,a[href],summary") ||
-        node.closest('[hidden],[inert],[aria-disabled="true"],[aria-hidden="true"],button:disabled,[data-locked]')) return false;
-    const { left, top, width, height } = node.getBoundingClientRect();
-    if (!width || !height || getComputedStyle(node).visibility !== "visible") return false;
-    const hit = document.elementFromPoint(left + width / 2, top + height / 2);
-    return hit && node.contains(hit);
-  }) || null;
+// The menu's "now" line: the same reading as the card's (one order, web/apprentice.js).
+function lessonMenuTarget() {
+  return Apprentice.target(state, Date.now(), lessonContext() || {});
 }
-
-function questControl(tip) {
-  if (!tip || tip.open) return null;
-  const where = current();
-  const screen = el("screen");
-  const pick = selector => availableQuestControl(selector, screen);
-  const onForge = where === "forge" && phonePage("forge") === "work";
-  const forgeTab = '#mobileNav [data-go="forge"]';
-  const bagTab = '#mobileNav [data-go="bag"]';
-  const shown = ForgeItemView.shown;
-  if (tip.route === "forge" && onForge) {
-    if (tip.item && shown?.id !== tip.item) {
-      return pick('[data-forge-step="' + ForgeItemView.directionTo(tip.item) + '"]') || availableQuestControl(bagTab);
-    }
-    if (tip.slot && !tip.item && shown?.wornSlot !== tip.slot)
-      return pick('[data-gear="' + (tip.slot === "chest" ? "armor" : "weapon") + '"]') || availableQuestControl(bagTab);
-    if (tip.id === "c1.craft" || tip.id === "q.craft") return pick('[data-goal-step="ember-start"]') || pick('[data-goal-step="ember-pick"].ember-usable');
-    if (tip.id === "q.order") return pick('[data-go="forge/orders"]');
-    return pick(tip.selector);
-  }
-  if (tip.route === where) {
-    if (where === "forest") {
-      const wanted = ["c1.enter", "c1.retry", "c1.rally"].includes(tip.id) ? 1 : tip.id === "c1.next" ? 2 : 0;
-      const shownTier = Number(screen.querySelector(".hunt-map")?.dataset.stageTier) || 0;
-      if (wanted && shownTier && wanted !== shownTier) return pick('[data-map-action="select"]');
-    }
-    const control = pick(tip.selector) || availableQuestControl(tip.selector);
-    if (control) return control;
-    if (tip.id === "c1.retry") return pick('[data-map-action="restart"]');
-    if (tip.id === "c1.rally" && !state.mapHunt?.run) return pick('[data-map-action="restart"],[data-map-action="start"]');
-    if (tip.id === "q.collect") return availableQuestControl('[data-go="forest/field"],[data-map-action="field"]');
-    return null;
-  }
-  if (tip.route === "forge") {
-    if (where === "bag" && tip.item) {
-      const item = CSS.escape(tip.item);
-      const target = pick('[data-open="inventory-blade-' + item + '"],[data-open="inventory-huntarmor-' + item + '"]');
-      if (target) return target;
-      // The item may be farther down the current list. Let the player scroll to it.
-      if (el("screen").querySelector('[data-open="inventory-blade-' + item + '"],[data-open="inventory-huntarmor-' + item + '"]')) return null;
-      return availableQuestControl('#pageNav [data-go="bag/gear"]:not([aria-current])');
-    }
-    return pick('[data-go="forge"]') || availableQuestControl(forgeTab);
-  }
-  if (tip.route === "forest") {
-    if (tip.id === "c1.wait" || tip.id === "q.wait") return availableQuestControl('[data-open="huntWallet"]');
-    return pick('[data-go="forest"]') || availableQuestControl('#mobileNav [data-go="world"]');
-  }
-  if (tip.route === "shop") return availableQuestControl('#mobileNav [data-go^="shop"]');
-  return null;
+// Draws the guide again where the screen changed without a full render (a window, a notice, a held press).
+function refreshGuide() {
+  if (!ready || storageError || !state) return;
+  FirstForestView.mountGuide(state, current());
 }
-
-function modalQuestControl(tip) {
-  if (!modal || !tip || state.apprentice.auto === false) return null;
-  if (EmberScene.visible && (tip.id === "c1.craft" || tip.id === "q.craft") && state.affixWallet?.pending)
-    return availableQuestControl('#emberStage[data-ember-cards] [data-affix-act="affixChoose"]');
-  if (current() !== "bag" || !tip.item || !["c1.equip", "q.equip"].includes(tip.id)) return null;
-  if (!["inventory-blade-", "inventory-huntarmor-"].some(prefix => modal === prefix + tip.item)) return null;
-  const body = el("modalBody");
-  return availableQuestControl('[data-act="bladeEquip"],[data-act="bladeArmorEquip"],[data-forge-item="' +
-    CSS.escape(tip.item) + '"]', body);
-}
-
-
-let introReply = false;
-let introReceiptQueued = false;
-
-function canShowQuest() {
-  if (!ready || storageError || !state || InventoryView.cleanupActive || lessonBusy() ||
-      forgePress || heldForgePress || actInFlight || ForgeItemView.riskOpen || Feedback.busy?.() ||
-      toast.matches(".on.forge-drop,.on.forge-destroy")) return false;
-  return current() !== "forest" || !HuntingMapView.questBusy &&
-    !document.querySelector(".hunt-map[data-level-mode],.hunt-map[data-discovery-mode]");
-}
-
-function canShowIntroReply() {
-  return current() === "forge" && phonePage("forge") === "work" && !modal && !state.story.quiet &&
-    !!state.story.answer && (introReply || state.story.intro === 1 && CharcoalStory.autoScene(state) === "intro");
-}
-
-function rememberIntroReply() {
-  if (introReceiptQueued || state.story.intro !== 1) return;
-  const hash = location.hash;
-  const answer = state.story.answer;
-  introReceiptQueued = true;
-  requestAnimationFrame(() => locked(() => {
-    introReceiptQueued = false;
-    const host = el("quest-dialogue");
-    if (location.hash !== hash || !canShowQuest() || !canShowIntroReply() ||
-        host.hidden || host.dataset.occluded !== undefined || !host.getClientRects().length || host.dataset.beat !== "intro-reply" ||
-        state.story.intro !== 1 || state.story.answer !== answer) return;
-    introReply = true;
-    state.story.intro = CharcoalStory.chapters.intro.pages;
-    save();
-    storyBadge();
-  }));
-}
-
-const workshopReaction = {
-  "c1.equip": "새 장비가 몸에 맞는구나.",
-  "c1.craft": "불씨의 힘이 장비에 남았구나.",
-  "c1.weapon": "무기가 잘 벼려졌구나.",
-  "c1.chest": "흉갑이 한결 든든하구나."
-};
-let nextQuestReaction = "";
-
-function recordQuestReaction(before) {
-  Apprentice.ensureLatch(state);
-  const done = state.apprentice.c1Done.findLast(id => !before.includes(id));
-  if (done) nextQuestReaction = workshopReaction[done];
-}
-
-function questSpeech(tip, target) {
-  if (!tip || tip.open) return null;
-  const here = current();
-  if (canShowIntroReply()) {
-    const [, who, text] = CharcoalStory.introReply(state.story.answer);
-    return { id: "intro-reply", who, text };
-  }
-  const finished = Apprentice.progress(state).finished;
-  if (!state.story.quiet && !finished) {
-    const who = here === "forest" ? tip.whoHunt : tip.who;
-
-    let text = here === "forest" ? tip.sayHunt : tip.say;
-    if (here === "forge" && tip.sayForge) text = tip.sayForge;
-    if (text) {
-      const response = here === "forge" && nextQuestReaction;
-      return { id: tip.id, who, text: response ? response + " " + text : text };
-    }
-  }
-  if (state.apprentice.auto !== false && (finished || !target || !tip.who && !tip.whoHunt))
-    return { id: tip.id, text: tip.text };
-  return null;
-}
-
-function syncLesson() {
-  if (state?.firstForest) return;
-  const host = el("quest-dialogue");
-  const previous = document.querySelector(".lesson-target");
-  if (ready && current() !== "forge") {
-    introReply = false;
-    nextQuestReaction = "";
-  }
-  const tip = !Game.firstJourney.worldClosed(state) && canShowQuest() ? lessonMenuTarget() : null;
-  const target = modal ? modalQuestControl(tip) : tip && state.apprentice.auto !== false ? questControl(tip) : null;
-  const speech = modal ? null : questSpeech(tip, target);
-  host.hidden = !speech;
-  if (speech) {
-    const { id, who, text } = speech;
-    if (host.dataset.beat !== id || host.dataset.speech !== text) {
-      host.dataset.beat = id;
-      host.dataset.speech = text;
-      const portrait = who ? '<img src="' + storyPath(who) + '" alt="">' : "";
-      const name = who ? '<b>' + escapeHtml(CharcoalStory.names[who]) + '</b>' : "";
-      host.innerHTML = portrait + '<div>' + name + '<p id="quest-dialogue-line">' + escapeHtml(text) + '</p></div>';
-    }
-    placeLesson();
-    const announcement = (who ? CharcoalStory.names[who] + " · " : "") + text;
-    const status = el("quest-speech-status");
-    if (host.dataset.occluded === undefined && status.textContent !== announcement) status.textContent = announcement;
-    if (id === "intro-reply") rememberIntroReply();
-  }
-  const described = target?.getAttribute("aria-describedby")?.split(" ").includes("quest-dialogue-line") || false;
-  const visible = !host.hidden && host.dataset.occluded === undefined;
-  if (previous !== target || target && described !== visible) {
-    clearLessonTarget();
-    if (target) frameLessonTarget(target, visible);
-  }
-}
-
-function placeLesson() {
-  const host = el("quest-dialogue");
-  if (host.hidden) return;
-  const stage = el("screen");
-  const place = current();
-  const visibleBox = node => {
-    const box = node?.getBoundingClientRect();
-    return box?.width && box.height && getComputedStyle(node).visibility === "visible" ? box : null;
-  };
-  const header = document.querySelector("header").getBoundingClientRect().bottom;
-  const nav = el("mobileNav").getBoundingClientRect().top;
-  const boxes = selector => [...stage.querySelectorAll(selector)].map(visibleBox).filter(Boolean);
-  const positions = [];
-  let obstacles = boxes("button,a[href],summary,.scene .caption");
-  if (place === "forge") {
-    const actions = stage.querySelector(".forge-actions")?.getBoundingClientRect();
-    if (actions) {
-      const cells = [...stage.querySelectorAll(".forge-actions > [data-lesson-cell]")]
-        .map(node => node.getBoundingClientRect()).filter(box => box.width > 0);
-      if (cells.length > 1) positions.push({
-        center: (cells[0].left + cells.at(-1).right) / 2,
-        width: cells.at(-1).right - cells[0].left,
-        top: actions.top, bottom: nav
-      });
-    }
-    obstacles.push(...boxes(".forge-readout,.forge-guard-row,.ember-home,canvas[data-sprite]"));
-  } else if (place === "forest") {
-    obstacles.push(...boxes(".hm-player,.hm-status-line,.hm-footer > small,[data-field-bag-dock]," +
-      ".hm-heading,.hm-target,.hm-stage > :not(.hm-floor),.watch-arena :is(.watch-readout,.watch-defeat,.watch-report,.watch-reward,.watch-loot)"));
-  }
-  const notice = visibleBox(toast);
-  if (notice && toast.classList.contains("on")) obstacles.push(notice);
-  positions.push({ center: innerWidth / 2, width: Math.min(330, innerWidth - 30), top: header, bottom: nav });
-  for (const { center, width, top, bottom } of positions) {
-    host.style.setProperty("--quest-left", center + "px");
-    host.style.setProperty("--quest-width", width + "px");
-    host.toggleAttribute("data-compact", width < 205);
-    const { height, left, right } = host.getBoundingClientRect();
-    const intersect = obstacles.filter(box => box.left < right && box.right > left).sort((a, b) => b.top - a.top);
-    let floor = bottom - 8;
-    for (const box of intersect) {
-      if (box.top >= floor + 6 || box.bottom <= floor - height - 6) continue;
-      floor = box.top - 6;
-    }
-    if (floor - height < top + 4) continue;
-    host.style.setProperty("--quest-floor", floor + "px");
-    delete host.dataset.occluded;
-    host.removeAttribute("aria-hidden");
-    return;
-  }
-  host.dataset.occluded = "";
-  host.setAttribute("aria-hidden", "true");
-}
-new ResizeObserver(() => placeLesson()).observe(el("screen"));
-addEventListener("resize", syncLesson);
-document.addEventListener("scroll", () => requestAnimationFrame(placeLesson), { passive: true, capture: true });
 
 function showLessonAlert() {
   if (!ready || storageError || modal || toast.classList.contains("on") || current() !== "forge" || phonePage("forge") !== "work") return;
@@ -1351,14 +1091,8 @@ function modalDataContent() {
   if (!archiveBlade && modal === "help") return BladeView.modal(s, "bladeGuide");
   if (modal.startsWith("inventory-")) return InventoryView.menu(s, modal.slice("inventory-".length));
   if (modal.startsWith("bagCompare:")) return InventoryView.cleanupDetail(s,modal.slice("bagCompare:".length));
-  if (modal === "companion") return ["동료 대화", storyChat(s, current())];
   if (modal === "storyScene") return storyPage();
-  if (modal === "storyBook") {
-    const book = storyBook(s);
-    if (CharcoalStory.dialogue(s, current(), s.hunt && Game.huntCharge(s.hunt)))
-      book[1] += openBtn("companion", "동료와 대화", "action");
-    return book;
-  }
+  if (modal === "storyBook") return storyBook(s);
   if (modal === "final") return finalWorkshop(s);
   if (modal === "craft") return craftWorkshop(s);
   switch (modal) {
@@ -1554,7 +1288,8 @@ function modalDataContent() {
       return [
         "오늘의 출석 보상",
         '<p class="desc" data-attendance-day="' + Game.day(Date.now()) + '">오늘 ' + Game.day(Date.now()) + " · 한국 시간(KST) 자정 갱신 · 로컬 기기 시각 기준</p>" +
-          row("비축 식량 +" + Game.hunting.daily + "개", "출석 식량은 " + Game.hunting.cap + "개를 넘겨 보유할 수 있습니다.", '<img class="hunt-food-icon" src="assets/hunt-food.png" alt="">') +
+          // Food is spent only on the old hunt screen (the boss retry after stage 60, a saved old hunt): its row shows there.
+          (foodInUse(s) ? row("비축 식량 +" + Game.hunting.daily + "개", "출석 식량은 " + Game.hunting.cap + "개를 넘겨 보유할 수 있습니다.", '<img class="hunt-food-icon" src="assets/hunt-food.png" alt="">') : "") +
           row(fmt(Game.dailyGold(s)) + " G", "무한의 탑 입장권 5장 · 산소통 1개", icon("gift")) +
           row("가호 보급", "정령과 대장장이 가호 각 3개", icon("shield")) +
           btn(
@@ -1726,7 +1461,7 @@ function displayModal() {
     el("shade").hidden=true;
     EmberScene.display(state,modal);
     document.body.style.overflow="hidden";
-    syncLesson();
+    refreshGuide();
     syncMusic();
     return;
   }
@@ -1772,12 +1507,11 @@ function displayModal() {
   }
   placeToast();
   document.body.style.overflow = "hidden";
-  syncLesson();
+  refreshGuide();
   syncMusic();
 }
 function syncJourneyNotice() {
   if (!ready || storageError || modal || state?.affixWallet?.pending || !Game.firstJourney.notice(state)) return;
-  HuntingMapView.holdForJourneyNotice();
   showModal("firstJourneyNotice");
 }
 
@@ -1821,7 +1555,7 @@ function closeModal(focus = true) {
   if (ready) HuntingMapView.refreshDiscoveryClock();
   placeToast();
   document.body.style.overflow = "";
-  syncLesson();
+  refreshGuide();
   syncMusic();
   if (provisionDialog) HuntWatch.refreshWallet();
   if (!focus) return;
@@ -1958,7 +1692,7 @@ for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
     // Releasing a held hammer is a safe point, checked once (up, cancel and lost capture all
     // arrive for one release). A short tap is followed by its own act() check.
     if (releaseForgePress(event)) {
-      syncLesson();
+      refreshGuide();
       autoStory();
     }
   });
@@ -2192,7 +1926,6 @@ document.addEventListener("input", (e) => {
   try { localStorage.setItem(settingsKey, JSON.stringify(prefs)); } catch {}
 });
 addEventListener("hashchange", () => {
-  if (state?.firstForest) return;
   if (current() === "forge" && state?.mapHunt?.firstFall) preparedAfterFall.add(state.mapHunt.firstFall.run);
   InventoryView.closeCleanup();
   cancelForgePress();
@@ -2208,10 +1941,6 @@ addEventListener("hashchange", () => {
   scrollTo(0, 0);
 });
 addEventListener("storage", (e) => {
-  if ((e.key === store.currentKey || e.key === null) && state?.firstForest && !storageError) {
-    locked(() => store.check(), true);
-    return;
-  }
   if ((e.key === store.currentKey || e.key === null) && ready && !storageError) {
     HuntWatch.stop('일시 중단');
     repeatHunting.stop("저장 충돌");
@@ -2246,7 +1975,6 @@ function flush() {
 document.addEventListener("visibilitychange", () => {
   document.body.dataset.visibility = document.hidden ? "hidden" : "visible";
   syncMusic();
-  if (state?.firstForest) return;
   if (document.hidden) {
     ForgeItemView.cancelSwipe();
     cancelForgePress();
@@ -2262,10 +1990,6 @@ document.addEventListener("visibilitychange", () => {
   tickTime = Date.now();
 });
 addEventListener("pagehide", () => {
-  if (state?.firstForest) {
-    GameMusic.update("forest", { hidden: true });
-    return;
-  }
   cancelForgePress();
   repeatHunting.stop("페이지 종료");
   autoCombat.stop();
@@ -2276,7 +2000,7 @@ addEventListener("pageshow", () => syncMusic());
 setInterval(() => {
   if (document.hidden || !ready || storageError) return;
   accrue();
-  syncLesson(); // hunt watch and repeat hunting can start or stop without a full render
+  refreshGuide(); // a map can start or stop without a full render
   const wallet = Game.huntingStatus(state);
   el("huntTickets").textContent = brief(wallet.free + wallet.purchased);
   const autoStart = document.querySelector('[data-repeat="start"]');

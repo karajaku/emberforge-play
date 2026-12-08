@@ -111,7 +111,6 @@ const MapExpedition = (() => {
     if (!positive(tier) || tier > Math.max(1,map.highest + 1)) return fail("아직 열리지 않은 지도입니다.");
     const paid = tier > 1 && tier > map.highest;
     if (paid && !map.tickets) return fail("최고 단계를 완주해 다음 지도를 획득하세요.");
-    if (w.free + w.purchased < 1) return fail("입장하려면 식량 1개가 필요합니다.");
     const id = w.id + "-" + arg.serial;
     if (arg.finds !== undefined && ![1,2].includes(arg.finds)) return fail("발견 규칙을 확인하세요.");
     if (arg.itemLevelRules !== undefined && arg.itemLevelRules !== 1) return fail("장비 획득 규칙을 확인하세요.");
@@ -166,16 +165,16 @@ const MapExpedition = (() => {
     try{rewardLedger=delivery.create(run,deps.bladePrizeGold(tier,t),arg.goldRules===1?{goldRules:1,multiplier:deps.goldMultiplier(t),
       ...(onboarding?{ledger:3,rally:arg.rally===1?1:0,guarantee:guarantee?1:0}:{})}:undefined);}
     catch{return fail("골드 보상 범위를 확인하세요. 입장 자원은 소모하지 않았습니다.");}
-    const source = w.free ? "free" : "purchased";
+    // 2026-12-08 auto hunt (docs/tutorial-guide/plan-v2.md §3.4): a map entry costs no food. The ledger still counts the
+    // entry, because the save check asks for consumed >= 1 beside a first-fall record; no food leaves the wallet.
     const ledger = w.exploration ?? deps.exploration.freshLedger();
     if (!deps.exploration.validLedger(ledger) || ledger.consumed >= Number.MAX_SAFE_INTEGER)
       return fail("식량 원장을 확인하세요.");
     ledger.consumed++;
     w.exploration = ledger;
-    w[source]--;
-    if (w.free < deps.foodCap) w.rechargeAt ??= w.observedAt;
     w.serial = arg.serial;
-    w.lastStart = {request:w.serial,id,rank:tier,source};
+    // "free" is the value the save format keeps for a map entry; nothing was charged.
+    w.lastStart = {request:w.serial,id,rank:tier,source:"free"};
     s.huntNumber = (s.huntNumber || 0) + 1;
     const task = deps.routeTask(s);
     if (s.weapon.route?.trait === "edge" && task?.open && tier >= task.needed)
@@ -219,18 +218,12 @@ const MapExpedition = (() => {
       } else if (run.tier === map.highest && map.tickets < Number.MAX_SAFE_INTEGER) map.tickets++;
       if (!rally) map.best[run.tier] = Math.min(previousBest ?? Infinity,run.elapsed);
     }
-    // OB1-B §7.3: the first stage 1 fall (not a retreat, not a rally) on revision 4 returns its food to the source it came from
-    // (purchased when free food is full). The food ledger keeps the charge: found and reserved stay, so its 70% bound holds.
-    let refund = 0;
+    // OB1-B §7.3: the first stage 1 fall (not a retreat, not a rally) on revision 4 is recorded; it opens the rally.
+    // 2026-12-08: an entry costs no food, so nothing is returned. `refunded:1` is only the mark the save format asks for.
     const entry = s.hunting?.lastStart;
     if (run.phase === "lost" && !retreat && !rally && run.tier === 1 && map.highest < 1 && !map.firstFall &&
-        run.delivery?.version === 3 && entry?.id === run.id) {
-      const w = s.hunting, source = entry.source === "free" && w.free < deps.foodCap ? "free" : "purchased";
-      w[source]++;
-      if (w.free >= deps.foodCap) w.rechargeAt = null;
+        run.delivery?.version === 3 && entry?.id === run.id)
       map.firstFall = {version:1, run:run.id, refunded:1, bossWins:run.bossWins};
-      refund = 1;
-    }
     const {clearPickups=[],...receipt}=reward;
     // Old maps remember taking the chest, but not its live-event payout.
     const chestGold=run.chestGold ?? (run.chests ? undefined : 0);
@@ -242,7 +235,7 @@ const MapExpedition = (() => {
       ...(run.delivery?.version>=2?{goldPolicy:2}:{}),
       ...(run.supplies && run.foodPaid===undefined ? {bagPartial:true} : {}),
       ...(levelReceipt ? {level:levelReceipt} : {}),
-      ...(rally ? {rally:true} : {}), ...(refund ? {foodRefund:1} : {})};
+      ...(rally ? {rally:true} : {})};
     map.run = null;
     return {ok:true,message:won ? "지도 완주 · "+run.tier+"단계" : retreat ? "지도에서 철수했습니다." : "지도 사냥 패배",
       kind:won ? "win" : "loss",clearPickups};

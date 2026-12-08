@@ -1,10 +1,5 @@
 .title-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .title-actions .ghost { white-space: nowrap; }
-.story-chat {
-  border-image: var(--leather) 48 fill / 9px;
-  background-color: #132a2d; padding: 12px 16px;
-}
-#screen > .story-chat { margin-bottom: 12px; }
 .speech { display: flex; align-items: flex-start; gap: 13px; }
 .speech > img {
   display: block; width: 54px; height: 54px; flex: none; object-fit: cover;
@@ -12,7 +7,6 @@
 }
 .speech b { color: #f6cf84; font-size: 13px; }
 .speech p { font-size: 14px; line-height: 1.6; color: #fff3dd; word-break: keep-all; overflow-wrap: anywhere; }
-.speech .mini { margin-top: 5px; }
 .story-leaf {
   display: flex; align-items: center; width: 100%; text-align: left; gap: 14px;
   border-bottom: 1px solid #79684a; padding: 9px 0;
@@ -45,9 +39,6 @@
   background: linear-gradient(110deg,#102127dd,#101920ed), url("assets/hud/grain.webp") center / 420px auto;
 }
 .story-script .speech { min-height: 87px; }
-.dialog .story-perspective { margin: 0 0 14px; color: #ddd2bd; font-family: var(--serif); line-height: 1.55; word-break: keep-all; }
-.reply-label { margin-top: 12px; color: var(--gold); font-size: 13px; }
-.reply-label + .story-actions { margin-top: 5px; }
 .story-script .speech img { width: 76px; height: 76px; }
 .story-script .speech b { font: bold 17px var(--serif); }
 .story-script .speech p { margin-top: 5px; font-size: 16px; line-height: 1.65; color: #fff1d9; }
@@ -64,10 +55,6 @@ body:has(#shade[data-modal="storyScene"]:not([hidden])) #toast { visibility: hid
 @media all {
   .title-actions .ghost { font-size: 11px; gap: 4px; padding: 5px 8px; }
   .title-actions .ghost svg, .title-actions .item-art { width: 15px; }
-  .story-chat { padding: 9px 11px; }
-  .story-chat .speech { gap: 9px; }
-  .story-chat .speech img { width: 40px; height: 40px; }
-  .story-chat .speech p { font-size: 12px; }
   .story-script .speech { min-height: 86px; gap: 10px; }
   .story-script .speech img { width: 52px; height: 52px; }
   .story-script .speech p { font-size: 14px; }

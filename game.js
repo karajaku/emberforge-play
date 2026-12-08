@@ -39,6 +39,8 @@ const Game = (() => {
   const mapRewards = typeof module !== "undefined" ? require("./map-rewards.js") : MapRewards;
   const bagReceipts = typeof module !== "undefined" ? require("./hunt-bag.js") : HuntBag;
   const expeditions = typeof module !== "undefined" ? require("./map-expedition.js") : MapExpedition;
+  // No caller in web/ since map entries stopped using food (tutorial-guide plan §3.4): the map rules are always told
+  // "no food". Kept exported for the tests that pin that the supply discovery cannot give food back.
   const mapFoodAvailable = s => explore.foodPossible(s.hunting?.exploration,s.hunting?.free,hunting.cap);
   function huntGoldTally(s, legacy = false) {
     if (legacy) {
@@ -1532,7 +1534,7 @@ const Game = (() => {
         rules:mapRules, rewards:mapRewards, snapshot:mapSnapshot, routeTask,
         grantEmbers:af.grant, bladePrizeGold, forestYield, foodCap:hunting.cap,
         goldMultiplier:time=>live.forestMultiplier(time)*live.current.balance.journeyForestGold/1400,
-        exploration: explore, foodAvailable: mapFoodAvailable, ensureWallet:af.wallet,
+        exploration: explore, foodAvailable: () => false, ensureWallet:af.wallet,
       });
       if (result.ok && result.message) success(result.message, result.kind);
       return result;

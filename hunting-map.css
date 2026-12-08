@@ -152,8 +152,6 @@ body:has(.hunt-map) #pageNav {display:none}
 .recent-loot-count:empty {display:none}
 body[data-motion=on] .recent-loot-cell[data-rl-arrive] .recent-loot-art {animation:rl-arrive .6s ease-out both;animation-delay:var(--rl-arrive-age,0ms)}
 @keyframes rl-arrive {0% {scale:1.45;filter:brightness(1.9)} 100% {scale:1;filter:none}}
-/* My own hit results stand beside the rail, above my health (the only labels that give way). */
-.hunt-map[data-rail-shown] .hm-incoming {left:50px}
 /* RL2 C2 at 320: the enemy's name and forecast keep their centre and stop 2px short of the column (x 50). */
 .hunt-map[data-rail-shown] .hm-target {width:min(75%,250px,calc(100% - 100px))}
 /* The result words keep their centre and wrap inside x 50…(width − 50) while the column stands. */
@@ -177,8 +175,8 @@ body[data-motion=on] .recent-loot-cell[data-rl-arrive] .recent-loot-art {animati
 .hunt-map[data-field-bag-open=true]:has(.field-bag-reader[data-rl-filtered]:not([hidden])) .hm-target {visibility:hidden}
 .hm-heading {display:grid;justify-items:center;gap:2px}
 .hm-heading h2 {font-size:clamp(19px,5vw,26px);color:#ffe3a1}
-.hm-heading small,.hm-footer small,.hm-trophy small,.hm-details small {display:block;font-size:12px;color:#ebd6aa}
-.hm-tools,.hm-actions {display:flex;align-items:center;justify-content:center;gap:8px}
+.hm-heading small,.hm-trophy small,.hm-details small {display:block;font-size:12px;color:#ebd6aa}
+.hm-tools,.hm-row {display:flex;align-items:center;justify-content:center;gap:8px}
 .hm-tools {justify-content:space-between}
 .hm-tools-gold {display:grid;grid-template-columns:84px minmax(0,1fr) 84px;gap:6px;min-height:44px}
 .hm-tools-gold>button:first-child {justify-self:start;grid-column:1}
@@ -270,13 +268,6 @@ body[data-motion=off] .hunt-map * {animation:none}
 .hm-discovery-slot[data-best-reward] .hm-discovery-reward :is(strong,.hm-discovery-tier) {color:#ffe59b}
 .hm-discovery-slot[data-best-reward] .hm-discovery-reward strong {font-size:clamp(17px,4.5vw,20px)}
 .hunt-map:has(.hm-discovery[data-revealed=true]) .hunt-loot-note[data-pickup=gold] {visibility:hidden}
-.hunt-map[data-discovery-mode] .hm-actions {
-  display:grid;grid-template-columns:minmax(0,1fr) minmax(132px,142px) minmax(0,1fr);gap:4px;min-height:55px;
-}
-.hunt-map[data-discovery-mode] .hm-actions .hm-primary {grid-column:2;grid-row:1}
-.hunt-map[data-discovery-mode] .hm-actions :is([data-map-action=pass],[data-map-action=pause]:not(.hm-primary)) {
-  grid-column:1;grid-row:1;justify-self:end;padding-inline:5px;font-size:13px;
-}
 @media(max-width:350px), (max-height:640px) {
   .hm-discovery {--find-art:84px}
   .hm-discovery-row {gap:4px}
@@ -288,10 +279,8 @@ body[data-motion=off] .hunt-map * {animation:none}
 .hm-details {z-index:27;position:absolute;inset:0;display:flex;flex-direction:column;gap:6px;padding:6px;overflow:auto;background:#16261bf2;color:#fff2cb}
 .hm-details select {color:#efe2b8;background:#2a382a;padding:4px}
 .hm-details ul {list-style:none;margin:0;padding:0;font-size:14px}
-.hm-footer {position:relative;z-index:24;display:grid;justify-items:stretch;gap:6px;padding:6px 0}
-.hm-footer small {line-height:1.1}
 .hm-rarity {color:#b7dfff}
-@media(max-height:640px){.hm-tools button{padding:1px 5px}.hm-footer{gap:3px;padding:2px 0}.hm-heading h2{font-size:18px}.hm-stage img{max-height:70px}.hm-heading small{font-size:11px}.hm-tools{margin-top:-5px}.hm-target{font-size:12px}.hm-player{font-size:11px}.hm-stage{gap:2px}}
+@media(max-height:640px){.hm-tools button{padding:1px 5px}.hm-heading h2{font-size:18px}.hm-stage img{max-height:70px}.hm-heading small{font-size:11px}.hm-tools{margin-top:-5px}.hm-target{font-size:12px}.hm-player{font-size:11px}.hm-stage{gap:2px}}
 /* Combat sprites can cross the arena, but must not create scrollable space around the map. */
 .ui-game #screen>.hunt-map {flex:1 0 auto;width:100%;min-height:0;overflow:clip}
 .hunt-map .hm-side {font-size:11px;line-height:1.1;display:grid;justify-items:center;align-content:center;min-width:55px;min-height:50px}
@@ -305,8 +294,6 @@ body:has(.watch-ground) #screen>[data-map-action="maps"] {position:absolute;inse
 @media(min-height:700px){.hm-target{top:12%}}
 /* Loot is part of the clearing. The live announcement is clipped; actual
    labels stay beside the dropped objects, then beside the player's bag. */
-.hm-status-line {position:relative;display:flex;align-items:center;justify-content:space-between;min-height:30px}
-.hm-status-line .hm-player {flex:0 0 min(42%,170px)}
 .hunt-pickup-slot {position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
 .hunt-loot-drops {position:absolute;inset:0;z-index:25;pointer-events:none;user-select:none;overflow:visible}
 .hunt-loot-ground,.hunt-loot-effects,.hunt-loot-objects,.hunt-loot-notes {position:absolute;inset:0;pointer-events:none}
@@ -504,7 +491,7 @@ body[data-motion=on] .hunt-map[data-playing=true] .hm-weapon:not(.hm-swing):not(
 @keyframes hm-impact {0%,17% {filter:brightness(1.65);translate:-4px -3px} 50% {filter:brightness(1.12);translate:-2px -1px} 100% {translate:0 0}}
 .hm-attacker-cue,.hm-incoming,.hm-outgoing {pointer-events:none;text-shadow:1px 1px 2px #23130c,-1px -1px 2px #28120a,0 2px 3px #0e100d;font-weight:800}
 .hm-attacker-cue {position:absolute;left:50%;top:65%;translate:-50% -50%;white-space:nowrap;color:#ffd89b;font-size:clamp(11px,3vw,16px)}
-.hm-incoming {position:absolute;bottom:calc(100% + 2px);left:0;z-index:26;display:grid;justify-items:start;gap:2px;font-size:clamp(12px,3.3vw,16px);line-height:1.15;color:#ffe0b4}
+.hm-incoming {position:absolute;bottom:94px;right:0;z-index:26;display:flex;flex-direction:row-reverse;align-items:baseline;gap:6px;white-space:nowrap;font-size:clamp(12px,3.3vw,16px);line-height:1.15;color:#ffe0b4}
 .hm-incoming b {color:#ffb6a5}
 .hm-outgoing {position:absolute;inset:0;z-index:25;color:#ffe592;font-size:clamp(16px,5vw,23px)}
 .hm-outgoing b {position:absolute;translate:-50% -65%;white-space:nowrap;line-height:1.02}
@@ -561,13 +548,11 @@ body[data-motion=off] .hunt-map :is(.hm-idle-pose,.hm-sheet img,.hm-action-pose,
 /* Names sit alongside a boss's fan of equipment, leaving the lower band for
    small materials. No receipt panel or delayed page of names is inserted. */
 .hunt-loot-note[data-inline=true] {translate:0 -50%;text-align:left}
-.hunt-map .hm-primary[data-map-action=start] {display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;font-size:15px;padding:4px 7px}
-.hunt-map .hm-primary[data-map-action=start] .control-art {width:24px;height:24px;--art-size:24px}
 .hunt-map[data-loot-finale=true] .hm-mob[data-fallen=true] .hm-pixels {visibility:hidden}
 .hunt-map:has([data-loot-drops] [data-drop-item]) .hm-stage:not(.hm-trophy) {align-content:start;place-content:start center;padding-top:5px;inset:0 0 auto;gap:2px}
 .hunt-map:has([data-loot-drops] [data-drop-item]) .hm-stage:not(.hm-trophy) img {width:62px;height:54px}
 .hunt-map:has([data-loot-drops] [data-drop-item]) .hm-stage:not(.hm-trophy) h3 {font-size:18px}
-@media(max-width:340px){.hunt-map .hm-primary[data-map-action=start]{font-size:14px}.hunt-loot-note[data-inline=true]{font-size:10.5px}}
+@media(max-width:340px){.hunt-loot-note[data-inline=true]{font-size:10.5px}}
 
 .hunt-loot-number {position:absolute;right:-2px;top:-4px;font:900 11px/1 system-ui,sans-serif;color:#fff7d6;text-shadow:0 1px 2px #102016,1px 0 2px #102016;pointer-events:none}
 .hunt-loot-note strong {font:inherit;color:#fff3cf}
@@ -580,7 +565,6 @@ body[data-motion=off] .hunt-map :is(.hm-idle-pose,.hm-sheet img,.hm-action-pose,
    box through a hidden copy of its content, so the hunt button and field income stay put.
    Count, wait and the wait bar live inside the button; the plate is drawn by .hm-side. */
 .hunt-map .hm-flask {position:relative;touch-action:manipulation}
-.hm-flask-size {display:grid;justify-items:center;visibility:hidden;pointer-events:none}
 .hm-flask-face {position:absolute;inset:0;display:grid;grid-template-columns:auto auto;grid-template-rows:32px 12px 5px;justify-content:center;align-content:center;align-items:center;column-gap:1px;pointer-events:none}
 .hm-flask-art {display:block;width:32px;height:32px;background:url("assets/hunt/flask.png") 0 0/200% 100% no-repeat;image-rendering:pixelated;filter:drop-shadow(0 2px 1px #080a09a6)}
 .hm-flask[data-flask=empty] .hm-flask-art {background-position:100% 0}
@@ -592,7 +576,6 @@ body[data-motion=off] .hunt-map :is(.hm-idle-pose,.hm-sheet img,.hm-action-pose,
 .hm-flask[aria-disabled=true] .hm-flask-art {opacity:.55}
 .hm-flask:is([data-flask=empty],[data-flask=full],[data-flask=held]) .hm-flask-face small,.hm-flask[data-flask=empty] .hm-flask-face b {opacity:.55}
 .hm-flask[data-flask=cooling] .hm-flask-face small {color:#b4edbc}
-.hunt-map[data-discovery-mode] .hm-actions .hm-flask {grid-column:3;grid-row:1;justify-self:start}
 /* A heal stacks under the blow it answers: a small word, then the amount. */
 .hm-incoming [data-heal] b,.hm-incoming [data-heal] em {color:#b4edbc}
 .hm-incoming [data-heal] {white-space:nowrap}
@@ -609,34 +592,77 @@ body[data-motion=off] .hunt-map :is(.hm-idle-pose,.hm-sheet img,.hm-action-pose,
 /* PB1: the weapon line folds only between its three readings, never inside "초당 피해 11.6". */
 .hm-details [data-map-weapon] span {white-space:nowrap}
 
-/* MC1 continuous maps. The main button keeps its 55px box: its label and the 11px second
-   line share the height, and the hold line is drawn over the bottom edge. */
+/* Auto hunt (docs/tutorial-guide/plan-v2.md §2.8, §2.9). No button row: a stop's choice stands in the scene under what
+   it chooses between, 44px high, in the leather of the old main button. The rest before the next entry is the
+   discovery clock's line under the result. New art: none. */
 .hunt-map button.hm-primary {position:relative;touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
-.hunt-map .hm-primary:has(>.hm-chain-note) {display:grid;align-content:center;justify-items:center;gap:0;padding-block:2px;line-height:1.15}
-.hm-main-label {display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap}
-.hunt-map .hm-primary .hm-chain-note {display:block;font-size:11px;line-height:1.2;color:#fff4cc;white-space:nowrap}
-.hunt-map .hm-primary[data-map-action=start]:has(>.hm-chain-note) .control-art {width:20px;height:20px;--art-size:20px}
-.hm-primary[data-hold]::after {content:"";position:absolute;inset:auto 17% 2px;height:2px;background:#fff1b0;border-radius:2px;pointer-events:none}
-body[data-motion=on] .hm-primary[data-hold]::after {transform-origin:left;animation:hm-hold 1s linear both;animation-delay:var(--hm-hold-age,0ms)}
-@keyframes hm-hold {from {transform:scaleX(0)} to {transform:scaleX(1)}}
-/* Between maps: the discovery clock under the result, and the reason a chain stopped. */
-.hm-trophy .hm-chain-clock {margin-top:4px;flex-direction:column;gap:3px}
-.hm-chain-clock span {white-space:nowrap}
-.hm-trophy [data-chain-stop] {color:#ffe6a7;font-size:13px}
-.hunt-map[data-loot-finale=true] .hm-trophy [data-chain-stop] {font-size:11px}
-/* Entry sheet: the chain's way of advancing and its start for those who cannot hold a press. */
-.hm-chain-options {display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
-.hm-chain-options p {flex:1 0 100%;font-size:13px;line-height:1.3;word-break:keep-all;text-wrap:balance}
+.hm-choice {display:flex;justify-content:center;align-items:stretch;gap:8px;margin-top:3px;pointer-events:auto}
+.hunt-map .hm-choice button {min-width:104px;min-height:44px;height:44px;margin:0;padding:2px 10px;font-size:15px;line-height:1.1;white-space:nowrap}
+.hunt-map .hm-choice button small {display:block;font-size:10px;line-height:1.1;color:#fff4cc}
+.hm-level:has(>.hm-choice),.hm-hero-sheet:has(>.hm-choice) {bottom:-44px}
+.hm-trophy .hm-auto-clock {margin-top:4px;flex-direction:column;gap:3px}
+.hm-auto-clock>span {white-space:nowrap}
+.hm-auto-risk i {font-style:normal}
+@media(max-width:350px) {.hm-auto-risk i {display:none}}
+.hm-trophy [data-auto-full] {color:#ffe6a7}
+.hm-trophy .hm-choice {margin-top:8px}
+.hm-hold {position:absolute;z-index:26;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;pointer-events:none;font-size:14px}
+.hunt-map .hm-choice button b,.hm-auto-modes button b {display:block;font-weight:800}
+/* The way of hunting beside `지도 선택` (design-map-select.md §3): two lines of text, no plate, not a button. */
+.hm-way {display:grid;align-content:center;justify-items:start;min-height:44px;margin-right:auto;text-align:left;line-height:1.15;pointer-events:none}
+.hm-way b {font-size:14px;font-weight:800;color:#ffe3a1}
+.hm-way[data-auto-way=repeat] b {color:#ffcd69}
+.hm-way small {font-size:11px;white-space:nowrap}
+/* The stage sheet (design-map-select.md §1): the sheet never scrolls; the detail in the middle does. From the top:
+   title row, summary, detail, then the stage row, the two ways and the action row, kept at the bottom. */
+.hm-details.hm-auto-sheet {overflow:hidden;gap:6px;padding:8px 13px}
+.hm-auto-head {display:flex;align-items:center;gap:8px;min-height:44px}
+.hm-auto-head h2 {margin-right:auto;font-size:20px;color:#ffe3a1}
+.hunt-map .hm-auto-head button {flex:none;width:74px;min-height:44px;padding:2px 4px;font-size:12px;line-height:1.15;word-break:keep-all}
+.hunt-map .hm-auto-head [data-map-action=legacy] {width:84px}
+.hm-auto-summary {display:grid;gap:2px;font-size:13px;line-height:1.3;word-break:keep-all}
+.hm-auto-summary [data-auto-risk] {color:#ffb6a5;font-weight:900}
+.hm-auto-detail {flex:1;min-height:0;overflow:auto;display:grid;align-content:start;gap:4px;font-size:13px;line-height:1.3}
+.hm-auto-detail:focus-visible {outline:2px solid #ffe594;outline-offset:-2px}
+.hm-auto-sheet .hm-row {flex:none;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.hm-auto-sheet .hm-auto-stage {grid-template-columns:1fr 92px 1fr}
+.hunt-map .hm-auto-stage :is(button,input) {min-height:48px;margin:0;max-width:none;width:100%;box-sizing:border-box;text-align:center;font-size:20px;font-weight:800}
+.hunt-map .hm-auto-stage button {font-size:15px}
+.hunt-map .hm-auto-stage input:disabled {opacity:.6}
+.hunt-map .hm-auto-modes button {position:relative;min-height:44px;margin:0;padding:2px 4px;line-height:1.15;color:#c9bd9c;background:linear-gradient(#2c3329ed,#1b211af2);box-shadow:0 2px #151d18}
+.hunt-map .hm-auto-modes button small {display:block;font-size:11px;line-height:1.15}
+.hunt-map .hm-auto-modes button[aria-pressed=true] {border-color:#ce9f63;background:linear-gradient(#694c30,#3e3224);color:#fff1ce}
+.hunt-map .hm-auto-modes button[aria-pressed=true]::before {content:"✓";position:absolute;left:6px;top:4px;font:900 10px/1 system-ui;color:#ffe594}
+.hunt-map .hm-auto-go button {min-height:50px;margin:0;min-width:0;font-size:16px}
+.hm-details [data-auto-leave] {font-size:13px;line-height:1.25;word-break:keep-all;text-wrap:balance}
 .recent-loot-cell[data-rl-covered=true] {visibility:hidden}
 
-/* HL1 hero level (docs/hero-level-design.md §6). The experience bar runs along the top of the bottom row across the
-   screen: it is placed absolutely, so no button of the row moves (HC8). A bar may keep its track. */
-.hm-actions {position:relative}
-.hm-xp {position:absolute;left:50%;bottom:calc(100% + 1px);width:100vw;height:3px;translate:-50% 0;background:#1d170fb8;pointer-events:none}
+/* Main screen bottom group (docs/tutorial-guide/plan-v2.md §4), stacked up from the bottom menu: the experience bar
+   across the screen (HL1 §6: placed absolutely, a bar may keep its track), the health line bottom-left with its
+   bottom 14px over the menu, the flask's cell (70×58) bottom-right on the same line. The map reaches down to the
+   menu's top edge (the screen's 12px of bottom padding is taken back), so 14 and 8 are measured from the menu. The 64px
+   above the health line is the guide card's place (56 + 8), and 12px more keep the scene, and with it the enemies'
+   ground, where it was. The bag and the map's gold are placed beside the flask's cell by placeFieldBag. */
+.ui-game #screen>.hunt-map {margin-bottom:-12px}
+.hm-base {position:relative;z-index:24;display:flex;align-items:flex-end;justify-content:space-between;padding:76px 0 14px;pointer-events:none}
+.hm-base>* {pointer-events:auto}
+.hm-base .hm-player {flex:0 0 min(42%,170px);align-self:flex-end}
+/* As tall as the health line of a fight (three lines of 13px, or of 11px on a short screen): the card over it never moves. */
+.hm-player[data-idle] {min-height:40px;display:grid;align-content:end}
+@media(max-height:640px){.hm-player[data-idle]{min-height:36px}}
+.hm-flask-slot {flex:none;width:70px;height:58px}
+.hunt-map .hm-flask-slot .hm-flask {display:block;width:70px;height:58px;min-width:0;min-height:0;margin:0;padding:0}
+.hm-xp {position:absolute;left:50%;bottom:5px;width:100vw;height:3px;translate:-50% 0;background:#1d170fb8;pointer-events:none}
 .hm-xp i {display:block;height:100%;background:#e8b548}
 body[data-motion=on] .hm-xp[data-flash] i {animation:hm-xp-flash .3s ease-out both;animation-delay:var(--hm-xp-age,0ms)}
 @keyframes hm-xp-flash {from {filter:brightness(1.7) saturate(.8)} to {filter:none}}
-@media(max-height:640px) {.hm-xp {height:4px;bottom:calc(100% + 0px)}}
+@media(max-height:640px) {.hm-xp {height:4px}}
+.field-bag-dock[data-legacy=false] {display:block;min-height:0}
+.field-bag-dock[data-legacy=false] .field-bag-button {position:absolute;left:0;bottom:0}
+.field-bag-dock[data-legacy=false]>[data-field-bag-gold] {position:absolute;right:0;top:0;height:16px}
+.field-bag-dock[data-legacy=false] .hunt-gold-tally,.field-bag-dock[data-legacy=false] .hunt-gold-tally[data-large=true] {display:flex;align-items:baseline;justify-content:flex-end;gap:4px;min-height:16px;height:16px;white-space:nowrap}
+.field-bag-dock[data-legacy=false] .hunt-gold-label,.field-bag-dock[data-legacy=false] .hunt-gold-value {font-size:12px;line-height:16px;white-space:nowrap}
+.field-bag-dock[data-legacy=false] .hunt-gold-value wbr {display:none}
 .hm-player .hm-lv {font-weight:900;color:#ffe3a1}
 @media(max-width:350px) {.hm-player .hm-hp-word {display:none}}
 /* The level-up row: the discovery's row of three, its bottom 8px over the health line. The enemies stand frozen;
@@ -687,10 +713,6 @@ body[data-motion=on] .hm-level[data-level-burst] #hm-level-title {animation:hm-l
   animation:hm-level-burst .4s steps(8,end) both,hm-level-gone .4s step-end both;animation-delay:var(--hm-level-age,0ms)}
 @keyframes hm-level-burst {from {background-position-x:0%} to {background-position-x:114.2857%}}
 @keyframes hm-level-gone {to {visibility:hidden}}
-/* PD V1 (HL2): only while the level-up row stands, the disabled main button (`능력 선택 중`, level-wait) steps back so the
-   three cells are the brightest controls of the bottom half. Same button, box and words; only its brightness drops.
-   The pick's resume swaps the action back, so the button returns as it was. Other disabled buttons are untouched. */
-.hunt-map .hm-actions .hm-primary[data-map-action=level-wait]:disabled {filter:saturate(.25) brightness(.64)}
 /* The health bar brightens once as the fill rises (150–650 ms). */
 body[data-motion=on] .hm-player[data-level-fill] .hm-meter {animation:hm-fill-flash .5s ease-out both;animation-delay:var(--hm-fill-age,0ms)}
 @keyframes hm-fill-flash {30% {filter:brightness(1.9)}}
@@ -698,10 +720,6 @@ body[data-motion=on] .hm-player[data-level-fill] .hm-meter {animation:hm-fill-fl
   .hunt-map button.hm-level-pick {min-height:56px;font-size:13px;gap:3px}
   .hm-level .hm-discovery-row {gap:4px}
 }
-.hm-entry-risk {white-space:nowrap}
-.hm-entry-risk i {font-style:normal}
-/* 320: the defeat's cost takes its own line rather than breaking inside a word; the buttons stay put. */
-@media(max-width:350px) {.hm-entry-risk {display:block} .hm-entry-risk i {display:none}}
 
 /* LP1 level points (docs/level-points-design.md §6). New art: none — the level-up cell's plate (hud/level-pick.webp),
    the leather buttons and the discovery clock's bar are reused. */
@@ -711,8 +729,8 @@ body[data-motion=on] .hm-player[data-level-fill] .hm-meter {animation:hm-fill-fl
 @media(max-width:350px) {.hm-level-clock-more {display:none}}
 /* `나중에` waits out the cells' lock and the chosen cell's 0.6 s with HL2's dimming; then it is an ordinary main button. */
 /* PD G2 (LP-U6): the open 나중에 stays a step below the three cells, so the cells keep the first look; locked it dims further. */
-.hunt-map .hm-actions .hm-primary[data-map-action=level-later] {filter:brightness(.76) saturate(.85)}
-.hunt-map .hm-actions .hm-primary[data-map-action=level-later][aria-disabled=true] {filter:saturate(.25) brightness(.64);cursor:default}
+.hunt-map .hm-level .hm-primary[data-map-action=level-later] {filter:brightness(.76) saturate(.85)}
+.hunt-map .hm-level .hm-primary[data-map-action=level-later][aria-disabled=true] {filter:saturate(.25) brightness(.64);cursor:default}
 /* §6.3 Lv is the sheet's button. Its text stays where `Lv.n` was; the press area reaches 44×44 up and to the right
    only (below it stand the meter and, further down, the bottom row). +n wears the level-up plate's gold edge. */
 .hunt-map button.hm-lv {position:relative;display:inline-flex;align-items:center;gap:3px;min-width:0;min-height:0;margin:0;padding:0;
@@ -720,7 +738,6 @@ body[data-motion=on] .hm-player[data-level-fill] .hm-meter {animation:hm-fill-fl
   touch-action:manipulation}
 .hunt-map button.hm-lv::after {content:"";position:absolute;left:0;bottom:0;width:max(44px,100%);height:44px}
 /* The apprentice's gold frame (onboarding.css, ::before) stands around the small button rather than over its letters. */
-.ui-game .hunt-map button.hm-lv.lesson-target::before {inset:-7px -6px;border-width:5px;border-image-width:5px}
 .hunt-map button.hm-lv[aria-disabled=true] {cursor:default}
 .hunt-map button.hm-lv:focus-visible {outline:2px solid #ffe594;outline-offset:2px}
 .hm-lv-points {display:inline-block;margin-block:-3px;padding:0 2px;border:3px solid transparent;border-image:url("assets/hud/level-pick.webp") 48 fill / 4px;
@@ -729,9 +746,6 @@ body[data-motion=on] .hm-player[data-level-fill] .hm-meter {animation:hm-fill-fl
 .hm-player:has(.hm-lv-points) .hm-hp-word {display:none}
 body[data-motion=on] .hm-lv[data-flash] .hm-lv-points {animation:hm-points-flash .6s ease-out both;animation-delay:var(--hm-points-age,0ms)}
 @keyframes hm-points-flash {25% {filter:brightness(1.8)}}
-.hm-footer small button.hm-lv {font-size:12px}
-/* The entry line sits 6px over the experience bar: its +n keeps a thinner edge so the plate never touches the bar. */
-.hm-footer small .hm-lv-points {margin-block:-2px;border-width:2px;border-image-width:3px;font-size:10px;line-height:10px}
 /* §6.2 the character sheet: over the forest in the scene's place, the level-up row's grammar (title, lines on the
    picture, the row of three 8px over the health line). The enemies, weapon, blow numbers and tools wait. */
 .hunt-map[data-sheet-mode] :is(.hm-foreground,.hm-outgoing,.hm-fx,.hm-incoming,.hm-tools,.recent-loot-host,.hunt-loot-drops) {visibility:hidden}
@@ -774,8 +788,7 @@ body[data-motion=on] :is(.hunt-map,.hero-sheet-page) .hm-sheet-pick[data-selecte
   color:#fff0ca;text-shadow:0 2px 2px #152319,1px 0 2px #152319,-1px 0 2px #152319;font-weight:700;text-align:center}
 .hero-sheet-page h2 {margin:0}
 .hero-sheet-page .hm-scene {position:relative;flex:1;min-height:320px}
-.hero-sheet-page .hm-footer {padding:6px 0 10px}
-.hero-sheet-page .hm-actions {display:flex;justify-content:center}
+.hero-sheet-page .hm-sheet-foot {position:relative;z-index:24;display:flex;justify-content:center;padding:6px 0 10px}
 .hero-sheet-page button.hm-primary {min-width:min(142px,46%);min-height:55px;padding:5px 9px;font:inherit;font-size:17px;font-weight:700;color:#fff1ce;cursor:pointer;
   border:4px ridge #ce9f63;border-radius:9px;background:linear-gradient(#694c30,#3e3224);box-shadow:0 3px 0 #182219;border-image:var(--leather) 48 fill / 8px}
 .hero-sheet-page button.hm-primary:focus-visible {outline:3px solid #ffe594;outline-offset:-3px}

@@ -27,8 +27,9 @@ const Apprentice = (() => {
     return n === 2 && seen(s).includes("c1.entered");
   }
   const inRun = s => !!map(s).run;
-  const noRun = s => !map(s).run && !s.hunt;
-  const mapEnded = s => noRun(s) && (!!map(s).last || highest(s) >= 1);
+  // Auto hunt (tutorial-guide plan-C §3.1): a map is almost always running, so the preparation goals wait for the first
+  // result only, not for the map to stop. Gear changed during a map counts from the next one.
+  const firstMapEnded = s => !!map(s).last || highest(s) >= 1;
   const levelPhase = s => map(s).run?.phase === "level";
   // LP1 §6.4: the points left (views.js heroPointsLeft: the run's in a map, else the save's).
   const points = s => safe(() => heroPointsLeft(s), s.heroLevel?.pending || 0);
@@ -49,8 +50,6 @@ const Apprentice = (() => {
   const crafted = s => (wallet(s)?.revision || 0) > 0 && !wallet(s)?.pending;
   const blade = s => safe(() => G().blades.current(s), null);
   const chest = s => safe(() => G().blades.currentArmor(s), null);
-  const food = (s, now) => safe(() => { const w = G().huntingStatus(s, now); return (w.free || 0) + (w.purchased || 0); }, 0);
-  const dailyReady = (s, now) => safe(() => { const d = G().day(now); return !(s.day >= d || s.hunting.daily >= d); }, false);
   const rallyOpen = s => map(s).firstFall?.bossWins === 2 && (map(s).highest || 0) < 1;
   const usableEmber = (s, item, fit) => !!item && safe(() => !(fit ? G().affixQuote(s, item.id, undefined, 1) : G().affixQuote(s, item.id, 1)).reason, false);
   // The first-craft target: the worn blade, else the worn chest. Ember 1 only adds a line to a normal item; the fitted
@@ -90,8 +89,7 @@ const Apprentice = (() => {
     entered: (s, n) => entered(s, n), stage: (s, n) => highest(s) >= n, enhanced: (s, slot, n) => enhanced(s, slot, n),
     picked: s => levelCounts(s) > 0, ember: hasEmber, emberUsable: s => !!emberTarget(s) || !!wallet(s)?.pending, crafted, noBetter: s => !better(s),
     wearing: (s, slot) => !!(slot === "weapon" ? blade(s) : chest(s)),
-    noRun, mapEnded, inRun, levelPhase, pickTurn: s => levelPhase(s) || points(s) > 0, rallyOpen, notRally: s => !rallyOpen(s), notStage: (s, n) => highest(s) < n,
-    introPresented: s => !!s.story?.introPresented, intro: (s, n) => (s.story?.intro || 0) >= n,
+    firstMapEnded, inRun, levelPhase, pickTurn: s => levelPhase(s) || points(s) > 0, rallyOpen, notRally: s => !rallyOpen(s),
     seen: (s, id) => seen(s).includes(id), best: (s, n) => (s.best || 0) >= n, rebirths: (s, n) => (s.rebirths || 0) >= n,
   };
   const holds = (s, [word, ...args]) => !!words[word](s, ...args);
@@ -101,52 +99,45 @@ const Apprentice = (() => {
   const CHAPTER1_FORGE = 7;
 
   // ---------- chapter 1 (plan §6.1) ----------
-  // say: [who, forge line, hunt line]. counted: part of the {done}/{9} chapter count (G1 and G6 are not).
+  // counted: part of the {done}/{9} chapter count (G6 is not).
+  // when: read for the four preparation goals only. Which goal is current is decided in one place, choose() below.
   const chapters = [
     { id: "c1", no: 1, title: "돌다리", story: "단이네 숯수레가 다시 돌다리를 건너게 숲길을 연다.", goals: [
-      { id: "c1.story", verb: "", when: [["noRun"], ["notStage", 1]], done: [["introPresented"], ["intro", 1], ["entered", 1]], target: "intro" },
-      { id: "c1.enter", verb: "숲 사냥", verbHunt: "1단계 입장", counted: true,
-        say: ["yeonhwa", "숲 입구 무리부터 쫓아내자", "멧돼지부터 쫓아내자"], when: [], done: [["entered", 1]], target: "enter",
-        why: "숲 입구의 멧돼지 무리가 돌다리를 막고 있습니다. 1단계 지도에 들어가 무리를 쫓아내세요." },
+      { id: "c1.enter", verb: "숲 사냥", verbHunt: "1단계 사냥", counted: true, when: [], done: [["entered", 1]], target: "enter",
+        why: "숲 입구의 멧돼지 무리가 돌다리를 막고 있습니다. 모험 화면에 있으면 1단계 사냥이 저절로 시작됩니다." },
       // LP1 §6.4: a stop asks (the scene owns that moment) or points are left after it (the Lv button).
       { id: "c1.pick", verb: "능력 고르기", counted: true, when: [["pickTurn"]], done: [["picked"], ["entered", 2]], target: "sheet",
-        say: ["yeonhwa", "남겨 둔 힘을 어디에 쓸래?", "Lv 옆에서 써 보렴."],
         why: "레벨이 오르면 능력 포인트가 생깁니다. 공격·체력·방어에 쓰면 계속 남습니다. 바로 고르지 않아도 포인트로 남아 Lv 옆에서 쓸 수 있습니다." },
       { id: "c1.ember", verb: "불씨 줍기", counted: true, when: [["inRun"]], done: [["ember"], ["entered", 2]], target: "none",
         why: "사냥 중에 불씨를 주울 수 있습니다." },
-      { id: "c1.boss", verb: "사냥 재개", counted: true, say: ["yeonhwa", "우두머리까지 가 보자", "우두머리까지 가 보자"],
-        when: [["inRun"]], done: [["mapEnded"], ["stage", 1]], target: "resume",
-        why: "멈춘 지도를 이어 가세요. 마지막 우두머리 고목왕을 쓰러뜨리면 지도를 완주합니다." },
-      { id: "c1.equip", verb: "착용", verbHunt: "새 장비 착용", say: ["yeonhwa", "주운 장비가 더 튼튼하구나.", "주운 장비를 살펴보자."],
-        when: [["noRun"], ["mapEnded"]], done: [["noBetter"], ["entered", 2]], target: "equip",
+      { id: "c1.boss", verb: "숲 사냥", verbHunt: "1단계 사냥", counted: true,
+        when: [["inRun"]], done: [["firstMapEnded"], ["stage", 1]], target: "resume",
+        why: "모험 화면에 있으면 사냥이 이어집니다. 마지막 우두머리 고목왕을 쓰러뜨리면 지도를 완주합니다." },
+      { id: "c1.equip", verb: "착용", verbHunt: "새 장비 착용",
+        when: [["firstMapEnded"]], done: [["noBetter"], ["entered", 2]], target: "equip",
         why: "주운 장비 가운데 지금보다 센 것이 있습니다. 강화하기 전에 먼저 갈아입으세요." },
-      { id: "c1.craft", verb: "불씨 세공", counted: true, say: ["yeonhwa", "숲 불씨로 무기에 힘을 새기자.", "불씨로 무기를 손보자."],
-        sayChest: ["yeonhwa", "숲 불씨로 흉갑을 손보자.", "불씨로 흉갑을 손보자."],
-        when: [["noRun"], ["mapEnded"], ["emberUsable"], ["noBetter"]], done: [["crafted"], ["entered", 2]], target: "craft",
+      { id: "c1.craft", verb: "불씨 세공", counted: true,
+        when: [["firstMapEnded"], ["emberUsable"], ["noBetter"]], done: [["crafted"], ["entered", 2]], target: "craft",
         why: "주운 불씨로 착용한 장비에 옵션 한 줄을 새깁니다." },
-      { id: "c1.weapon", verb: "무기 강화 +" + CHAPTER1_FORGE, verbHunt: "무기 강화", counted: true, say: ["yeonhwa", "고목왕을 넘게 무기를 벼리자.", "무기부터 벼리자."],
-        // GS1 §6.4: once stage 1 is cleared (first try or rally) the lines stop speaking of the boss. bubble: the forge speech.
-        sayWon: ["yeonhwa", "2단계 전에 무기를 벼려 두자.", "무기를 벼려 두자."],
-        bubble: "고목왕 전에 무기를 +" + CHAPTER1_FORGE + "까지 벼리자.", bubbleWon: "2단계 전에 무기를 +" + CHAPTER1_FORGE + "까지 벼리자.",
-        when: [["noRun"], ["mapEnded"], ["noBetter"], ["wearing", "weapon"]], done: [["enhanced", "weapon", CHAPTER1_FORGE], ["entered", 2]], target: "weapon",
+      { id: "c1.weapon", verb: "무기 강화 +" + CHAPTER1_FORGE, verbHunt: "무기 강화", counted: true,
+        when: [["firstMapEnded"], ["noBetter"], ["wearing", "weapon"]], done: [["enhanced", "weapon", CHAPTER1_FORGE], ["entered", 2]], target: "weapon",
+        // GS1 §6.4: once stage 1 is cleared (first try or rally) the reason stops speaking of the boss.
         why: "고목왕을 빨리 쓰러뜨리려면 무기를 +" + CHAPTER1_FORGE + "까지 강화하세요.",
         whyWon: "고목왕을 넘었습니다. +" + CHAPTER1_FORGE + "까지는 실패해도 단계가 내려가지 않습니다. 2단계 전에 무기를 강화해 두세요. 건너뛰고 2단계로 가도 됩니다." },
-      { id: "c1.chest", verb: "흉갑 강화 +" + CHAPTER1_FORGE, verbHunt: "흉갑 강화", counted: true, say: ["yeonhwa", "고목왕을 버티게 흉갑을 손보자.", "흉갑을 손보고 오자."],
-        sayWon: ["yeonhwa", "2단계는 더 세게 친다", "2단계는 더 세게 친다"],
-        bubble: "한 번 더 버티게 흉갑을 +" + CHAPTER1_FORGE + "까지 손보자.", bubbleWon: "2단계 전에 흉갑도 +" + CHAPTER1_FORGE + "까지 손보자.",
-        when: [["noRun"], ["mapEnded"], ["noBetter"], ["wearing", "chest"]], done: [["enhanced", "chest", CHAPTER1_FORGE], ["entered", 2]], target: "chest",
+      { id: "c1.chest", verb: "흉갑 강화 +" + CHAPTER1_FORGE, verbHunt: "흉갑 강화", counted: true,
+        when: [["firstMapEnded"], ["noBetter"], ["wearing", "chest"]], done: [["enhanced", "chest", CHAPTER1_FORGE], ["entered", 2]], target: "chest",
         why: "흉갑을 +" + CHAPTER1_FORGE + "까지 강화하면 받는 피해가 줄어듭니다.",
         whyWon: "2단계부터 적의 공격이 세집니다. 흉갑을 +" + CHAPTER1_FORGE + "까지 강화하면 받는 피해가 줄어듭니다. 건너뛰고 2단계로 가도 됩니다." },
-      { id: "c1.rally", verb: "숲 사냥", verbHunt: "고목왕 설욕", counted: true, say: ["yeonhwa", "이번엔 고목왕을 넘자", "아버지가 저 고목 위에요"],
-        sayHuntWho: "dani", when: [["noRun"], ["rallyOpen"]], done: [["stage", 1]], target: "rally",
-        why: "준비를 마쳤으면 고목왕에게 곧장 다시 도전하세요. 식량 1개가 듭니다." },
+      { id: "c1.rally", verb: "숲 사냥", verbHunt: "고목왕 다시 넘기", counted: true,
+        when: [["rallyOpen"]], done: [["stage", 1]], target: "rally",
+        why: "준비를 마쳤으면 모험 화면으로 돌아가세요. 고목왕에게 곧장 다시 도전합니다." },
       // Not in the ladder table: the first fall happened before the third boss, so there is no rally (plan §14 v3.1 row).
-      { id: "c1.retry", verb: "숲 사냥", verbHunt: "1단계 입장", say: ["yeonhwa", "이번엔 고목왕을 넘자", "이번엔 고목왕을 넘자"],
-        when: [["noRun"], ["mapEnded"], ["notRally"]], done: [["stage", 1]], target: "enter",
-        why: "준비를 마쳤으면 1단계 지도에 다시 들어가 고목왕까지 가세요." },
-      { id: "c1.next", verb: "숲 사냥", verbHunt: "2단계 입장", counted: true, say: ["dani", "다리 너머 지도를 얻었어요", "다리 너머 지도를 얻었어요"],
+      { id: "c1.retry", verb: "숲 사냥", verbHunt: "1단계 사냥",
+        when: [["firstMapEnded"], ["notRally"]], done: [["stage", 1]], target: "enter",
+        why: "준비를 마쳤으면 모험 화면으로 돌아가세요. 1단계 사냥이 다시 시작됩니다." },
+      { id: "c1.next", verb: "숲 사냥", verbHunt: "2단계 사냥", counted: true,
         when: [["stage", 1]], done: [["entered", 2]], target: "enter2",
-        why: "돌다리 너머 2단계 지도로 나가세요." },
+        why: "돌다리 너머 2단계 사냥이 모험 화면에서 이어집니다." },
     ] },
   ];
   const chapter1 = chapters[0];
@@ -166,7 +157,6 @@ const Apprentice = (() => {
   // ---------- after chapter 1 (plan §13.2, Q1~Q10) ----------
   function afterChapter(s, now) {
     const m = map(s), g = G();
-    if (m.run) return tip("q.resume", "재개", "사냥 재개", "forest", '[data-map-action="resume"]', "진행 중인 지도를 이어 가세요. 숲의 재개 버튼을 눌러야 사냥이 이어집니다.", {fact: m.run.tier + "단계"});
     if (s.hunt) return tip("q.hunt", "재개", "사냥 재개", "forest", ".watch-start", "저장된 사냥이 남아 있습니다. 숲의 사냥 버튼으로 이어 가세요.", {fact: "숲"});
     const order = safe(() => g.currentOrder(s), null);
     if (order && (s.best || 0) >= order[0])
@@ -180,7 +170,7 @@ const Apprentice = (() => {
         {item: sale.id, fact: safe(() => g.saleValue(sale.level), 0).toLocaleString("ko-KR") + " G"});
     }
     const up = better(s);
-    if (up) return tip("q.equip", "착용", "새 장비 착용", "forge", ".thumb-equip", "지금보다 센 장비가 있습니다. 먼저 갈아입으세요.", {item: up.item.id, slot: up.slot, fact: "+" + Math.round(up.delta)});
+    if (up) return tip("q.equip", "착용", "새 장비 착용", "bag", "", "지금보다 센 장비가 있습니다. 먼저 갈아입으세요.", {item: up.item.id, slot: up.slot, fact: "+" + Math.round(up.delta)});
     // GS1 §6.5: the one fitted ember of a save, for a player who went straight on from the stage 1 result.
     const fit = wallet(s);
     if (fit?.pending?.fit === 1) return tip("q.craft", "세공", "불씨 세공", "forge", "[data-ember-card]", "맞춤 불씨의 카드를 고르세요.",
@@ -199,41 +189,40 @@ const Apprentice = (() => {
           {slot: weak[0], fact: (weak[0] === "weapon" ? "무기" : "흉갑") + " +" + (weak[1].level + 1)});
     }
     // LP1 §6.4: points left block nothing, so they come after orders, sales, gear and enhancing.
-    if (points(s) > 0) return tip("q.level", "능력", "능력 포인트", "forest", "[data-hero-sheet]", pointsLine(points(s)), {fact: "Lv." + s.heroLevel.level});
-    if (food(s, now) < 1) return dailyReady(s, now)
-      ? tip("q.daily", "보급", "출석 보급", "shop", '[data-open="daily"]', "식량이 없습니다. 상점의 오늘 보급품에서 식량을 받으세요.", {fact: "출석"})
-      : tip("q.wait", "대기", "식량 대기", "forest", '[data-open="huntWallet"]', "식량이 없습니다. 비축 식량이 다시 찰 때까지 기다리세요.", {fact: "식량 0"});
+    if (points(s) > 0) return tip("q.level", "능력", "능력 고르기", "forest", "[data-hero-sheet]", pointsLine(points(s)), {fact: "포인트 " + points(s), press: "sheet"});
     if ((s.unclaimed || 0) >= 1 && (rack?.deployed || rack?.extraDeployed || s.field?.length))
       return tip("q.collect", "수익", "수익 수령", "forest", '[data-act="collect"]', "모인 수익을 받으세요.", {fact: Math.floor(s.unclaimed).toLocaleString("ko-KR") + " G"});
     // GS1 §6.6: without a map for the next stage the guide names the stage that can be entered.
     const top = m.highest || 0, open = (m.tickets || 0) > 0 || top < 1, next = Math.min(open ? top + 1 : top, 60 + 1);
-    return tip("q.enter", "입장", next + "단계 입장", "forest", '[data-map-action="start"]',
-      open ? next + "단계 지도에 들어가세요." : (top + 1) + "단계 지도가 없습니다. " + top + "단계를 다시 완주해 지도를 얻으세요.", {fact: next + "단계"});
+    // Auto hunt: the forest enters by itself, so this tip has no control to point at (2026-12-08; its fate is slice C's).
+    return tip("q.enter", "사냥", next + "단계 사냥", "forest", "",
+      open ? "모험 화면에 있으면 " + next + "단계 사냥이 이어집니다." : (top + 1) + "단계 지도가 없습니다. " + top + "단계를 완주하면 지도를 얻습니다.", {fact: next + "단계"});
   }
   function tip(id, verb, verbHunt, route, selector, why, extra = {}) {
-    return { id, verb, verbHunt, button: verbHunt, route, selector, text: why, who: "", say: "", sayHunt: "", ...extra };
+    return { id, verb, verbHunt, button: verbHunt, route, selector, text: why, ...extra };
   }
 
   // ---------- chapter 1 targets ----------
   function chapterTip(s, goal, now) {
     const g = G(), cleared = highest(s) >= 1;
-    let say = goal.say || ["", "", ""];
     const base = { id: goal.id, verb: goal.verb, verbHunt: goal.verbHunt || goal.verb, button: goal.verbHunt || goal.verb,
-      text: cleared && goal.whyWon || goal.why, fact: "", cleared, sayForge: (cleared && goal.bubbleWon) || goal.bubble || "" };
+      text: cleared && goal.whyWon || goal.why, fact: "", cleared };
     const target = {
-      enter: () => ({ route: "forest", selector: '[data-map-action="start"]', spots: { forge: '[data-go="forest"]' } }),
-      enter2: () => ({ route: "forest", selector: '[data-map-action="start"]', spots: { forge: '[data-go="forest"]' }, fact: "2단계 · 지도 1장" }),
-      resume: () => ({ route: "forest", selector: '[data-map-action="resume"]', spots: { forge: '[data-go="forest"]' } }),
-      rally: () => ({ route: "forest", selector: '[data-map-action="rally"]', spots: { forge: '[data-go="forest"]' } }),
+      // Auto hunt (2026-12-08): the forest enters and resumes by itself. These goals keep the way to the forest
+      // and point at no control there.
+      enter: () => ({ route: "forest", selector: "", spots: { forge: '[data-go="forest"]' } }),
+      enter2: () => ({ route: "forest", selector: "", spots: { forge: '[data-go="forest"]' }, fact: "2단계 · 지도 1장" }),
+      resume: () => ({ route: "forest", selector: "", spots: { forge: '[data-go="forest"]' } }),
+      rally: () => ({ route: "forest", selector: "", spots: { forge: '[data-go="forest"]' } }),
+      // The bag is where gear is worn (plan-C §3.2: the same walk as the first journey's steps 3 and 5).
       equip: () => {
         const up = better(s);
-        return { route: "forge", selector: ".thumb-equip", item: up?.item.id, slot: up?.slot,
+        return { route: "bag", selector: "", item: up?.item.id, slot: up?.slot,
           fact: up ? "전투력 " + Math.round(up.from).toLocaleString("ko-KR") + "→" + Math.round(up.to).toLocaleString("ko-KR") : "" };
       },
       craft: () => {
         const offer = wallet(s)?.pending;
         const t = offer ? { slot: chest(s)?.id === offer.id ? "chest" : "weapon" } : emberTarget(s);
-        if (t?.slot === "chest") say = goal.sayChest;
         return { route: "forge", selector: wallet(s)?.pending ? "[data-ember-card]" : '[data-home-ember="1"]', slot: t?.slot || "weapon" };
       },
       weapon: () => {
@@ -246,43 +235,51 @@ const Apprentice = (() => {
         const d = safe(() => g.blades.armorStats(s, {...item, level: item.level + 1}).defense - g.blades.armorStats(s, item).defense, null);
         return { route: "forge", selector: ".forge-strike", slot: "chest", fact: d != null ? "피해 감소 +" + (Math.round(d * 10) / 10) + "%p" : "" };
       },
-      intro: () => ({ route: "forge", selector: "", open: "intro" }),
       none: () => ({ route: "forest", selector: "" }),
-      sheet: () => ({ route: "forest", selector: "[data-hero-sheet]", spots: { forge: '[data-go="forest"]' }, fact: "포인트 " + points(s) }),
+      sheet: () => ({ route: "forest", selector: "[data-hero-sheet]", press: "sheet", spots: { forge: '[data-go="forest"]' }, fact: "포인트 " + points(s) }),
     }[goal.target]();
-    if (cleared && goal.sayWon) say = goal.sayWon;
-    const out = { ...base, ...target, who: say[0], whoHunt: goal.sayHuntWho || say[0], say: say[1], sayHunt: say[2] };
-    // Gold or food shortfalls send the player to the real way out, never to an unaffordable press (plan §14).
+    const out = { ...base, ...target };
+    // A gold shortfall sends the player to the real way out, never to an unaffordable press (plan §14).
     if (goal.target === "weapon" || goal.target === "chest") {
       const item = goal.target === "weapon" ? blade(s) : chest(s);
       if (!item) return null;
       const short = costOf(item) - (s.gold || 0);
       if (short > 0) {
-        if (food(s, now) >= 1) {
-          const t = rallyOpen(s) ? chapterTip(s, chapter1.goals.find(x => x.id === "c1.rally"), now) : chapterTip(s, chapter1.goals.find(x => x.id === "c1.retry"), now);
-          const lack = "골드가 " + short.toLocaleString("ko-KR") + " G 모자라구나. 숲에서 더 모아 오렴.";
-          return { ...t, who: "yeonhwa", whoHunt: "yeonhwa", say: lack, sayHunt: lack, text: lack,
-            fact: "골드 " + short.toLocaleString("ko-KR") + " G 부족" };
-        }
-        return supply(s, now);
+        // The goal keeps its name; the way out is the forest, where gold comes from.
+        const lack = "골드가 " + short.toLocaleString("ko-KR") + " G 모자랍니다. 숲에서 더 모으세요.";
+        return { ...out, route: "forest", selector: "", spots: { forge: '[data-go="forest"]' }, short, rally: rallyOpen(s), text: lack, fact: "골드 " + short.toLocaleString("ko-KR") + " G 부족 · 숲에서 모으기" };
       }
     }
-    if (["enter", "enter2", "rally"].includes(goal.target) && food(s, now) < 1) return supply(s, now);
     return out;
-  }
-  function supply(s, now) {
-    return dailyReady(s, now)
-      ? tip("c1.daily", "출석 보급", "출석 보급", "shop", '[data-open="daily"]', "식량이 없습니다. 상점의 오늘 보급품에서 식량을 받으세요.")
-      : tip("c1.wait", "식량 대기", "식량 대기", "forest", '[data-open="huntWallet"]', "식량이 없습니다. 비축 식량이 다시 찰 때까지 기다리세요.");
   }
 
   // ---------- public reading ----------
-  // The current chapter-1 goal object, or null once the chapter ends.
-  function currentGoal(s, bypass = []) {
+  // Which chapter-1 goal is current: the one order (tutorial-guide plan-C §3.1) that the card, the hand, the menu's
+  // "now" line and the chapter count all read. ctx.forest: the forest's hunt scene is on screen. ctx.afterRescue: the
+  // first fall's rescue was just shown and the forge has not been visited since.
+  const goalOf = id => chapter1.goals.find(g => g.id === id);
+  const PREP = ["c1.equip", "c1.craft", "c1.weapon", "c1.chest"];
+  function choose(s, ctx = {}) {
+    const m = map(s), bypass = ctx.bypass || [];
+    if (ctx.forest && !m.run && m.last?.won && m.last.tier === 1) return { goal: goalOf("c1.next"), won: true };
+    const pick = goalOf("c1.pick");
+    if (!ctx.afterRescue && !bypass.includes("c1.pick") && !goalDone(s, pick) && points(s) > 0) return { goal: pick };
+    if (firstMapEnded(s)) for (const id of PREP) {
+      const goal = goalOf(id);
+      if (!goalDone(s, goal) && goalTurn(s, goal)) return { goal };
+    }
+    if (!bypass.includes("c1.pick") && points(s) > 0) return { goal: null, level: true };
+    if (highest(s) >= 1) return { goal: goalOf("c1.next") };
+    if (m.run?.rally === 1 || !m.run && rallyOpen(s)) return { goal: goalOf("c1.rally") };
+    if (m.last) return { goal: goalOf("c1.retry") };
+    return { goal: goalOf(entered(s, 1) ? "c1.boss" : "c1.enter") };
+  }
+  const contextOf = arg => Array.isArray(arg) ? { bypass: arg } : arg || {};
+  // The current chapter-1 goal object, or null once the chapter ends (or while a level-up stop asks).
+  function currentGoal(s, ctx = []) {
     s = view(s);
-    if (chapterDone(s)) return null;
-    for (const goal of chapter1.goals) if (!bypass.includes(goal.id) && !goalDone(s, goal) && goalTurn(s, goal)) return goal;
-    return null;
+    if (chapterDone(s) || s.hunt || levelPhase(s)) return null;
+    return choose(s, contextOf(ctx)).goal;
   }
   function completed(s) { s = view(s); return countedGoals.map(g => goalDone(s, g) || chapterDone(s)); }
   function progress(s) {
@@ -290,37 +287,62 @@ const Apprentice = (() => {
     return { chapter: chapter1.no, title: chapter1.title, done, total: countedGoals.length, finished: chapterDone(s) };
   }
   // Index into lessons of the current counted goal, -1 when chapter 1 is over (kept for the menu).
-  function next(s) {
-    const goal = currentGoal(s);
+  function next(s, ctx) {
+    const goal = currentGoal(s, ctx);
     if (!goal) return chapterDone(s) ? -1 : countedGoals.findIndex(g => !goalDone(s, g));
     const i = countedGoals.indexOf(goal);
     return i >= 0 ? i : countedGoals.findIndex(g => !goalDone(s, g));
   }
   // What to do now and where: a read-only target, or null when nothing should be shown
-  // (in-map level pick, in-map loot, the opening story).
-  function target(s, now = Date.now(), bypass = []) {
+  // (in-map level pick, the old hunt screen aside). ctx: see choose(); an array is read as its bypass list.
+  function target(s, now = Date.now(), ctx = []) {
     s = view(s);
+    ctx = contextOf(ctx);
     if (s.hunt?.exploration?.kind === "cart")
       return tip("cart", "보상 선택", "보상 선택", "forest", "[data-explore-choice]", "수레 보상을 하나 고르세요. 장비와 골드 중 지금 필요한 것을 선택합니다.");
     if (s.hunt) return tip("hunt", "사냥 재개", "사냥 재개", "forest", ".watch-start", "저장된 사냥이 남아 있습니다. 숲의 사냥 버튼으로 이어 가세요. 숲의 재개 버튼을 눌러야 사냥이 이어집니다.");
     if (levelPhase(s)) return null; // the scene itself asks for the pick, in every chapter
     if (chapterDone(s)) return afterChapter(s, now);
-    if (inRun(s)) return chapterTip(s, chapter1.goals.find(g => g.id === "c1.boss"), now);
+    const c = choose(s, ctx);
     // LP1 §6.4: points left come after the chapter's own goal (the first pick is c1.pick's).
-    const goal = currentGoal(s, bypass);
-    if (!bypass.includes("c1.pick") && (!goal || goal.target === "none") && points(s) > 0)
-      return tip("c1.level", "능력 포인트", "능력 포인트", "forest", "[data-hero-sheet]", pointsLine(points(s)), {fact: "Lv." + s.heroLevel.level});
-    if (!goal || goal.target === "none") return null;
-    return chapterTip(s, goal, now);
+    if (c.level) return tip("c1.level", "능력 포인트", "능력 고르기", "forest", "[data-hero-sheet]", pointsLine(points(s)), {fact: "포인트 " + points(s), press: "sheet"});
+    const out = chapterTip(s, c.goal, now);
+    if (!out) return null;
+    // The stage 1 result, before the next map starts by itself.
+    if (c.won) return { ...out, fact: "", text: "고목왕을 넘었습니다. 다리 너머 2단계 사냥이 곧 이어집니다." };
+    return out;
   }
+
+  // Read by the Node checks only (the screen reads card()). The automatic flag: missing means on.
   const guidance = (s) => target(s);
-  // The automatic panel follows the persisted flag; missing means on.
   function prompt(s, now = Date.now()) {
     if (s.apprentice?.auto === false) return null;
     const t = target(s, now);
-    if (!t || t.open === "intro") return null;
+    if (!t) return null;
     const p = progress(s);
     return { ...t, step: next(s), chapter: p, title: t.verbHunt || t.verb, compact: p.finished };
+  }
+  const firstWeapon = () => null;
+
+  // ---------- the guide card (tutorial-guide plan-C §3, §5.4, §6.4) ----------
+  // One card's data for the forest's hunt scene, or null when no card stands. Read-only, no screen needed.
+  // The card says the task (bold) and its number (fact) only: no companion speaks (2026-12-08 user decision).
+  // ctx: choose()'s forest and afterRescue; auto (apprentice.auto !== false).
+  const FORGE_TIPS = new Set(["c1.craft", "c1.weapon", "c1.chest", "q.order", "q.sell", "q.craft", "q.enhance"]);
+  function card(s, ctx = {}, now = Date.now()) {
+    if (ctx.auto === false) return null;
+    const t = target(s, now, ctx);
+    // Nothing to do by hand: the old hunt screen, a map that enters by itself, income (its card waits for a screen check).
+    if (!t || !t.id || ["cart", "hunt", "q.hunt", "q.enter", "q.collect", "c1.ember"].includes(t.id)) return null;
+    const forge = t.id === "c1.weapon" || t.id === "c1.chest";
+    const press = t.press || "";
+    const place = t.short ? "forest" : t.route === "bag" ? "bag" : FORGE_TIPS.has(t.id) ? "forge" : "forest";
+    const out = { id: t.id, bold: forge ? t.verb : t.verbHunt, fact: t.fact || "", press, place,
+      // The hand on the forest: the card's own word for the first pick, the bottom tab for a walk, none for what happens by itself.
+      hand: t.id === "c1.pick" ? "card" : place !== "forest" ? "tab" : "", mark: place === "forest" ? "map" : "coin", tip: t };
+    // Read aloud (#guide-status): the task sentence alone.
+    out.voice = out.bold;
+    return out;
   }
 
   // ---------- progressive disclosure (plan §11) ----------
@@ -399,12 +421,12 @@ const Apprentice = (() => {
     return changed;
   }
   // OB1-B v3.6 §14.1: records G6~G9 whose done check holds, sorted in ladder order whatever order they came true in.
-  // Only between maps (the four goals all wait for the map to end; "no better gear" means nothing before that) or once
-  // chapter 1 is over. Never removes a value. A save without the field (older build) is filled the same way.
+  // Only after the first result (the four goals all wait for it; "no better gear" means nothing before that), also
+  // while a later map runs (auto hunt, plan-C §3.1), or once chapter 1 is over. Never removes a value. A save without the field (older build) is filled the same way.
   function ensureLatch(s) {
     const a = s.apprentice || (s.apprentice = {});
     const v = view(s), have = latched(s);
-    const open = (noRun(v) && mapEnded(v)) || chapterDone(v);
+    const open = firstMapEnded(v) || chapterDone(v);
     const want = LATCH.filter(id => have.includes(id) || (open && liveDone(v, chapter1.goals.find(g => g.id === id))));
     if (Array.isArray(a.c1Done) && want.length === a.c1Done.length) return false;
     a.c1Done = want;
@@ -417,9 +439,7 @@ const Apprentice = (() => {
     s.apprentice.seen.push(id);
     return true;
   }
-  // FW1's first-weapon guide is merged into the chapter panel (plan §11); kept as a stub for callers.
-  const firstWeapon = () => null;
-  return { chapters, lessons, restore, completed, next, progress, currentGoal, guidance, target, prompt, reveal, alerts, supply,
+  return { chapters, lessons, restore, completed, next, progress, currentGoal, guidance, target, prompt, card, reveal, alerts,
     ensureSeen, ensureLatch, markSeen, firstWeapon, CHAPTER1_FORGE, LATCH, words: Object.keys(words) };
 })();
 if (typeof module !== "undefined") module.exports = Apprentice;

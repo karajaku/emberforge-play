@@ -1023,11 +1023,6 @@ input {
 .scene {
   background-color: #172324;
 }
-.lesson-target {
-  outline: 2px solid #d2a65e;
-  outline-offset: 2px;
-  scroll-margin: 80px;
-}
 .hunt-result {
   padding: 10px 12px;
   border-inline-start: 2px solid var(--mint);

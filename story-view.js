@@ -3,8 +3,6 @@
 let storyScene = null;
 const storyPath = (name) => "assets/story/" + name + ".webp";
 const storyArt = {
-  rain: "비에 젖은 단이가 대장간 문간에서 빨간 끈에 매달린 방울을 들어 보인다.",
-  bridge: "멧돼지가 숯수레 앞의 돌다리를 가로막고 있다.",
   ribbon: "연화가 검 손잡이에 빨간 천을 감는다.",
   willow: "맨발인 아버지 곁에서 단이가 버드나무에 걸린 짚신을 가리킨다.",
   home: "다시 방울을 단 숯수레가 아침 햇살 속에서 마을로 돌아온다.",
@@ -23,41 +21,9 @@ function storyAlt(id, art) {
 function storyButton(action, label, style = "mini") {
   return '<button class="' + style + '" data-story="' + action + '">' + label + "</button>";
 }
-function speech(who, text, action = "") {
+function speech(who, text) {
   return '<div class="speech"><img src="' + storyPath(who) +
-    '" alt=""><div><b>' + CharcoalStory.names[who] + "</b><p>" + text + "</p>" +
-    action + "</div></div>";
-}
-// A waiting exploration cart has no turn; only a battle can be charging.
-function huntCharging(s) {
-  return !!s.hunt && Number.isInteger(s.hunt.turn) && Game.huntCharge(s.hunt.turn);
-}
-function storyChat(s, place) {
-  const words = CharcoalStory.dialogue(s, place, huntCharging(s));
-  if (!words) return "";
-  const [who, text, target] = words;
-  const scenes = { bridge: "다리 건너 살펴보기", bundle: "꾸러미 풀어 보기", lesson: "작업대 살펴보기" };
-  const routes = { forge: "대장간으로", forest: "이끼숲으로", bag: "보관함으로" };
-  let destination = target;
-  if (s.apprentice.deployed && (target === "forest" || (place === "forest" && !s.hunt && !target && !s.story.home))) {
-    destination = "forest/field";
-    routes[destination] = "배치 수익 확인";
-  } else if (target === "bag" && s.bag.some(g => g.level >= 13)) {
-    destination = "bag/stored";
-    routes[destination] = "보관 무기 보기";
-  }
-  const action = scenes[target] ? storyButton(target, scenes[target]) :
-    target === "ritual" ? openBtn("rebirth", "환생 조건 살펴보기", "mini") :
-    routes[destination] ? go(destination, routes[destination]) : "";
-  return '<aside class="story-chat" aria-label="동료 대화">' + speech(who, text, action) + "</aside>";
-}
-function phoneStoryButton(s, place) {
-  const words = CharcoalStory.dialogue(s, place, huntCharging(s));
-  if (!words) return "";
-  const [who] = words;
-  return '<button class="companion-button" data-open="companion" aria-label="' +
-    CharcoalStory.names[who] + '와 대화"><img src="' + storyPath(who) + '" alt="">' +
-    (who === "dani" ? "단이" : "연화") + "와 대화</button>";
+    '" alt=""><div><b>' + CharcoalStory.names[who] + "</b><p>" + text + "</p></div></div>";
 }
 function storyBook(s) {
   const requirements = { rescue: "첫 패배 후", bridge: "첫 지도 완주 후", home: "첫 토벌과 배치 수익 수령 후",
@@ -74,20 +40,17 @@ function storyBook(s) {
   return ["이야기", CharcoalStory.volumes.map((volume, i) =>
     '<h3 class="volume-title">' + (i + 1) + "권 · " + volume.title + "</h3>" +
     volume.scenes.map(leaf).join("")).join("") +
-    storyButton("quiet", s.story.quiet ? "이야기·동료 대화 안내 켜기" : "이야기·동료 대화 안내 끄기")];
+    storyButton("quiet", s.story.quiet ? "이야기 안내 켜기" : "이야기 안내 끄기")];
 }
 function storyPage() {
-  const { id, replay, page, answer } = storyScene;
+  const { id, replay, page } = storyScene;
   const chapter = CharcoalStory.chapters[id];
-  const [art, who, text] = CharcoalStory.frame(id, page, answer, state.story.firstGift, state);
+  const [art, who, text] = CharcoalStory.frame(id, page, state.story.firstGift, state);
   const volume = CharcoalStory.volumes.find(v => v.scenes.includes(id));
   const next = page < chapter.pages - 1 ? "계속 듣기" : replay ? "이야기 목록" :
-    ["intro", "rescue", "bridge"].includes(id) ? "닫기" :
+    resultScenes.includes(id) ? "닫기" :
     id === "light" && !state.rebirths && (state.bladeForge ? state.best >= 20 : state.weapon.level === 20) ? "지금은 검 간직하기" : "돌아가기";
-  const playerReply = id === "intro" && page === 0;
-  let buttons = playerReply ?
-    Object.entries(CharcoalStory.questions).map(([key, question]) => storyButton(key, question, "action")).join("") :
-    storyButton("next", next, "primary");
+  let buttons = storyButton("next", next, "primary");
   if (!replay && page === chapter.pages - 1) {
     if (id === "home" && !state.story.bundle && !state.rebirths)
       buttons += storyButton("unpack", "단이의 꾸러미 보기", "action");
@@ -96,10 +59,7 @@ function storyPage() {
   }
   return [chapter.title, '<div class="story-art"><img alt="' + storyAlt(id, art) + '" src="' + storyPath(art) +
     '"></div><div class="story-script">' +
-    (playerReply ? '<p class="story-perspective">스승 연화 곁에서 풀무를 밟던 나는 손을 멈췄다. 문간에 선 단이의 옷자락에서 빗물이 뚝뚝 떨어졌다.</p>' : "") +
-    speech(who, text) +
-    (playerReply ? '<div class="reply-label" id="playerReply">내 대답 · 견습 대장장이</div><div class="story-actions" role="group" aria-labelledby="playerReply">' :
-      '<div class="story-actions">') + buttons + "</div>" +
+    speech(who, text) + '<div class="story-actions">' + buttons + "</div>" +
     '<div class="story-foot"><small>' + volume.title + " · " + (page + 1) + " / " + chapter.pages +
     "</small>" + storyButton("skip", replay ? "목록으로" : id === "rescue" ? "나중에" : "장면 건너뛰기", "textbtn") + "</div></div>"];
 }
@@ -107,14 +67,14 @@ function storyPage() {
 // empty picture box (D6). Decoded scenes are remembered; without an Image (tests) or past the wait it opens anyway.
 const storyDecoded = new Set();
 let storyOpening = null;
-function storyPictures(id, answer) {
+function storyPictures(id) {
   const chapter = CharcoalStory.chapters[id], art = new Set([chapter.cover]);
   for (let page = 0; page < chapter.pages; page++)
-    try { art.add(CharcoalStory.frame(id, page, answer, state.story.firstGift, state)[0]); } catch {}
+    try { art.add(CharcoalStory.frame(id, page, state.story.firstGift, state)[0]); } catch {}
   return [...art].filter(Boolean).map(storyPath);
 }
-function decodeStory(id, answer) {
-  const files = storyPictures(id, answer).filter(file => !storyDecoded.has(file));
+function decodeStory(id) {
+  const files = storyPictures(id).filter(file => !storyDecoded.has(file));
   if (!files.length || typeof Image !== "function") return null;
   const wait = files.map(file => {
     const img = new Image();
@@ -136,7 +96,7 @@ function startStory(id, fromBook = false, automatic = false) {
     if (opening.page < CharcoalStory.chapters[id].pages) storyShown.add(id);
     openStory(id, fromBook, automatic);
   };
-  const loading = decodeStory(id, state.story.answer);
+  const loading = decodeStory(id);
   if (!loading) return open();
   storyOpening = opening;
   loading.then(() => {
@@ -148,7 +108,7 @@ function startStory(id, fromBook = false, automatic = false) {
 function openStory(id, fromBook, automatic) {
   const page = state.story[id];
   const replay = page >= CharcoalStory.chapters[id].pages;
-  storyScene = { id, fromBook, automatic, replay, page: replay ? 0 : page, answer: state.story.answer };
+  storyScene = { id, fromBook, automatic, replay, page: replay ? 0 : page };
   showModal("storyScene");
   if (id === "home" && storyScene.page === 0) sound("bell");
   focusStoryPage();
@@ -176,7 +136,7 @@ function storySafePlace() {
   return place === "forest" && typeof phonePage === "function" && phonePage("forest") === "field";
 }
 // OB1-B §7.3, §10.1 (design-review-v3 R5, R7): the hunt result is a safe place for the two chapter-1 result scenes only,
-// once the map has ended and its result has settled (no chain, no pick, no loot still landing).
+// once the map has ended and its result has settled (no pick, no loot still landing; the rest before the next entry is held while the scene stands).
 const resultScenes = ["rescue", "bridge"];
 function storyResultPlace() {
   return current() === "forest" && typeof phonePage === "function" && phonePage("forest") === "hunt" &&
@@ -193,7 +153,6 @@ function storyBlocked() {
 }
 function automaticStoryAtPlace() {
   const id = CharcoalStory.autoScene(state, storyShown);
-  if (id === "intro") return current() === "forge" && phonePage("forge") === "work" && state.story.intro === 0 ? id : null;
   if (id === "bridge" && !(state.mapHunt?.last?.won && state.mapHunt.last.tier === 1)) return null;
   if (resultScenes.includes(id)) return storyResultPlace() ? id : null;
   return storySafePlace() ? id : null;
@@ -259,24 +218,17 @@ function storyInput(action) {
     if (action === "close") {
       // Keep the unread page in the book. This scene's automatic appearance has been seen.
       const seenKey = id + "Presented";
-      if (!session.replay && (id === "intro" || session.automatic && resultScenes.includes(id)) && !state.story[seenKey]) {
+      if (!session.replay && session.automatic && resultScenes.includes(id) && !state.story[seenKey]) {
         state.story[seenKey] = true;
         save();
       }
       return finishStory(session, action);
     }
-    if (Object.keys(CharcoalStory.questions).includes(action)) {
-      session.answer = action;
-      sound("bell");
-    }
     session.page = action === "skip" ? chapter.pages : page + 1;
     if (!session.replay) {
       state.story[id] = session.page;
-      if (id === "intro") state.story.answer = session.answer;
       save();
     }
-    if (session.automatic && id === "intro" && page === 0 && session.page === 1)
-      return finishStory(session, action);
     if (session.page < chapter.pages) {
       displayModal();
       focusStoryPage();

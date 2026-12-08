@@ -146,12 +146,11 @@ const GameUI = (() => {
   // OB1 progressive disclosure (plan §11) and the panel's cells (plan §6.2 v3.2, design-review-v3 R2·R4). A hidden
   // control keeps its place in the grid or rail (so the hammer and the hunt button never move) and leaves the tab order
   // and the accessibility tree. Visibility comes from the saved progress only.
-  function hide(node, cell = false) {
+  function hide(node) {
     if (!node) return;
     node.dataset.reveal = 'off';
     node.inert = true;
     node.setAttribute('aria-hidden', 'true');
-    if (cell) node.dataset.lessonCell = '';
   }
   function reveal(stage) {
     const layout = stage.closest('.forge-layout');
@@ -180,12 +179,11 @@ const GameUI = (() => {
     if (!r.filters) for (const node of layout.querySelectorAll('.forge-slot-switch :is([data-open="outfit:forge"],[data-open="forgeItem:filter"])'))
       hide(node);
     if (!actions) return;
-    const spaceForSpeech = !state.story.quiet && !chapter.finished;
     if (styleCell) {
-      // Give the first chapter's spoken line the hidden early-game controls' space.
+      // Through the first chapter the two early-game cells stay hidden in place (an ember pick shows its own cell).
       if (!chapter.finished) {
-        hide(styleCell, spaceForSpeech && !picking);
-        if (!picking) hide(emberCell, spaceForSpeech);
+        hide(styleCell);
+        if (!picking) hide(emberCell);
       } else {
         if (!r.style) hide(styleCell);
         if (!r.emberPick && !picking) hide(emberCell);
@@ -193,7 +191,7 @@ const GameUI = (() => {
     } else {
       // 착용 keeps its own cell, as does an available craft action.
       if (railStyle && !r.style) hide(railStyle);
-      if (!chapter.finished) { if (!picking) hide(emberCell, spaceForSpeech); }
+      if (!chapter.finished) { if (!picking) hide(emberCell); }
       else if (!r.emberPick && !picking) hide(emberCell);
     }
   }

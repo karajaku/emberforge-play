@@ -25,8 +25,6 @@
   .title-actions .ghost { padding-inline: 8px; }
   .title-actions [data-open="journal"], .title-actions [data-open="daily"] { font-size: 0; gap: 0; }
   .title-actions .item-art { width: 22px; height: 22px; }
-  .companion-button { display: flex; align-items: center; gap: 5px; color: var(--gold); font-size: 12px; }
-  .companion-button img { width: 30px; height: 32px; object-fit: cover; border: 1px solid #947344; }
   #pageNav:not([hidden]) {
     display: flex; flex: none; border: 1px solid #615744; background: #0d191be8; padding: 2px;
   }
@@ -60,7 +58,6 @@
   .stats .track { grid-column: 1 / -1; }
   body[data-place="forge"] .stats .line { border-left: 2px solid #73644b; padding-left: 6px; }
   #screen .primary, #screen .action, #screen .mini, .page-turn button { min-height: 44px; }
-  #apprentice:not([hidden]) { margin: 0 10px 3px; padding: 2px 8px; gap: 6px; }
   #mobileNav {
     grid-row: 4; position: static; display: flex; flex-wrap: nowrap; align-items: stretch; gap: 3px;
     padding: 4px 5px calc(3px + env(safe-area-inset-bottom));
@@ -76,7 +73,7 @@
   #screen .sectiontitle, #screen .order { margin: 0; }
   #screen .hunt-result { padding: 6px 10px; }
   #screen .stack { gap: 7px; }
-  .companion-button:focus-visible, #pageNav button:focus-visible { outline-offset: -3px; }
+  #pageNav button:focus-visible { outline-offset: -3px; }
   #shade { padding: max(8px,env(safe-area-inset-top)) 8px max(8px,env(safe-area-inset-bottom)); }
   .dialog { max-height: 100%; overscroll-behavior: contain; }
   #shade .dialog-head { margin-bottom: 9px; }
@@ -84,9 +81,6 @@
   #modalBody .actions button, .story-actions button, .story-foot .textbtn { min-height: 44px; }
 }
 @media (max-width: 370px) {
-  #apprentice [data-lesson="locate"] { min-width: 44px; padding-inline: 6px; }
-  #apprentice .lesson-cta-label { display: none; }
-  .companion-button { font-size: 0; justify-content: center; }
   .titlebar h1 { font-size: 20px; }
 }
 @media (min-height: 711px) {
@@ -115,7 +109,6 @@
   .scene .caption { bottom: 4px; left: 10px; }
   .scene .caption b { font-size: 17px; }
   .equipment-rack .gear-portrait { height: 39px; width: 35px; }
-  #lesson-action-hint { font-size: 12px; }
 }
 
 /* One portrait game shell on phones, tablets, and desktop. */

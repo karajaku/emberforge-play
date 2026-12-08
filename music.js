@@ -8,7 +8,7 @@ const GameMusic = (() => {
   let enabled = true, hidden = false, volume = .35, generation = 0;
   const cache = new Map();
   function resolve({ route = "forge", modal = "", story, state = {}, page = "", towerMode = "infinite" } = {}) {
-    if (modal === "storyScene" && story) return ({ intro: "rain", bridge: "forest", light: "altar" })[story.id] || "home";
+    if (modal === "storyScene" && story) return ({ bridge: "forest", light: "altar" })[story.id] || "home";
     if (modal === "rebirth") return "altar";
     if (modal === "final") return "trial";
     if (modal === "craft") return state.weapon?.work?.index === 1 ? "battle" : "forge";

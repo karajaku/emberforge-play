@@ -141,4 +141,3 @@ body[data-motion="on"] .shop-supply[data-ready] img { animation:shop-supply-glow
 .forge-guard-button .guard-scroll img { width:22px; height:22px; }
 /* The lesson coach sits at the top right on unplaced pages and would cover the point-shelf board; its goals are
    forge/forest actions, so the shop hides it like the field bag does (the 메뉴 › 튜토리얼 entry stays). */
-.ui-game[data-place="shop"] #apprentice:not([hidden]) { display:none; }

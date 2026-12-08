@@ -1,79 +1,3 @@
-/* 320 x 568 is the approved scene coordinate system, including the four bottom slots. */
-body:has(>#firstForestRoot:not([hidden]))>:is(header,main,#mobileNav,#quest-dialogue,.hm-depth,#noticeSlot,#apprentice):not(#firstForestRoot){display:none!important}
-body:has(>#firstForestRoot:not([hidden])) #saveGuard:not([hidden]){position:fixed;z-index:2100}
-#firstForestRoot[hidden],#firstForestRoot [hidden]{display:none!important}
-#firstForestRoot{display:block;position:fixed;inset:0 auto 0 50%;transform:translateX(-50%);z-index:10;width:min(100%,480px);max-width:none;height:100vh;height:100dvh;margin:0;padding:0;overflow:hidden;background:#0d1e1b;color:#fff1d7;font:700 14px/1.2 "Malgun Gothic","맑은 고딕",system-ui,sans-serif}
-.ff-frame{position:absolute;left:50%;top:50%;width:320px;height:568px;transform:translate(-50%,-50%) scale(var(--ff-scale,1));transform-origin:center;overflow:hidden;isolation:isolate;background:#122527;user-select:none;box-shadow:0 4px 18px #10251c88}
-.ff-scene,.ff-overlay{position:absolute;inset:0}.ff-overlay{z-index:2}
-#firstForestRoot .ff-node{box-sizing:border-box;position:absolute;display:flex;align-items:center;justify-content:center;overflow:visible;pointer-events:none;margin:0;padding:0;border:0;min-width:0;min-height:0;background:none;border-radius:0;box-shadow:none;white-space:pre-wrap;line-height:1.2;font-family:inherit;font-weight:700;font-size:14px;color:#fff1d7;text-shadow:0 1px 3px #111d13,0 0 2px #17231b;overflow-wrap:anywhere;letter-spacing:-.4px}
-#firstForestRoot button.ff-node{pointer-events:auto;touch-action:manipulation;cursor:pointer}
-#firstForestRoot button.ff-node:disabled{cursor:default;opacity:1}
-#firstForestRoot button.ff-node:focus-visible{outline:2px solid #6ee1dc;outline-offset:-2px}
-#firstForestRoot .ff-image{background-position:center;background-size:contain;background-repeat:no-repeat;image-rendering:pixelated}
-#firstForestRoot [data-node=forest],#firstForestRoot [data-node=ground],#firstForestRoot [data-node=workshop]{background-size:cover}
-#firstForestRoot .ff-button{border:2px solid #a7855c;border-radius:3px;gap:5px;background-size:100% 100%;background-position:center;box-shadow:inset 0 0 4px #312615;overflow:hidden}
-.ff-node img{pointer-events:none;margin-left:3px;max-height:75%;width:25%;object-fit:contain;image-rendering:pixelated}
-#firstForestRoot .ff-bar{border:1px solid #b7a58a;padding:1px;background:#392a25;justify-content:flex-start;border-radius:2px}
-.ff-bar i{height:100%;display:block;background:#cc584c}
-#firstForestRoot .ff-outline{border:2px solid #ffe68d;border-radius:4px;pointer-events:none;animation:ff-area .72s both}
-#firstForestRoot .ff-stage{border-radius:3px;background-image:linear-gradient(105deg,#ffc87320 15%,transparent 30%,#ffdf7d20 38%,transparent 45%);border:1px solid #a37237;box-shadow:0 1px 2px #190f0b;gap:4px;justify-content:flex-start;overflow:hidden}
-.ff-stage img{width:22px;height:22px;max-height:none}
-#firstForestRoot .ff-boss-button{border:0;flex-direction:column;filter:drop-shadow(0 1px 2px #100e0c)}
-.ff-dot{display:grid;place-items:center;width:32px;height:30px;border-radius:50%;border:2px solid #efaf5c;background-image:radial-gradient(circle at 43% 33%,#ff935263,#1e010738 80%);box-shadow:inset 0 0 3px #efaf5c}
-.ff-dot img{margin:0;width:27px;height:25px;max-height:none}
-.ff-boss-button span{line-height:1.1;background:#4c251b;border-radius:3px;padding:0 3px}
-#firstForestRoot .ff-quest,#firstForestRoot .ff-questDone{justify-content:flex-start;border-radius:24px 7px 7px 24px;box-shadow:0 1px 4px #20191777;gap:5px;padding:1px 4px 1px 2px;letter-spacing:-.55px;color:#ffe19a}
-#firstForestRoot .ff-questDone{border:1.4px solid #f8d462;background-image:linear-gradient(106deg,#19090042,#ffdc4322,#13070554)}
-.ff-medal{width:36px;height:36px;flex:none;border-radius:50%;display:grid;place-items:center;background:#332d42;border:1.6px solid #ab9a80;box-shadow:inset 0 0 0 2px #5a485e}
-.ff-medal img{width:25px;height:25px;margin:0;max-height:none}
-.ff-copy{display:flex;min-width:0;flex-direction:column;justify-content:center;text-align:left;line-height:1.18;gap:3px}
-.ff-copy b{font-weight:800}.ff-copy small{font-size:9.5px;font-weight:bold;color:#fff5e1;letter-spacing:-.6px}
-.ff-questDone .ff-medal{border-color:#ffdc65}
-#firstForestRoot .ff-bubble{border:2px solid #28212a;border-radius:7px;box-shadow:1px 2px 0 #33233288;background:#fffdf5;color:#221e1c;text-shadow:none;font-weight:800;text-align:center;padding:2px 6px;line-height:1.12}
-.ff-bubble:before,.ff-bubble:after{content:"";position:absolute;left:var(--tail,45%);top:100%;width:0;height:0;transform:translateX(-50%);border:7px solid transparent;border-top-color:#28212a}
-.ff-bubble:after{transform:translate(-50%,-2.4px);border-top-color:#fffdf5}
-#firstForestRoot .ff-halo{border-radius:50%;border:3px solid #ffda52;background:radial-gradient(ellipse at center,transparent 39%,#ffe59766 66%,#ffe68d88 71%,transparent 77%);box-shadow:0 0 8px 5px #ffdc5b88,inset 0 0 8px #fff8b6}
-#firstForestRoot .ff-pointer{pointer-events:none;font:400 29px/1 "Segoe UI Emoji","Apple Color Emoji",sans-serif;color:#75c9ff;filter:grayscale(1) sepia(1) saturate(4) hue-rotate(175deg) brightness(1.03) drop-shadow(1px 0 #111b2b) drop-shadow(-1px 0 #111b2b) drop-shadow(0 1px #111b2b);text-shadow:none;transform:rotate(-25deg)}
-#firstForestRoot [data-node=sound]{background:none!important;border:0;box-shadow:none;color:#dacfb8;opacity:.8}
-#firstForestRoot .ff-hit,#firstForestRoot .ff-received{animation:ff-hit .72s both}
-.ff-fallen{animation:ff-fall .4s both}
-@keyframes ff-hit{0%,55%{opacity:1}100%{opacity:0;translate:0 -8px}}
-@keyframes ff-area{from{opacity:.95}to{opacity:0}}
-@keyframes ff-fall{from{opacity:.8}to{opacity:0;translate:0 6px}}
-[data-node=strikeHammer]{transform-origin:80% 90%;animation:ff-hammer .4s both}
-@keyframes ff-hammer{0%{opacity:0;rotate:30deg}35%{opacity:1}60%{rotate:-26deg}100%{opacity:0;rotate:4deg}}
-.ff-announcement{pointer-events:none;position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-.ff-announcement.ff-visible-message{height:auto;width:min(95%,300px);clip-path:none;bottom:12%;left:50%;transform:translateX(-50%);text-align:center;background:#162623e8;color:#ffe6ae;padding:5px}
-.ff-frame[data-motion=false] :is(.ff-hit,.ff-received,.ff-fallen,.ff-outline,[data-node=strikeHammer]){animation:none}
-@media(prefers-reduced-motion:reduce){.ff-frame :is(.ff-hit,.ff-received,.ff-fallen,.ff-outline,[data-node=strikeHammer]){animation:none!important}}
-#firstForestRoot [data-node=gearBg]{background-size:cover;background-position:center}
-#firstForestRoot [data-node^="tab-"]{border:1px solid #756347;flex-direction:column;gap:0;box-shadow:inset 0 0 4px #1c2422;text-shadow:0 1px 3px #09151b}
-#firstForestRoot [data-node^="tab-"] img{width:24px;height:24px;max-height:24px;margin:0}
-#firstForestRoot [data-node^="tab-"] span{font-size:11px}
-#firstForestRoot :is([data-node=gearName],[data-node=sectionName]){text-shadow:0 2px 4px #101d19,0 0 8px #182421}
-#firstForestRoot :is([data-node=hammer],[data-node=noticeClose]){border-color:#c4a16b}
-.ff-copy{gap:1px;max-width:calc(100% - 40px)}.ff-copy b,.ff-copy small{word-break:keep-all}.ff-copy b{line-height:1.09;white-space:normal}.ff-copy small{line-height:1.1}
-#firstForestRoot :is([data-node^="item-"],[data-node^="slot-"]){border-color:#9b8256}
-#firstForestRoot [data-node^="area-"]{border-color:#fee39a;background:#ffc74a30;box-shadow:0 0 5px #7355205e}
-#firstForestRoot [data-node^="area-hand-"]{border-radius:50%}
-#firstForestRoot [data-node^="mobHp-"]{height:4px!important;border-radius:1px}
-#firstForestRoot [data-node^="gauge-"]{border:1px solid #9a8c64;border-radius:2px}
-.ff-fallen{filter:saturate(.4) brightness(1.35)}
-@media(prefers-reduced-motion:no-preference){.ff-frame[data-motion=true] .ff-halo{animation:ff-glow 1.05s ease-in-out infinite alternate}}
-@keyframes ff-glow{from{filter:brightness(.95)}to{filter:brightness(1.16)}}
-
-/* Feet and a strike share fieldY. Actors sort within this forest without covering the HUD or modal. */
-.ff-scene{isolation:isolate}
-#firstForestRoot .ff-scene[data-scene=forest]>.ff-node{z-index:4000}
-#firstForestRoot .ff-scene[data-scene=forest]>:is([data-node=forest],[data-node=ground]){z-index:0}
-#firstForestRoot .ff-scene[data-scene=forest]>.ff-outline{z-index:1}
-#firstForestRoot .ff-scene[data-scene=forest]>[data-node^="mob-"]{transform-origin:50% 100%;background-position:center bottom}
-#firstForestRoot .ff-scene[data-scene=forest]>.ff-walking{background-size:400% 100%;will-change:transform}
-
-/* The first-person blade crosses bodies. The quest, damage numbers and controls stay in front. */
-#firstForestRoot .ff-scene[data-scene=forest]>:is(.ff-boss,.ff-fallen,[data-node^="contactTarget-"]){z-index:3450}
-#firstForestRoot .ff-scene[data-scene=forest]>.ff-held{z-index:3500}
-
 /* The hero practices with the equipped weapon in the forge's existing training tab. */
 .ff-drill{box-sizing:border-box;position:relative;isolation:isolate;overflow:hidden;width:100%;height:clamp(292px,calc(100dvh - 263px),520px);color:#fff2ce;background:#242421 url("assets/hud/armory.webp") center/cover;image-rendering:pixelated;text-shadow:0 2px 2px #19120c,0 0 5px #17100b}
 .ff-drill::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,#211b19db 0%,#1b191bb0 14%,#20160e1f 43%,#18131064 63%,#191511e8 100%)}
@@ -122,30 +46,15 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
 @media(min-height:568px) and (max-height:650px){
   .ui-game #screen > .forge-bench-home:not(.has-notice) .stage-side .scene:has(.ff-forge-equipment){min-height:120px}
 }
-/* A hidden, inert socket tray must not take the narrow workbench's armor space. */
-@media(max-height:650px){
-  .ui-game #screen:has(>.journey-guide[data-step="5"]) > .forge-bench-home:has(.ff-forge-equipment[src$="wood-armor.png"])
-    .ember-home[inert][data-reveal=off] {display:none}
-  .ui-game #screen:has(>.journey-guide[data-step="5"]) > .forge-bench-home.has-notice
-    .stage-side .scene:has(.ff-forge-equipment[src$="wood-armor.png"]) {min-height:102px}
-  .ui-game #screen:has(>.journey-guide[data-step="5"]) > .forge-bench-home.has-notice
-    .scene .ff-forge-equipment[src$="wood-armor.png"] {top:calc((100% - 40px)/2); height:clamp(32px,calc(100% - 40px),115px)}
-  .ui-game #screen:has(>.journey-guide[data-step="5"]) > .forge-bench-home:has(.ff-forge-equipment[src$="wood-armor.png"])
-    .forge-odds:has(>.forge-guard-button[inert][data-reveal=off]) {
-    grid-template-columns:auto minmax(25px,1fr); grid-template-rows:auto auto;
-  }
-  .ui-game #screen:has(>.journey-guide[data-step="5"]) > .forge-bench-home:has(.ff-forge-equipment[src$="wood-armor.png"])
-    .forge-odds:has(>.forge-guard-button[inert][data-reveal=off]) > b {grid-area:1/1}
-  .ui-game #screen:has(>.journey-guide[data-step="5"]) > .forge-bench-home:has(.ff-forge-equipment[src$="wood-armor.png"])
-    .forge-odds:has(>.forge-guard-button[inert][data-reveal=off]) .odds-bar {grid-area:1/2}
-  .ui-game #screen:has(>.journey-guide[data-step="5"]) > .forge-bench-home:has(.ff-forge-equipment[src$="wood-armor.png"])
-    .forge-odds:has(>.forge-guard-button[inert][data-reveal=off]) .forge-four-odds {grid-area:2/1/3/-1}
-  .ui-game #screen:has(>.journey-guide[data-step="5"]) > .forge-bench-home:has(.ff-forge-equipment[src$="wood-armor.png"])
-    .forge-guard-button[inert][data-reveal=off] {display:none}
-}
-
-/* The guide sits in the live scene. It has no effect on the map's control rows. */
+/* The guide sits in the live scene. It has no effect on the map's control rows.
+   One look for every card (user decision 2026-12-08, mock-up 42 plan 2): the same plate and the same rows of words.
+   A card that is pressed has the gold ridge and its word on a button face; a card that only tells has a thin dark
+   edge and no shadow. The values of the look are gathered here. */
 .journey-guide {
+  --guide-plate:linear-gradient(#675037,#392c1f);
+  --guide-press-edge:2px ridge #e2b666; --guide-press-shadow:0 2px 2px #161308;
+  --guide-rest-edge:1px solid #6f5a3d; --guide-rest-shadow:none;
+  --guide-word-pad:7px 9px; --guide-word-size:12px;
   box-sizing:border-box; margin:0; min-width:0; max-width:100%; pointer-events:none;
   font-size:12px; line-height:1.18; text-align:left; color:#fff0ce;
   text-shadow:0 1px 2px #160e08,0 0 4px #1c1109;
@@ -154,27 +63,38 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
   position:absolute; bottom:var(--journey-card-bottom,120px); left:0;
   width:min(212px,64%); z-index:25;
 }
-/* 320: the last card leaves the pack's front row and stands in the left column under the target lines. */
-.hunt-map>.journey-guide[data-lift] {top:var(--journey-card-top,147px); bottom:auto; width:152px}
 .journey-guide-copy {display:grid; gap:2px; align-content:center; min-width:0}
 .journey-guide .journey-guide-copy b {font-size:12px; line-height:1.18; word-break:keep-all; color:#ffe2a4}
-.journey-guide .journey-guide-copy small {font-size:11px; line-height:1.18; color:#fff1d5}
+.journey-guide .journey-guide-copy small {font-size:11px; line-height:1.18; word-break:keep-all; color:#fff1d5}
 .journey-guide .journey-guide-progress,.hunt-map .journey-guide button,.journey-guide[data-journey-card] button {
   box-sizing:border-box; display:flex; align-items:center; gap:5px; width:100%; min-height:44px; padding:4px 6px;
   text-align:left; font:inherit; color:inherit; text-shadow:inherit;
 }
 .hunt-map>.journey-guide :is(.journey-guide-progress,button) {min-height:56px}
+/* The thin edge is 1px less than the ridge: the padding makes it up, so the words stand where a pressed card's do. */
 .journey-guide .journey-guide-progress {
-  background:radial-gradient(ellipse at left,#1c1d11e8 20%,#1c1d11b0 64%,transparent 100%);
+  padding:5px 7px; border:var(--guide-rest-edge); border-radius:6px;
+  background:var(--guide-plate); box-shadow:var(--guide-rest-shadow);
 }
 .journey-guide img {width:24px; height:24px; flex:none; object-fit:contain; image-rendering:pixelated}
 .hunt-map .journey-guide button,.journey-guide[data-journey-card] button {
-  pointer-events:auto; border:2px ridge #e2b666; border-radius:6px;
-  background:linear-gradient(#675037,#392c1f); box-shadow:0 2px 2px #161308;
+  pointer-events:auto; border:var(--guide-press-edge); border-radius:6px;
+  background:var(--guide-plate); box-shadow:var(--guide-press-shadow);
 }
-.journey-guide button strong {margin-inline-start:auto; flex:none; font-size:11px; color:#ffdf86}
+/* Chapter 1 and after (tutorial-guide plan-C): the task and the fact under it. The card keeps its 56px: a task of
+   two rows folds the fact. */
+.journey-guide[data-goal] :is(.journey-guide-progress,button) {max-height:56px; overflow:hidden}
+.journey-guide[data-fold] .journey-guide-fact {display:none}
+#guide-status {position:fixed; clip-path:inset(50%); width:1px; height:1px; overflow:hidden}
+/* The word that is pressed stands on the face of the map's own buttons (.hunt-map button). */
+.journey-guide button strong {
+  margin-inline-start:auto; flex:none; align-self:center; padding:var(--guide-word-pad);
+  border:2px ridge #ad8753; border-radius:5px; background:linear-gradient(#414a38ed,#242c23f2); box-shadow:0 3px 0 #182219;
+  font-size:var(--guide-word-size); line-height:1.18; color:#fff1ce;
+}
+/* On the narrowest screen the button face is slimmer, so that three rows of words still fit the 56px card. */
+@media(max-width:350px){.journey-guide {--guide-word-pad:7px 5px}}
 .journey-guide button:focus-visible,.journey-guide-target:focus-visible {outline:3px solid #fff3bf;outline-offset:-3px}
-#screen>.journey-guide {width:min(218px,100%); margin:0 auto 4px 0}
 
 .hunt-map[data-journey-map] .hm-heading {min-height:46px; justify-items:start; align-content:center; text-align:left}
 .hunt-map[data-journey-map] .hm-heading h2 {font-size:clamp(16px,4.4vw,22px)}
@@ -225,8 +145,11 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
 .hunt-map:is([data-sheet-mode],[data-level-mode],[data-discovery-mode]) .journey-gate,
 .hunt-map[data-field-bag-open=true]>.journey-guide,.hunt-map:has(.hm-details)>.journey-guide {visibility:hidden}
 
+/* --journey-hand-scale: the hand at twice its first size (user decision 2026-12-08; .88 was the first size). Where the
+   hand touches is set beside it in first-forest-view.js (cueContact). */
 .journey-cue {
   position:fixed; width:0; height:0; z-index:1100; pointer-events:none; isolation:isolate;
+  --journey-hand-scale:1.76; --journey-hand-mirror:calc(var(--journey-hand-scale)*-1);
 }
 .journey-cue>* {position:absolute; pointer-events:none}
 .journey-cue-ring,.journey-cue-wave {
@@ -234,6 +157,9 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
   border:1px solid #ffe297; border-radius:50%;
 }
 .journey-cue[data-quiet] :is(.journey-cue-ring,.journey-cue-wave,.journey-cue-hand) {display:none}
+/* The forest's card and bottom group keep their own words: the cue's are left to screen readers. */
+.journey-cue[data-silent] .journey-cue-text {width:1px; height:1px; padding:0; border:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; box-shadow:none}
+.journey-cue[data-silent] .journey-cue-text::after {content:none}
 .journey-cue-ring {box-shadow:0 0 4px 1px #ffdc5b86,inset 0 0 3px #fff8b6a8}
 .journey-cue-wave {opacity:0;box-shadow:0 0 2px #ffe9a8a6}
 .journey-cue-hand {
@@ -241,9 +167,12 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
   font:400 25px/1 "Segoe UI Emoji","Apple Color Emoji",sans-serif;
   filter:grayscale(1) sepia(1) saturate(4) hue-rotate(175deg) brightness(1.03)
     drop-shadow(1px 0 #111b2b) drop-shadow(-1px 0 #111b2b);
-  rotate:-25deg; scale:.88;
+  rotate:-25deg; scale:var(--journey-hand-scale);
 }
-.journey-cue-at-edge .journey-cue-hand {rotate:25deg;scale:-.88 .88}
+.journey-cue-at-edge .journey-cue-hand {rotate:25deg;scale:var(--journey-hand-mirror) var(--journey-hand-scale)}
+/* The same hand turned over: it comes down on a button or the card from above, clear of their words (plan-C §5.3). */
+.journey-cue[data-flip] .journey-cue-hand {scale:var(--journey-hand-scale) var(--journey-hand-mirror)}
+.journey-cue[data-flip].journey-cue-at-edge .journey-cue-hand {scale:var(--journey-hand-mirror) var(--journey-hand-mirror)}
 .journey-cue-hand>span {position:absolute; inset:0; pointer-events:none}
 .journey-cue-palm {
   clip-path:polygon(0 0,10px 0,10px 9px,17px 9px,17px 0,100% 0,100% 100%,0 100%);

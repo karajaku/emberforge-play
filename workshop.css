@@ -96,7 +96,7 @@ body:is([data-place="bag"],[data-place="growth"]) .titlebar:after {
 .listrow .mini { flex-shrink: 0; }
 .track { height: 7px; border-radius: 0; background: #080e12; border: 1px solid #867858; }
 .track i { border-radius: 0; background: linear-gradient(#afe3ca,#58a488); }
-.order, #apprentice, .forge-notebook, .craft-entry, .legacy-card, .hunt-result {
+.order, .forge-notebook, .craft-entry, .legacy-card, .hunt-result {
   border: 0; border-radius: 1px; border-image: var(--wood) 48 / 9px;
   background: linear-gradient(105deg,#1e160f81,#140e0cbc),url("assets/hud/grain.webp") center / 400px auto;
 }
@@ -183,12 +183,6 @@ body:is([data-place="bag"],[data-place="growth"]) .titlebar {
   .dialog-head { margin: -6px -8px 12px; min-height: 56px; padding: 8px 10px; }
 }
 
-#apprentice:not([hidden]) {
-  display: flex; align-items: center; gap: 12px; padding: 5px 12px;
-}
-.lesson-copy { flex: 1; min-width: 0; min-height: 44px; text-align: left; padding: 2px 0; }
-.lesson-copy strong { display: flex; align-items: center; gap: 4px; color: var(--gold); font-size: 14px; }
-.lesson-copy strong svg { width: 13px; height: 13px; }
 .grind-options { display: grid; gap: 6px; margin: 8px 0; }
 .forge-odds { grid-column: 1/-1; padding: 4px 0; }
 .forge-odds > b { font-size: 13px; color: var(--text); }
@@ -223,6 +217,3 @@ body:is([data-place="bag"],[data-place="growth"]) .titlebar {
 }
 @keyframes unseal { from { background-position-x: 0; } to { background-position-x: 100%; } }
 @keyframes chest-loot-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
-#lesson-action-hint { display: block; color: var(--text); font-size: 13px; line-height: 1.4; }
-#apprentice > .mini { min-height: 44px; flex: none; }
-#apprentice > .mini svg { width: 15px; height: 15px; }

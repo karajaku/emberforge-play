@@ -373,15 +373,6 @@ body.ui-game:has(.watch-ground[data-boss-territory])::before {
    readout has no action column: its width goes to the skill and forecast text, and the health badge
    that would repeat the result is hidden. */
 .watch-ground .watch-arena[data-strikes] .watch-readout { --action-width:0px; column-gap:0; }
-/* The next-goal coach of the lessons stands between the two readouts, just above the hunt button (AT2-R1).
-   That slot was the old action columns. While lessons remain (the coach is hidden only for the length of a
-   running hunt) the readouts keep that inner column at the width the scene's own layout gave it (44px,
-   35px on the smallest phones): the coach covers no skill or forecast text, and the readouts do not change
-   width each time the hunt stops and starts. */
-body[data-lesson="on"] .watch-ground .watch-arena[data-strikes] .watch-readout { --action-width:44px; column-gap:7px; }
-@container (max-width:320px) {
-  body[data-lesson="on"] .watch-ground .watch-arena[data-strikes] .watch-readout { --action-width:35px; column-gap:3px; }
-}
 .watch-ground .watch-arena[data-strikes] .hp-loss { display:none; }
 /* Both lunging at once: the own weapon is drawn over the enemy (M1-c). */
 .watch-ground .watch-arena[data-strikes] .player .watch-actor[data-attacking="true"] { z-index:7; }
@@ -493,7 +484,6 @@ body[data-motion="on"] .explore-chest { animation:explore-chest-open .54s steps(
 .watch-report:has(.explore-cart) .explore-choices { position:absolute; bottom:-2px; left:50%; transform:translateX(-50%); width:min(100%,340px); }
 .ui-game .watch-report:has(.explore-cart) .explore-choice { padding-block:2px; }
 .watch-report:has(.explore-cart) .watch-motion-hint { position:absolute; left:0; top:64px; }
-body:has(#apprentice:not([hidden])) .watch-report:has(.explore-cart) .watch-motion-hint { top:114px; }
   /* The full breakdown remains in the existing loot reader; keep the chest's right-hand silhouette clear. */
   .watch-arena:is([data-find="treasure"],[data-find="cart"]:not(:has([data-explore-choice]))) .watch-report { overflow:visible; justify-content:flex-start; }
   .watch-arena:is([data-find="treasure"],[data-find="cart"]:not(:has([data-explore-choice]))) .watch-reward { align-self:flex-start; width:calc(50% - 8px); }
@@ -553,8 +543,6 @@ body:has(#apprentice:not([hidden])) .watch-report:has(.explore-cart) .watch-moti
 .ui-game .watch-home-actions .watch-start:is([data-power-prepare],[data-power-resume]) { --art-size:24px; }
 .ui-game .watch-start:is([data-power-prepare],[data-power-resume]) .watch-start-mode { font-size:10px; }
 .watch-home-actions [data-power-flee]:focus-visible { outline:3px solid #fff1a8; outline-offset:2px; }
-/* The urgent prepare/retreat choice replaces the duplicate optional goal coach while held. */
-.ui-game:has(.watch-arena[data-power-held]) #apprentice { display:none!important; }
 /* N1 discovery is one object and a decision, never a disguised combat HUD. */
 .ui-game .watch-ground .watch-arena.discovery-arena {
   display:grid; grid-template:minmax(44px,max-content) minmax(0,1fr) minmax(59px,max-content) / minmax(0,1fr);
@@ -590,8 +578,6 @@ body:has(#apprentice:not([hidden])) .watch-report:has(.explore-cart) .watch-moti
 .discovery-decisions .explore-choice:disabled { filter:saturate(.25); color:#d4d1c3; }
 .discovery-decisions .explore-choice:focus-visible { outline:3px solid #fff1a8; outline-offset:2px; }
 .discovery-decisions .explore-choice:active:enabled { transform:translateY(2px); filter:brightness(1.12); }
-/* The scene already names its immediate choice; the optional next-lesson coach returns afterwards. */
-.ui-game:has([data-discovery]) #apprentice { display:none!important; }
 .ui-game .watch-ground[data-discovery] .watch-start[data-explore-focus] { --art-size:24px; }
 .artisan-permit-detail { margin-top:14px; padding-top:12px; border-top:1px solid #8f815e; }
 .artisan-permit-detail p { font-size:13px; }
