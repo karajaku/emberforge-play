@@ -622,26 +622,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     if (destroyed && forgeItemAction) ForgeItemView.afterDestroy(state, result);
     if (action !== "affixUse" && action !== "affixChoose" && result.ok && result.outcome) ForgeItemView.hold(result.outcome, destroyBefore,
       action === "forgeItemEnhance" ? Game.forgeItems.quote(state,arg.id)?.destroy : 0);
-    const forgeAction = destroyed || action === "forgeItemEnhance" || forgeWornItem || [
-      "enhance",
-      "bladeForge",
-      "bladeArmor",
-      "bladeWorkFinish",
-      "bladeArmorWorkFinish",
-      "focusEnhance",
-      "restorePeak",
-      "recoverEdge",
-      "reforge",
-      "craftFinish",
-      "craftInherit",
-      "routeFinish",
-      "routeSupply",
-      "doubleStrike",
-      "journeyForge",
-      "journeyBulk",
-      "breathForge",
-      "temper",
-    ].includes(action);
+    const forgeAction = destroyed || action === "forgeItemEnhance" || forgeWornItem || ActModalRules.forgeStrikes.includes(action);
     const forgeOutcome = !(result.ok && forgeAction) ? null : destroyed ? "destroy" : Feedback.forgeOutcome(
       gearBefore, actionLevel(),
       state.breaks > breaksBefore, result.kind,
@@ -654,39 +635,17 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
       animationStart = performance.now();
       navigator.vibrate?.(result.kind === "win" ? 18 : 36);
     }
-    if (forgeItemAction) modal = "";
-    const inventoryAction = result.ok && !!sourceInventoryMenu && modal === sourceInventoryMenu;
-    if (inventoryAction) modal = "";
-    if (result.ok && action === "bladeMaster") { HuntWatch.selectMaster(); modal = ""; }
-    if (result.ok && action === "outfitSalvage") modal = "outfit:slots";
-    if (result.ok && action === "outfitEquip" && modal === "outfit:forgeEquip:" + forgeOutfitSlot) modal = "";
-    if (result.ok && equivalent === "bladeSalvage") modal = armorAction ? "bladeArmorCollection" : "bladeCollection";
-    if (result.ok && action === "soulRebirth") {
-      const targets = Game.endgame.transferTargets(state,arg);
-      modal = targets.length === 1 ? "soul:transfer:"+targets[0].id : "soul:targets:transfer";
-    }
-    if (result.ok && ["soulLuck","soulPolish"].includes(action)) modal = "soul:craft:" + arg.id;
-    if (result.ok && ["soulChoose","soulTransfer","soulAscend"].includes(action)) modal = (arg.id.startsWith("a") ? "bladeArmorItem-" : "bladeItem-") + arg.id;
-    if (result.ok && action === "temperStart") modal = "temper";
-    if (result.ok && equivalent === "bladeWorkStart") modal = armorAction ? "bladeArmorWork" : "bladeWork";
-    if (result.ok && equivalent === "bladeFinalStart") modal = armorAction ? "bladeArmorFinal" : "bladeFinal";
-    if (result.ok && equivalent === "bladeWorkFinish") modal = "";
-    if (result.ok && action === "craftStart") modal = "craft";
-    if (!repeatGuard && result.ok && ["openChest", "openTowerChests"].includes(action)) modal = "treasure";
-    if (result.ok && action === "stopTower") modal = "";
-    if (result.ok && action === "openTowerBatch") { modal = ""; towerScreen = "chests"; }
-    if (result.ok && ["craftFinish", "autoMine", "promoteSword", "chooseSwordTrait", "journeyBulk"].includes(action)) modal = "";
-    if (result.ok && action === "finalStart") modal = "final";
-    if (result.ok && finalKey && !workWeapon.finalTrial) modal = "";
-    if (
-      action === "temper" ||
-      (["sell", "rebirth", "restart", "guild", "fuse", "raid"].includes(action) && result.ok)
-    )
-      modal = "";
-    if (result.battle && !["manualTowerStep","fastTowerStep","startTower","towerMode","resumeTower"].includes(action)) {
-      battle = { ...result.battle, start: performance.now(), message: result.message };
-      modal = "battle";
-    }
+    // Which window follows this action: one ordered table (act-modal-rules.js). New actions add a row there.
+    const routed = ActModalRules.next({
+      action, equivalent, armorAction, arg, ok: result.ok, battle: result.battle, repeatGuard,
+      forgeItemAction, sourceInventoryMenu, forgeOutfitSlot, finalKey, finalTrial: finalKey && workWeapon.finalTrial,
+      transferTargets: target => Game.endgame.transferTargets(state, target),
+    }, modal);
+    modal = routed.modal;
+    const inventoryAction = routed.inventoryAction;
+    if (routed.selectMaster) HuntWatch.selectMaster();
+    if (routed.towerScreen) towerScreen = routed.towerScreen;
+    if (routed.battle) battle = { ...result.battle, start: performance.now(), message: result.message };
     // The forest scene shows its own strikes event by event and is not redrawn for them (hand-over §7.2 M1-a).
     const stagedHit = HuntWatch.present(beforeHuntHealth, action, result);
     if(stagedHit && result.ok && (result.mapPickups?.length || !state.hunt))HuntingMapView.refreshFieldBag();
