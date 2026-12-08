@@ -816,8 +816,105 @@ function renderMobileNav(parent) {
   });
 }
 
+// A control taken out of the page between pointerdown and pointerup loses the browser's click, even when the same
+// element is put back (the forest hunt redraws its map about five times a second, and 8 of 10 mouse presses on the
+// boss gate were lost, 2026-12-09). So a redraw keeps the control being pressed, and the boxes around it, in the page
+// and draws everything else anew around them. The kept control takes its new attributes (disabled included) and its
+// new words in place; only insides of another shape are put in anew, which can still lose that one click.
+let pressedControl = null;
+const pressableControl = "button,a[href],summary,[role=button],[data-act],[data-map-action],[data-go],[data-open]";
+// The naming attributes. Buttons that share them (a level-up's three picks, a discovery's finds) are told apart by
+// the rest of their data-* attributes.
+const controlIdentity = ["id", "name", "data-act", "data-arg", "data-map-action", "data-go", "data-open", "data-field-bag", "data-pref"];
+// Hosts that code fills after the redraw (the hunt's bag): a control in one that the new content does not have keeps
+// its host, with what code put in it.
+const filledHost = "[data-field-bag-dock-host],[data-field-bag-reader-host]";
+document.addEventListener("pointerdown", event => {
+  pressedControl = event.isPrimary && event.target.closest?.(pressableControl) || null;
+}, true);
+for (const type of ["pointerup", "pointercancel"])
+  document.addEventListener(type, event => {
+    if (!event.isPrimary) return;
+    // The click (and a touch's tap) follows the release: the control is let go only after it.
+    const released = pressedControl;
+    setTimeout(() => { if (pressedControl === released) pressedControl = null; }, 150);
+  }, true);
+addEventListener("blur", () => { pressedControl = null; });
+
+// The pressed control's one counterpart in the new content: same tag and the same naming attributes (at least one),
+// then, among several, the one whose data-* attributes are all the same.
+function pressedCounterpart(control, content) {
+  const names = [...controlIdentity, ...control.getAttributeNames().filter(name => name.endsWith("-host"))];
+  if (!names.some(name => control.hasAttribute(name))) return null;
+  let found = Array.from(content.querySelectorAll(control.tagName)).filter(node =>
+    names.every(name => node.getAttribute(name) === control.getAttribute(name)));
+  if (found.length > 1) {
+    const data = control.getAttributeNames().filter(name => name.startsWith("data-"));
+    found = found.filter(node => data.every(name => node.getAttribute(name) === control.getAttribute(name)));
+  }
+  return found.length === 1 ? found[0] : null;
+}
+
+// Puts html into host. While a control in host is pressed and the new content has it too, the control and its
+// ancestors up to host stay in the page; returns true when it could do that.
+function keepPressedControl(host, html) {
+  const control = pressedControl;
+  if (!control?.isConnected || control === host || !host.contains(control)) return false;
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  let anchor = control, fresh = pressedCounterpart(control, template.content);
+  if (!fresh) {
+    anchor = control.parentNode?.closest(filledHost);
+    if (!anchor || !host.contains(anchor)) return false;
+    fresh = pressedCounterpart(anchor, template.content);
+    if (!fresh) return false;
+  }
+  const chain = (node, top) => {
+    const list = [];
+    for (let at = node; at && at !== top; at = at.parentNode) list.unshift(at);
+    return list;
+  };
+  const olds = chain(anchor, host), news = chain(fresh, template.content);
+  if (olds[0]?.parentNode !== host || olds.length !== news.length ||
+      olds.some((node, i) => node.tagName !== news[i].tagName)) return false;
+  let oldBox = host, newBox = template.content;
+  olds.forEach((keep, i) => {
+    const next = news[i], kids = Array.from(newBox.childNodes), at = kids.indexOf(next);
+    for (const child of Array.from(oldBox.childNodes)) if (child !== keep) child.remove();
+    keep.before(...kids.slice(0, at));
+    keep.after(...kids.slice(at + 1));
+    syncAttributes(keep, next);
+    oldBox = keep; newBox = next;
+  });
+  // A kept host keeps what code put in it; that code brings it up to date after the redraw.
+  if (anchor === control) syncInsides(control, fresh);
+  return true;
+}
+
+function syncAttributes(keep, next) {
+  for (const name of keep.getAttributeNames()) if (!next.hasAttribute(name)) keep.removeAttribute(name);
+  for (const { name, value } of next.attributes) if (keep.getAttribute(name) !== value) keep.setAttribute(name, value);
+}
+
+// Brings the pressed control's insides up to date without taking out the node under the pointer.
+function syncInsides(keep, next) {
+  const olds = Array.from(keep.childNodes), news = Array.from(next.childNodes);
+  if (olds.length !== news.length || olds.some((node, i) => node.nodeType !== news[i].nodeType || node.nodeName !== news[i].nodeName)) {
+    if (keep.innerHTML !== next.innerHTML) keep.replaceChildren(...news);
+    return;
+  }
+  olds.forEach((node, i) => {
+    if (node.nodeType === Node.ELEMENT_NODE) { syncAttributes(node, news[i]); syncInsides(node, news[i]); }
+    else if (node.nodeValue !== news[i].nodeValue) node.nodeValue = news[i].nodeValue;
+  });
+}
+
+function swapContent(host, html) {
+  if (!keepPressedControl(host, html)) host.innerHTML = html;
+}
+
 function renderScreen(screen, view) {
-  const gate = screen.querySelector("[data-journey-gate]");
+  if (keepPressedControl(screen, view)) return;
   const map = screen.firstElementChild;
   const card = !modal && map?.matches(".hunt-map[data-journey-map]") &&
     map.querySelector(":scope > .journey-guide");
@@ -844,42 +941,7 @@ function renderScreen(screen, view) {
       return;
     }
   }
-  if (gate?.dataset.ready === "true" && keepJourneyGate(screen, view, gate)) return;
   screen.innerHTML = view;
-  const drawn = screen.querySelector("[data-journey-gate]");
-  if (drawn) drawn.journeyMarkup = drawn.outerHTML;
-}
-
-// The hunt redraws the map several times a second, and a boss gate taken out of the page between pointerdown and
-// pointerup loses the browser's click (8 of 10 mouse presses did, 2026-12-09) even when it is put back. So while the
-// gate can be pressed and is unchanged, the gate and the boxes around it stay in the page and everything else is
-// drawn anew around them, as the reward card above is kept.
-function keepJourneyGate(screen, view, gate) {
-  const template = document.createElement("template");
-  template.innerHTML = view;
-  const next = template.content.querySelector("[data-journey-gate]");
-  if (modal || !next || gate.journeyMarkup !== next.outerHTML) return false;
-  const chain = (node, top) => {
-    const list = [];
-    for (let at = node; at && at !== top; at = at.parentNode) list.unshift(at);
-    return list;
-  };
-  const olds = chain(gate, screen), news = chain(next, template.content);
-  if (olds[0]?.parentNode !== screen || olds.length !== news.length ||
-      olds.some((node, i) => node.tagName !== news[i].tagName)) return false;
-  let oldBox = screen, newBox = template.content;
-  olds.forEach((keep, i) => {
-    const fresh = news[i], kids = Array.from(newBox.childNodes), at = kids.indexOf(fresh);
-    for (const child of Array.from(oldBox.childNodes)) if (child !== keep) child.remove();
-    keep.before(...kids.slice(0, at));
-    keep.after(...kids.slice(at + 1));
-    if (keep !== gate) {
-      for (const name of keep.getAttributeNames()) if (!fresh.hasAttribute(name)) keep.removeAttribute(name);
-      for (const { name, value } of fresh.attributes) if (keep.getAttribute(name) !== value) keep.setAttribute(name, value);
-    }
-    oldBox = keep; newBox = fresh;
-  });
-  return true;
 }
 
 function render() {
@@ -1479,7 +1541,7 @@ function displayModal() {
   if (rarity) titleNode.setAttribute("aria-label", title + " · " + rarity.name);
   else titleNode.removeAttribute("aria-label");
   document.body.append(el("noticeSlot"));
-  el("modalBody").innerHTML = html;
+  swapContent(el("modalBody"), html);
   for (const button of el("modalBody").querySelectorAll("[data-soul-act]"))
     button.soulQuote = soulQuote(state, JSON.parse(button.dataset.soulArg));
   bindOutfitQuotes(el("modalBody"));
