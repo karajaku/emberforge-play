@@ -817,6 +817,7 @@ function renderMobileNav(parent) {
 }
 
 function renderScreen(screen, view) {
+  const gate = screen.querySelector("[data-journey-gate]");
   const map = screen.firstElementChild;
   const card = !modal && map?.matches(".hunt-map[data-journey-map]") &&
     map.querySelector(":scope > .journey-guide");
@@ -843,7 +844,42 @@ function renderScreen(screen, view) {
       return;
     }
   }
+  if (gate?.dataset.ready === "true" && keepJourneyGate(screen, view, gate)) return;
   screen.innerHTML = view;
+  const drawn = screen.querySelector("[data-journey-gate]");
+  if (drawn) drawn.journeyMarkup = drawn.outerHTML;
+}
+
+// The hunt redraws the map several times a second, and a boss gate taken out of the page between pointerdown and
+// pointerup loses the browser's click (8 of 10 mouse presses did, 2026-12-09) even when it is put back. So while the
+// gate can be pressed and is unchanged, the gate and the boxes around it stay in the page and everything else is
+// drawn anew around them, as the reward card above is kept.
+function keepJourneyGate(screen, view, gate) {
+  const template = document.createElement("template");
+  template.innerHTML = view;
+  const next = template.content.querySelector("[data-journey-gate]");
+  if (modal || !next || gate.journeyMarkup !== next.outerHTML) return false;
+  const chain = (node, top) => {
+    const list = [];
+    for (let at = node; at && at !== top; at = at.parentNode) list.unshift(at);
+    return list;
+  };
+  const olds = chain(gate, screen), news = chain(next, template.content);
+  if (olds[0]?.parentNode !== screen || olds.length !== news.length ||
+      olds.some((node, i) => node.tagName !== news[i].tagName)) return false;
+  let oldBox = screen, newBox = template.content;
+  olds.forEach((keep, i) => {
+    const fresh = news[i], kids = Array.from(newBox.childNodes), at = kids.indexOf(fresh);
+    for (const child of Array.from(oldBox.childNodes)) if (child !== keep) child.remove();
+    keep.before(...kids.slice(0, at));
+    keep.after(...kids.slice(at + 1));
+    if (keep !== gate) {
+      for (const name of keep.getAttributeNames()) if (!fresh.hasAttribute(name)) keep.removeAttribute(name);
+      for (const { name, value } of fresh.attributes) if (keep.getAttribute(name) !== value) keep.setAttribute(name, value);
+    }
+    oldBox = keep; newBox = fresh;
+  });
+  return true;
 }
 
 function render() {
