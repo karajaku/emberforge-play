@@ -216,8 +216,9 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
 .journey-cue-palm {
   clip-path:polygon(0 0,10px 0,10px 9px,17px 9px,17px 0,100% 0,100% 100%,0 100%);
 }
-/* Cut out the index only. Its extra length underneath overlaps the palm at the knuckle. */
-.journey-cue-finger {clip-path:inset(0 8px 12px 10px);transform-origin:14px 1px}
+/* Cut out the index only. Its extra length underneath overlaps the palm at the knuckle, and the knuckle is where it
+   bends: turned about the fingertip, its base swung out of the palm and the joint looked broken (2026-12-10). */
+.journey-cue-finger {clip-path:inset(0 8px 12px 10px);transform-origin:13.5px 11px}
 .journey-cue-text {
   left:var(--journey-bubble-left,0); top:var(--journey-bubble-top,0);
   box-sizing:border-box; width:max-content; max-width:var(--journey-bubble-max,calc(100vw - 12px));
@@ -240,9 +241,11 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
   body[data-motion=on] .journey-cue-finger {animation:journey-tap-finger 1.65s infinite}
   body[data-motion=on] .journey-cue-wave {animation:journey-tap-wave 1.65s infinite}
 }
+/* `transform` is in the hand's own frame, so it holds for the mirrored and flipped hands too: it carries the hand by
+   as much as the bend at the knuckle (-22deg about 13.5px 11px) moves the fingertip (14px 1px), which stays on the spot. */
 @keyframes journey-tap-hand {
-  0%,14%,71%,100% {translate:3px 5px}
-  33%,43% {translate:0 0}
+  0%,14%,71%,100% {translate:3px 5px;transform:none}
+  33%,43% {translate:0 0;transform:translate(3.78px,-.54px)}
 }
 @keyframes journey-tap-finger {
   0%,19%,62%,100% {rotate:0deg}
