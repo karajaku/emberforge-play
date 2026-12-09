@@ -125,10 +125,8 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
 .hunt-map[data-journey-map] .hm-heading {min-height:46px; justify-items:start; align-content:center; text-align:left}
 .hunt-map[data-journey-map] .hm-heading h2 {font-size:clamp(16px,4.4vw,22px)}
 .hunt-map[data-journey-map] .hm-tools {position:relative; min-height:44px; margin-top:0}
-.hunt-map[data-journey-map] .hm-target {translate:0 var(--journey-name-shift,0px)}
 /* The stage's boss gauge stands in the same row and place as the first journey's (plan-boss.md §7.6.3). */
 .hunt-map[data-boss-gate] .hm-tools {position:relative}
-.hunt-map[data-boss-gate] .hm-target {translate:0 var(--journey-name-shift,0px)}
 .journey-gate {
   position:absolute; z-index:1; inset-block-start:var(--journey-gate-y,50%); inset-inline-start:50%; translate:-50% -50%;
   width:min(63%,194px); display:flex; align-items:center;

@@ -711,7 +711,7 @@ const HuntingMapView = (() => {
     const labels=[...host.querySelectorAll('.hunt-loot-note:not(.hunt-loot-material-note)')];
     const final=root.dataset.lootFinale==='true';
     const scene=host.getBoundingClientRect(),placed=[];
-    const obstacles=[...root.querySelectorAll('.hm-target,[data-hit-at],.hm-player,.hm-base button,.hm-choice button,.hm-discovery-heading,.hm-discovery-slot,.watch-readout,.watch-start,.watch-home-actions>button,.watch-recent-loot,.watch-defeat,.field-bag-button,[data-field-bag-gold]')].map(el=>el.getBoundingClientRect());
+    const obstacles=[...root.querySelectorAll('[data-hit-at],.hm-player,.hm-base button,.hm-choice button,.hm-discovery-heading,.hm-discovery-slot,.watch-readout,.watch-start,.watch-home-actions>button,.watch-recent-loot,.watch-defeat,.field-bag-button,[data-field-bag-gold]')].map(el=>el.getBoundingClientRect());
     const overlaps=(a,b)=>Math.min(a.right,b.right)>Math.max(a.left,b.left)+1&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+1;
     labels.sort((a,b)=>Number(important({type:b.dataset.pickup}))-Number(important({type:a.dataset.pickup})));
     for(const label of labels){
@@ -1705,8 +1705,6 @@ const HuntingMapView = (() => {
   function combat(s,r) {
     const approach=fixedApproach(r), formed=r.version>=2 || !!approach;
     const targetId=Game.mapRules.formation(r).targetId;
-    const target=r.enemies.find(e=>e.id===targetId) || r.enemies.find(e=>e.front);
-    const threats=r.enemies.filter(e=>e.id!==target?.id&&e.front);
     const scene=document.querySelector('.hm-scene');
     oldBoxes=scene && !approach?new Map([...scene.querySelectorAll('[data-unit]')].map(el=>[el.dataset.unit,el.getBoundingClientRect()])):new Map();
     const mobs=r.enemies.map((e,i)=>{
@@ -1730,20 +1728,12 @@ const HuntingMapView = (() => {
       (mirrors[art]==null?'':';--hm-mirror:'+mirrorTransform(art))+'" data-art="'+html(art)+'" data-kind="'+html(r.hero.kind)+'"';
     const weapon=original.firstJourneyEmpty?'':art==="wood-sword"||art==="stone-hammer"?'<span'+hand+'><img alt="" src="assets/first-forest/'+art+'.png"></span>':
       '<img'+hand+' alt="" src="'+HuntFP.art(art)+'">';
-    return '<div class="hm-pack"'+(formed?' data-formation="'+r.version+'"':'')+'>'+mobs+'</div>'+(target?'<div class="hm-target"><b>'+html(target.name)+'</b> · '+html(grades[target.grade])+' Lv.'+r.tier+'<small>'+(!targetId?'접근 중':target.front?(threatRun(r)&&skillTurns(target)===1?'<b class="hm-skill-next">':'')+html(DiceCombat.enemySkills[target.skill]?.name || '기술')+' '+skillTurns(target)+'번 뒤'+(threatRun(r)&&skillTurns(target)===1?'</b>':''):'')+threats.map(e=>'<br>'+threatLine(r,e)).join('')+'</small></div>':'')+
+    return '<div class="hm-pack"'+(formed?' data-formation="'+r.version+'"':'')+'>'+mobs+'</div>'+
       '<div class="hm-foreground" aria-hidden="true">'+weapon+'</div><div class="hm-fx" aria-hidden="true"></div><div class="hm-outgoing'+(formed?' hm-cell-hits':'')+'" data-map-signals="enemy"></div>';
   }
-  // Attacks left until the skill, counting the skill itself: the rules hold skillIn = that + 1 (hunting-map.js
-  // passes skillIn-1 as the cooldown and an attack fires the skill when it reaches 0), so skillIn 2 means the next attack.
-  function skillTurns(e){return Math.max(1,e.skillIn-1);}
-  // A front enemy that is not the target: its next blow in seconds, and the skill's name when that blow is
-  // the skill (PB1 §12.6-1, the same emphasis as the target's `1번 뒤`; no new element).
-  function threatLine(r,e){
-    const seconds=Math.max(0,Math.ceil((e.nextAttack-r.elapsed)/1000));
-    if(!threatRun(r) || skillTurns(e)!==1)return html(e.name)+' · '+seconds+'초 뒤 공격';
-    return html(e.name)+' · <b class="hm-skill-next" data-threat-unit="'+html(e.id)+'">'+seconds+'초 뒤 '+html(DiceCombat.enemySkills[e.skill]?.name || '기술')+'</b>';
-  }
-  // The own skill's wait (PB1 §7.1): version 10 counts own attacks, the word of the enemy's forecast.
+  // The scene carries no text for the enemies (2026-12-10 user decision): their names, grade, level and the
+  // forecast of their blows are not drawn. A hurt enemy's health bar still carries its name for screen readers.
+  // The own skill's wait (PB1 §7.1): version 10 counts own attacks.
   // Same rule as AttackSpeedCombat.nextSkill ("nearer": up to half an interval early) and the momentum it needs.
   function ownSkill(r){
     const st=r.hero.bladeCombat,style=r.hero.skill;

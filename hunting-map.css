@@ -153,7 +153,6 @@ body:has(.hunt-map) #pageNav {display:none}
 body[data-motion=on] .recent-loot-cell[data-rl-arrive] .recent-loot-art {animation:rl-arrive .6s ease-out both;animation-delay:var(--rl-arrive-age,0ms)}
 @keyframes rl-arrive {0% {scale:1.45;filter:brightness(1.9)} 100% {scale:1;filter:none}}
 /* RL2 C2 at 320: the enemy's name and forecast keep their centre and stop 2px short of the column (x 50). */
-.hunt-map[data-rail-shown] .hm-target {width:min(75%,250px,calc(100% - 100px))}
 /* The result words keep their centre and wrap inside x 50…(width − 50) while the column stands. */
 .hunt-map[data-rail-shown] .hm-stage {padding-inline:50px;text-align:center}
 /* RL1 §4: the rail's five filters, one row under the loot reader's heading. */
@@ -172,7 +171,6 @@ body[data-motion=on] .recent-loot-cell[data-rl-arrive] .recent-loot-art {animati
 .field-bag-reader[data-rl-filtered] :is(.field-bag-list,.field-bag-empty) {grid-row:3}
 /* The filter row lengthens the open reader over the enemy's name line; that line waits under it
    instead of showing through the reader's soft shade (the heading and tools already do). */
-.hunt-map[data-field-bag-open=true]:has(.field-bag-reader[data-rl-filtered]:not([hidden])) .hm-target {visibility:hidden}
 .hm-heading {display:grid;justify-items:center;gap:2px}
 .hm-heading h2 {font-size:clamp(19px,5vw,26px);color:#ffe3a1}
 .hm-heading small,.hm-trophy small,.hm-details small {display:block;font-size:12px;color:#ebd6aa}
@@ -206,7 +204,6 @@ body[data-motion=on] .recent-loot-cell[data-rl-arrive] .recent-loot-art {animati
 .hm-pack {position:absolute;inset:0;overflow:hidden}
 .hm-mob {position:absolute;left:var(--x);bottom:var(--y);width:var(--w);height:var(--h);display:grid;place-items:end center;transform:translateX(-50%);pointer-events:none}
 .hm-mob img,.hm-mob canvas {width:100%;height:100%;object-fit:contain;image-rendering:pixelated;transform:scaleX(-1);filter:drop-shadow(1px 3px 1px #17281f99)}
-.hm-target {position:absolute;z-index:22;top:0;left:50%;transform:translateX(-50%);width:min(75%,250px);line-height:1.15}
 .hm-meter {display:block;width:100%;height:6px;background:#35201b;box-shadow:0 1px 2px #101914;margin:3px 0}
 .hm-meter i {display:block;height:100%;background:#e46852}
 .hm-player {position:relative;z-index:23;width:min(42%,170px);align-self:flex-start;text-align:left;line-height:1.18;font-size:13px}
@@ -280,7 +277,7 @@ body[data-motion=off] .hunt-map * {animation:none}
 .hm-details select {color:#efe2b8;background:#2a382a;padding:4px}
 .hm-details ul {list-style:none;margin:0;padding:0;font-size:14px}
 .hm-rarity {color:#b7dfff}
-@media(max-height:640px){.hm-tools button{padding:1px 5px}.hm-heading h2{font-size:18px}.hm-stage img{max-height:70px}.hm-heading small{font-size:11px}.hm-tools{margin-top:-5px}.hm-target{font-size:12px}.hm-player{font-size:11px}.hm-stage{gap:2px}}
+@media(max-height:640px){.hm-tools button{padding:1px 5px}.hm-heading h2{font-size:18px}.hm-stage img{max-height:70px}.hm-heading small{font-size:11px}.hm-tools{margin-top:-5px}.hm-player{font-size:11px}.hm-stage{gap:2px}}
 /* Combat sprites can cross the arena, but must not create scrollable space around the map. */
 .ui-game #screen>.hunt-map {flex:1 0 auto;width:100%;min-height:0;overflow:clip}
 .hunt-map .hm-side {font-size:11px;line-height:1.1;display:grid;justify-items:center;align-content:center;min-width:55px;min-height:50px}
@@ -290,8 +287,6 @@ body[data-motion=off] .hunt-map * {animation:none}
 .hm-player small {display:block}
 .hunt-map .hm-details input {font:inherit;max-width:110px;min-height:44px;color:#fff2cf;background:#26362e}
 body:has(.watch-ground) #screen>[data-map-action="maps"] {position:absolute;inset:auto auto 15% 3%;min-width:44px;min-height:44px;z-index:8}
-.hm-target {top:5%}
-@media(min-height:700px){.hm-target{top:12%}}
 /* Loot is part of the clearing. The live announcement is clipped; actual
    labels stay beside the dropped objects, then beside the player's bag. */
 .hunt-pickup-slot {position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
@@ -369,9 +364,6 @@ body:has(.watch-ground) #screen>[data-map-action="maps"] {position:absolute;inse
 .hm-mob-hp {position:absolute;z-index:3;top:var(--head);left:50%;translate:-50% calc(-100% - 3px);width:clamp(23px,44%,58px);height:5px;border:1px solid #291b17;background:#392526;box-shadow:0 1px #182419}
 .hm-mob-hp i {display:block;height:100%;background:#ff8065}
 .hm-mob[data-fallen=true] .hm-pixels {opacity:.63}
-.hm-pack[data-formation] + .hm-target {top:0}
-.hm-pack:has([data-boss=true]) + .hm-target {top:2%}
-.hm-target small {display:block;font-size:clamp(11px,2.8vw,13px)}
 .hm-mob[data-primary=true]::after {content:"▴";position:absolute;bottom:max(1%,calc((100% - 100cqw)/2 + 1%));left:50%;translate:-50% 0;color:#ffe9a4;font:900 12px/1 sans-serif;text-shadow:0 1px 2px #17180c}
 .hm-mob[data-fallen=true]::after {display:none}
 body[data-motion=on] .hunt-map[data-playing=true] .hm-idle-pose {animation:hm-breath 1.8s ease-in-out infinite;animation-delay:var(--idle-phase)}
@@ -586,7 +578,6 @@ body[data-motion=off] .hunt-map :is(.hm-idle-pose,.hm-sheet img,.hm-action-pose,
 .hm-player[data-crisis=true] .hm-meter i {background:#e46852}
 .hm-player[data-crisis=true] small {color:#fff0ca}
 /* The target's skill is the next attack. */
-.hm-target small .hm-skill-next {color:#ffb24e;font-weight:900}
 /* Entry sheet lines break between words on a 320px screen. */
 .hm-details :is([data-map-threat],[data-map-flask-rule],[data-map-weapon]) {word-break:keep-all;text-wrap:balance}
 /* PB1: the weapon line folds only between its three readings, never inside "초당 피해 11.6". */

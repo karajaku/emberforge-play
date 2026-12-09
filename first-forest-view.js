@@ -206,28 +206,12 @@ const FirstForestView = (() => {
     if(!gate || getComputedStyle(gate).visibility==="hidden")return;
     const map=gate.closest(".hunt-map"), row=gate.parentElement.getBoundingClientRect();
     const half=gate.offsetHeight/2, gap=6;
-    // The white bubble hangs under the gate: the enemy's name keeps clear of it too.
+    // The white bubble hangs under the gate.
     const bubble=gate.querySelector(".journey-gate-bubble");
     const below=bubble?bubble.getBoundingClientRect().bottom-gate.getBoundingClientRect().bottom:0;
     const viewport=window.visualViewport;
     const preferred=(viewport?.offsetTop??0)+(viewport?.height??innerHeight)*.30;
-    let center=Math.max(preferred,row.bottom+half+gap);
-    const name=map.querySelector(".hm-target");
-    if(name){
-      const label=name.getBoundingClientRect();
-      const oldShift=parseFloat(name.style.getPropertyValue("--journey-name-shift"))||0;
-      const top=label.top-oldShift, bottom=label.bottom-oldShift;
-      let shift=0;
-      if(center+half+below+gap>top && center-half-gap<bottom){
-        const away=center+half+below+gap-top;
-        const cardTop=map.querySelector(".journey-guide")?.getBoundingClientRect().top??
-          map.querySelector(".hm-player").getBoundingClientRect().top;
-        const compact=map.getBoundingClientRect().width<=334;
-        if(compact && bottom+away+gap<cardTop)shift=away;
-        else center=bottom+half+gap;
-      }
-      if(shift!==oldShift)name.style.setProperty("--journey-name-shift",shift+"px");
-    }
+    const center=Math.max(preferred,row.bottom+half+gap);
     gate.style.setProperty("--journey-gate-y",center-row.top+"px");
     // A result's words (the elder's defeat) step down under the gate where the screen is too short for both (320×568).
     const trophy=map.querySelector(".hm-trophy");
@@ -301,7 +285,7 @@ const FirstForestView = (() => {
     const details=modal?
       ".journey-notice h2,.journey-notice img,.journey-notice strong,.journey-notice p,"+
       ".dialog-head,.equipment-art":
-      ".hm-heading,.hm-target,.hm-player,.journey-gate,.journey-gate-progress,[data-journey-card],"+
+      ".hm-heading,.hm-player,.journey-gate,.journey-gate-progress,[data-journey-card],"+
       ".forge-step-stat,.forge-four-odds,.forge-layout .caption,.ff-drill-heading,.ff-drill-loadout,#ff-drill-gold,"+
       ".hm-trophy h3,.hm-trophy>b,.hm-elder-left,.hm-auto-clock,[data-journey-applied]";
     const scene=modal||document.querySelector("main");
