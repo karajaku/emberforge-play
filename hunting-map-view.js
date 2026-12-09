@@ -2241,7 +2241,8 @@ const HuntingMapView = (() => {
       picking ? combat(s,r)+levelScene(s,r,n) :
       r ? find?discoveryScene(find,r,active):event?'<div class="hm-stage"><img alt="" src="assets/hunt/exploration-'+(event==='food'?'supply':'chest-closed')+'.png"><h3>'+(event==='food'?'보급 발견':'상자 발견')+'</h3><p>'+(event==='food'?'체력 +'+supply:fmt(Math.max(1,Math.round(Game.bladePrizeGold(n)*.25)))+' G')+'</p>'+
         choice(btn('pass','지나가기'),btn('take',event==='food'?'보급 받기':'상자 열기',true))+'</div>':combat(s,r)+held
-      : locked || (m.last?receipt(m.last,m):'<div class="hm-stage"><img alt="" src="assets/hunt/boss-elder.webp"><h3>이끼숲 초입</h3><p>중간보스 둘 · 최종보스 하나</p></div>');
+      // Between two packs of the moss forest the field goes on: the forest stands empty, never the boss's stage art.
+      : locked || (m.last?receipt(m.last,m):fieldOpen?'':'<div class="hm-stage"><img alt="" src="assets/hunt/boss-elder.webp"><h3>이끼숲 초입</h3><p>중간보스 둘 · 최종보스 하나</p></div>');
     const overlay=panel==='select'?details(s,m):panel==='effects'?effectsSheet(s,m,n):panel==='boss'?'<div class="hm-details"><h2>재도전할 우두머리</h2><p>일반 둘과 선택한 보스 · 식량 1 · 보유 '+fmt(Game.huntingStatus(s).free+Game.huntingStatus(s).purchased)+'</p>'+[45,50,55,60].map((rank,i)=>btn('boss-'+i,html(Game.trail.enemy(rank,Game.trail.region(rank).boss).name))).join('')+btn('close','닫기')+'</div>':'';
     const player=r||(receiptPlayer?.id===m.last?.id?receiptPlayer:null);
     const potion=threatRun(r);
@@ -2255,8 +2256,10 @@ const HuntingMapView = (() => {
     const points=heroPoints(s,r);
     const lv=heroButton(heroLv.level,points,picking||sheeting);
     const journeyGate=FirstForestView.journeyGate(s);
-    const fieldProgress=r?.firstJourney==="field"?"처치 "+r.kills+" / 20 · "+time(r.elapsed):
-      r?.firstJourney==="boss"?"고목왕 토벌 · "+time(r.elapsed):"";
+    // The first journey's boss comes from the gauge and its button, never from a kill count (plan §4.1), so the moss
+    // forest's heading carries no kill count and no clock (user, 2026-12-09): the field reads its stage alone.
+    const quietField=fieldOpen && (r ? r.firstJourney==="field" : !m.last);
+    const fieldProgress=r?.firstJourney==="boss"?"고목왕 토벌":"";
     // The way of hunting is always read on the heading (PD condition 1), and a full storage beside it (condition 7).
     const mode=huntPref().mode;
     const way=fieldOpen || m.highest<1?'':'<span class="hm-way" data-auto-way="'+mode+'"><b>'+autoModes[mode]+'</b><small>'+(autoWhy || (mode==='advance'?'이기면 '+(n+(r||!m.last?.won?1:0))+'단계':'이 단계만'))+'</small></span>';
@@ -2265,7 +2268,7 @@ const HuntingMapView = (() => {
     // on the left, the bag (placed by placeFieldBag) and the flask's cell on the right. The guide card stands over the health line.
     const line=player?'<div class="hm-player"'+(crisis?' data-crisis="true"':'')+(filling?' data-level-fill style="--hm-fill-age:'+(-Math.round(now-levelRise.start-fillFrom))+'ms"':'')+'>'+lv+' · <span class="hm-hp-word">내 체력 </span><span class="hm-hp-num">'+Math.ceil(hpShown)+' / '+Math.ceil(player.maxHp)+'</span>'+meter(hpShown,player.maxHp)+'<small>'+(r?ownSkill(r):'전리품 획득')+'</small></div>':
       '<div class="hm-player" data-idle>'+lv+'<small>'+(autoHold?'사냥 보류':'다음 사냥 준비')+'</small></div>';
-    return '<section class="hunt-map" data-stage-tier="'+n+'" data-playing="'+!!(active&&!find&&!picking)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(find&&!sheeting?' data-discovery-mode':'')+(picking?' data-level-mode':'')+(sheeting?' data-sheet-mode':'')+(journeyGate||Game.firstJourney.guide(s)?' data-journey-map':'')+'><header class="hm-heading"><h2>'+n+'단계 · '+(r?.rally===1?'고목왕 설욕':'땅의 이끼숲')+'</h2><small>'+(fieldProgress || (r?.rally===1?'보스 3 / 3 · '+time(r.elapsed):r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+full)+'</small></header>'+
+    return '<section class="hunt-map" data-stage-tier="'+n+'" data-playing="'+!!(active&&!find&&!picking)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(find&&!sheeting?' data-discovery-mode':'')+(picking?' data-level-mode':'')+(sheeting?' data-sheet-mode':'')+(journeyGate||Game.firstJourney.guide(s)?' data-journey-map':'')+'><header class="hm-heading"><h2>'+n+'단계 · '+(r?.rally===1?'고목왕 설욕':'땅의 이끼숲')+'</h2>'+(quietField?'':'<small>'+(fieldProgress || (r?.rally===1?'보스 3 / 3 · '+time(r.elapsed):r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+full)+'</small>')+'</header>'+
       '<div class="hm-tools">'+(fieldOpen?'<span></span>':btn('select','지도 선택')+way)+journeyGate+(r?btn('effects','지도 효과'):'')+'</div>'+
       // RL2: the rail's buttons come after the tools and before the hunt's own buttons in keyboard order.
       '<div class="recent-loot-host" data-recent-loot-host></div>'+
