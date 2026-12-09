@@ -1826,6 +1826,8 @@ const HuntingMapView = (() => {
   // What the rest waits for, in the words of the entry line that stood over the old button (§2.8).
   function autoLabel(next,last){
     const e=next.enter;
+    // The first journey's boss lost (docs/first-journey-craft/plan.md §10.2): the moss forest's hunt goes on.
+    if(elderLost(last))return '다음 사냥까지';
     if(next.reason==='rally')return '고목왕 설욕 입장까지';
     if(next.reason==='restart')return '1단계 처음부터 입장까지';
     return (last?.won && next.reason!=='repeat'?'다음 '+e.tier+'단계':e.tier+'단계'+(next.reason==='journey'?'':' 반복'))+' 입장까지';
@@ -1851,12 +1853,29 @@ const HuntingMapView = (() => {
       const cost=back.reason==='ticket'?back.enter.tier+'단계 완주 뒤 올라감':back.enter?.risk?'패배 시 경험치 −'+share+'%':back.enter?.ticket?'도전 지도 1장 사용':'';
       buttons.push('<button data-map-action="auto-retry"><b>'+tier+'단계 다시 도전</b>'+(cost?'<small>'+cost+'</small>':'')+'</button>');
     }
-    if(lost)buttons.push(go('forge','장비 강화','hm-go'));
+    // The first journey's boss: no `장비 강화` (it led to a 1G enhancement, design-pre (e)). While the first ember is held,
+    // `검 세공` opens the forge with it picked (plan §10.3, user's choice A); a sword crafted during that fight says so.
+    const journeyDefeat=elderLost(last) && Game.firstJourney.defeatAction(state);
+    if(journeyDefeat==='craft')buttons.push('<button class="hm-go hm-journey-craft" data-go="forge" data-gear="weapon" data-ember-preselect="1">'+
+      EmberView.art(1,28)+'<b>검 세공</b></button>');
+    else if(journeyDefeat==='applied')lines.push('<small data-journey-applied>세공한 검은 다음 도전부터 적용됩니다</small>');
+    if(lost && !elderLost(last))buttons.push(go('forge','장비 강화','hm-go'));
     if(full)buttons.push(go('bag','보관함','hm-go'));
     return lines.join('')+(buttons.length?choice(...buttons):'');
   }
+  const elderLost=last=>last?.firstJourney==='boss' && !last.won && !last.retreated;
+  // The elder's health when the first journey's boss fight was lost (plan §10.1): its face and a bar, n% left.
+  function elderLeft(last) {
+    const b=last.boss;
+    if(!b || !(b.maxHp>0))return '';
+    const n=Math.round(100*b.hp/b.maxHp);
+    return '<div class="hm-elder-left" role="img" aria-label="고목왕 체력 '+n+'% 남음"><img src="assets/hunt/boss-elder.webp" alt="">'+
+      '<span>고목왕 체력</span><i style="--elder-left:'+n+'%"></i><b>'+n+'%</b></div>';
+  }
   function receipt(last,m) {
     if(!last)return '';
+    if(elderLost(last))return '<div class="hm-stage hm-trophy hm-elder-trophy"><h3>고목왕에게 패배</h3><b>'+time(last.elapsed)+'</b>'+
+      elderLeft(last)+levelReceipt(last.level)+autoLines(m,last)+'</div>';
     // OB1-B §7.2: a rally names itself.
     return '<div class="hm-stage hm-trophy"><h3>'+last.tier+'단계 '+(last.rally?'설욕 ':'')+(last.won?'완주':last.retreated?'철수':'패배')+'</h3><b>'+time(last.elapsed)+'</b>'+
       (last.previousBest?'<small>이전 최고 '+time(last.previousBest)+'</small>':'')+

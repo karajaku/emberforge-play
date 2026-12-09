@@ -142,6 +142,10 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    // 50: the first-ember journey (docs/first-journey-craft/plan.md §9.1) — the first journey's ember mark, its fitted boss and
+    // the FJ01 line. Earlier builds read the ember mark as an unknown field and the boss map without its 64 cap; the mark
+    // makes them refuse the save as future. (Integration rule: the largest format on main plus one.)
+    if (state?.firstJourney?.ember !== undefined) return 50;
     // 49: GS1 (docs/graduate-stage1/plan.md §6.8) — a map in progress on balance revision 5 or later. Nothing of it stays in
     // the save once the map ends, so the mark goes with the map.
     if (state?.mapHunt?.run?.balance >= game.mapRules.gradRevision) return 49;
@@ -441,7 +445,7 @@ const SaveStore = (() => {
           (r.bossSet === "grad") !== graduate) throw fault("corrupt");
       if (journey && (!game.firstJourney.fieldOpen(data) || (r.firstJourney==="boss" && !game.firstJourney.active(data)) || entry.source!=="journey" ||
           r.delivery?.version!==1 || r.delivery.budget!==100 || r.delivery.paid!==r.kills*5 ||
-          (r.firstJourney==="boss" && (data.firstJourney.claimed!==3 || data.firstJourney.wins || data.firstJourney.gauge)))) throw fault("corrupt");
+          (r.firstJourney==="boss" && !game.firstJourney.bossRunAllowed(data.firstJourney)))) throw fault("corrupt");
       if (data.instantHuntLoot || r.pickups !== undefined) {
         if (!data.instantHuntLoot || !Array.isArray(r.pickups) || r.pickups.length !== r.loot.length ||
             !r.pickups.every((item,i) => object(item) && ["ore",r.loot[i].type].includes(item.type) &&
@@ -474,6 +478,10 @@ const SaveStore = (() => {
         !["field","boss"].includes(l.firstJourney) || l.tier!==1 || l.gold!==l.kills*5 ||
         (l.firstJourney==="boss" ? (l.kills!==0 || l.bossWins!==Number(l.won) || l.won&&!data.firstJourney.wins) :
           (l.won || l.bossWins!==0 || l.kills>=20)))) throw fault("corrupt");
+    // plan §10.1: a lost first-journey boss fight keeps the elder's health at the end (new saves); nothing else carries it.
+    const elder = l?.boss, lostElder = l?.firstJourney==="boss" && !l.won && !l.retreated && data.firstJourney?.ember !== undefined;
+    if (lostElder ? !(object(elder) && Object.keys(elder).length===2 && Number.isSafeInteger(elder.maxHp) &&
+        Number.isSafeInteger(elder.hp) && elder.hp>=1 && elder.hp<=elder.maxHp) : elder!==undefined) throw fault("corrupt");
     if (l?.goldPolicy > 2) throw fault("future");
     if (l?.goldPolicy !== undefined && (l.goldPolicy !== 2 || ![2,3].includes(data.lootDelivery?.version))) throw fault("corrupt");
     // S1: a rally result is the stage 1 third boss alone: no kills, one boss win when won, no best of its own.
@@ -513,6 +521,13 @@ const SaveStore = (() => {
     }
     if (data?.firstJourney?.version > 2 || (data?.firstJourney !== undefined &&
         (data.version > 2 || data._save?.format > saveFormat(data)))) throw fault("future");
+    // plan §9.2: a save of cards 1~5 from before the first-ember journey is moved once, as it is read. It must be whole in
+    // its own format first; afterwards it carries the new format.
+    if (game.firstJourney.needsMigration(data)) {
+      if (data._save?.format !== saveFormat(data)) throw fault("corrupt");
+      game.firstJourney.migrate(data, game.blades);
+      data._save = {...data._save, format: saveFormat(data)};
+    }
     if (data?.firstJourney !== undefined &&
         (!game.firstJourney.valid(data.firstJourney) || !game.firstJourney.validRack(data) ||
           data._save?.format !== saveFormat(data) || !data.bladeForge?.armors))

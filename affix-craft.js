@@ -105,6 +105,11 @@ const AffixCraft = (() => {
     bracing: "legacyBracing",
   };
   Object.assign(defs, live.defs);
+  // The first journey's line (docs/first-journey-craft/plan.md §5.3): the first ember of cards 1~5 writes it on the wooden
+  // sword, and nothing else does. Never in a pool or a card. fixed: the stored and effective value in game units: 37.5 ×
+  // the damage unit (8/30) is +10.0 on the map's hits (a test pins it). No tier curve, no low-base factor, no refine grade.
+  defs.FJ01 = { name: "공격력", kind: "고정", unit: "", side: "P", journey: true, fixed: 37.5,
+    description: "첫 여정의 첫불씨로 새긴 고정 공격력입니다." };
   const familyOf = (mod) => family[mod.key] || mod.key;
   const sideOf = (mod) => defs[mod.key]?.side || (mod.key === "bracing" ? "P" : mod.key === "lastWard" ? "S" : familyOf(mod)[0]);
   const kindOf = (item) => item.kind || item.type || "weapon";
@@ -122,6 +127,8 @@ const AffixCraft = (() => {
   }
   function bounds(key, t) {
     const def = defs[key];
+    // A fixed line has one value: 7 (reroll the values) never takes it.
+    if (def.fixed) return [def.fixed * 2, def.fixed * 2, 2];
     if (def.step) {
       const scale = Math.round(1 / def.step);
       const first = Math.round(def.low * scale);
@@ -263,6 +270,7 @@ const AffixCraft = (() => {
     return { ok: true, item };
   }
   function effectiveValue(item, mod, balanced = true) {
+    if (defs[mod.key]?.fixed) return defs[mod.key].fixed;
     // Stored rolls stay in the original range for crafting, inheritance and save validation.
     let value = balanced ? balance.optionValue(item.base, mod, defs[mod.key]) : mod.value;
     if (balanced && Number.isInteger(item.base) && (mod.key === "PN01" || mod.key === "PN05")) {
@@ -291,7 +299,11 @@ const AffixCraft = (() => {
     for (const mod of item.mods) {
       if (!mod || !Number.isInteger(mod.tier) || mod.tier < 1) return false;
       const def = defs[mod.key];
-      if (def) {
+      if (def?.journey) {
+        // The first journey's line: the one line of the wooden sword, tier 1, its fixed value (plan §5.3).
+        if (kindOf(item) !== "weapon" || item.firstForestItem !== "woodSword-1" || item.mods.length !== 1 || mod.tier !== 1 ||
+            mod.value !== def.fixed || mod.ascended !== undefined || mod.migrationGrade !== undefined) return false;
+      } else if (def) {
         const allowed = def.live ? pool(item, true) : pools[kinds.indexOf(kindOf(item))];
         if (
           !allowed.includes(mod.key) ||

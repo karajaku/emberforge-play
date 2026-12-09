@@ -100,6 +100,14 @@ const MapBalance = (() => {
         "stage1.finalBossLife.first":1.6, "stage1.finalBossHit.first":1.7, "stage1.finalBossSkill.first":1.9,
         "stage1.finalBossLife.rally":1.35, "stage1.finalBossHit.rally":1, "stage1.finalBossSkill.rally":3,
         "stage1.finalBossLife.grad":1.35, "stage1.finalBossHit.grad":1, "stage1.finalBossSkill.grad":3}},
+    // First-ember journey (docs/first-journey-craft/plan.md appendix v1.2): the graduate now leaves with no wooden armour and
+    // the sword's line settled to PN01 18, and the grad set measured under the GS1 bound (lowest Wilson 85.9%). Only the grad
+    // skill multiplier moves, 3 -> 2.8 (18 cells x 1600 maps: lowest Wilson 91.4%). Every other key is revision 5's.
+    {id:6, date:"2026-12-09", note:"첫불씨 세공 졸업자: grad 묶음의 기술 배수만 3 → 2.8. 그 밖의 값은 개정판 5와 같음", economy:"sword-raising-2026-11-30-guards",
+      params:{...pb1, "level.refShare":.95, "armor.rule":2, "s1.bossShare":.055, "hit.skillBasis":"after",
+        "stage1.finalBossLife.first":1.6, "stage1.finalBossHit.first":1.7, "stage1.finalBossSkill.first":1.9,
+        "stage1.finalBossLife.rally":1.35, "stage1.finalBossHit.rally":1, "stage1.finalBossSkill.rally":3,
+        "stage1.finalBossLife.grad":1.35, "stage1.finalBossHit.grad":1, "stage1.finalBossSkill.grad":2.8}},
   ]);
   // latest: the newest published revision (what the game admits and shows). newest: the newest of all, a draft included.
   const latest = () => { for (let i = revisions.length - 1; i >= 0; i--) if (!revisions[i].draft) return revisions[i].id; return revisions[revisions.length - 1].id; };

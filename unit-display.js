@@ -32,8 +32,10 @@ const UnitDisplay = (() => {
   }
   const eps = 1e-9;
   // A weapon in the new units: a = attack × hit scale, its whole-number range, damage and attacks per second.
-  function line({attack, spread = 0, interval}) {
-    const low = Math.max(0, Math.floor(attack * (1 - spread) + eps)), high = Math.ceil(attack * (1 + spread) - eps);
+  // fixed: the first journey's fixed line (FJ01), which moves the range without widening it.
+  function line({attack, spread = 0, interval, fixed = 0}) {
+    const base = attack - fixed;
+    const low = Math.max(0, Math.floor(fixed + base * (1 - spread) + eps)), high = Math.ceil(fixed + base * (1 + spread) - eps);
     const dps = attack * 1000 / interval, rate = 1000 / interval;
     return {low, high, dps, rate, interval,
       range: low === high ? fmt(low) : fmt(low) + "–" + fmt(high),
@@ -46,12 +48,13 @@ const UnitDisplay = (() => {
     const st = G.blades.skills(s, item, undefined, undefined, undefined, false, true, {heroLevel: G.blades.levelBase}), kind = item.weaponKind || "sword", haste = st.mods?.haste || 0;
     const base = AttackSpeedCombat.mapTiming(kind, haste).interval;
     if (!u) return line({attack: st.attack * (st.hitScale || 1), spread: 0, interval: base});
-    return line({attack: st.attack * u.damage * (st.hitScale || 1), spread: u.spread[kind] ?? 0, interval: Math.round(base * u.time)});
+    return line({attack: st.attack * u.damage * (st.hitScale || 1), spread: u.spread[kind] ?? 0, interval: Math.round(base * u.time),
+      fixed: (st.fixedAttack || 0) * u.damage * (st.hitScale || 1)});
   }
   // A version 10 map's own bound hero (already in the new units).
   function heroWeapon(hero) {
     const st = hero.bladeCombat;
-    return line({attack: st.attack * (st.hitScale || 1), spread: st.spread || 0, interval: hero.intervalMs});
+    return line({attack: st.attack * (st.hitScale || 1), spread: st.spread || 0, interval: hero.intervalMs, fixed: (st.fixedAttack || 0) * (st.hitScale || 1)});
   }
   // The single weapon format of the forge, the bag, the comparison and the detail (§7.1): 지도 6–10 · 초당 피해 11.6.
   // UC1-1 (§2.7.1): the map and the boss retry fight with these numbers, so the word is `사냥` (dropped at UC1-5).
@@ -68,7 +71,7 @@ const UnitDisplay = (() => {
   }
   // Flat options read in the new units (§1.2, §11): attack and added damage × damage unit, health and
   // regeneration × health unit, heal on hit × health × time (a hit comes λ times as often). One decimal always.
-  const affixKinds = {PN01: "damage", PN07: "damage", PN08: "damage", PN09: "damage", PN10: "damage",
+  const affixKinds = {PN01: "damage", FJ01: "damage", PN07: "damage", PN08: "damage", PN09: "damage", PN10: "damage",
     PN05: "health", SN09: "health", SN10: "hit"};
   function affixFactor(key) {
     const u = units(), kind = affixKinds[key];

@@ -1383,3 +1383,12 @@ body:has(#emberStage[data-ember-cards]:not([hidden])) #mobileNav { visibility: h
   text-align: center;
   pointer-events: none;
 }
+
+/* The first journey's craft result (docs/first-journey-craft/plan.md §5.4, design-pre §c): the line it wrote in blue, one
+   hit before and after in green, the damage per second small under it. */
+#emberStage[data-ember-journey] .ember-scene-info {display:grid; justify-items:center; align-content:center; gap:1px}
+.ember-journey-line {color:#8fd0ff; font-size:13px}
+.ember-journey-hit {font-size:13px; font-weight:800; color:#fff1cf}
+.ember-journey-hit em {font-style:normal; font-size:20px; color:#8ff08f; font-variant-numeric:tabular-nums; text-shadow:0 1px 2px #071007}
+#emberStage[data-ember-journey] .ember-scene-info small {font-size:11px}
+.ember-journey-deferred {color:#ffd58a}

@@ -39,7 +39,11 @@ const AffixCombat = (() => {
     const attackMultiplier = 1 + attackPercent / 100;
     const factor = (k, max) => 1 + Math.min(v(k), max) / 100;
     const scale = (k, n) => Math.round(stats[k] * n);
-    const atk = attackMultiplier * (v("PN01") ? 1 + v("PN01") / stats.attack : 1),
+    // FJ01 (the first journey's line, docs/first-journey-craft/plan.md §5.3) adds where PN01 adds: to the hit and its range
+    // (the spread stays), and to the skills by the same ratio. It is kept unrounded (37.5 is +10.0 on the map) and carried
+    // as fixedAttack, so the map's roll keeps the sword's own width (6–10 → 16–20).
+    const flat = v("PN01") + v("FJ01"), fixed = v("FJ01") * attackMultiplier;
+    const atk = attackMultiplier * (flat ? 1 + flat / stats.attack : 1),
       mods = { ...stats.mods };
     const bleedBonus = stats.style === "wound" ? v("PN19") : 0;
     const effects = {
@@ -117,9 +121,10 @@ const AffixCombat = (() => {
       ...stats,
       mods,
       affix: effects,
-      attack: Math.round((stats.attack + v("PN01")) * attackMultiplier),
-      minDamage: Math.round((stats.minDamage + v("PN01")) * attackMultiplier),
-      maxDamage: Math.round((stats.maxDamage + v("PN01")) * attackMultiplier),
+      attack: Math.round((stats.attack + v("PN01")) * attackMultiplier) + fixed,
+      minDamage: Math.round((stats.minDamage + v("PN01")) * attackMultiplier) + fixed,
+      maxDamage: Math.round((stats.maxDamage + v("PN01")) * attackMultiplier) + fixed,
+      ...(fixed ? { fixedAttack: fixed } : {}),
       heavy: scale("heavy", atk * skillFactor("P3") * (has("shoulder") ? 0.85 : 1) * (has("neck") ? 0.8 : 1)),
       counter: scale("counter", atk * skillFactor("P4") * (has("shoulder") ? 1.4 : 1)),
       rupture: scale("rupture", atk * skillFactor("P5")),

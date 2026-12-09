@@ -56,7 +56,8 @@ const FirstForestView = (() => {
     const line=key=>drillStats[key]+' <strong>'+drillValue(key,v.values[key])+
       (key===v.drill&&v.next!==null?' → '+drillValue(key,v.next):'')+'</strong>';
     const weapon=escapeHtml(v.weapon.name)+' +'+v.weapon.level;
-    const armor=escapeHtml(v.armor.name)+' +'+v.armor.level;
+    // The empty armour slot of the first journey: no armour line (plan §8.2; the scene's final look is the designer's).
+    const armor=v.armor?escapeHtml(v.armor.name)+' +'+v.armor.level:'';
     const mark=v.drill?art[drillMarks[v.drill]]:'';
     const title=v.drill?'<img class="ff-drill-mark" src="'+mark+'" alt="">'+v.title+' '+v.count+'/'+v.max:'수련 완료';
     const stats=v.drill?'<p id="ff-drill-stat">'+line(v.drill)+'</p>':
@@ -74,8 +75,27 @@ const FirstForestView = (() => {
     return '<section class="ff-drill" data-drill="'+(v.drill??'done')+'" aria-labelledby="ff-drill-title"'+(moving?' data-struck style="--drill-age:-'+Math.round(age)+'ms"':'')+'>'+
       '<header class="ff-drill-heading"><h2 id="ff-drill-title" tabindex="-1">'+title+'</h2>'+stats+'</header>'+
       '<div class="ff-drill-actors" aria-hidden="true"><span class="ff-drill-dummy"></span>'+trainingArt(v.weapon,'blade')+'</div>'+
-      '<div class="ff-drill-loadout"><div class="ff-drill-equipped">'+trainingArt(v.armor,'armor')+'<span>'+weapon+'<br>'+armor+'</span></div></div>'+
+      '<div class="ff-drill-loadout"><div class="ff-drill-equipped">'+(v.armor?trainingArt(v.armor,'armor'):'')+'<span>'+weapon+(armor?'<br>'+armor:'')+'</span></div></div>'+
       controls+'</section>';
+  }
+  // The first journey's craft in the numbers the map fights with (docs/first-journey-craft/plan.md §5.4): the hero a map
+  // would bind now (mapSnapshot → HeroUnits → HeroLevel.applyMap, the path of the training scene and of the fitted boss),
+  // with and without the first-ember line. One hit's range (as the hit numbers show it), and the damage per second of
+  // §6.2 (the swing model the boss's health is sized on). line: the line's own amount, in the map's units.
+  function craftNumbers(s) {
+    const G=Game, J=G.firstJourney, rev=G.mapRules.revisionFor(G.mapRules.pointsVersion), u=G.mapEquations.units(rev);
+    const lv=G.heroLevel.resolve(s,"current");
+    // The damage per second is the forge's own line for the same sword (UnitDisplay.weaponOf, `초당 피해` above the odds),
+    // so the result and the forge never show two numbers for one sword; the hit range is the hero's, as the fight deals it.
+    const bind=save=>{
+      const {lifeParts,...snap}=G.mapSnapshot(save,{armorRule:2,heroLevel:G.heroLevel.BASE});
+      const hero=G.heroLevel.applyMap(G.mapRules.unitHero(snap,rev),lifeParts,lv.level,lv.counts,u);
+      const sword=(save.bladeForge?.items??[]).find(item=>item?.firstForestItem===J.craft.item);
+      const w=sword?UnitDisplay.weaponOf(save,sword):null;
+      return {...UnitDisplay.heroWeapon(hero),dps:w?.dps,dpsText:w?.dpsText??""};
+    };
+    return {before:bind(J.withoutCraft(s)),after:bind(s),
+      line:UnitDisplay.shortDecimal(Number(UnitDisplay.affix(J.craft.key,G.affixes.defs[J.craft.key].fixed)))};
   }
   // After the open forest closes the forge keeps its notebook: the three trained values stand above it, a line each.
   function trainedValues(v) {
@@ -84,15 +104,25 @@ const FirstForestView = (() => {
   }
   const noticeViews = {
     woodSword: {title:"나무검 획득", image:"woodSword", amount:"나무검 1자루", hint:"나무검을 선택해 직접 장착하세요"},
-    bossWon: {title:"고목왕 토벌", image:"elder", amount:"흉갑 강화 재료 1개"},
+    bossWon: {title:"고목왕 토벌", image:"elder"},
     forgeOpen: {title:"대장간 개방", image:"anvil", hint:"나무갑옷을 얻어 첫 강화를 준비하세요"},
     woodArmor: {title:"나무갑옷 획득", image:"woodArmor", amount:"나무갑옷 1벌", hint:"보관함에서 나무갑옷을 입으세요"},
     trainingOpen: {title:"훈련소 개방", image:"hammer", hint:"대장간의 수련에서 공격력을 올리세요"},
     stoneHammer: {title:"돌머리망치 획득", image:"stoneHammer", amount:"돌머리망치 1자루"},
     worldOpen: {title:"모험 지도 개방", image:"mapicon", hint:"모험에서 지도를 골라 입장하세요"},
+    // pd-approval.md condition 2 (b), a default before the user's review: opening the map turned the first-ember line
+    // (FJ01, +10 on the map) into the ordinary flat attack line. The two numbers are the rules' own, in the map's units.
+    craftSettled: {title:"첫 세공 정리", image:"woodSword", amount:()=>craftSettledLine(),
+      hint:"첫 여정의 공격력 +10이 일반 공격력 옵션으로 바뀌었습니다"},
   };
+  function craftSettledLine() {
+    const J=Game.firstJourney, sword=typeof state!=="undefined" && state?.bladeForge?.items.find(i=>i.firstForestItem===J.craft.item);
+    const before=UnitDisplay.affix(J.craft.key,Game.affixes.defs[J.craft.key].fixed);
+    const after=sword && typeof AffixView!=="undefined" ? AffixView.value(J.settled,sword) : UnitDisplay.affix(J.settled.key,J.settled.value);
+    return "공격력 +"+Number(before)+" → +"+after;
+  }
   // These two open where the claim button was pressed: they take no input for their first 300ms.
-  const guardedNotices=new Set(["stoneHammer","worldOpen"]);
+  const guardedNotices=new Set(["stoneHammer","worldOpen","craftSettled"]);
   let shownNotice=null,noticeShownAt=-Infinity,hammerGuide=false,hammerLeft=false;
   const noticeReady=key=>!guardedNotices.has(key)||key!==shownNotice||performance.now()-noticeShownAt>=300;
   function journeyNotice(key) {
@@ -102,7 +132,7 @@ const FirstForestView = (() => {
     if (key === "stoneHammer" && !hammerGuide) {hammerGuide = true; hammerLeft = false;}
     return '<section class="journey-notice" data-journey-notice="'+key+'" aria-labelledby="journey-notice-title">'+
       '<h2 id="journey-notice-title">'+notice.title+'</h2><img src="'+art[notice.image]+'" alt="">'+
-      (notice.amount?'<strong>'+notice.amount+'</strong>':'')+(notice.hint?'<p>'+notice.hint+'</p>':'')+
+      (notice.amount?'<strong>'+escapeHtml(typeof notice.amount==="function"?notice.amount():notice.amount)+'</strong>':'')+(notice.hint?'<p>'+notice.hint+'</p>':'')+
       '<button type="button" data-act="firstJourneyNotice" data-arg="'+key+'">확인</button></section>';
   }
 
@@ -110,17 +140,20 @@ const FirstForestView = (() => {
     const g=Game.firstJourney.guide(s);
     // No gauge once the elder has fallen: nothing there can be pressed (plan §2 rule 4).
     if(!g || g.gauge===null || s.firstJourney.wins)return "";
-    const j=s.firstJourney, fighting=s.mapHunt?.run?.firstJourney==="boss";
-    const status=fighting?"고목왕과 전투 중":j.wins?"고목왕 토벌 완료":
-      "처치 "+j.gauge+"/8"+(j.claimed<3?" · 3번 미수령":"");
-    const locked=!g.canBoss;
-    return '<div class="journey-gate" data-journey-gate data-ready="'+!locked+'">'+
-      '<div class="journey-gate-progress"><div class="journey-gauge" aria-hidden="true">'+
-      Array.from({length:8},(_,i)=>'<i data-journey-cell data-filled="'+(i<j.gauge)+'"></i>').join('')+
+    // The button's row of the rules' table (docs/first-journey-craft/plan.md §4.2): fighting, charging ①, waiting ②, ready ③.
+    const j=s.firstJourney, row=g.button, fighting=row==="fighting";
+    const status=fighting?"고목왕과 전투 중":"처치 "+j.gauge+"/"+g.gaugeMax;
+    const locked=row!=="ready";
+    // ② The white bubble says why it cannot be pressed yet (user's spec, 2026-12-09): under the button, its tail up,
+    // inside the gate so it moves with it. It is not the guide's cream bubble (that one asks for a press, plan §4.2).
+    const bubble=row==="waiting"?'<p class="journey-gate-bubble" id="journey-gate-why">가이드 2 완료 시 도전 가능</p>':'';
+    return '<div class="journey-gate" data-journey-gate data-state="'+row+'" data-ready="'+!locked+'">'+
+      '<div class="journey-gate-progress"><div class="journey-gauge" aria-hidden="true" style="--journey-gauge-cells:'+g.gaugeMax+'">'+
+      Array.from({length:g.gaugeMax},(_,i)=>'<i data-journey-cell data-filled="'+(i<j.gauge)+'"></i>').join('')+
       '</div><span id="journey-gate-status">'+status+'</span></div>'+
       '<button type="button" class="journey-boss-button" data-map-action="first-boss" aria-label="고목왕 도전" '+
-      'aria-describedby="journey-gate-status"'+(locked?' disabled':'')+'><img src="'+art.elder+
-      '" alt=""><span>'+(fighting?"전투 중":j.wins?"완료":locked?"잠김":"도전")+'</span></button></div>';
+      'aria-describedby="journey-gate-status'+(bubble?' journey-gate-why':'')+'"'+(locked?' disabled':'')+'><img src="'+art.elder+
+      '" alt=""><span>'+(fighting?"전투 중":locked?"잠김":"도전")+'</span></button>'+bubble+'</div>';
   }
 
   let guideContext=null, guidePanel=null, guideSignature="", guideObserver=null;
@@ -128,12 +161,14 @@ const FirstForestView = (() => {
   const guideTargetClass="journey-guide-target";
 
   const rewardArt={gold:"coin",woodSword:"woodSword",woodArmor:"woodArmor",stoneHammer:"stoneHammer"};
+  // Card 1's first ember is the ember sheet's first cell (plan §3.1, no new picture); the others are pictures of their own.
+  const rewardPicture=kind=>kind==="ember"?EmberView.art(1,28):'<img src="'+art[rewardArt[kind]]+'" alt="">';
   // The reward box of cards 1~8: each reward's picture with its amount under it. Dark while the step is on its way,
   // on the face of the map's buttons and glowing when it can be taken (plan §4.2·4.3). Words to read are in the
   // button's name when it gives now, and in a hidden line while it does not.
   function rewardBox(items,ready) {
     const cells=GuideRewards.cells(items);
-    const cell=c=>'<span class="journey-guide-reward-item" data-reward="'+c.kind+'"><img src="'+art[rewardArt[c.kind]]+'" alt="">'+
+    const cell=c=>'<span class="journey-guide-reward-item" data-reward="'+c.kind+'">'+rewardPicture(c.kind)+
       '<small aria-hidden="true">'+escapeHtml(c.text)+'</small></span>';
     return '<span class="journey-guide-reward" data-guide-reward data-ready="'+ready+'" data-count="'+cells.length+'">'+cells.map(cell).join('')+
       (ready?'':'<span class="journey-guide-voice">보상: '+escapeHtml(GuideRewards.speech(items))+'</span>')+'</span>';
@@ -154,6 +189,9 @@ const FirstForestView = (() => {
     if(!gate || getComputedStyle(gate).visibility==="hidden")return;
     const map=gate.closest(".hunt-map"), row=gate.parentElement.getBoundingClientRect();
     const half=gate.offsetHeight/2, gap=6;
+    // The white bubble hangs under the gate: the enemy's name keeps clear of it too.
+    const bubble=gate.querySelector(".journey-gate-bubble");
+    const below=bubble?bubble.getBoundingClientRect().bottom-gate.getBoundingClientRect().bottom:0;
     const viewport=window.visualViewport;
     const preferred=(viewport?.offsetTop??0)+(viewport?.height??innerHeight)*.30;
     let center=Math.max(preferred,row.bottom+half+gap);
@@ -163,8 +201,8 @@ const FirstForestView = (() => {
       const oldShift=parseFloat(name.style.getPropertyValue("--journey-name-shift"))||0;
       const top=label.top-oldShift, bottom=label.bottom-oldShift;
       let shift=0;
-      if(center+half+gap>top && center-half-gap<bottom){
-        const away=center+half+gap-top;
+      if(center+half+below+gap>top && center-half-gap<bottom){
+        const away=center+half+below+gap-top;
         const cardTop=map.querySelector(".journey-guide")?.getBoundingClientRect().top??
           map.querySelector(".hm-player").getBoundingClientRect().top;
         const compact=map.getBoundingClientRect().width<=334;
@@ -174,6 +212,14 @@ const FirstForestView = (() => {
       if(shift!==oldShift)name.style.setProperty("--journey-name-shift",shift+"px");
     }
     gate.style.setProperty("--journey-gate-y",center-row.top+"px");
+    // A result's words (the elder's defeat) step down under the gate where the screen is too short for both (320×568).
+    const trophy=map.querySelector(".hm-trophy");
+    if(trophy){
+      const words=trophy.querySelector("h3")?.getBoundingClientRect(), old=parseFloat(trophy.style.getPropertyValue("--journey-trophy-shift"))||0;
+      const gateBottom=center+half+below+gap;
+      const shift=words?Math.max(0,gateBottom-(words.top-old)):0;
+      if(shift!==old)trophy.style.setProperty("--journey-trophy-shift",shift+"px");
+    }
   }
 
   function cueReader(target) {
@@ -239,7 +285,8 @@ const FirstForestView = (() => {
       ".journey-notice h2,.journey-notice img,.journey-notice strong,.journey-notice p,"+
       ".dialog-head,.equipment-art":
       ".hm-heading,.hm-target,.hm-player,.journey-gate,.journey-gate-progress,[data-journey-card],"+
-      ".forge-step-stat,.forge-four-odds,.forge-layout .caption,.ff-drill-heading,.ff-drill-loadout,#ff-drill-gold";
+      ".forge-step-stat,.forge-four-odds,.forge-layout .caption,.ff-drill-heading,.ff-drill-loadout,#ff-drill-gold,"+
+      ".hm-trophy h3,.hm-trophy>b,.hm-elder-left,.hm-auto-clock,[data-journey-applied]";
     const scene=modal||document.querySelector("main");
     const occupied=[...scene.querySelectorAll(controls+","+details)];
     if(!modal)occupied.push(...document.querySelectorAll("body>header,#mobileNav"));
@@ -516,6 +563,14 @@ const FirstForestView = (() => {
       return;
     }
     if(resting){cue(null);return;}
+    // Card 4's walk (docs/first-journey-craft/plan.md §3.1 row 4, design-pre §b): the forge's bench, its first ember,
+    // `세공`, the first stop, then back. It stands in the forge and the ember scene whenever the first ember is held after
+    // card 2, so the defeat's `검 세공` (plan §10.3, card 3 maybe not taken yet) meets the same hand.
+    const emberScene=typeof EmberScene!=="undefined" && EmberScene.visible;
+    if(s.firstJourney?.ember===1 && s.firstJourney.claimed>=2 && (id==="forge" && !modalOpen || emberScene)){
+      craftCue(s,id,emberScene);
+      return;
+    }
     const sword=g.step===3;
     const rack=s.bladeForge;
     const item=g.route==="bag/gear" && (sword?rack.items:rack.armors).find(it=>it.firstForestItem===(sword?"woodSword-1":"woodArmor-1"));
@@ -545,6 +600,11 @@ const FirstForestView = (() => {
         if(drill)cue(drill,words[g.drill]);
         else cue(find('.ui-forge-rail [data-go="forge/training"]') || find('#pageNav [data-go="forge/training"]'),"수련을 여세요");
       }
+      return;
+    }
+    // The boss button on cards 3 and 5 only: card 4 leads to the forge even with the gauge full (design-pre §a).
+    if(g.route==="ember"){
+      if(forest || id!=="forge")lead("forge","대장간을 여세요");
       return;
     }
     if(g.canBoss && forest){
@@ -582,6 +642,24 @@ const FirstForestView = (() => {
     }
     // The step is the forest's own: fight on.
     if(forest)cue(null);else home("모험으로 돌아가세요");
+  }
+
+  // The steps of card 4's walk inside the forge. Each hand leaves its words to screen readers: the control names itself.
+  function craftCue(s,id,emberScene) {
+    const find=selector=>document.querySelector(selector);
+    const point=target=>cue(target||null,"",false,"silent");
+    if(emberScene){
+      // The scene's own 세공 before the stops, then the stop until the first one is made.
+      const stops=EmberScene.timingStops;
+      point(stops===0?find("#emberStage [data-ember-stop]:not(:disabled)"):
+        stops===null?find('#emberStage [data-affix-act="affixUse"]:not(:disabled)'):null);
+      return;
+    }
+    if(phonePage(id)!=="work"){point(find('#pageNav [data-go="forge"]'));return;}
+    const sword=s.bladeForge.items.find(i=>i.firstForestItem===Game.firstJourney.craft.item);
+    if(sword && ForgeItemView.shown?.id!==sword.id){point(find('#screen [data-gear="weapon"]'));return;}
+    point(find('#screen [data-goal-step="ember-start"]:not(:disabled)') ||
+      find('#screen [data-goal-step="ember-pick"][data-home-ember="1"]'));
   }
 
   function mountGuide(s,id) {
@@ -636,8 +714,11 @@ const FirstForestView = (() => {
       const progress=opening?"모험 지도":
         g.kind==="drill"?g.count+"/"+g.max+(g.claimable?"":" · "+(poor?"골드 "+drilling.cost+"G 필요":g.label)):
         g.step===2?"일반 적 "+g.count+"/"+g.max:
-        fighting?"고목왕 전투 중":g.route?g.label:g.step===4&&!g.claimable?
-        (g.canBoss?"상단에서 고목왕 도전":"일반 처치 "+g.gauge+"/8"):"";
+        fighting?"고목왕 전투 중":
+        // Cards 3~5 (design-pre §d): the gauge until the button can be pressed, then the try; the craft; the win.
+        g.step===3?(g.count||g.gauge>=g.gaugeMax?"도전 "+g.count+"/"+g.max:"보스 게이지 "+g.gauge+"/"+g.gaugeMax):
+        g.step===4?"대장간에서 세공 "+g.count+"/"+g.max:
+        g.step===5?"고목왕 처치 "+g.count+"/"+g.max:"";
       const heading=opening?g.title:g.step+". "+g.title;
       const rewards=opening?[]:GuideRewards.list(g,Game.firstJourney);
       const ready=g.claimable&&!opening;
@@ -677,7 +758,7 @@ const FirstForestView = (() => {
   }
   // The guide is drawn inside the render that follows a saved action; a slip here must not read as a failed save.
   const guarded=fn=>(...args)=>{try{return fn(...args);}catch(error){console.error(error);}};
-  return {training,trainedValues,drillReady,noticeReady,mountGuide:guarded(mountGuide),journeyGate,journeyNotice,
+  return {training,trainedValues,drillReady,noticeReady,craftNumbers,mountGuide:guarded(mountGuide),journeyGate,journeyNotice,
     placeGuideCard:guarded(placeGuideCard),selectGuideTarget:guarded(selectGuideTarget)};
 })();
 if(typeof window!=="undefined")window.FirstForestView=FirstForestView;

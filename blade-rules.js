@@ -442,14 +442,8 @@ const BladeRules = (() => {
   function enhance(s, item, base, itemName, rng, pay, useGuards = true) {
     if (item.finalTrial) return {ok:false, message:"진행 중인 마지막 돌파를 먼저 마치세요."};
     if (item.level >= 20) return {ok:false, message:"+20 완성 장비입니다."};
-    const firstArmor = journey.armorWork(s,item);
-    if (firstArmor !== null) {
-      if (firstArmor) return {ok:false,message:firstArmor};
-      item.level=1;
-      s.firstJourney.armorMaterial--;
-      return {ok:true,kind:"win",outcome:"success",message:itemName+" +1 강화 성공 · 흉갑 강화 재료 1개"};
-    }
     if (journey.requiredItem(s,item) && base.destroy>0) return {ok:false,message:journey.protectedReason};
+    if (journey.enhanceCap(s,item)) return {ok:false,message:journey.enhanceCap(s,item)};
     // ST1: an equipped 10% scroll joins every ordinary strike (not a guarantee, which passes useGuards=false).
     if (useGuards) base = economy.scrolledQuote(s, base);
     const quote = useGuards ? economy.guardedQuote(s, base) : base;

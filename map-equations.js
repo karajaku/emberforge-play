@@ -72,6 +72,12 @@ const MapEquations = (() => {
       const kappa = ratio > 1 ? (swings - 1 + ratio) / swings : 1;
       return {chi, kappa};
     }
+    // The expected damage per second of a bound hit `attack` (R3): the reference gear's row and the first journey's fitted
+    // boss (docs/first-journey-craft/plan.md §6.2) size their health on it. st: the unbound snapshot's combat stats.
+    function dpsOf(st, attack, u, interval) {
+      const {chi, kappa} = swingModel(st, u, interval);
+      return attack * (st.hitScale || 1) * chi * kappa * 1000 / interval;
+    }
     // Ref(t): the gear a first arrival affords with the share σ of the map gold earned so far, half on each piece.
     function reference(p, u, tier, earned) {
       costs ??= [0, ...Array.from({length: 20}, (_, i) => gold.investment(i + 1).gold)];
@@ -88,7 +94,7 @@ const MapEquations = (() => {
       const hp = Math.max(1, Math.round((hero ? hero.hp : Math.max(1, Math.round(st.hp * u.health))) * (tier >= 13 ? .94 : 1)));
       const attack = hero ? hero.bladeCombat.attack : st.attack * u.damage, interval = Math.round(snap.intervalMs * u.time);
       const {chi, kappa} = swingModel(st, u, interval);
-      const dps = attack * (st.hitScale || 1) * chi * kappa * 1000 / interval;
+      const dps = dpsOf(st, attack, u, interval);
       // t0: from a boss's arrival to the first own swing (approach, entry delay on average, half an interval).
       const lead = (maps.approachMs + maps.entryDelay.base + maps.entryDelay.spread / 2 + interval / 2) / 1000;
       const rating = hero ? hero.bladeCombat.armorRating : st.armorRating || 0;
@@ -221,7 +227,7 @@ const MapEquations = (() => {
       latest: data.latest, newest: data.newest, revision: data.revision, definitions: data.definitions,
       units: which => { const p = paramsOf(which); return p ? units(p) : null; },
       table, threatAt, expectedBudget, entryLevel, skillRange, skillBasisId, mitigated, referenceSave,
-      swingModel,
+      swingModel, dps: dpsOf,
       effects: (tier, which) => { const p = paramsOf(which); return p ? effects(p, tier) : null; },
     };
   }

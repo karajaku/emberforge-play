@@ -146,16 +146,13 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     const productionCost = standardCost(type, item);
     const value = economy.sale(item.level);
     const ore = salvageOre(type, item);
-    const firstArmor = journey.armorWork(s,item), journeyMaterial = firstArmor !== null;
-    if (firstArmor) enhanceBlocked=firstArmor;
-    const base = journeyMaterial ? {cost:0,success:100,drop:0,destroy:0} : economy.scrolledQuote(s, enhancementQuote(type, item));
+    const base = economy.scrolledQuote(s, enhancementQuote(type, item));
     if (journey.requiredItem(s,item) && base.destroy>0) enhanceBlocked=journey.protectedReason;
+    enhanceBlocked ||= journey.enhanceCap(s,item);
     const baseOdds = {success:base.success, hold:100-base.success-base.drop-base.destroy, drop:base.drop, destroy:base.destroy};
-    const {cost, baseCost, success, drop, destroy, hold} = journeyMaterial ?
-      {cost:0,baseCost:0,success:100,drop:0,destroy:0,hold:0} : economy.guardedQuote(s, base);
+    const {cost, baseCost, success, drop, destroy, hold} = economy.guardedQuote(s, base);
     const permitId = s.artisanCache?.status === "claimed" && canUsePermit(s, entry) ? s.artisanCache.id : undefined;
     const token = JSON.stringify([item, wornSlot, hunting, deployed, cost, success, value, ore, permitId, baseOdds, drop, destroy, economy.version,
-      ...(journeyMaterial?[firstArmor]:[]),
       ...s.charms.map((count, i) => s.enabled[i] ? count : 0), base.scrolled ? s.scrolls : 0]);
     // Present only while this level can reset the item; a 0% table leaves every screen as it was.
     // Ranking the spares is only worth doing where a destroy can happen to something worn.
@@ -169,9 +166,9 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
       paths: safePaths(type, item, wornSlot, permitId !== undefined, deployed),
     } : null;
     return {...entry, cost, baseCost, baseOdds, success, hold, drop, destroy, risk, hunting, scrolled:base.scrolled,
-      unscrolledSuccess:journeyMaterial ? 100 : enhancementQuote(type, item).success,
+      unscrolledSuccess:enhancementQuote(type, item).success,
       value, productionCost, ore, enhanceBlocked, disposeBlocked, equipBlocked, equipTargets, token,
-      permitId, permitApplies: permitId !== undefined, journeyMaterial};
+      permitId, permitApplies: permitId !== undefined};
   }
 
   function act(s, action, request, rng, pay) {

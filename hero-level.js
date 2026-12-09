@@ -57,6 +57,7 @@ const HeroLevel = (() => {
     const f = attackFactor(counts), out = {...stats};
     if (counts.attack) {
       for (const key of damageKeys) if (Number.isFinite(out[key])) out[key] = Math.round(out[key] * f);
+      if (out.fixedAttack !== undefined) out.fixedAttack *= f;
       if (out.affix?.bleedPower !== undefined)
         out.affix = {...out.affix, bleedPower:Number.isInteger(out.affix.bleedPower) ? Math.round(out.affix.bleedPower * f) : out.affix.bleedPower * f};
     }
@@ -71,6 +72,7 @@ const HeroLevel = (() => {
     st.hp = hp; hero.hp = hp;
     if (counts.attack) {
       for (const key of damageKeys) st[key] *= f;
+      if (st.fixedAttack !== undefined) st.fixedAttack *= f;
       if (st.affix?.bleedPower !== undefined) st.affix.bleedPower *= f;
       for (const key of ["attack", "minDamage", "maxDamage"]) hero[key] *= f;
     }

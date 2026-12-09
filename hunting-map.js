@@ -287,14 +287,14 @@ const HuntingMap = (() => {
     // Version 10: the sealed formula gives the stage's regular and boss health; grade and effects multiply it.
     const sized=hasUnits(run) ? (boss?run.threat["bossHp"+(bossIndex+1)]:run.threat.normalHp)
       : base*depth(run.tier)*(run.pressure?.hp ?? 1);
-    // Eight reference strikes from a +0 wooden sword (8 damage in the map's units).
-    const firstBossHealth=run.firstJourney==="boss" ? Math.min(sized, 8*8) : sized;
-    const maxHp=Math.max(1,Math.round(firstBossHealth*factor*fx(run,"vitality")*
+    // The first journey's boss carries its own fitted numbers, sealed at entry (docs/first-journey-craft/plan.md §6.2).
+    const fitted=boss ? run.journeyBoss : undefined;
+    const maxHp=fitted ? fitted.hp : Math.max(1,Math.round(sized*factor*fx(run,"vitality")*
       (g?fx(run,"elite"):1)*(boss?fx(run,"champion"):1)));
     const strikePower = run.version >= 3 ? 0.88 : 1;
     const earlyStrikeScale=1+(boss ? .10 : 1.5)*earlyDamageWeight(run);
     // OB1-B §8.2: the stage 1 third boss's own multiplier (revision 4 on, its sealed set) scales its basic hit and, through it, its skill.
-    const attack=hasThreat(run) ? (boss?run.threat.boss:run.threat.normal)*(1+g*.08)*fx(run,"might")*(bossIndex===2?run.threat.finalBossHit ?? 1:1)
+    const attack=fitted ? fitted.attack : hasThreat(run) ? (boss?run.threat.boss:run.threat.normal)*(1+g*.08)*fx(run,"might")*(bossIndex===2?run.threat.finalBossHit ?? 1:1)
       : strikePower*(boss?2.45:1.15)*depth(run.tier)*(1+g*.08)*(run.pressure?.attack ?? 1)*fx(run,"might")*earlyStrikeScale;
     return {id,kind,grade,level:run.tier,element:kind==="moth"?"바람":"땅",name:boss?bosses[bossIndex][1]:def.name,
       hp:maxHp,maxHp,attack,front:false,readyAt:run.elapsed+entryDelay.base+Math.floor(roll(3)*entryDelay.spread),
@@ -377,6 +377,7 @@ const HuntingMap = (() => {
   }
   function attackInterval(run,e) {
     const boss=e.grade==="boss";
+    if (boss && run.journeyBoss) return run.journeyBoss.interval;
     const interval=Math.round(enemyBeat(run)*(boss?4200:6400)*fx(run,"fury"));
     const repeatScale=boss ? 1 : 1+1.4*earlyDamageWeight(run);
     return Math.round(interval*repeatScale);
@@ -435,7 +436,8 @@ const HuntingMap = (() => {
   }
   // HT1 D8: regular monsters wind up longer, so a fast kill is a hit not taken.
   // Version 10: a regular's first wind-up is the sealed time, spread over the same ±20% draw.
-  const firstAttackAt = (run,e) => hasUnits(run)&&e.grade!=="boss" ?
+  // The first journey's boss swings its sealed interval after it steps in, then every interval (plan §6.2).
+  const firstAttackAt = (run,e) => e.grade==="boss"&&run.journeyBoss ? e.readyAt+run.journeyBoss.interval : hasUnits(run)&&e.grade!=="boss" ?
     e.readyAt+Math.round(run.threat.windupMs*(1850+randomAt(run.seed,e.id,9)*950)/2325*fx(run,"ambush")) :
     e.readyAt+Math.round(enemyBeat(run)*(hasThreat(run)&&e.grade!=="boss"?run.threat.windup:1)*
     (1850+randomAt(run.seed,e.id,9)*950)*fx(run,"ambush"));
@@ -450,6 +452,8 @@ const HuntingMap = (() => {
     if (leveled && (!heroLevel.validParts(lifeParts) || !validStart(levelStart,version))) throw TypeError("Invalid map level input");
     const revision=version>=unitVersion ? revisionFor(version) : undefined;
     const firstJourney=options?.firstJourney, journeyBoss=firstJourney==="boss";
+    // A first-journey boss map needs its fitted numbers (fitJourneyBoss); no other map takes them.
+    if (journeyBoss !== validJourneyBoss(options?.journeyBoss)) throw TypeError("Invalid first journey boss input");
     const rally=options?.rally===1, bossSet=rally || journeyBoss ? "rally" : options?.bossSet;
     if (firstJourney!==undefined && (!["field","boss"].includes(firstJourney) || rally || tier!==1 ||
         version!==pointsVersion)) throw TypeError("Invalid first journey map input");
@@ -476,6 +480,7 @@ const HuntingMap = (() => {
     if (leveled) Object.assign(run,{heroBase:bound,lifeParts:{...lifeParts},levelStart:start,picks:[]});
     if (version >= pointsVersion) run.levelAck = start.level;
     if (firstJourney) run.firstJourney=firstJourney;
+    if (journeyBoss) run.journeyBoss={...options.journeyBoss};
     if (rally || journeyBoss) {
       // The full map's third boss itself (id 63): its gold share, its gear roll and its numbers match the full map.
       if (rally) run.rally=1;
@@ -487,6 +492,28 @@ const HuntingMap = (() => {
     return run;
   }
   const frailHp = (tier,hp) => Math.max(1,Math.round(hp*(count(tier)>=4?.94:1)));
+  // The sealed numbers of the first journey's boss: health, basic hit, skill power, basic-hit interval (ms), and whether the
+  // hero it met carried the first-ember line (crafted 1) or not (0).
+  const validJourneyBoss = jb => obj(jb) && Object.keys(jb).length===5 && int(jb.hp,1) && Number.isFinite(jb.attack) && jb.attack>0 &&
+    Number.isFinite(jb.skill) && jb.skill>0 && int(jb.interval,1,60000) && [0,1].includes(jb.crafted);
+  // docs/first-journey-craft/plan.md §6.2: the first journey's boss fitted to the hero who presses the button.
+  //   health   HP_B = round((T0 − lead) · dps0), dps0 the expected damage per second of the hero without the first-ember line
+  //   basic    A_B  = strikeFor(σ·H): after mitigation exactly the share σ of the hero's maximum health H
+  //   skill    P_S  = strikeFor(κS·σ·H) / A_B, so the announced skill takes κS times the basic hit after mitigation
+  //   interval round(3696 · φ) ms (3696 = 0.88 × 4200, the stage boss's beat)
+  // whole / bare: mapSnapshot of the save and of the same save without the first-ember line. level: {level, counts}.
+  // fit: FirstJourney.bossFit. Level and points move H and dps0 together, so they do not move the outcome; the line does.
+  function fitJourneyBoss(whole,bare,level,version,fit,crafted) {
+    const revision=revisionFor(version), u=unitsOf(revision);
+    const bind=w=>{const {lifeParts,...snap}=w;return heroLevel.applyMap(unitHero(snap,revision),lifeParts,level.level,level.counts,u);};
+    const hero=bind(whole), plain=bind(bare), H=frailHp(1,hero.hp), interval=plain.intervalMs;
+    const dps0=balanceOf().dps(bare.bladeCombat,plain.bladeCombat.attack,u,interval);
+    const lead=(entryDelay.base+entryDelay.spread/2+interval/2)/1000;
+    const st=hero.bladeCombat, R=st.armorRating||0, D=st.defense||0, c=u.rating;
+    const attack=strikeFor(fit.sigma*H,R,D,c);
+    return {hp:Math.max(1,Math.round((fit.t0-lead)*dps0)),attack,skill:strikeFor(fit.skill*fit.sigma*H,R,D,c)/attack,
+      interval:Math.round(enemyBeat({version})*4200*fit.phi),crafted:crafted?1:0};
+  }
   // A map's entry level. Version 11: no pending picks (admission refuses them), so every level so far has its pick.
   // Version 12 (LP1): points may be left; they are picksAt(level) − Σcounts, never stored apart.
   const validStart = (l,version) => obj(l) && Object.keys(l).length===3 && int(l.level,1,1e6) && int(l.xp,0) && l.xp<heroLevel.need(l.level) &&
@@ -530,7 +557,8 @@ const HuntingMap = (() => {
     return {rank:run.tier,territoryRank:1,enemyKind:e.kind,enemyHp:e.hp,enemyMax:e.maxHp,enemyAttack:e.attack,
       enemySkillState:{key:e.skill,cooldown:e.skillIn-1,interval:def.interval,
         // Version 11 on a revision sized after mitigation (v5 §5.7.1): the boss skill takes the sealed bossSkill too.
-        power:(hasThreat(run)&&e.grade!=="boss"?1+(def.power-1)*run.threat.skill:
+        // The first journey's boss: its sealed power alone (plan §6.2 P_S).
+        power:e.grade==="boss"&&run.journeyBoss ? run.journeyBoss.skill*fx(run,"ritual") : (hasThreat(run)&&e.grade!=="boss"?1+(def.power-1)*run.threat.skill:
           run.version>=levelVersion&&Number.isFinite(run.threat?.bossSkill)?1+(def.power-1)*run.threat.bossSkill:def.power)*fx(run,"ritual")*
           // OB1-B v3.4 §8.2: k_S scales the announced skill of the stage 1 third boss (id 63) alone, never its basic hit.
           (e.grade==="boss"&&e.id===63&&hasThreat(run)?run.threat.finalBossSkill ?? 1:1)},
@@ -862,6 +890,8 @@ const HuntingMap = (() => {
     if (r.bossSet!==undefined && (!bossSets.includes(r.bossSet) || r.version<levelVersion || !(r.balance>=rallyRevision) ||
         r.tier!==1 || (r.bossSet==="grad" && !(r.balance>=gradRevision)))) return false;
     if (solo && r.bossSet!=="rally") return false;
+    // The first journey's boss map, and it alone, carries the fitted numbers its boss is checked against below.
+    if ((r.firstJourney==="boss") !== (r.journeyBoss!==undefined) || (r.journeyBoss!==undefined && !validJourneyBoss(r.journeyBoss))) return false;
     if (r.balance>=rallyRevision && r.version>=levelVersion &&
         (r.delivery?.version===3 && r.delivery.guarantee===1)!==(r.bossSet==="first" || r.bossSet==="grad")) return false;
     if((!solo && (r.kills<20*r.bossWins || r.kills>20*(r.bossWins+1))) || (r.hp===0)!==(r.phase==="lost") ||
@@ -980,7 +1010,7 @@ const HuntingMap = (() => {
     return r.loot.length===cursor;
   }
   return {skillPowers,bossAttackWeight,enemyTurn:battle,currentVersion,discoveryVersion,discoveryRewardVersion,fixedFormationVersion,earlyDamageVersion,threatVersion,threatRules,unitVersion,
-    levelVersion,pointsVersion,lastVersion,rallyRevision,gradRevision,enterDraftRevision,levelOf,pickLevel,foodHeld,revisionFor,useEquations,allowDraftBalance,unitAdmissible,approachMs,entryDelay,unitHero,gradeHp,gradeProfiles,threatAt,strikeFor,heal,hasFixedFormation,holdFormation,approach,create,preview,step,choose,validRun,rollGear,formation,weaponArea,rearmFirstField,
+    levelVersion,pointsVersion,lastVersion,rallyRevision,gradRevision,enterDraftRevision,levelOf,pickLevel,foodHeld,revisionFor,useEquations,allowDraftBalance,unitAdmissible,approachMs,entryDelay,unitHero,gradeHp,gradeProfiles,threatAt,strikeFor,heal,hasFixedFormation,holdFormation,approach,create,fitJourneyBoss,preview,step,choose,validRun,rollGear,formation,weaponArea,rearmFirstField,
     discovery,discoveryTable,discoveryRewardTable,discoveryTiers,discoveryTiersAt,rewardProfiles,goldReferenceProfiles};
 })();
 if(typeof module!=="undefined")module.exports=HuntingMap;

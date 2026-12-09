@@ -236,8 +236,9 @@ const AttackSpeedCombat = (() => {
     if (raw > 0 && st.minDamage !== undefined) {
       if (unit) {
         // Every whole number of the range is equally likely: widen by half a point and round at the hit.
-        const a = st.attack, s = st.spread || 0;
-        raw *= (a * (1 - s) - 0.5 + (2 * a * s + 1) * rng()) / a;
+        // The first journey's fixed line (FJ01) shifts the range and keeps its width (docs/first-journey-craft/plan.md §5.3).
+        const fixed = st.fixedAttack || 0, a = st.attack - fixed, s = st.spread || 0;
+        raw *= (fixed + a * (1 - s) - 0.5 + (2 * a * s + 1) * rng()) / st.attack;
       } else if (st.maxDamage > st.minDamage) {
         const rolled = st.minDamage + Math.min(st.maxDamage - st.minDamage, Math.floor(rng() * (st.maxDamage - st.minDamage + 1)));
         raw *= rolled / st.attack;

@@ -10,6 +10,7 @@ function createAffixForge({
   pay,
   weaponAttack,
 }) {
+  const journey = typeof module !== "undefined" ? require("./first-journey.js") : FirstJourney;
   const weights = [2200, 1700, 800, 600, 2500, 600, 100, 800, 100, 600];
   const milestone = [1, 2, 3, 5];
   const materials = [1, 2, 3, 5];
@@ -91,9 +92,15 @@ function createAffixForge({
     const probe = k === 2 ? { ...item, mods: item.mods.slice(0, 1) } : item;
     return n && rules.eligible(probe, n, blades.modDefs) ? n : 0;
   }
+  // The first journey's ember (docs/first-journey-craft/plan.md §5.1): held in firstJourney.ember (1), never in the wallet.
+  // It is spent first whenever ember 1 is asked for, by every path (the ember bench, the rail's 옵션 제작, affix:item:<id>).
+  const journeyEmber = (s, n, fit) => fit !== 1 && n === 1 && s.firstJourney?.ember === 1;
+  // How many of ember n a save holds, the first journey's ember with the wallet's first embers. Every screen counts with this.
+  const heldCount = (s, n) => (s.affixWallet?.counts?.[n - 1] || 0) + (n === 1 && s.firstJourney?.ember === 1 ? 1 : 0);
   function quote(s, id, n, fit) {
     const entry = list(s).find((i) => i.id === id);
     if (!entry) return { id, n, reason: "대상 장비가 없습니다.", count: 0 };
+    const journeyCraft = journeyEmber(s, n, fit);
     const fitKind = fit === 1 ? fitted(entry) : 0;
     if (fit === 1) n = fitKind || n;
     const { item, worn } = entry,
@@ -103,7 +110,7 @@ function createAffixForge({
     // The next encounter has yet to start. Only operations that add lines can
     // change its gear here, and the updated stats bind on explicit resume.
     const preparingAddition = hunt?.powerHeld === true && [1, 2, 3, 4, 5].includes(n);
-    const count = fit === 1 ? (w?.fit === 1 ? 1 : 0) : w?.counts[n - 1] || 0;
+    const count = fit === 1 ? (w?.fit === 1 ? 1 : 0) : journeyCraft ? 1 : w?.counts[n - 1] || 0;
     let reason = "";
     const journey = typeof module !== "undefined" ? require("./first-journey.js") : FirstJourney;
     if (n === 9 && journey.requiredItem(s,entry.source)) reason = journey.protectedReason;
@@ -127,6 +134,8 @@ function createAffixForge({
     )
       reason = "사냥이 끝난 후 사용할 수 있습니다.";
     else if (n === 9 && worn) reason = "파괴될 수 있어 착용 해제 후 사용할 수 있습니다.";
+    else if (journeyCraft && (entry.source.firstForestItem !== journey.craft.item || (item.mods || []).length))
+      reason = "첫불씨는 나무검에 새깁니다.";
     else if (fit === 1 && !fitKind)
       reason = item.unique && wornWeapon(entry) ? "유니크에는 쓸 수 없습니다." : "맞춤 불씨는 착용 무기나, 일반·1옵션 매직에 씁니다.";
     else if (fit !== 1 && !rules.eligible(item, n, blades.modDefs)) reason = "옵션 수 또는 장비 상태가 맞지 않습니다.";
@@ -142,8 +151,12 @@ function createAffixForge({
       hunt?.wave,
       hunt?.powerHeld === true,
       s._save?.generation,
+      s.firstJourney?.ember,
     ]);
-    return { id, item, n, count, reason, token, cardChoice:cardEmbers.includes(n), ...(fit === 1 ? { fit: 1 } : {}) };
+    // journey 1: the first journey's ember, a fixed line and no card (plan §5.2). deferred 1: a boss fight is on, bound
+    // before this craft; the line counts from the next fight (plan §7).
+    return { id, item, n, count, reason, token, cardChoice:!journeyCraft && cardEmbers.includes(n), ...(fit === 1 ? { fit: 1 } : {}),
+      ...(journeyCraft ? { journey: 1, ...(s.mapHunt?.run?.firstJourney === "boss" ? { deferred: 1 } : {}) } : {}) };
   }
   function cardBase(item, removedIndex) {
     const mods = [...(item.mods || [])];
@@ -222,6 +235,7 @@ function createAffixForge({
     if (fit !== undefined && (fit !== 1 || (n !== undefined && n !== q.n)))
       return { ok:false, message:"맞춤 불씨는 착용 무기나, 일반·1옵션 매직에 씁니다." };
     if (q.reason || token !== q.token) return { ok:false, message:q.reason || "장비가 바뀌었습니다." };
+    if (q.journey) return craftFirst(s, q);
     if (cardEmbers.includes(q.n)) return openCards(s, q, rng);
     const before = structuredClone(q.item),
       result = rules.apply(before, n, rng, blades.modDefs);
@@ -255,6 +269,20 @@ function createAffixForge({
       item,
       message: rules.currency[n - 1] + (item ? " 사용 · 옵션 " + item.mods.length + "개" : " 사용 · 장비 파괴"),
     };
+  }
+  // The first journey's ember: the one fixed line on the wooden sword, at once (plan §5.2-3). The wallet is not touched.
+  function craftFirst(s, q) {
+    const entry = list(s).find((e) => e.id === q.id), before = structuredClone(q.item);
+    const def = rules.defs[journey.craft.key];
+    const item = { ...structuredClone(q.item), mods: [{ key: journey.craft.key, tier: 1, value: def.fixed }] };
+    writeItem(entry.source, q.id, item);
+    // A save holding crafted gear keeps a wallet (the save check asks for one). It stays empty: no count, no revision, so
+    // the graduate's guarantee map (MapExpedition.neverHeldEmber) and the chapter guide's `crafted` are unchanged.
+    wallet(s);
+    s.firstJourney.ember = 2;
+    return { ok: true, id: q.id, n: 1, consumed: 1, journey: 1, ...(q.deferred ? { deferred: 1 } : {}),
+      operationId: [s._save?.generation || s.created, q.id, "first-ember"].join(":"),
+      outcome: "added", kind: "win", before, item, message: "첫불씨 사용 · 공격력 옵션 확정" };
   }
   function writeItem(target, id, item) {
     target.affixVersion = 1;
@@ -347,7 +375,7 @@ function createAffixForge({
     if (j && s.affixWallet?.journeyId === j.id) return { ...j.item, boundAttack: weaponAttack(s.weapon) };
     return blades.current(s);
   }
-  return { list, quote, use, cardAction, validPending, growth, grow, grant, battleWeapon, wallet };
+  return { list, quote, use, cardAction, validPending, growth, grow, grant, battleWeapon, wallet, heldCount };
 }
 
 if (typeof module !== "undefined") module.exports = createAffixForge;

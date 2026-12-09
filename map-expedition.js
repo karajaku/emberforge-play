@@ -29,6 +29,13 @@ const MapExpedition = (() => {
     s.heroLevel = {...h, counts:{...h.counts, [choice]:h.counts[choice] + 1}, pending:h.pending - 1};
     return {ok:true, message:"", levelPick:choice};
   }
+  // OB1-B §9: a save that never held an ember of the wallet (empty, no milestone, no craft, no card offer, no fitted ember).
+  // The first journey's ember (firstJourney.ember) and the line it wrote (FJ01, later PN01) are NOT counted: that ember never
+  // enters the wallet, so a graduate still meets the guarantee map and its fitted ember (docs/first-journey-craft/plan.md §8.3).
+  function neverHeldEmber(s) {
+    const aw = s.affixWallet;
+    return !aw || (aw.counts.every(n => !n) && !aw.claimed.length && !aw.revision && !aw.pending && aw.fit === undefined);
+  }
   function startJourney(s, act, arg, random, deps) {
     const j=s.firstJourney, map=status(s), w=s.hunting, prior=map.run;
     if (!journey.fieldOpen(s) || arg?.serial !== w.serial+1 || !positive(arg.serial) || s.hunt ||
@@ -39,15 +46,22 @@ const MapExpedition = (() => {
       return fail("현재 사냥 또는 보스 도전 조건을 확인하세요.");
     const pending=j.resumeBoss, mode=button||pending?"boss":"field";
     const level=s.heroLevel??heroLevel.fresh(), id=w.id+"-"+arg.serial;
-    const hero=deps.snapshot(s,{armorRule:2,heroLevel:heroLevel.BASE});
+    const opts={armorRule:2,heroLevel:heroLevel.BASE}, hero=deps.snapshot(s,opts);
+    // docs/first-journey-craft/plan.md §6.2: the boss is fitted to this hero and to the same hero without the first-ember
+    // line (the button and a boss carried over from the old forest alike, PD §15-5).
+    const journeyBoss=mode==="boss" ? deps.rules.fitJourneyBoss(hero,deps.snapshot(journey.withoutCraft(s),opts),
+      level,deps.rules.pointsVersion,journey.bossFit,journey.crafted(s)) : undefined;
     const run=deps.rules.create(1,hero,pending?.seed??(Math.floor(random()*4294967296)>>>0),id,
-      deps.rules.pointsVersion,{level:level.level,xp:level.xp,counts:level.counts},{firstJourney:mode,bossSet:"rally"});
+      deps.rules.pointsVersion,{level:level.level,xp:level.xp,counts:level.counts},
+      {firstJourney:mode,bossSet:"rally",...(journeyBoss?{journeyBoss}:{})});
     if (pending) {
       run.hp=Math.max(1,Math.round(run.maxHp*pending.hero));
       run.enemies[0].hp=Math.max(1,Math.round(run.enemies[0].maxHp*pending.enemy));
       delete j.resumeBoss;
     }
-    if (button) {j.runs++;j.gauge=0;}
+    if (button) j.runs++;
+    // The gauge empties whenever a boss fight starts, from the button or carried over (plan §4.1).
+    if (mode==="boss") j.gauge=0;
     j.autoField=true;
     w.serial=arg.serial;
     w.lastStart={request:arg.serial,id,rank:1,source:"journey"};
@@ -75,8 +89,9 @@ const MapExpedition = (() => {
     if (kills) {
       s.gold+=gold;
       j.kills+=kills;
-      // The boss gauge fills while card 4 is on (taken 3, boss not yet beaten): it starts with its card (2026-12-09).
-      if (j.claimed===3 && !j.wins) j.gauge=Math.min(8,j.gauge+kills);
+      // The boss gauge fills on every kill of the moss forest until the elder falls, whatever the card (plan §4.1;
+      // user, 2026-12-09: "미리 채울 수도 있다").
+      if (journey.active(s) && !j.wins) j.gauge=Math.min(journey.gaugeMax,j.gauge+kills);
       next.delivery={...run.delivery,paid:next.kills*5};
     }
     syncLevel(s,next,deps.rules);
@@ -91,14 +106,15 @@ const MapExpedition = (() => {
     if (retreat || field && lost) j.autoField=false;
     if (!field && won && !j.wins) {
       j.wins=1;
-      j.armorMaterial=1;
-      journey.queueNotice(j,"bossWon","forgeOpen");
+      journey.queueNotice(j,"bossWon");
     }
+    // A lost boss fight keeps how much of the elder was left (plan §10.1): the result draws `고목왕 체력 n%` from it.
+    const elder=!field && lost && !retreat ? next.enemies.find(e=>e.grade==="boss") : null;
     map.last={id:next.id,tier:1,firstJourney:next.firstJourney,won,retreated:retreat,elapsed:next.elapsed,
       kills:next.kills,bossWins:next.bossWins,previousBest:null,gold:next.delivery.paid,gear:[],
-      pathDistance:deps.rules.approach(next).distance};
+      pathDistance:deps.rules.approach(next).distance,...(elder?{boss:{hp:elder.hp,maxHp:elder.maxHp}}:{})};
     return {...result,kind:won?"win":"loss",
-      message:won?"고목왕 토벌 · 흉갑 강화 재료 1개":retreat?"사냥터에서 철수했습니다.":"사냥에서 패배했습니다."};
+      message:won?"고목왕 토벌":retreat?"사냥터에서 철수했습니다.":"사냥에서 패배했습니다."};
   }
   function start(s, arg, random, deps, t) {
     const map = status(s), w = s.hunting, tier = arg?.tier;
@@ -146,9 +162,8 @@ const MapExpedition = (() => {
     if (arg.rally === 1 && (map.firstFall?.bossWins !== 2 || map.highest >= 1))
       return fail("설욕할 우두머리가 없습니다.");
     if (arg.rally === 1 && !onboarding) return fail("이 지도 규칙에는 설욕이 없습니다. 입장 자원은 소모하지 않았습니다.");
-    // §9: a stage 1 entry of a save that never held an ember (wallet empty, no milestone, no craft, no card offer, no fitted ember).
-    const aw = s.affixWallet, guarantee = onboarding && tier === 1 && arg.rally !== 1 &&
-      (!aw || (aw.counts.every(n => !n) && !aw.claimed.length && !aw.revision && !aw.pending && aw.fit === undefined));
+    // §9: a stage 1 entry of a save that never held an ember.
+    const guarantee = onboarding && tier === 1 && arg.rally !== 1 && neverHeldEmber(s);
     // v3.4 §8.2: the third-boss set, sealed for the whole map. The guarantee map is "first"; the rally and every other stage 1
     // entry before the first clear are "rally"; after the clear (and on other stages) there is none, as on revision 3.
     // GS1 (docs/graduate-stage1/plan.md §6.1): a save that finished the first journey (card 8, then opened the map) meets the
@@ -345,6 +360,6 @@ const MapExpedition = (() => {
     syncLevel(s, next, deps.rules);
     return {ok:true,message:"",mapPickups:pickups,mapDrops,...signals};
   }
-  return {actions,status,perform};
+  return {actions,status,perform,neverHeldEmber};
 })();
 if (typeof module !== "undefined") module.exports = MapExpedition;

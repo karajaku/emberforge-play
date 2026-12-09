@@ -47,7 +47,8 @@ const BladeView = (() => {
   }
   function forge(s, quote) {
     const b = rules(), item = quote.item, style = b.state(s).style;
-        const next = item.level >= 20 ? "" : ' <span class="mint">→ ' + UnitDisplay.weaponOf(s, {...item, level:item.level + 1}).dpsText + "</span>";
+        // The first journey's +5 lock (ForgeItemView.capped): no enhancement to preview, the odds say why.
+        const next = item.level >= 20 || ForgeItemView.capped(quote) ? "" : ' <span class="mint">→ ' + UnitDisplay.weaponOf(s, {...item, level:item.level + 1}).dpsText + "</span>";
     const odds = ForgeItemView.odds(quote);
     const main = ForgeItemView.strike(s,quote);
     return '<div class="columns forge-layout blade-layout"><div class="stage-side">' + switches("weapon") +

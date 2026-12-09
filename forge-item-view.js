@@ -95,15 +95,18 @@ const ForgeItemView = (() => {
       return openBtn(chest ? "bladeArmorFinal" : "bladeFinal", icon("hammer")+"돌파 계속<small>+20 마감</small>","primary");
     if (q.item.level === 20 && q.wornSlot && q.type !== "outfit")
       return openBtn(chest ? "bladeArmorCollection" : "bladeCollection",icon("check")+"강화 완료<small>+20 · 교체</small>","primary");
-    const fee = q.enhanceBlocked ? escapeHtml(q.enhanceBlocked) : q.journeyMaterial ? "흉갑 강화 재료 1개" :
+    // The first journey's cap (pd-approval.md condition 1): the button says it is locked; the sentence stands over the odds.
+    const fee = capped(q) ? "+" + Game.firstJourney.swordCap + " 잠김" : q.enhanceBlocked ? escapeHtml(q.enhanceBlocked) : q.journeyMaterial ? "흉갑 강화 재료 1개" :
       fmt(q.cost) + " G" + (s.gold < q.cost ? " · 부족 " + fmt(q.cost - s.gold) + " G" : "");
     const blocked = q.enhanceBlocked || s.gold < q.cost;
     // The first risky hit of a save opens the notice instead of striking.
     const target = !blocked && q.risk?.noticeNeeded ? 'data-forge-preview="risk"' : 'data-forge-action="forgeItemEnhance"';
-    const name = q.success !== undefined ? ' aria-label="강화 · ' + fee + ' · 판정 확률 ' + oddsText(q.baseOdds) + '"' : "";
+    const name = capped(q) ? ' aria-label="강화 · ' + escapeHtml(q.enhanceBlocked) + '"' :
+      q.success !== undefined ? ' aria-label="강화 · ' + fee + ' · 판정 확률 ' + oddsText(q.baseOdds) + '"' : "";
     return '<button class="primary" ' + target + (blocked ? " disabled" : "") + name +
       '>' + controlArt("hammer") + '강화<small>' + fee + '</small></button>';
   }
+  const capped = q => !!q.enhanceBlocked && q.enhanceBlocked === Game.firstJourney.swordCapReason;
   const oddsText = q => "성공 " + pct(q.success) + " · 유지 " + pct(q.hold) + " · 하락 " + pct(q.drop || 0) + " · 파괴 " + pct(q.destroy);
 
   // All ordinary equipment shares the same four-result quote; promotion retains its own meter.
@@ -111,6 +114,9 @@ const ForgeItemView = (() => {
     const growth=q.type === "blade" && q.item.level >= 20 && Game.weaponGrowth?.(state,q.id);
     if(growth) return growth.canPromote ? '<b>승급 준비 완료</b><span>현재 +'+fmt(growth.level)+'</span>' : growth.canForge ? '<b>'+(growth.grade >= 3 ? '최종 승급 완료 · 최고 단계 기록' : '승급까지 +'+fmt(growth.level)+' / +'+fmt(growth.threshold))+'</b><div class="odds-bar"><i class="odds-success" style="width:'+pct(growth.success)+'"></i></div><span>성공 '+pct(growth.success)+' · 전투 변화 0</span>' : '<b>최종 재련 완료</b>';
     if (q.item.level >= 20) return '<b>일반 강화 완료 · +20</b>';
+    // No odds for a strike that cannot be made: the reason in their place.
+    if (capped(q)) return '<b>판정 +' + q.item.level + ' → +' + (q.item.level + 1) + '</b><span class="forge-cap" data-enhance-cap>' +
+      escapeHtml(q.enhanceBlocked) + '</span>';
     const raw = q.baseOdds;
     const bar = '<b>판정 +' + q.item.level + ' → +' + (q.item.level + 1) + '</b><div class="odds-bar" aria-hidden="true">' +
       [['success',raw.success],['hold',raw.hold],['drop',raw.drop],['destroy',raw.destroy]].map(([key,value]) =>
@@ -595,7 +601,7 @@ const ForgeItemView = (() => {
   document.addEventListener('keydown',event => {
     if (riskTarget && event.key === 'Escape') { event.preventDefault(); closeRiskNotice(); }
   });
-  return {view,selectSlot,selectItem,step,directionTo,detailKey,strike,odds,hold,held,deferTap,ackReady,afterDestroy,slide,stageVanish,endVanish,slotName,vanishMs,decorate,equipButton,disposalButtons,modalContent,filterChange,preview,request,guard,detail,openRiskNotice,closeRiskNotice,filtering,cancelSwipe,
+  return {view,selectSlot,selectItem,step,directionTo,detailKey,strike,odds,hold,held,deferTap,ackReady,afterDestroy,slide,stageVanish,endVanish,slotName,vanishMs,decorate,equipButton,disposalButtons,modalContent,filterChange,preview,request,guard,detail,openRiskNotice,closeRiskNotice,filtering,cancelSwipe,capped,
     get riskOpen(){return Boolean(riskTarget);},
     get shown(){return shown;},get version(){return selectionVersion;},invalidate(){selectionVersion++;}};
 })();

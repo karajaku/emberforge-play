@@ -133,7 +133,7 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
 }
 .journey-gate-progress {display:grid; gap:3px; align-content:center; flex:auto; min-width:0; margin-inline-end:-3px; padding-block-start:3px; pointer-events:none}
 .journey-gauge {
-  display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:2px; padding:2px 5px 2px 4px;
+  display:grid; grid-template-columns:repeat(var(--journey-gauge-cells),minmax(0,1fr)); gap:2px; padding:2px 5px 2px 4px;
   border:1px solid #806044; border-inline-end:0; border-radius:4px 0 0 4px;
   background:linear-gradient(#231b19aa,#151f26aa),var(--journey-boss-metal) center/90px auto;
   box-shadow:0 2px 0 #0c141b,inset 0 1px #cba2726b;
@@ -273,3 +273,41 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
   background:linear-gradient(#715431,#47321c); color:#fff2cd; font-weight:800; text-shadow:0 1px #23180f;
 }
 .journey-notice button:focus-visible {outline:3px solid #fff7c7; outline-offset:-3px}
+
+/* docs/first-journey-craft (plan v1.1 §4.2, design-pre §a): ② the gauge is full but card 2 is not taken. A white bubble
+   under the boss button, its tail up at the button, says why it cannot be pressed yet (user's spec, 2026-12-09). It is
+   inside the gate and moves with it; it is not pressed and takes no press. */
+.journey-gate-bubble {
+  position:absolute; inset-block-start:calc(100% + 9px); inset-inline-end:-6px; margin:0; padding:5px 10px;
+  border-radius:12px; background:#fffdf7; box-shadow:0 2px 0 #10170c99,0 0 0 1px #2a1f1426;
+  color:#1d1610; font-size:12px; font-weight:800; line-height:1.15; white-space:nowrap; text-shadow:none; pointer-events:none;
+}
+.journey-gate-bubble::before {
+  content:""; position:absolute; inset-block-end:100%; inset-inline-end:22px;
+  border:6px solid transparent; border-block-start-width:0; border-block-end-color:#fffdf7;
+}
+/* Card 1's first ember (plan §3.1): the ember sheet's first cell, dark like the other pictures until it can be taken. */
+.journey-guide-reward[data-ready=false] .ember-art {filter:brightness(.55) saturate(.45)}
+.journey-guide-reward-item .ember-art {margin-block:-2px}
+
+/* The lost elder (plan §10.2, design-pre §e): its face, a bar and how much was left, under the time. */
+.hm-elder-left {
+  display:flex; align-items:center; justify-content:center; gap:6px; margin-top:6px;
+  color:#ffe9c2; font-size:13px; font-weight:800; text-shadow:0 1px 2px #10170c,0 0 3px #10170c;
+}
+.hm-elder-left img {width:30px; height:30px; object-fit:contain; image-rendering:pixelated; filter:drop-shadow(0 1px 1px #130d09)}
+.hm-elder-left i {
+  position:relative; width:72px; height:8px; border:1px solid #2a1d17; border-radius:2px; background:#3b2622;
+  box-shadow:0 1px 0 #0c141b;
+}
+.hm-elder-left i::before {
+  content:""; position:absolute; inset:0 auto 0 0; width:var(--elder-left); background:linear-gradient(#f36a50 50%,#d84136 50%);
+}
+.hm-elder-left b {font-size:12px; font-variant-numeric:tabular-nums}
+.hm-trophy [data-journey-applied] {margin-top:6px; color:#ffe6a7}
+/* `검 세공` (plan §10.3, user's choice A): the first ember's picture before the word, where `장비 강화` stood. */
+.hunt-map .hm-choice .hm-journey-craft {display:inline-flex; align-items:center; justify-content:center; gap:6px; padding-inline:12px 14px}
+.hunt-map .hm-choice .hm-journey-craft b {display:inline}
+/* The wooden sword's cap before the elder falls (pd-approval.md condition 1): the reason where the odds stood. */
+.forge-cap {display:block; color:#ffd58a; font-size:12px; line-height:1.25; word-break:keep-all; text-align:center}
+.hunt-map[data-journey-map] .hm-trophy {translate:0 var(--journey-trophy-shift,0px)}

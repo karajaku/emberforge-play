@@ -49,7 +49,8 @@ const Apprentice = (() => {
   // A card offer is part of the craft: it counts once the card is chosen (no pending offer left).
   const crafted = s => (wallet(s)?.revision || 0) > 0 && !wallet(s)?.pending;
   const blade = s => safe(() => G().blades.current(s), null);
-  const chest = s => safe(() => G().blades.currentArmor(s), null);
+  // The first journey's empty armour slot is no chest (docs/first-journey-craft/plan.md §8.2): nothing is worn there.
+  const chest = s => safe(() => { const a = G().blades.currentArmor(s); return a?.firstJourneyEmpty ? null : a; }, null);
   const rallyOpen = s => map(s).firstFall?.bossWins === 2 && (map(s).highest || 0) < 1;
   const usableEmber = (s, item, fit) => !!item && safe(() => !(fit ? G().affixQuote(s, item.id, undefined, 1) : G().affixQuote(s, item.id, 1)).reason, false);
   // The first-craft target: the worn blade, else the worn chest. Ember 1 only adds a line to a normal item; the fitted
@@ -352,7 +353,9 @@ const Apprentice = (() => {
     const rack = s.bladeForge || {};
     const w = wallet(s);
     // A held fitted ember (OB1-B §9.2, affixWallet.fit 1) opens the bench like a counted one: G7 asks for it.
-    const bench = late || embers(s) > 0 || w?.fit === 1 || crafted(s) || !!w?.pending;
+    // The first journey's held first ember (docs/first-journey-craft/plan.md §3.1 row 4) opens the bench too: card 4 is
+    // crafted there. It stays out of embers()/crafted(), so the chapter guide's own craft lesson is untouched (plan §5.1).
+    const bench = late || embers(s) > 0 || w?.fit === 1 || crafted(s) || !!w?.pending || s.firstJourney?.ember === 1;
     const in2 = entered(s, 2);
     const risky = riskOf(blade(s)) || riskOf(chest(s));
     const guardsOn = (s.enabled || []).some(Boolean) || !!s.scrollOn;
@@ -381,7 +384,9 @@ const Apprentice = (() => {
   // One-time notices due now (plan §11): shown once, then recorded in apprentice.seen.
   function alerts(s) {
     const r = reveal(s), out = [], late = highest(s) >= 5 || (s.rebirths || 0) > 0;
-    if (!late && r.emberBench && !words.seen(s, "reveal.ember")) out.push({ id: "reveal.ember", text: "불씨로 장비에 옵션을 새길 수 있다" });
+    // The first journey's ember opens the bench under card 4's hand: its own notice waits for an ember of the wallet.
+    const journeyBench = s.firstJourney?.ember === 1 && !embers(s) && !wallet(s)?.fit;
+    if (!late && r.emberBench && !journeyBench && !words.seen(s, "reveal.ember")) out.push({ id: "reveal.ember", text: "불씨로 장비에 옵션을 새길 수 있다" });
     if (!late && entered(s, 2) && !words.seen(s, "c1.end")) out.push({ id: "c1.end", text: "대장간 작업대가 늘었다" });
     if (!late && r.guardsRisk && !words.seen(s, "reveal.guards")) out.push({ id: "reveal.guards", text: "가호: 하락·파괴를 막는다" });
     return out;
