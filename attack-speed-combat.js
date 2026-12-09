@@ -331,7 +331,7 @@ const AttackSpeedCombat = (() => {
     // Root prison: two seconds later, but between three and seven seconds from this hit (§6.2).
     if (landed && skill === "bind")
       ready.heavyStrike = at + Math.round(Math.min(rootBind.max * pace, Math.max(rootBind.min * pace, ready.heavyStrike - at + rootBind.delay * pace)));
-    const amplified = (skill === "fang" && h.hp <= h.maxHp / 2) || (skill === "breath" && h.lastMove === "heavyStrike");
+    const amplified = amplifies(skill, h);
     const guard = landed ? 1 : guarded && skill === "crush" ? 0.5 * (1 - (st.guardBonus || 0) / 100) : 0;
     const incoming = h.enemyAttack * (skill ? state.power : 1) * (amplified ? 1.5 : 1) * (check.outcome === "critical" ? 1.5 : 1);
     const ironCounter = ascended && st.style === "counter";
@@ -446,7 +446,11 @@ const AttackSpeedCombat = (() => {
     return cachedResult = Object.freeze({ player, enemy, blocked: enemy > player, wins });
   }
 
-  return { id, diceVersion, baseInterval, kinds, enemyInterval, hasteCap, minInterval, encounterLimit, goblinEscape,
+  // The one place that says when an announced skill lands × 1.5 (plan-boss.md §7 `맹공`): the pack mother's fang on a hero at
+  // half health or less, the wyrm's breath after the hero's own heavy strike. The fight and the screen both ask here.
+  function amplifies(skill, h) { return (skill === "fang" && h.hp <= h.maxHp / 2) || (skill === "breath" && h.lastMove === "heavyStrike"); }
+
+  return { id, diceVersion, baseInterval, kinds, enemyInterval, hasteCap, minInterval, encounterLimit, goblinEscape, amplifies,
     cooldown, attackCheck, roundUnit, rootBind, defaults, timing, mapTiming, bound, begin, rebind, hasNext, advance, upcoming, fireAt, step, playerAttack, enemyAttack, nextSkill,
     powerVersion, samples, estimate };
 })();

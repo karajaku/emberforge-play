@@ -115,6 +115,112 @@ const MapRewards = (() => {
       route.progress = 1;
     return receipt;
   }
-  return {credit,pickup,summary,ember,describe};
+  // BC1 (docs/tutorial-guide/plan-boss.md §5.2): what an old clear paid in materials, as the dice of one regular kill of a
+  // version 13 pack. Each material falls with odds (its mean count per old clear) / N(t), N(t) sealed on the map. The roll
+  // uses the command's random stream and goes straight into the wallets; it is never written to run.loot or run.pickups
+  // (those pair one to one with the gear rolls). A retried save writes the same candidate, so it is not rolled twice.
+  const clearMaterials = Object.freeze({ore:1.35, shards:.65, seals:1, charm:.05});
+  const charmNames = ["정령의 가호","대장장이의 가호","신의 가호"], charmIcons = ["spirit","smith","god"];
+  function fieldDrops(s, run, rng, {forestYield, ensureWallet, emberWeights}) {
+    const n = run.threat.fieldCount, forge = blades.state(s), items = [];
+    const material = (name, icon, rarity) => items.push({type:"material", name, icon, rarity, count:1});
+    if (rng() < clearMaterials.ore / n && forge.ore < Number.MAX_SAFE_INTEGER) { forge.ore++; material("각인석", "ore", "normal"); }
+    if (rng() < forestYield(run.tier) / n && s.forestFiber < Number.MAX_SAFE_INTEGER) { s.forestFiber++; material("숲결 섬유", "fiber", "normal"); }
+    if (rng() < clearMaterials.shards / n && s.shards < Number.MAX_SAFE_INTEGER) { s.shards++; material("별의 파편", "shards", "rare"); }
+    if (rng() < clearMaterials.seals / n && forge.seals < Number.MAX_SAFE_INTEGER) { forge.seals++; material("우두머리 인장", "seal", "rare"); }
+    if (rng() < clearMaterials.charm / n) {
+      const i = monsters.weighted([60, 30, 10], rng);
+      if (s.charms[i] < Number.MAX_SAFE_INTEGER) { s.charms[i]++; material(charmNames[i], charmIcons[i], "rare"); }
+    }
+    // The repeating ember of an old map (20%, 40% on every fifth stage), with the same kind weights.
+    if (rng() < (run.tier % 5 === 0 ? .4 : .2) / n) {
+      const i = monsters.weighted(emberWeights, rng), wallet = ensureWallet(s);
+      if (wallet.counts[i] < Number.MAX_SAFE_INTEGER) { wallet.counts[i]++; items.push(ember(i + 1)); }
+    }
+    return items;
+  }
+  // v3.7 §5.7.1: the first win's share of one material, β × M — the whole part, and one more with the odds of the rest
+  // (the mean is exactly β × M).
+  const shareCount = (mean, rng) => { const whole = Math.floor(mean), rest = mean - whole; return whole + (rest > 0 && rng() < rest ? 1 : 0); };
+  function firstMaterials(s, run, rng, {forestYield, ensureWallet, emberWeights}) {
+    const share = run.threat.firstShare, forge = blades.state(s), items = [];
+    const room = (held, n) => Math.min(n, Number.MAX_SAFE_INTEGER - held);
+    const material = (name, icon, rarity, count) => { if (count) items.push({type:"material", name, icon, rarity, count}); return count; };
+    forge.ore += material("각인석", "ore", "normal", room(forge.ore, shareCount(share * clearMaterials.ore, rng)));
+    s.forestFiber += material("숲결 섬유", "fiber", "normal", room(s.forestFiber, shareCount(share * forestYield(run.tier), rng)));
+    s.shards += material("별의 파편", "shards", "rare", room(s.shards, shareCount(share * clearMaterials.shards, rng)));
+    forge.seals += material("우두머리 인장", "seal", "rare", room(forge.seals, shareCount(share * clearMaterials.seals, rng)));
+    for (let n = shareCount(share * clearMaterials.charm, rng); n > 0; n--) {
+      const i = monsters.weighted([60, 30, 10], rng);
+      if (s.charms[i] < Number.MAX_SAFE_INTEGER) { s.charms[i]++; material(charmNames[i], charmIcons[i], "rare", 1); }
+    }
+    for (let n = shareCount(share * (run.tier % 5 === 0 ? .4 : .2), rng); n > 0; n--) {
+      const i = monsters.weighted(emberWeights, rng), wallet = ensureWallet(s);
+      if (wallet.counts[i] < Number.MAX_SAFE_INTEGER) { wallet.counts[i]++; items.push(ember(i + 1)); }
+    }
+    return items;
+  }
+  // The stage boss fell (version 13). A first win pays the sealed share once: the gold β × W(t), the stage's milestone
+  // ember, on stage 1 the three first-gift pieces, and (v3.7 §5.7.1, a map that sealed firstShare) β of an old clear's
+  // materials from the same table the pack's dice read. Every win records the stage as cleared and, from stage 60 on,
+  // marks that boss's proof. The ascension seal (v3.7 §5.7.2): one on the stage's first win; on a win over a stage already
+  // cleared, one with the sealed odds sealChance (a map that sealed none pays one every win, as before).
+  function bossCredit(s, run, rng, {grantEmbers, forestYield, ensureWallet, emberWeights}) {
+    if (run.phase !== "won" || run.stage !== "boss") throw new Error("이긴 보스 도전만 정산할 수 있습니다.");
+    const forge = blades.state(s), first = run.first === 1;
+    const receipt = {gold:0, ...summary(run.pickups || []), firstGift:false, clearPickups:[], embers:[]};
+    forge.equipmentVersion = 1;
+    if (first) {
+      receipt.gold = run.delivery.budget;
+      s.gold += receipt.gold;
+      if (receipt.gold) receipt.clearPickups.push({type:"gold", rarity:"normal", name:"골드", count:receipt.gold, icon:"coins"});
+      receipt.firstGift = run.tier === 1 && Math.max(forge.cleared, s.huntBest) === 0;
+      if (receipt.firstGift) for (const type of ["weapon", "armor", "outfit"]) grantEquipment(s, run, {type}, true, rng, receipt);
+      const clearEmbers = grantEmbers(s, run.tier, rng, []);
+      receipt.embers = clearEmbers.map(drop => drop.n);
+      receipt.clearPickups.push(...clearEmbers.map(drop => ember(drop.n)));
+      // Rolled after everything the first win already rolled, with this command's stream; straight into the wallets.
+      if (run.threat.firstShare !== undefined) receipt.clearPickups.push(...firstMaterials(s, run, rng, {forestYield, ensureWallet, emberWeights}));
+    }
+    forge.cleared = Math.max(forge.cleared, run.tier);
+    s.huntBest = Math.max(s.huntBest, run.tier);
+    s.monsterHunt ??= {version: 1};
+    if (run.tier >= 60 && run.hero?.bladeId && run.hero?.armorId) {
+      const seal = first || run.threat.sealChance === undefined || rng() < run.threat.sealChance;
+      const proof = endgame.stageVictory(s, {tier: run.tier, bladeId: run.hero.bladeId, armorId: run.hero.armorId, style: run.hero.skill, seal});
+      if (proof) {
+        receipt.bossProof = proof.replace(/^ · /, "");
+        receipt.clearPickups.push({type:"material", name:receipt.bossProof, icon:"proof", rarity:"unique", count:1});
+      }
+    }
+    const route = s.weapon.route;
+    if (route?.trait === "edge" && s.huntNumber && route.hunt === s.huntNumber && route.progress === 0) route.progress = 1;
+    return receipt;
+  }
+  // BC1 v3.11 §5.8.6-5 (PD pd-review-gauge-measure.md (나)): what a stage boss's first win handed over, for the result to show
+  // again — the materials by kind, the embers by kind, a display score for each piece of gear and the ore of pieces taken apart
+  // because a rack was full. Read from what the command paid (the boss's own pickups and the settlement's list); nothing is rolled.
+  const spoilIcons = {ore:"ore", fiber:"fiber", shards:"shards", seal:"seals"};
+  function spoils(pickups, clearPickups, score) {
+    const materials = {ore:0, fiber:0, shards:0, seals:0, charms:[0,0,0]}, embers = Array(10).fill(0), gear = [];
+    let salvaged = 0;
+    for (const it of [...pickups, ...clearPickups]) {
+      if (it.type === "ore") salvaged += it.count;
+      else if (it.type === "ember") embers[it.n - 1] += it.count;
+      else if (it.type === "material") {
+        if (spoilIcons[it.icon]) materials[spoilIcons[it.icon]] += it.count;
+        else if (charmIcons.includes(it.icon)) materials.charms[charmIcons.indexOf(it.icon)] += it.count;
+      } else if (it.type === "weapon" || it.type === "armor" || it.type === "outfit") gear.push(score(it));
+    }
+    return {materials, embers, gear, salvaged};
+  }
+  // The most a first win can hand over at a share of the clear's materials (floor + one for the fraction); the embers add the
+  // four milestone embers a late first clear may still owe.
+  function spoilsMax(tier, share, fiber) {
+    const most = mean => Math.floor(share * mean) + 1;
+    return {ore:most(clearMaterials.ore), fiber:most(fiber), shards:most(clearMaterials.shards), seals:most(clearMaterials.seals),
+      charms:most(clearMaterials.charm), embers:most(tier % 5 === 0 ? .4 : .2) + 4};
+  }
+  return {credit,pickup,summary,ember,describe,fieldDrops,bossCredit,clearMaterials,spoils,spoilsMax};
 })();
 if (typeof module !== "undefined") module.exports = MapRewards;

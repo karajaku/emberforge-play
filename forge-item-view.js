@@ -262,6 +262,11 @@ const ForgeItemView = (() => {
     slide.setAttribute("aria-hidden","true");
     slide.style.transform = "translateX(" + direction * 100 + "%)";
   }
+  // BC1 (design-boss-challenge.md 확인 4, 안 A): `· +13이면 +26` beside a weaker piece that wins at the worn piece's level.
+  function sameLevel(s,q) {
+    const found = GearCompareView.sameLevel(s,q.item,q.type);
+    return found ? ' <i data-tone="up" data-same-level>· +' + fmt(found.level) + '이면 +' + fmt(found.gain) + '</i>' : '';
+  }
   function summary(s,q) {
     const c = Game.compareGear(s,q.item,q.type);
     const delta = c.delta === 0 ? "0" : (c.delta < 0 ? "−" : "+") + fmt(Math.abs(c.delta));
@@ -273,7 +278,7 @@ const ForgeItemView = (() => {
     return '<div class="forge-item-summary"><span>' + grade + ' · ' + status + '</span>' +
       (compactLevel ? '<span class="forge-item-compact-level">' + compactLevel + '</span>' : '') + '<span>전투력 <b>' +
       fmt(c.score) + '</b> <i data-tone="' + (c.delta > 0 ? "up" : c.delta < 0 ? "down" : "same") + '">' +
-      baseline + ' ' + delta + '</i></span><span class="forge-item-value">' + icon("coins") + '가치 <b>' + fmt(q.value) +
+      baseline + ' ' + delta + '</i>' + sameLevel(s,q) + '</span><span class="forge-item-value">' + icon("coins") + '가치 <b>' + fmt(q.value) +
       ' G</b></span></div>';
   }
   let swipe = null;

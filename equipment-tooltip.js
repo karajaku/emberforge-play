@@ -65,6 +65,12 @@ const EquipmentTooltip = (() => {
         (changed ? "원값 +" + AffixView.value(mod) + " → 실효값 +" : "+") + AffixView.value(mod,item));
     }).join("");
   }
+  // BC1 (design-boss-challenge.md 확인 4, 안 A): the same piece at the worn piece's enhancement level, by the game's comparison.
+  function sameLevel(s, item, type) {
+    const found = GearCompareView.sameLevel(s,item,type);
+    return found ? '<p class="equipment-same-level" data-same-level>같은 +' + found.level + '이면 전투력 ' + found.score.toLocaleString("ko-KR",{maximumFractionDigits:2}) +
+      ' <i aria-hidden="true">▲</i> · 착용보다 +' + found.gain.toLocaleString("ko-KR",{maximumFractionDigits:2}) + '</p>' : "";
+  }
   function render(s, item, type, options = {}) {
     const comparison = options.comparison || Game.compareGear(s,item,type);
     const kind = type === "blade" ? Game.blades.weaponProfile(item).name : type === "chest" || type === "legacyArmor" ? "흉갑" :
@@ -77,7 +83,7 @@ const EquipmentTooltip = (() => {
       section(stats(comparison,type,s,item),"equipment-stats","장비 수치") +
       section((type==="blade"?mapArea(item):"") + (options.traits || "") + effects(item),"equipment-effects","장비 특성") +
       section(affixes(item),"equipment-affixes","접두·접미 옵션") +
-      '<footer class="equipment-summary">' + GearCompareView.score(comparison) + '<span class="equipment-status">' + escapeHtml(options.status || (comparison.equipped ? "착용 중" : "미착용")) + '</span></footer>' + warning +
+      '<footer class="equipment-summary">' + GearCompareView.score(comparison) + '<span class="equipment-status">' + escapeHtml(options.status || (comparison.equipped ? "착용 중" : "미착용")) + '</span></footer>' + sameLevel(s,item,type) + warning +
       fold((options.comparisonInActions ? "" : GearCompareView.detail(comparison,type,options.totals || [])) + optionDetails(item) + (options.details || ""),options.comparisonInActions ? "장비 상세" : "비교·상세") +
       '<div class="equipment-actions">' + (options.actions || "") + '</div></article>';
   }

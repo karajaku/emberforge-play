@@ -107,8 +107,19 @@ const BladeEndgame = (() => {
     markArmor(b, h);
     const style = h.bladeCombat.style;
     if (item) (item.proofs ??= {})[style] = (item.proofs?.[style] || 0) | (1 << family);
+    // BC1 v3.7 §5.7.2: a stage boss win that drew no seal still marks the proof above.
+    if (h.seal === false) return "";
     record(s).bossSeals[family]++;
     return " · " + ["황금엄니", "잿불 무리어미", "안개 비늘용", "천년 고목왕"][family] + " 초월 인장 +1";
+  }
+  // BC1 (docs/tutorial-guide/plan-boss.md §5.5, §8): a stage boss from stage 60 on. Its kind turns with the stage number
+  // (60 the elder, 61 the tusk, 62 the alpha, 63 the wyrm …); every win marks the proof on the gear the map was entered
+  // with. seal false (v3.7 §5.7.2: a win over a stage already cleared that drew no seal) pays none; otherwise one of that kind.
+  const stageFamily = tier => (tier - 1) % 4;
+  function stageVictory(s, {tier, bladeId, armorId, style, seal}) {
+    if (!(tier >= 60)) return "";
+    // territoryRank picks the family in bossFamily(): families change every five ranks.
+    return victory(s, {rank: 60, territoryRank: stageFamily(tier) * 5 + 1, encounterVersion: 1, bladeId, armorId, bladeCombat: {style}, ...(seal === false ? {seal: false} : {})});
   }
   function act(s, action, arg, rng) {
     if (!arg || typeof arg !== "object") return fail("대상과 선택을 확인하세요.");
@@ -342,6 +353,6 @@ const BladeEndgame = (() => {
     }
     return true;
   }
-  return { info, record, victory, transform, armorTransform, transferTargets, act, valid };
+  return { info, record, victory, stageVictory, stageFamily, transform, armorTransform, transferTargets, act, valid };
 })();
 if (typeof module !== "undefined") module.exports = BladeEndgame;

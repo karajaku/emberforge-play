@@ -41,6 +41,10 @@ const Game = (() => {
   const expeditions = typeof module !== "undefined" ? require("./map-expedition.js") : MapExpedition;
   // No caller in web/ since map entries stopped using food (tutorial-guide plan §3.4): the map rules are always told
   // "no food". Kept exported for the tests that pin that the supply discovery cannot give food back.
+  // BC1 §9 (G4): with the stage rules live there is no food — no refill, none handed out, no old forest hunt (the designated
+  // boss retry included: bosses of stage 60 and up pay the ascension seals). The save fields stay and are only never written.
+  // One switch with the stage rules, so the published path keeps its food until the rules are published.
+  const foodRetired = () => mapRules.stageAdmissible();
   const mapFoodAvailable = s => explore.foodPossible(s.hunting?.exploration,s.hunting?.free,hunting.cap);
   function huntGoldTally(s, legacy = false) {
     if (legacy) {
@@ -417,7 +421,7 @@ const Game = (() => {
     t = Math.max(t, w.observedAt);
     w.observedAt = t;
     if (w.free >= hunting.cap) w.rechargeAt = null;
-    else {
+    else if (!foodRetired()) {
       w.rechargeAt ??= t;
       const count = Math.floor(Math.max(0, t - w.rechargeAt) / hunting.interval);
       w.free = Math.min(hunting.cap, w.free + count);
@@ -1468,9 +1472,13 @@ const Game = (() => {
       s.attackSpeed = { version: 1 };
   }
   function perform(s, ...rest) {
-    const activeField = s.mapHunt?.run?.firstJourney==="field" ? s.mapHunt.run : null;
+    const activeField = s.mapHunt?.run?.firstJourney==="field" && s.mapHunt.run.stage===undefined ? s.mapHunt.run : null;
     const before = activeField && [activeField.hero.bladeId,activeField.hero.armorId];
+    // BC1 §5.3: a version 13 pack is rebuilt whenever the gear a command left differs from the sealed one (not a list of commands).
+    const pack = !activeField && s.mapHunt?.run?.stage==="field" ? s.mapHunt.run : null;
     const result = performAction(s, ...rest);
+    if (result.ok && pack && pack===s.mapHunt?.run && !String(rest[0]).startsWith("map"))
+      mapRules.rearmField(pack,mapSnapshot(s,{armorRule:2,heroLevel:heroLevel.BASE}));
     if (result.ok && activeField && activeField===s.mapHunt?.run && (before[0]!==blades.current(s).id ||
         before[1]!==blades.currentArmor(s).id || ["forgeItemEnhance","firstJourneyTrain","affixUse"].includes(rest[0])))
       mapRules.rearmFirstField(activeField,mapSnapshot(s,{armorRule:2,heroLevel:heroLevel.BASE}));
@@ -1535,6 +1543,9 @@ const Game = (() => {
         grantEmbers:af.grant, bladePrizeGold, forestYield, foodCap:hunting.cap,
         goldMultiplier:time=>live.forestMultiplier(time)*live.current.balance.journeyForestGold/1400,
         exploration: explore, foodAvailable: () => false, ensureWallet:af.wallet,
+        // The comparison score the forge shows for a piece just received (0 when the piece is not on a rack).
+        gearScore:(state, it) => { const e = it.itemId ? forgeItems.list(state).find(x => x.id === it.itemId) : null, n = e ? compareGear(state, e.item, e.type)?.score : 0;
+          return Number.isFinite(n) && n > 0 ? Math.min(Number.MAX_SAFE_INTEGER, Math.round(n)) : 0; },
       });
       if (result.ok && result.message) success(result.message, result.kind);
       return result;
@@ -2115,14 +2126,16 @@ const Game = (() => {
         if (s.day >= day(t) || s.hunting.daily >= day(t)) return fail("오늘 보상을 이미 받았습니다.");
         s.day = day(t);
         s.hunting.daily = s.day;
-        s.hunting.free += hunting.daily;
-        if (s.hunting.free >= hunting.cap) s.hunting.rechargeAt = null;
+        if (!foodRetired()) {
+          s.hunting.free += hunting.daily;
+          if (s.hunting.free >= hunting.cap) s.hunting.rechargeAt = null;
+        }
         s.gold += dailyGold(s);
         s.tickets += 5;
         s.tanks++;
         s.charms[0] += 3;
         s.charms[1] += 3;
-        return success("출석 · 식량 " + hunting.daily + "개, " + dailyGold(s).toLocaleString("ko-KR") + " G, 입장권 5장, 산소통 1개, 가호 2종 각 3개", "win");
+        return success("출석 · " + (foodRetired() ? "" : "식량 " + hunting.daily + "개, ") + dailyGold(s).toLocaleString("ko-KR") + " G, 입장권 5장, 산소통 1개, 가호 2종 각 3개", "win");
       case "tank":
       case "goldShop": {
         const bought = goldShopBuy(s, act === "tank" ? {id:"tank", count:1} : arg);
@@ -2154,6 +2167,8 @@ const Game = (() => {
         const itemLevelRules=arg?.itemLevelRules;
         if (itemLevelRules !== undefined && (itemLevelRules !== 1 || !monsterRules))
           return fail("장비 획득 규칙을 확인하세요.");
+        // BC1 v3.11 §5.8.6-4: under the stage rules the boss retry is gone, said plainly (the save stays as it is).
+        if (challenge!==undefined && foodRetired()) return fail("우두머리 재도전은 없어졌습니다. 이미 넘은 스테이지의 보스에서 초월 인장을 얻습니다.");
         if (challenge!==undefined && (!monsterRules || !Number.isInteger(challenge) || challenge<0 || challenge>3 || rank!==60 || (s.bladeForge?.cleared||0)<60))
           return fail("우두머리 재도전 조건을 확인하세요.");
         // UC1-1: the retry on the common rules is asked for explicitly, like a version 10 map.
@@ -2167,6 +2182,7 @@ const Game = (() => {
         // request names (a request without monsters: 1 slipped past the UC1-1 check). A save that never entered the map
         // keeps its forest for now: the screen sends new players to the map (hunting-map-view.js usesLegacy), and closing
         // it would rewrite the legacy forest tests — left to the PD (docs/hl1/gate-b-v5.md D4).
+        if (foodRetired()) return fail("지도 사냥에서 진행하세요.");
         if (challenge === undefined && !hasBossRetry(s, rank) && s.mapHunt) return fail("지도 사냥에서 진행하세요.");
         if (!Number.isSafeInteger(rank) || rank < 1 || rank > (monsterRules ? s.huntBest+1 : Math.min(60, s.huntBest + 1)))
           return fail("먼저 이전 지역을 토벌하세요.");
@@ -2442,7 +2458,7 @@ const Game = (() => {
         const spent = s.hunt.ticketSource === "free" || s.hunt.ticketSource === "purchased";
         s.fieldBagRetreat={id:s.hunt.id,serial:s.hunting.serial,items:bagReceipts.waveItems(s.hunt)};
         s.hunt = null;
-        return {...success("숲길에서 안전하게 퇴각했습니다." + (spent ? " 사용한 식량은 돌려받을 수 없습니다." : "")), mapPickups};
+        return {...success("숲길에서 안전하게 퇴각했습니다." + (spent && !foodRetired() ? " 사용한 식량은 돌려받을 수 없습니다." : "")), mapPickups};
       }
       case "strike":
       case "heavyStrike":
@@ -3006,7 +3022,9 @@ const Game = (() => {
   const api = {
     firstJourney,
     monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, mapBalance, mapFoodAvailable, huntGoldTally, huntBag:bagReceipts.read,
-    validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status,
+    foodRetired, validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status, mapStage:s=>expeditions.stageOf(expeditions.status(s)),
+    mapSpoilsMax:tier=>mapRewards.spoilsMax(tier, mapBalance.definitions.find(d => d.key === "boss.firstShare").range[1], forestYield(tier)),
+    mapGauge:s=>expeditions.gauge(s,mapRules), mapResult:s=>expeditions.result(s,mapRules),
     monsters,affixes,validEmberOffer:af.validPending,affixQuote:af.quote,affixHeld:af.heldCount,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladeDuel, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,
     startSwordRecord, freshJourney, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold, goldShopItems, goldShopPrice, diveOxygen, journeyMineDepth, tankOutlook,
     journeyProcessOptions: i => journey.processOptions[i],

@@ -40,15 +40,24 @@ const HuntingMap = (() => {
   // levels gained since the last one the player answered (run.levelAck); "bank" answers it without a pick, and a
   // point is spent at any time in the fight. The hero may enter with points left (levelStart Σcounts ≤ picksAt).
   const pointsVersion = 12;
-  const lastVersion = pointsVersion;
+  // BC1 (docs/tutorial-guide/plan-boss.md §5, §10): map version 13 has two kinds of map and no defeat. run.stage "field" is a
+  // pack of twenty regulars of the stage (no boss, no discovery, no flask; the hero holds at 1 health); "boss" is the stage's
+  // boss alone, entered by the player's press. Kills pay at once (gold × γ, experience e(t), scaled gear odds), a level-up
+  // never stops the clock, and the numbers are sealed from balance revision 6 on. A first boss win (run.first) pays once.
+  const stageVersion = 13;
+  const lastVersion = stageVersion;
+  const stageKinds = Object.freeze(["tusk","alpha","wyrm","elder"]);
+  const stageBossKind = tier => stageKinds[(tier-1)%stageKinds.length];
+  const isField = run => run.stage==="field", isStageBoss = run => run.stage==="boss";
   let equations = null;
   const useEquations = provider => { equations = provider; };
-  // A draft revision (web/map-balance.js) may be played by the balance tool and the tests only (PD, BL1-1 close).
+  // A draft revision (web/map-balance.js) may be played by the balance tool and the tests — and, since 2026-12-09, by the game
+  // page through its one switch file web/stage-rules-live.js (revision 7, frozen).
   let draftsAllowed = false;
   const allowDraftBalance = on => { draftsAllowed = !!on; };
   const unitAdmissible = () => draftsAllowed || !balanceOf().revision(balanceOf().latest())?.draft;
   // OB1-B: a draft revision on top of the published ones is entered by the measurement tool and the tests only (revision 4 was
-  // the first, published 2026-12-03). The game never turns this on, so a version 11 admission stays on latest().
+  // the first, published 2026-12-03). Only the game page's switch (web/stage-rules-live.js) turns it on; Node never loads that file.
   let draftEntry = false;
   const enterDraftRevision = on => { draftEntry = !!on; };
   // OB1-B (docs/onboarding-story/plan.md §7, §9): the first revision with the rally map, the first-ember guarantee and
@@ -65,6 +74,12 @@ const HuntingMap = (() => {
     return b.latest();
   }
   const balanceOf = id => { if (!equations) throw Error("Map equations are not wired"); return equations; };
+  // Version 13 needs a revision that carries its keys (revision 6 on); while that one is a draft only the tool, the tests and the game page's switch enter.
+  const stageRevision = id => balanceOf().revision(id)?.params["field.nLate"]!==undefined;
+  // v3.11 §5.8: the boss challenge gauge of a stage as the rules stand now (the revision a new stage map enters): the kills
+  // needed and what a challenge not won leaves. null: no gauge (a revision without the ratio).
+  const stageGauge = tier => { const st=balanceOf().stageGauge?.(revisionFor(stageVersion),tier); return st ? {need:st.gaugeNeed,kept:st.gaugeKept} : null; };
+  const stageAdmissible = () => { const id=revisionFor(stageVersion); return stageRevision(id) && (draftsAllowed || !balanceOf().revision(id).draft); };
   // HT1 (docs/hunt-threat-design.md §6). Reference armour at the anchor stages is a fixed
   // table: tests recompute it from the economy, admission never does.
   // These numbers belong to map version 9. A saved map is checked against them, so retuning
@@ -228,12 +243,17 @@ const HuntingMap = (() => {
     const options = discoveryTiers(run.seed,kind).map(tier => discoveryPrize(run,kind,tier,selected.hpBefore,run.foodPaid));
     return {kind,selected:selected.index,options};
   }
-  function rollGear(tier,grade,probability,typeRoll) {
-    const odds=preview(tier).odds[grade], p=probability*100;
+  // share (version 13 packs): every rarity's odds times the sealed gear share (field.gearKills / N(t)).
+  const gearShare = run => run.version>=stageVersion && isField(run) ? run.threat.gearFactor : 1;
+  function rollGear(tier,grade,probability,typeRoll,share=1) {
+    const odds=preview(tier).odds[grade], p=probability*100/share;
     if (p>=odds.gear) return null;
     const rarity=p<odds.unique?"unique":p<odds.rarePlus?"rare":p<odds.rarePlus+(odds.gear-odds.rarePlus)*.45?"magic":"normal";
     return {rarity,type:types[Math.floor(typeRoll*3)]};
   }
+  // BC1 §5.5 (v3.1): the stage boss's first win always leaves one boss-grade piece. The dice of whether it drops is gone (the
+  // same roll, scaled into the gear part of the odds), the dice of its rarity and its kind stay as they are.
+  const stageBossGear = run => rollGear(run.tier,"boss",randomAt(run.seed,63,11)*preview(run.tier).odds.boss.gear/100,randomAt(run.seed,63,12));
   function gradeFor(roll) {
     return roll<.70?"normal":roll<.90?"magic":roll<.98?"rare":"unique";
   }
@@ -247,7 +267,7 @@ const HuntingMap = (() => {
   // bossSet: OB1-B v3.4 §8.2, the sealed third-boss set of a stage 1 map before the first clear ("first" or "rally").
   function threatAt(tier,version=threatVersion,revision,bossSet) {
     if (version>=unitVersion) {
-      const row=balanceOf().threatAt(tier,revision ?? balanceOf().latest(),bossSet);
+      const row=balanceOf().threatAt(tier,revision ?? balanceOf().latest(),bossSet,version>=stageVersion);
       if (!row) return null;
       const {rally,heal,cooldown,auto,cap,need}=threatRules;
       return {...row,rally,heal,cooldown,auto,cap,need};
@@ -279,13 +299,18 @@ const HuntingMap = (() => {
   function monster(run,sequence,bossIndex=-1,gradeOverride) {
     const boss=bossIndex>=0, id=boss ? 61+bossIndex : sequence;
     const roll=salt=>randomAt(run.seed,id,salt);
-    const kind=boss?bosses[bossIndex][0]:run.firstJourney==="field"?"boar":packs[Math.floor(roll(2)*packs.length)];
+    const staged=run.version>=stageVersion, stageBoss=staged && boss && isStageBoss(run) && !run.firstJourney;
+    const kind=stageBoss?stageBossKind(run.tier):boss?bosses[bossIndex][0]:run.firstJourney==="field"?"boar":packs[Math.floor(roll(2)*packs.length)];
     const def=trail.enemy(1,kind);
     const grade=boss?"boss":gradeOverride || gradeFor(roll(1)), g=grades.indexOf(grade);
     const base=boss?[445,540,670][bossIndex]:52 * (run.version>=2?1.20:1);
     const factor=boss?1:gradeHp[g];
     // Version 10: the sealed formula gives the stage's regular and boss health; grade and effects multiply it.
-    const sized=hasUnits(run) ? (boss?run.threat["bossHp"+(bossIndex+1)]:run.threat.normalHp)
+    // Version 13: the stage boss has its own sealed health; a regular's base health is capped at maxHits basic hits of the
+    // gear the pack is built on now (the level-free hero, so ability points do not move the cap; plan-boss.md §5.3).
+    const sized=stageBoss ? run.threat.stageBossHp
+      : staged && !boss && isField(run) ? Math.min(run.threat.normalHp,run.threat.maxHits*run.heroBase.bladeCombat.attack)
+      : hasUnits(run) ? (boss?run.threat["bossHp"+(bossIndex+1)]:run.threat.normalHp)
       : base*depth(run.tier)*(run.pressure?.hp ?? 1);
     // The first journey's boss carries its own fitted numbers, sealed at entry (docs/first-journey-craft/plan.md §6.2).
     const fitted=boss ? run.journeyBoss : undefined;
@@ -294,9 +319,9 @@ const HuntingMap = (() => {
     const strikePower = run.version >= 3 ? 0.88 : 1;
     const earlyStrikeScale=1+(boss ? .10 : 1.5)*earlyDamageWeight(run);
     // OB1-B §8.2: the stage 1 third boss's own multiplier (revision 4 on, its sealed set) scales its basic hit and, through it, its skill.
-    const attack=fitted ? fitted.attack : hasThreat(run) ? (boss?run.threat.boss:run.threat.normal)*(1+g*.08)*fx(run,"might")*(bossIndex===2?run.threat.finalBossHit ?? 1:1)
+    const attack=fitted ? fitted.attack : hasThreat(run) ? (boss?run.threat.boss:run.threat.normal)*(1+g*.08)*fx(run,"might")*(bossIndex===2?run.threat.finalBossHit ?? 1:1)*(stageBoss?run.threat.stageBossHit:1)
       : strikePower*(boss?2.45:1.15)*depth(run.tier)*(1+g*.08)*(run.pressure?.attack ?? 1)*fx(run,"might")*earlyStrikeScale;
-    return {id,kind,grade,level:run.tier,element:kind==="moth"?"바람":"땅",name:boss?bosses[bossIndex][1]:def.name,
+    return {id,kind,grade,level:run.tier,element:kind==="moth"?"바람":"땅",name:boss&&!stageBoss?bosses[bossIndex][1]:def.name,
       hp:maxHp,maxHp,attack,front:false,readyAt:run.elapsed+entryDelay.base+Math.floor(roll(3)*entryDelay.spread),
       // Version 10 (R4): a sealed share of regulars opens with the skill; the rest keep the kind's order.
       nextAttack:null,lastAttackAt:null,attacks:0,skill:def.skill,
@@ -393,7 +418,7 @@ const HuntingMap = (() => {
   const goldProfile = (run,e) => ({id:e.id,grade:e.grade,maxHp:e.maxHp,attack:goldAttack(run,e),interval:attackInterval(run,e)});
   function rewardProfiles(origin) {
     const run=hasUnits(origin) ? {...origin,version:threatVersion} : origin;
-    return Array.from({length:63},(_,i)=>goldProfile(run,i<60?monster(run,i+1):monster(run,0,i-60)));
+    return Array.from({length:isField(origin)&&origin.version>=stageVersion?20:63},(_,i)=>goldProfile(run,i<60?monster(run,i+1):monster(run,0,i-60)));
   }
   // The v8 gold profiles of one stage per grade, for the reference gear's expected income (web/map-equations.js).
   function gradeProfiles(tier) {
@@ -451,12 +476,18 @@ const HuntingMap = (() => {
     const leveled=version>=levelVersion;
     if (leveled && (!heroLevel.validParts(lifeParts) || !validStart(levelStart,version))) throw TypeError("Invalid map level input");
     const revision=version>=unitVersion ? revisionFor(version) : undefined;
+    const staged=version>=stageVersion, stage=options?.stage;
+    if (staged ? !["field","boss"].includes(stage) || !stageRevision(revision) || options.rally!==undefined ||
+        (options.firstJourney===undefined ? options.bossSet!==undefined : options.firstJourney!==stage || options.first!==undefined ||
+          (options.bossSet!==undefined && (options.bossSet!=="rally" || stage!=="boss"))) ||
+        (options.first!==undefined && (options.first!==1 || stage!=="boss")) : stage!==undefined || options?.first!==undefined)
+      throw TypeError("Invalid stage map input");
     const firstJourney=options?.firstJourney, journeyBoss=firstJourney==="boss";
     // A first-journey boss map needs its fitted numbers (fitJourneyBoss); no other map takes them.
     if (journeyBoss !== validJourneyBoss(options?.journeyBoss)) throw TypeError("Invalid first journey boss input");
     const rally=options?.rally===1, bossSet=rally || journeyBoss ? "rally" : options?.bossSet;
     if (firstJourney!==undefined && (!["field","boss"].includes(firstJourney) || rally || tier!==1 ||
-        version!==pointsVersion)) throw TypeError("Invalid first journey map input");
+        (version!==pointsVersion && !staged))) throw TypeError("Invalid first journey map input");
     if (options?.rally!==undefined && (!rally || !leveled || tier!==1 || revision<rallyRevision)) throw TypeError("Invalid rally map input");
     if (bossSet!==undefined && (!bossSets.includes(bossSet) || (rally && options.bossSet!==undefined && options.bossSet!=="rally") ||
         !leveled || tier!==1 || revision<rallyRevision || (bossSet==="grad" && (revision<gradRevision || rally || firstJourney!==undefined)))) throw TypeError("Invalid boss set input");
@@ -473,7 +504,8 @@ const HuntingMap = (() => {
       run.threat = threatAt(tier,version,revision,bossSet);
       if (revision!==undefined) run.balance = revision;
       if (bossSet!==undefined) run.bossSet = bossSet;
-      run.potion = {charges:threatRules.start,gauge:0,readyAt:0,half:[]};
+      // A version 13 pack has no flask (the hold stands in for it); the boss map starts with the usual one.
+      run.potion = {charges:staged && stage==="field" ? 0 : threatRules.start,gauge:0,readyAt:0,half:[]};
       run.heals = [];
     }
     if (version >= unitVersion) Object.assign(run,{healCarry:0,counterCharges:0});
@@ -481,7 +513,8 @@ const HuntingMap = (() => {
     if (version >= pointsVersion) run.levelAck = start.level;
     if (firstJourney) run.firstJourney=firstJourney;
     if (journeyBoss) run.journeyBoss={...options.journeyBoss};
-    if (rally || journeyBoss) {
+    if (staged) { run.stage=stage; if (options.first===1) run.first=1; }
+    if (rally || journeyBoss || (staged && stage==="boss")) {
       // The full map's third boss itself (id 63): its gold share, its gear roll and its numbers match the full map.
       if (rally) run.rally=1;
       run.enemies.push(monster(run,0,2));
@@ -524,7 +557,11 @@ const HuntingMap = (() => {
   // the levels gained above run.levelAck).
   function levelOf(run) {
     if (!run || run.version<levelVersion) return null;
-    const start=run.levelStart, now=heroLevel.advance(start.level,start.xp,heroLevel.runXp(run.tier,run.kills,run.bossWins));
+    // Version 13: a pack pays the sealed e(t) a kill; the boss map pays the sealed first-win share once, on the win.
+    // A first-journey map keeps the lesson's own experience (the version 12 sum) on either version.
+    const paid=run.version>=stageVersion && !run.firstJourney ? (isField(run) ? run.threat.killXp*run.kills : run.first===1 && run.bossWins ? run.threat.bossXp : 0) :
+      heroLevel.runXp(run.tier,run.kills,run.bossWins);
+    const start=run.levelStart, now=heroLevel.advance(start.level,start.xp,paid);
     const ups=heroLevel.picksAt(now.level)-heroLevel.picksAt(start.level), counts={...start.counts};
     for (const pick of run.picks) counts[pick]++;
     if (run.version<pointsVersion) return {level:now.level,xp:now.xp,ups,pending:ups-run.picks.length,stop:ups-run.picks.length,counts};
@@ -542,11 +579,34 @@ const HuntingMap = (() => {
     return lv;
   }
   function rearmFirstField(run, snapshot) {
-    if (run?.firstJourney !== "field") return;
+    if (run?.firstJourney !== "field" || run.version>=stageVersion) return;
     const {lifeParts,...whole}=snapshot;
     run.heroBase=unitHero(whole,run.balance);
     run.lifeParts=lifeParts;
     applyLevel(run,true);
+  }
+  // BC1 §5.3 (map version 13): a pack in progress takes the gear as it is now. Whatever changed it (a swap, an enhancement, a
+  // refinement that keeps the id), the level-free hero is built again; the health keeps its share of the new maximum (never
+  // below 1) and every living enemy takes the health its kind has under the new hero (the kill-time cap moves with the
+  // weapon), keeping its share too. A boss fight keeps the gear of the moment the challenge was pressed.
+  // BC1 §7: would the front enemy's announced skill land × 1.5 as the map stands now? The same condition the fight applies.
+  const surge = run => { const e=run?.enemies?.find(unit=>unit.front) ?? run?.enemies?.[0]; return !!e && combat.amplifies(e.skill,{hp:run.hp,maxHp:run.maxHp,lastMove:run.lastMove}); };
+  function rearmField(run, snapshot) {
+    if (!run || run.version<stageVersion || !isField(run)) return false;
+    const {lifeParts,...whole}=snapshot, base=unitHero(whole,run.balance);
+    if (JSON.stringify(base)===JSON.stringify(run.heroBase) && JSON.stringify(lifeParts)===JSON.stringify(run.lifeParts)) return false;
+    const max=run.maxHp, hp=run.hp;
+    run.heroBase=base;
+    run.lifeParts={...lifeParts};
+    applyLevel(run,true);
+    run.hp=Math.max(1,Math.min(run.maxHp,Math.round(hp*run.maxHp/max)));
+    for (const e of run.enemies) {
+      const top=monster(run,e.id,-1,e.grade).maxHp;
+      if (top===e.maxHp) continue;
+      e.hp=Math.max(1,Math.min(top,Math.round(e.hp*top/e.maxHp)));
+      e.maxHp=top;
+    }
+    return true;
   }
   function rng(run) {
     run.rng=(Math.imul(1664525,run.rng)+1013904223)>>>0;
@@ -561,7 +621,10 @@ const HuntingMap = (() => {
         power:e.grade==="boss"&&run.journeyBoss ? run.journeyBoss.skill*fx(run,"ritual") : (hasThreat(run)&&e.grade!=="boss"?1+(def.power-1)*run.threat.skill:
           run.version>=levelVersion&&Number.isFinite(run.threat?.bossSkill)?1+(def.power-1)*run.threat.bossSkill:def.power)*fx(run,"ritual")*
           // OB1-B v3.4 §8.2: k_S scales the announced skill of the stage 1 third boss (id 63) alone, never its basic hit.
-          (e.grade==="boss"&&e.id===63&&hasThreat(run)?run.threat.finalBossSkill ?? 1:1)},
+          (e.grade==="boss"&&e.id===63&&hasThreat(run)?run.threat.finalBossSkill ?? 1:1)*
+          // BC1 §5.4: the stage boss's hit multiplier is the basic hit's alone (the skill is a power over the attack, so it is
+          // taken back out here); the announced skill has its own multiplier.
+          (e.grade==="boss"&&run.version>=stageVersion&&isStageBoss(run)&&!run.firstJourney?run.threat.stageBossSkill/run.threat.stageBossHit:1)},
       enemyInterval:attackInterval(run,e),interval:run.hero.intervalMs,lowHpIntervalMs:run.hero.lowHpIntervalMs,
       bladeCombat:run.hero.bladeCombat,fieldKit:run.hero.fieldKit,
       ...(hasUnits(run)?{healCarry:run.healCarry,counterCharges:run.counterCharges}:{}),
@@ -612,11 +675,16 @@ const HuntingMap = (() => {
     const hit={at:run.elapsed,side:player?"player":"enemy",enemyId:e.id,damage:player?event.damage:event.taken,
       critical:event.critical,skill:event.move,enemyName:e.name,defeated:!!event.defeated,result:event.check.outcome,
       ...(hasUnits(run)?{rolled:event.rolled}:{}),
+      // BC1 §7 (map version 13): a landed skill that came × 1.5 by its kind's condition says so (`맹공`).
+      ...(run.version>=stageVersion&&!player&&event.amplified&&event.taken>0?{surge:true}:{}),
       ...(run.version>=2||hasFixedFormation(run)?{cell:e.cell,centerCell:shape && event.move==="strike"?shape.centerCell:e.cell,secondary:false}:{})};
     run.hits.push(hit);run.lastHit=hit;
     if (!player) {
       e.lastAttackAt=run.elapsed;e.nextAttack=patch.enemyAt;e.skillIn=patch.enemySkillState.cooldown+1;e.attacks++;
-      if (!run.hp) run.phase="lost";
+      // BC1 hold (plan-boss.md §4.1, the fork of revision key field.hold): in a version 13 pack the blow that would end the
+      // fight leaves 1 health and the fight goes on. This branch and that key are the whole of the fork.
+      if (!run.hp && run.version>=stageVersion && isField(run) && run.threat.hold===1) { run.hp=1; hit.held=true; }
+      else if (!run.hp) run.phase="lost";
       // A blow that leaves the hero standing at or under the mark spends a charge by itself.
       else if (hasThreat(run) && run.hp<=run.threat.auto*run.maxHp) drink(run,"auto");
       return;
@@ -646,7 +714,9 @@ const HuntingMap = (() => {
     const levelBefore=run.version>=levelVersion ? levelOf(run).level : 0;
     // Settle the entire captured formation before advancing or spawning replacements.
     for(const unit of dead) {
-      const gear=run.firstJourney ? null : rollGear(run.tier,unit.grade,randomAt(run.seed,unit.id,11),randomAt(run.seed,unit.id,12));
+      // Version 13: a pack's gear odds carry the sealed share; the stage boss rolls once, on its first win only.
+      const gear=run.firstJourney || (isStageBoss(run) && run.first!==1) ? null : isStageBoss(run) ? stageBossGear(run) :
+        rollGear(run.tier,unit.grade,randomAt(run.seed,unit.id,11),randomAt(run.seed,unit.id,12),gearShare(run));
       const death=run.hits.findLast(h=>h.side==='player' && h.enemyId===unit.id && h.defeated);
       if(death)Object.assign(death,{enemyKind:unit.kind,enemyGrade:unit.grade,lootIndex:gear?run.loot.length:null});
       if(gear && !run.firstJourney) run.loot.push(gear);
@@ -654,7 +724,7 @@ const HuntingMap = (() => {
       if(unit.grade==="boss") {
         run.bossWins++;
         // OB1-B §7.2 (PD R-a): a rally map holds the third boss alone and ends won on its first boss kill.
-        if(run.bossWins===3 || run.rally===1 || run.firstJourney==="boss") run.phase="won";
+        if(run.bossWins===3 || run.rally===1 || run.firstJourney==="boss" || isStageBoss(run)) run.phase="won";
         else {
           run.phase="event";run.event=run.bossWins===1?"food":"chest";
           // The rule clock stops at a discovery, so a cooldown must not outlast the fight.
@@ -662,8 +732,8 @@ const HuntingMap = (() => {
         }
       } else {
         run.kills++;
-        if(run.firstJourney==="field" && run.kills===20) run.phase="won";
-        if(hasThreat(run)){
+        if((run.firstJourney==="field" || isField(run)) && run.kills===20) run.phase="won";
+        if(hasThreat(run) && !isField(run)){
           // Kills, not speed, refill the flask; a full flask holds the gauge at the brim.
           let {charges,gauge}=run.potion;
           gauge+=threatRules.points[grades.indexOf(unit.grade)];
@@ -692,7 +762,9 @@ const HuntingMap = (() => {
       }
       // The clock stops on the kill; a discovery from the same kill waits behind the pick (run.event stays).
       // Version 12 (LP1): only levels gained above the last answered stop stop the clock, never points left from before.
-      if(lv.stop>0 && ["combat","event"].includes(run.phase)) run.phase="level";
+      // Version 13: a level-up never stops the clock (a pack left alone must go on killing); the points wait to be spent.
+      if(run.version>=stageVersion) run.levelAck=lv.level;
+      else if(lv.stop>0 && ["combat","event"].includes(run.phase)) run.phase="level";
     }
   }
   function copy(origin) {
@@ -803,6 +875,9 @@ const HuntingMap = (() => {
   function validDiscovery(run) {
     if (run.version<discoveryVersion) return run.findChoices===undefined && run.supplyGold===undefined;
     const choices = run.findChoices;
+    // Version 13 has no discovery at all.
+    if (run.version>=stageVersion) return obj(choices) && Object.keys(choices).length===2 && choices.food===null && choices.chest===null &&
+      run.supplyGold===undefined && run.chestGold===undefined && run.foodPaid===undefined;
     // A rally ledger holds the third boss's share alone (OB1-B §7.2a), and a rally map has no discovery.
     if (run.rally===1 || run.firstJourney) return obj(choices) && Object.keys(choices).length===2 && choices.food===null && choices.chest===null &&
       int(run.delivery?.budget,1) && run.supplyGold===undefined && run.chestGold===undefined && run.foodPaid===undefined;
@@ -840,6 +915,8 @@ const HuntingMap = (() => {
     if (points ? r.levelAck>lv.level || lv.pending<0 ||
         heroLevel.sum(r.levelStart.counts)+r.picks.length>heroLevel.picksAt(r.levelAck) : r.picks.length>lv.ups) return false;
     if (["combat","event","level"].includes(r.phase) && (r.phase==="level")!==(lv.stop>0)) return false;
+    // Version 13 answers every level as it comes: no stop is ever pending.
+    if (r.version>=stageVersion && r.levelAck!==lv.level) return false;
     return JSON.stringify(r.hero)===JSON.stringify(heroLevel.applyMap(r.heroBase,r.lifeParts,lv.level,lv.counts,u));
   }
   function validRun(r) {
@@ -880,22 +957,32 @@ const HuntingMap = (() => {
     // A level-up stop keeps the phase it interrupted: the fight (enemies stand) or a discovery (run.event).
     const fighting = r.phase==="level" ? r.event===null : ["combat","lost"].includes(r.phase);
     // OB1-B §7.2: a rally map is the stage 1 third boss alone on revision 4 or later, won on its one boss kill.
-    const rally = r.rally!==undefined, solo = rally || r.firstJourney==="boss";
-    if (r.firstJourney!==undefined && (!["field","boss"].includes(r.firstJourney) || r.version!==pointsVersion ||
+    // BC1: a version 13 map is a pack ("field") or the stage boss alone ("boss") on a revision that carries the stage keys.
+    const staged = r.version>=stageVersion, pack = staged && r.stage==="field", stageBoss = staged && r.stage==="boss";
+    if (staged ? !["field","boss"].includes(r.stage) || !stageRevision(r.balance) || r.rally!==undefined ||
+        // The first-journey mark (plan §10 v3.5): the same kind as the map's; the rally set on its boss map and nowhere else.
+        (r.firstJourney===undefined ? r.bossSet!==undefined : r.firstJourney!==r.stage || r.first!==undefined ||
+          (r.stage==="boss" ? r.bossSet!=="rally" : r.bossSet!==undefined)) || ["level","event"].includes(r.phase) || r.supplies!==0 || r.chests!==0 || r.event!==null ||
+        (r.first!==undefined && (r.first!==1 || !stageBoss)) || (pack && (r.bossWins!==0 || r.kills>20)) ||
+        // The one optional key of a version 13 hit record: true or false, on an enemy's hit only.
+        ![r.lastHit,...r.hits].every(h=>h===null || h.surge===undefined || (typeof h.surge==="boolean" && h.side==="enemy"))
+      : r.stage!==undefined || r.first!==undefined) return false;
+    const rally = r.rally!==undefined, solo = rally || r.firstJourney==="boss" || stageBoss;
+    if (r.firstJourney!==undefined && (!["field","boss"].includes(r.firstJourney) || (r.version!==pointsVersion && !staged) ||
         r.tier!==1 || rally || r.loot.length || (r.firstJourney==="field" && (r.bossWins!==0 || r.kills>20)))) return false;
-    if (solo && ((rally && r.rally!==1) || r.version<levelVersion || !(r.balance>=rallyRevision) || r.tier!==1 || r.kills!==0 ||
+    if (solo && ((rally && r.rally!==1) || r.version<levelVersion || !(r.balance>=rallyRevision) || (!stageBoss && r.tier!==1) || r.kills!==0 ||
         !int(r.bossWins,0,1) || r.supplies!==0 || r.chests!==0 || r.event!==null || r.phase==="event")) return false;
     // OB1-B v3.4 §20.5: the sealed set. "first" is exactly the ember-guarantee map, a rally map is "rally"; the stage 1
     // maps after the first clear carry none (the save check compares it with mapHunt.highest).
     if (r.bossSet!==undefined && (!bossSets.includes(r.bossSet) || r.version<levelVersion || !(r.balance>=rallyRevision) ||
         r.tier!==1 || (r.bossSet==="grad" && !(r.balance>=gradRevision)))) return false;
-    if (solo && r.bossSet!=="rally") return false;
+    if (solo && !stageBoss && r.bossSet!=="rally") return false;
     // The first journey's boss map, and it alone, carries the fitted numbers its boss is checked against below.
     if ((r.firstJourney==="boss") !== (r.journeyBoss!==undefined) || (r.journeyBoss!==undefined && !validJourneyBoss(r.journeyBoss))) return false;
-    if (r.balance>=rallyRevision && r.version>=levelVersion &&
+    if (!staged && r.balance>=rallyRevision && r.version>=levelVersion &&
         (r.delivery?.version===3 && r.delivery.guarantee===1)!==(r.bossSet==="first" || r.bossSet==="grad")) return false;
     if((!solo && (r.kills<20*r.bossWins || r.kills>20*(r.bossWins+1))) || (r.hp===0)!==(r.phase==="lost") ||
-        (r.phase==="won")!==(r.firstJourney==="field" ? r.kills===20 : r.bossWins===(solo ? 1 : 3)) || fighting!==(r.enemies.length>0) ||
+        (r.phase==="won")!==(r.firstJourney==="field" || pack ? r.kills===20 : r.bossWins===(solo ? 1 : 3)) || fighting!==(r.enemies.length>0) ||
         (r.bossWins===0 && r.supplies!==0)||(r.bossWins<2 && r.chests!==0)) return false;
     if (!validLevel(r)) return false;
     // HL2: the fill of the last command (one per kill, never on a map without levels).
@@ -933,13 +1020,15 @@ const HuntingMap = (() => {
           !p.half.every(id=>solo ? id===63 : int(id,61,Math.min(63,61+r.bossWins))) ||
           !Array.isArray(r.heals) || r.heals.length>40 || !r.heals.every(h=>obj(h) && Object.keys(h).length===3 &&
             int(h.at,0,r.elapsed) && ["rally","potion","auto"].includes(h.kind) && int(h.amount,1,r.maxHp))) return false;
+      // A version 13 pack carries an empty flask and never drinks.
+      if (pack && (p.charges!==0 || p.gauge!==0 || p.half.length || r.heals.some(h=>h.kind!=="rally"))) return false;
     } else if (r.threat !== undefined || r.potion !== undefined || r.heals !== undefined) return false;
     if (solo) {
       // The one boss (id 63) stands in the front post until it falls; it is the only defeated id and the only loot roll.
       if (!Array.isArray(r.defeatedIds) || JSON.stringify(r.defeatedIds)!==JSON.stringify(r.bossWins ? [63] : []) ||
           r.heldFormation!==undefined || r.enemies.length!==1-r.bossWins) return false;
       for (const e of r.enemies) {
-        if(!obj(e)||e.id!==63||e.grade!=="boss"||e.level!==1||!int(e.hp,1)||!int(e.maxHp,e.hp)||e.cell!==order[0]||e.front!==true||
+        if(!obj(e)||e.id!==63||e.grade!=="boss"||e.level!==r.tier||!int(e.hp,1)||!int(e.maxHp,e.hp)||e.cell!==order[0]||e.front!==true||
            !int(e.readyAt,0)||!int(e.nextAttack,r.elapsed)||!int(e.attacks,0)||!int(e.skillIn,1,8)||
            !(e.lastAttackAt===null||int(e.lastAttackAt,0,r.elapsed))||!int(e.wounds,0,6)||
            !["firstHit","ruptured","usedAffixSkill"].every(k=>typeof e[k]==="boolean")) return false;
@@ -947,7 +1036,8 @@ const HuntingMap = (() => {
         if(["name","grade","kind","attack","maxHp","skill","element"].some(k=>e[k]!==expected[k]))return false;
       }
       if (r.firstJourney==="boss") return r.loot.length===0;
-      const item=rollGear(1,"boss",randomAt(r.seed,63,11),randomAt(r.seed,63,12));
+      // The stage boss rolls its gear on a first win only.
+      const item=stageBoss ? (r.first===1 ? stageBossGear(r) : null) : rollGear(r.tier,"boss",randomAt(r.seed,63,11),randomAt(r.seed,63,12));
       return JSON.stringify(r.loot.map(l=>[l.type,l.rarity]))===JSON.stringify(r.bossWins && item ? [[item.type,item.rarity]] : []);
     }
     const ids=new Set(), occupied=new Set();
@@ -996,7 +1086,7 @@ const HuntingMap = (() => {
     if (r.firstJourney==="field") return r.loot.length===0;
     let cursor=0;
     function checkDrop(id,grade) {
-      const item=rollGear(r.tier,grade,randomAt(r.seed,id,11),randomAt(r.seed,id,12));
+      const item=rollGear(r.tier,grade,randomAt(r.seed,id,11),randomAt(r.seed,id,12),gearShare(r));
       if(!item) return true;
       const saved=r.loot[cursor++];
       return saved?.type===item.type && saved.rarity===item.rarity;
@@ -1009,8 +1099,8 @@ const HuntingMap = (() => {
       }
     return r.loot.length===cursor;
   }
-  return {skillPowers,bossAttackWeight,enemyTurn:battle,currentVersion,discoveryVersion,discoveryRewardVersion,fixedFormationVersion,earlyDamageVersion,threatVersion,threatRules,unitVersion,
-    levelVersion,pointsVersion,lastVersion,rallyRevision,gradRevision,enterDraftRevision,levelOf,pickLevel,foodHeld,revisionFor,useEquations,allowDraftBalance,unitAdmissible,approachMs,entryDelay,unitHero,gradeHp,gradeProfiles,threatAt,strikeFor,heal,hasFixedFormation,holdFormation,approach,create,fitJourneyBoss,preview,step,choose,validRun,rollGear,formation,weaponArea,rearmFirstField,
+  return {rearmField,surge,skillPowers,bossAttackWeight,stageBossBeatMs:enemyBeat({version:stageVersion})*4200,enemyTurn:battle,currentVersion,discoveryVersion,discoveryRewardVersion,fixedFormationVersion,earlyDamageVersion,threatVersion,threatRules,unitVersion,
+    levelVersion,pointsVersion,stageVersion,stageAdmissible,stageGauge,stageBossKind,stageKinds,lastVersion,rallyRevision,gradRevision,enterDraftRevision,levelOf,pickLevel,foodHeld,revisionFor,useEquations,allowDraftBalance,unitAdmissible,approachMs,entryDelay,unitHero,gradeHp,gradeProfiles,threatAt,strikeFor,heal,hasFixedFormation,holdFormation,approach,create,fitJourneyBoss,preview,step,choose,validRun,rollGear,formation,weaponArea,rearmFirstField,
     discovery,discoveryTable,discoveryRewardTable,discoveryTiers,discoveryTiersAt,rewardProfiles,goldReferenceProfiles};
 })();
 if(typeof module!=="undefined")module.exports=HuntingMap;

@@ -14,6 +14,8 @@ const MapEquations = (() => {
     const affix = node ? require("./affix-combat.js") : AffixCombat;
     const heroLevel = node ? require("./hero-level.js") : HeroLevel;
     const heroUnits = node ? require("./hero-units.js") : HeroUnits;
+    const trail = node ? require("./hunt-trail.js") : HuntTrail;
+    const dice = node ? require("./dice-combat.js") : DiceCombat;
     const tables = new Map();
     let costs = null, budgets = null;
     const paramsOf = which => typeof which === "number" ? data.revision(which)?.params ?? null : which;
@@ -39,11 +41,48 @@ const MapEquations = (() => {
         spread: {sword: (p["s1.hitMax"] - p["s1.hitMin"]) / (p["s1.hitMax"] + p["s1.hitMin"]), ...p["weapon.spread"]}};
     }
     // The map gold a stage pays on average: every regular's grade drawn with the shipped odds, three bosses.
-    function expectedBudget(tier) {
+    // BC1: the two parts apart — one regular's mean pay and the three bosses' sum (the stage formulas below spread both over regular kills).
+    function budgetParts(tier) {
       const {regular, bosses, run} = maps.gradeProfiles(tier);
       const base = maps.goldReferenceProfiles().regular[0], {unit} = gold.calibration(), bonus = gold.riskBonus(run);
       const pay = profile => Math.max(1, Math.round(unit * gold.weight(profile, base) * bonus));
-      return 60 * regular.reduce((sum, profile, g) => sum + gradeOdds[g] * pay(profile), 0) + bosses.reduce((sum, profile) => sum + pay(profile), 0);
+      return {regular: regular.reduce((sum, profile, g) => sum + gradeOdds[g] * pay(profile), 0), bosses: bosses.reduce((sum, profile) => sum + pay(profile), 0)};
+    }
+    function expectedBudget(tier) {
+      const parts = budgetParts(tier);
+      return 60 * parts.regular + parts.bosses;
+    }
+    // BC1 (docs/tutorial-guide/plan-boss.md §5.2, §5.5): what one old map paid, spread over the regular kills of map version 13.
+    //   w(t) = min(1, (t − 1) / (ref.rampTier − 1))            N(t) = nLate + (nFirst − nLate)(1 − w(t))
+    //   W(t) = expectedBudget(t) × findMultiplier (60 regulars, three bosses, two discoveries)      X(t) = HeroLevel.stageXp(t)
+    //   a regular kill: gold = the shipped quote × γ(t), γ(t) = W(t) / (N(t) × one regular's mean pay);  experience e(t) = round(X(t) / N(t));
+    //                   gear odds × gearKills / N(t);  each material of an old clear with odds (its mean count) / N(t)
+    //   the boss's first win: gold β × W(t), experience round(β × X(t)).   Reference stay: (1 − β)N(t) regulars + that win = one old map.
+    // Nothing here changes expectedBudget, reference() or entryLevel(): the reference gear and level stay those of revision 5.
+    const stages = new Map();
+    // v3.11 §5.8: the boss challenge gauge of a stage not passed yet. gaugeNeed g(t) = ⌈κ (1 − β) N(t)⌉ regular kills; gaugeKept
+    // ⌊h g⌋ is what a challenge not won leaves. A revision without the ratio has no gauge.
+    const whole = x => Math.round(x * 1e9) / 1e9;
+    // Kept beside stage(), not in it: the stage's numbers (and the files that print them) stay as they were.
+    function stageGauge(which, tier) {
+      const p = paramsOf(which), st = p && stage(which, tier);
+      if (!st || p["boss.gaugeRatio"] === undefined) return null;
+      const share = st.share, count = st.count;
+      const need = Math.ceil(whole(p["boss.gaugeRatio"] * (1 - share) * count));
+      return {gaugeNeed: need, gaugeKept: Math.floor(whole(p["boss.gaugeKeep"] * need))};
+    }
+    function stage(which, tier) {
+      const p = paramsOf(which);
+      if (!p || p["field.nLate"] === undefined) return null;
+      const key = JSON.stringify([p["field.nFirst"], p["field.nLate"], p["field.gearKills"], p["boss.firstShare"], p["ref.rampTier"], tier]);
+      if (!stages.has(key)) {
+        const w = Math.min(1, (tier - 1) / (p["ref.rampTier"] - 1)), count = p["field.nLate"] + (p["field.nFirst"] - p["field.nLate"]) * (1 - w);
+        const parts = budgetParts(tier), budget = (60 * parts.regular + parts.bosses) * gold.calibration().findMultiplier, share = p["boss.firstShare"];
+        stages.set(key, {tier, w, count, budget, regularPay: parts.regular, goldFactor: budget / (count * parts.regular),
+          killXp: heroLevel.fieldXp(tier, count), stageXp: heroLevel.stageXp(tier), gearFactor: p["field.gearKills"] / count,
+          share, bossGold: share * budget, bossXp: heroLevel.bossFirstXp(tier, share)});
+      }
+      return stages.get(key);
     }
     // R3 §1.9.2 / R4 §1.10.2: the effective multiplier of every map effect at a stage, m^(1 − c); 1 when not attached.
     // c is effects.offsetSize for the effects that make one blow larger, effects.offsetCount for the rest.
@@ -199,13 +238,61 @@ const MapEquations = (() => {
       if (!tables.has(key)) tables.set(key, build(p));
       return tables.get(key);
     }
+    // BC1 (plan-boss.md §5.4 v3.2, stageBoss.rule 2): the stage boss sized from a target, not from multipliers.
+    //   the reference hero Ref(k) kills in Tk seconds and lasts m(t) × Tk: m(t) = m1^(1 − w) × m*^w (the real, measured unit)
+    //   health  = (Tk − lead) × dps ÷ (E_vitality × E_champion × E_fatigue)
+    //   pool    = hp × (1 + potions × heal share × E_wither)          one skill cycle = n − 1 basic hits and one skill, n × I seconds
+    //   ρ_k     = 1 + (ρ − 1) × (the kind's power − 1) ÷ 2            mitigated skill hit = ρ_k × mitigated basic hit
+    //   the cycle's expected damage, with the enemy's d20 check (a basic hit lands 62.5%, a skill 52.5%, 5% critical × 1.5 before
+    //   mitigation) and the kind's own × 1.5 on the share q of its skills (stageBoss.ampShare, counted in fights), equals
+    //   k × pool × n × I ÷ (m × Tk), k = stageBoss.modelRatio (measured margin ÷ the model's).
+    // The three numbers are a geometric mean over the neighbouring reference heroes (ref.smoothSpan) under this stage's own
+    // effects, kind and margin; nothing is kept from falling. Past stage 60 the reference stops and all three take the late growth.
+    let bossLanding = null;
+    const stageBosses = new WeakMap();
+    function stageBossDesign(p, tab, tier, ref) {
+      bossLanding ??= (() => {
+        const style = starter(p).bladeCombat.style, at = skill => { let hit = 0;
+          for (let f = 1; f <= 6; f++) for (let roll = 1; roll <= 20; roll++) if (combat.attackCheck(roll, f, dice.replyDefenseBase(style, skill)).outcome === "hit") hit++;
+          return hit / 120; };
+        return {basic: at(null), skill: at("skill"), top: 1 / 20};
+      })();
+      const fx = effects(p, tier), c = tab.units.rating, w = Math.min(1, (tier - 1) / (p["ref.rampTier"] - 1));
+      const m = Math.pow(p["stageBoss.margin.first"], 1 - w) * Math.pow(p["stageBoss.margin"], w), kill = p["stageBoss.killSeconds"];
+      const kind = maps.stageBossKind(tier), def = trail.enemy(1, kind), n = def.interval, beat = maps.stageBossBeatMs / 1000 * fx.fury;
+      const rho = 1 + (p["stageBoss.skillRatio"] - 1) * (def.power - 1) / 2, q = p["stageBoss.ampShare"][kind] ?? 0;
+      const taken = A => mitigated(A, ref.rating, ref.defense, c), expect = (A, hit) => hit * taken(A) + bossLanding.top * taken(A * 1.5);
+      // Two potions: the one a fight starts with and the one the boss yields at half health.
+      const pool = ref.hp * (1 + (maps.threatRules.start + 1) * maps.threatRules.heal * fx.wither);
+      const want = p["stageBoss.modelRatio"] * pool * n * beat / (m * kill);
+      const at = basic => { const A = maps.strikeFor(basic, ref.rating, ref.defense, c), S = maps.strikeFor(rho * basic, ref.rating, ref.defense, c);
+        return {A, S, cycle: (n - 1) * expect(A, bossLanding.basic) + (1 - q) * expect(S, bossLanding.skill) + q * expect(S * 1.5, bossLanding.skill)}; };
+      let lo = 0, hi = ref.hp * 2;
+      for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (at(mid).cycle < want) lo = mid; else hi = mid; }
+      const {A, S} = at((lo + hi) / 2);
+      return {hp: (kill - ref.lead) * ref.dps / (fx.vitality * fx.champion * fx.fatigue), A, S};
+    }
+    function stageBoss(p, tab, tier) {
+      // Remembered per table and per the stage-boss and effect keys as they stand now (a tuned draft moves them, not the table).
+      if (!stageBosses.has(tab)) stageBosses.set(tab, new Map());
+      const memo = stageBosses.get(tab), key = JSON.stringify([Object.entries(p).filter(([k]) => /^(stageBoss|effects|ref)./.test(k)), tier]);
+      if (!memo.has(key)) {
+        const t = Math.min(60, tier), span = t === 1 || p["stageBoss.smooth"] === 0 ? 0 : (p["ref.smoothSpan"] - 1) / 2, near = [];
+        for (let k = t - span; k <= t + span; k++) near.push(stageBossDesign(p, tab, tier, tab.refs[(span ? Math.min(60, Math.max(2, k)) : t) - 1]));
+        const mean = f => Math.exp(near.reduce((a, x) => a + Math.log(f(x)), 0) / near.length);
+        memo.set(key, {hp: mean(x => x.hp), A: mean(x => x.A), S: mean(x => x.S)});
+      }
+      return memo.get(key);
+    }
     // The sealed numbers of one stage. Past stage 60 the reference gear stops and monsters keep growing.
     // set: OB1-B v3.4 §8.2, "first" or "rally" on a stage 1 map before the first clear (sealed at admission). Without a set
     // the row carries no third-boss key, exactly as on revision 3.
-    function threatAt(tier, which, set) {
+    // stageRules (BC1, map version 13): the row also seals the pack's numbers and the stage boss's. Its keys are read from the
+    // revision as it stands now (a tuned draft included), not from the remembered table, whose rows they do not move.
+    function threatAt(tier, which, set, stageRules) {
       const tab = table(which);
       if (!tab) return null;
-      const p = tab.params, row = tab.rows[Math.min(60, tier) - 1];
+      const p = stageRules ? paramsOf(which) : tab.params, row = tab.rows[Math.min(60, tier) - 1];
       const late = tier > 60 ? 1 + p["late.rate"] * Math.log2(1 + (tier - 60) / p["late.span"]) : 1;
       const HPn = row.HPn * late, fx = effects(p, tier);
       // R3: one row's clearing time with the effects on regulars; the game multiplies the ambush on top (PD fix 1).
@@ -214,7 +301,31 @@ const MapEquations = (() => {
       const windupMs = 1000 * Math.max(p["windup.minSeconds"], p["windup.killRatio"] * rowSeconds);
       // OB1-B v3.4 §8.2: the third boss of stage 1 only (revision 4 on, a sealed set). Others carry no key at all.
       const final = tier === 1 && (set === "first" || set === "rally" || set === "grad") && p["stage1.finalBossLife." + set] !== undefined;
-      return {normal: row.An * late, boss: row.Ab * late, normalHp: HPn,
+      let staged = {};
+      if (stageRules) {
+        const st = stage(which, tier);
+        if (!st) return null;
+        const gauge = stageGauge(which, tier);
+        // The stage boss: the third boss's health and the boss's basic hit, times the stage multipliers. Stages 1 to ramp − 1
+        // join the first-stage values (stageBoss.s1.*) to the general ones with the same weight as every other row.
+        const join = key => Math.pow(p["stageBoss.s1." + key], 1 - st.w) * Math.pow(p["stageBoss." + key], st.w);
+        // Rule 2 seals the same three keys the fight already reads: the health, the basic hit over the table's boss hit, and the
+        // skill's own multiplier (the fight takes the hit multiplier back out of the skill; hunting-map.js battle()).
+        let sized;
+        if (p["stageBoss.rule"] === 2) {
+          const b = stageBoss(p, tab, tier), hit = b.A / (row.Ab * maps.bossAttackWeight * fx.might);
+          const power = 1 + (trail.enemy(1, maps.stageBossKind(tier)).power - 1) * (row.bossSkill ?? 1);
+          sized = {stageBossHp: b.hp * late, stageBossHit: hit, stageBossSkill: b.S * hit / (b.A * power * fx.ritual)};
+        } else sized = {stageBossHp: row.HPb3 * late * join("life"), stageBossHit: join("hit") * p["stageBoss.kindHit"][maps.stageBossKind(tier)],
+          stageBossSkill: join("skill")};
+        staged = {fieldCount: st.count, goldFactor: st.goldFactor, killXp: st.killXp, gearFactor: st.gearFactor,
+          maxHits: p["field.maxHits"], hold: p["field.hold"], bossGold: st.bossGold, bossXp: st.bossXp, ...sized,
+          // v3.7 §5.7: the first win's material share β and the odds of a seal on a win over a stage already cleared.
+          ...(p["boss.sealChance"] !== undefined ? {firstShare: st.share, sealChance: p["boss.sealChance"]} : {}),
+          // v3.11 §5.8: the gauge this map was made under (the save check of a first challenge reads the sealed need).
+          ...(gauge ? {gaugeNeed: gauge.gaugeNeed, gaugeKept: gauge.gaugeKept} : {})};
+      }
+      return {normal: row.An * late, boss: row.Ab * late, normalHp: HPn, ...staged,
         bossHp1: row.HPb1 * late, bossHp2: row.HPb2 * late, bossHp3: row.HPb3 * late * (final ? p["stage1.finalBossLife." + set] : 1), windupMs,
         ...(final ? {finalBossHit: p["stage1.finalBossHit." + set], finalBossSkill: p["stage1.finalBossSkill." + set]} : {}),
         packCap: Math.min(8, Math.round(p["pack.capStart"] + p["pack.capGrowth"] * (tier - 1))), skill: row.skill ?? p["hit.skillCompress"],
@@ -226,7 +337,7 @@ const MapEquations = (() => {
     return {
       latest: data.latest, newest: data.newest, revision: data.revision, definitions: data.definitions,
       units: which => { const p = paramsOf(which); return p ? units(p) : null; },
-      table, threatAt, expectedBudget, entryLevel, skillRange, skillBasisId, mitigated, referenceSave,
+      table, threatAt, stage, stageGauge, expectedBudget, entryLevel, skillRange, skillBasisId, mitigated, referenceSave,
       swingModel, dps: dpsOf,
       effects: (tier, which) => { const p = paramsOf(which); return p ? effects(p, tier) : null; },
     };

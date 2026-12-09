@@ -26,6 +26,8 @@ const AutoHunt = (() => {
   function plan(s, m, chosen, memo, env = {}) {
     const from = env.penaltyFrom ?? penaltyFrom, p = pref(chosen), top = highest(m), last = m?.last;
     if (m?.run) return {hold: "running"};
+    // BC1 (map version 13): one plan only — the pack of the stage the player stands on. No way of hunting, no defeat.
+    if (env.staged) return {enter: {tier: env.stage, stage: "field", rally: false, ticket: false, risk: false}, reason: "pack"};
     const fieldOpen = env.fieldOpen ?? journey.fieldOpen(s);
     // 1. The first journey's own forest: stage 1; the rules choose the pack or the boss.
     if (fieldOpen) return {enter: {tier: 1, rally: false, ticket: false, risk: false}, reason: "journey"};
@@ -51,6 +53,8 @@ const AutoHunt = (() => {
   function afterDefeat(m, last, chosen, memo, env = {}) {
     const from = env.penaltyFrom ?? penaltyFrom, p = pref(chosen), top = highest(m);
     if (!last || last.won || last.retreated) return p;
+    // A version 13 boss not beaten is no defeat (BC1 §5.4): nothing was lost, the way of hunting stays.
+    if (last.bossLeft !== undefined) return p;
     // Stage 1 before its first clear costs nothing: the plan turns the rally and the restart.
     if (top < 1 || last.firstJourney) return p;
     const ticket = last.tier > 1 && last.tier > top, risk = last.tier >= from;
@@ -62,7 +66,7 @@ const AutoHunt = (() => {
   // Count a finished map once: the defeats in a row on one stage.
   function record(memo, last) {
     if (!last || memo?.seen === last.id) return memo || {seen: null, streak: 0, tier: 0};
-    const lost = !last.won && !last.retreated;
+    const lost = !last.won && !last.retreated && last.bossLeft === undefined;
     return {seen: last.id, tier: last.tier, streak: lost ? (memo?.tier === last.tier ? (memo.streak || 0) : 0) + 1 : 0};
   }
   return {modes, penaltyFrom, pref, reach, safeTier, plan, afterDefeat, record};

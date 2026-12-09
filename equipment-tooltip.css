@@ -114,3 +114,6 @@
 .equipment-area-diagram {display:grid;grid-template-columns:repeat(3,7px);gap:2px;flex:none}
 .equipment-area-diagram i {height:7px;background:#413f38}
 .equipment-area-diagram .covered {background:#dfb967}
+/* BC1 (design-boss-challenge.md 확인 4, 안 A): the same piece at the worn piece's level, under the score. */
+.equipment-same-level { margin:2px 0 0; font-size:13px; color:#e7dfcb; text-align:center; }
+.equipment-same-level i { font-style:normal; color:#a1edbd; }

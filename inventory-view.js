@@ -13,6 +13,26 @@ const GearCompareView = (() => {
       text + (arrow ? ' <i aria-hidden="true">' + arrow + '</i>' : "") + '</b></span>';
   }
 
+  // BC1 (design-boss-challenge.md 확인 4, 안 A): a piece weaker than the worn one now, that the game's own comparison says
+  // would be stronger at the worn piece's enhancement level. Only the level changes in the copy; the score is the game's.
+  function sameLevel(s, item, type) {
+    if (!item || (type !== "blade" && type !== "chest") || Game.firstJourney?.fieldOpen?.(s)) return null;
+    const worn = type === "blade" ? Game.blades.current(s) : Game.blades.currentArmor(s);
+    if (!worn || worn.id === item.id || worn.growthLevel !== undefined || item.growthLevel !== undefined) return null;
+    const level = worn.level;
+    if (!(level > item.level)) return null;
+    const now = Game.compareGear(s, item, type);
+    if (!now || now.delta >= 0) return null;
+    const then = Game.compareGear(s, {...item, level}, type);
+    return then && then.delta > 0 ? {level, score:then.score, gain:then.delta} : null;
+  }
+  function sameLevelMark(found) {
+    if (!found) return "";
+    return '<small class="bag-compare-label" data-same-level>+' + number(found.level) + '이면 ' + number(found.score) +
+      ' <i data-tone="up" aria-hidden="true">▲</i></small>';
+  }
+  const sameLevelText = found => found ? "+" + number(found.level) + "이면 전투력 " + number(found.score) + ", 착용보다 " + number(found.gain) + " 높음" : "";
+
   function accessible(comparison) {
     const {score, delta} = comparison;
     const difference = delta ? ", 현재보다 " + number(Math.abs(delta)) + (delta > 0 ? " 높음" : " 낮음") : "";
@@ -81,7 +101,7 @@ const GearCompareView = (() => {
       (current ? ItemDisplay.meta(current) : "") + '</div>' + body + '</section>';
 
   }
-  return {score, accessible, detail};
+  return {score, accessible, detail, sameLevel, sameLevelMark, sameLevelText};
 })();
 
 const InventoryView = (() => {
@@ -134,10 +154,10 @@ const InventoryView = (() => {
   function entries(s) {
     const bladeId = Game.blades.current(s).id, armorId = Game.blades.currentArmor(s).id;
     const items = [
-      ...Game.blades.state(s).items.filter(item=>!item.firstJourneyEmpty).map(item => ({gearItem:item, comparison:Game.compareGear(s,item,"blade"), key: "blade-"+item.id, group: "gear", name: Game.blades.name(item), rarity:Game.blades.itemRarity(item), equipmentMeta:ItemDisplay.metadata(item), mark: "+"+(item.growthLevel ?? item.level),
+      ...Game.blades.state(s).items.filter(item=>!item.firstJourneyEmpty).map(item => ({gearItem:item, comparison:Game.compareGear(s,item,"blade"), sameLevel:GearCompareView.sameLevel(s,item,"blade"), key: "blade-"+item.id, group: "gear", name: Game.blades.name(item), rarity:Game.blades.itemRarity(item), equipmentMeta:ItemDisplay.metadata(item), mark: "+"+(item.growthLevel ?? item.level),
         wornSlot:item.id === bladeId ? "weapon" : "", id:item.id,
         art: BladeView.artwork(item), status: Game.endgame.info(s).deployed.includes(item.id) ? "배치" : item.ascended ? "초월" : item.id === bladeId ? "주력" : "", detail: () => BladeView.itemDetail(s,item)})),
-      ...Game.blades.armors(s).filter(item=>!item.firstJourneyEmpty).map(item => ({gearItem:item, comparison:Game.compareGear(s,item,"chest"), key:"huntarmor-"+item.id, group:"gear", name:Game.blades.name(item), rarity:Game.blades.itemRarity(item), equipmentMeta:ItemDisplay.metadata(item), mark:"+"+item.level,
+      ...Game.blades.armors(s).filter(item=>!item.firstJourneyEmpty).map(item => ({gearItem:item, comparison:Game.compareGear(s,item,"chest"), sameLevel:GearCompareView.sameLevel(s,item,"chest"), key:"huntarmor-"+item.id, group:"gear", name:Game.blades.name(item), rarity:Game.blades.itemRarity(item), equipmentMeta:ItemDisplay.metadata(item), mark:"+"+item.level,
         wornSlot:item.id === armorId ? "chest" : "", id:item.id,
         art:BladeView.artwork(item), status:item.id===armorId?"장착":"", detail:()=>BladeView.armorDetail(s,item)})),
       ...OutfitView.entries(s),
@@ -196,7 +216,7 @@ const InventoryView = (() => {
   }
   function tile(item, selection) {
     const label = [item.rarity?.name, item.name, item.equipmentMeta, item.mark, item.status, item.affix, item.compareLabel,
-      item.comparison && GearCompareView.accessible(item.comparison), selection?.blocked,
+      item.comparison && GearCompareView.accessible(item.comparison), GearCompareView.sameLevelText(item.sameLevel), selection?.blocked,
       selection?.inspect && selection.picked && "분해 대상으로 선택됨"].filter(Boolean).join(" ");
     const open = item.open || "inventory-" + item.key;
     const control = !selection ? ' data-open="' + escapeHtml(open) + '" aria-haspopup="dialog"' :
@@ -213,6 +233,7 @@ const InventoryView = (() => {
       (item.affix ? '<small class="bag-slot-affix">'+escapeHtml(item.affix)+'</small>' : '')+
       (item.comparison ? GearCompareView.score(item.comparison,true) : '') +
       (item.compareLabel ? '<small class="bag-compare-label">' + escapeHtml(item.compareLabel) + '</small>' : '') +
+      GearCompareView.sameLevelMark(item.sameLevel) +
       (item.mark ? '<span class="bag-slot-mark' + (item.group === "gear" ? '' : ' item-quantity') + '">' + escapeHtml(item.mark) + '</span>' : '') +
       (selection ? '<small class="bag-cleanup-mark"' + (selection.picked || selection.blocked ? ' data-visible' : '') + ' aria-hidden="true">' +
         (selection.blocked ? '보호' : '✓ 선택') + '</small>' : '') + '</button>';

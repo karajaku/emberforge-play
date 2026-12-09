@@ -23,6 +23,11 @@ const HeroLevel = (() => {
   const bossXp = tier => xp.bossWeight * killXp(tier);
   // What a map pays for its kills so far: the map recomputes it from the kill count, so nothing is paid twice.
   const runXp = (tier, kills, bossWins) => killXp(tier) * (kills + xp.bossWeight * bossWins);
+  // BC1 (docs/tutorial-guide/plan-boss.md §5.2, §5.5): map version 13. X(t), the experience of one old map (60 regulars and
+  // three bosses), is spread over the stage's reference count N(t) of regular kills; the stage boss's first win pays the share β.
+  const stageXp = tier => runXp(tier, 60, 3);
+  const fieldXp = (tier, count) => Math.round(stageXp(tier) / count);
+  const bossFirstXp = (tier, share) => Math.round(share * stageXp(tier));
   const picksAt = level => Math.min(level - 1, CAP);
   function advance(level, points, gain) {
     let l = level, x = points + gain;
@@ -95,7 +100,7 @@ const HeroLevel = (() => {
   }
   // §5.4: the experience a lost map takes. Retreats and maps below fromTier take nothing.
   const loss = (h, tier) => tier >= penalty.fromTier ? Math.min(h.xp, Math.round(penalty.share * need(h.level))) : 0;
-  return {xp, penalty, life, bonus, choices, cap, CAP, BASE, need, killXp, bossXp, runXp, picksAt, advance, healthAt, baseHealth,
+  return {xp, penalty, life, bonus, choices, cap, CAP, BASE, need, killXp, bossXp, runXp, stageXp, fieldXp, bossFirstXp, picksAt, advance, healthAt, baseHealth,
     rawHp, mapHp, attackFactor, sum, mixCounts, applyRaw, applyMap, fresh, valid, validCounts, validParts, resolve, loss};
 })();
 if (typeof module !== "undefined") module.exports = HeroLevel;

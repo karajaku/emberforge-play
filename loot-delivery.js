@@ -22,6 +22,7 @@ const LootDelivery = (() => {
       emberAt = startCount + 1 + Math.floor(random() * remaining);
     }
     const legacy={version:1,startCount,budget,paid:0,emberN,emberAt,emberPaid:false};
+    if(options?.ledger===4)return fourth(run,options);
     if(options?.goldRules!==1)return legacy;
     if(startCount!==0)throw RangeError("New gold policy starts at admission");
     const quoted={...legacy,...gold.quote(run,options.multiplier),version:2,paidIds:[]};
@@ -45,8 +46,39 @@ const LootDelivery = (() => {
     if(guarantee)Object.assign(out,{emberN:1,emberAt:guaranteeAt(run.seed),emberFit:1});
     return out;
   }
+  // BC1 ledger version 4 (map version 13, docs/tutorial-guide/plan-boss.md §5.2, §5.5).
+  //  · a pack ("field"): the quote of its twenty regulars (already × γ), paid kill by kill. No repeating ember is sealed
+  //    (that one is a kill's own dice now); only the first-ember guarantee stays: a fitted ember at kill 16 to 19, by the seed.
+  //  · the stage boss ("boss"): one amount, β × W(t) × the live multiplier, paid on the first win; nothing on a later win.
+  const bossGold = (run,multiplier) => run.first===1 ? Math.max(1,Math.round(run.threat.bossGold*multiplier)) : 0;
+  function fourth(run,options) {
+    const multiplier=options.multiplier ?? 1, guarantee=options.guarantee===1?1:0;
+    if(run.stage==="boss"){
+      if(guarantee || !Number.isFinite(multiplier) || multiplier<1/1400 || multiplier>gold.maxMultiplier)throw RangeError("Invalid boss ledger");
+      const budget=bossGold(run,multiplier);
+      if(!Number.isSafeInteger(budget))throw RangeError("Boss reward exceeds safe integer");
+      return {version:4,multiplier,budget,paid:0};
+    }
+    if(guarantee && run.tier!==1)throw RangeError("Invalid ember guarantee");
+    return {version:4,startCount:0,...gold.quote(run,multiplier),paid:0,paidIds:[],guarantee,
+      emberN:guarantee,emberAt:guarantee?guaranteeAt(run.seed):0,emberPaid:false,...(guarantee?{emberFit:1}:{})};
+  }
+  function validFourth(run,d) {
+    const integer = (n,min,max) => Number.isSafeInteger(n) && n >= min && n <= max;
+    if(run.stage==="boss")return Object.keys(d).length===4 && Number.isFinite(d.multiplier) && d.multiplier>=1/1400 && d.multiplier<=gold.maxMultiplier &&
+      d.budget===bossGold(run,d.multiplier) && d.paid===(run.phase==="won"?d.budget:0);
+    if(run.stage!=="field" || ![0,1].includes(d.guarantee) || (d.guarantee && run.tier!==1) || d.rally!==undefined ||
+        d.emberFit!==(d.guarantee?1:undefined) || d.startCount!==0 || !gold.validQuote(run,d) || !Array.isArray(d.paidIds) ||
+        !Array.isArray(run.defeatedIds) || d.paidIds.length!==run.kills || d.paidIds.length!==run.defeatedIds.length ||
+        d.paidIds.some((id,i)=>!integer(id,1,20)||id!==run.defeatedIds[i]) || new Set(d.paidIds).size!==d.paidIds.length ||
+        d.paid!==d.paidIds.reduce((sum,id)=>sum+d.goldById[id],0))return false;
+    return d.emberN===d.guarantee && d.emberAt===(d.guarantee?guaranteeAt(run.seed):0) && typeof d.emberPaid==="boolean" &&
+      d.emberPaid===!!(d.emberN && run.kills>=d.emberAt);
+  }
   function valid(run) {
     const d = run.delivery, integer = (n,min,max) => Number.isSafeInteger(n) && n >= min && n <= max;
+    if((d?.version===4)!==(run.version>=13))return false;
+    if(d?.version===4)return validFourth(run,d);
     if(d?.version===2 || d?.version===3){
       const v3=d.version===3, rally=v3 && d.rally===1;
       if(v3 && (![0,1].includes(d.rally) || ![0,1].includes(d.guarantee) || d.rally!==(run.rally===1?1:0) ||
@@ -74,6 +106,6 @@ const LootDelivery = (() => {
   }
   const payment = (run,id,ordinal) => run.delivery.version>=2 ? run.delivery.goldById[id] :
     portion(run.delivery.budget,ordinal,63-run.delivery.startCount)-run.delivery.paid;
-  return {create,valid,count,portion,payment,guaranteeAt};
+  return {create,valid,count,portion,payment,guaranteeAt,weights};
 })();
 if (typeof module !== "undefined") module.exports = LootDelivery;

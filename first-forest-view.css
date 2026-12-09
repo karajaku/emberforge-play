@@ -126,6 +126,9 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
 .hunt-map[data-journey-map] .hm-heading h2 {font-size:clamp(16px,4.4vw,22px)}
 .hunt-map[data-journey-map] .hm-tools {position:relative; min-height:44px; margin-top:0}
 .hunt-map[data-journey-map] .hm-target {translate:0 var(--journey-name-shift,0px)}
+/* The stage's boss gauge stands in the same row and place as the first journey's (plan-boss.md §7.6.3). */
+.hunt-map[data-boss-gate] .hm-tools {position:relative}
+.hunt-map[data-boss-gate] .hm-target {translate:0 var(--journey-name-shift,0px)}
 .journey-gate {
   position:absolute; z-index:1; inset-block-start:var(--journey-gate-y,50%); inset-inline-start:50%; translate:-50% -50%;
   width:min(63%,194px); display:flex; align-items:center;
@@ -168,6 +171,17 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
 .hunt-map .journey-boss-button:disabled span {color:#d9c5a2}
 .journey-gate[data-ready=true] .journey-boss-button {border-color:#e0b474}
 .journey-gate[data-ready=true] .journey-boss-button img {filter:brightness(1.14) drop-shadow(0 1px 1px #130d09)}
+/* plan-boss.md §7.6.2: a stage already passed has no gauge — the face alone, its word under it. */
+.journey-gate[data-bar=none] {width:44px}
+.journey-gate[data-bar=none] .journey-boss-button span {right:auto; left:50%; bottom:auto; top:calc(100% + 2px); translate:-50% 0}
+/* §7.6.4: the cells a boss not passed gave back empty once, after its result has been shown. The age carries the
+   animation over a redraw (a negative delay); with movement off the cells are simply empty. */
+.journey-gauge i[data-leaving] {animation:gate-leave .6s ease-in var(--gate-leave-age,0ms) both}
+@keyframes gate-leave {
+  0%,30% {border-color:#a34735; border-top-color:#f68b6f; background:linear-gradient(#f36a50 50%,#d84136 50%); box-shadow:0 0 3px #e94d3f48}
+  100% {border-color:#584042; background:#251d23; box-shadow:none}
+}
+@media(prefers-reduced-motion:reduce){.journey-gauge i[data-leaving] {animation:none}}
 .hunt-map:is([data-sheet-mode],[data-level-mode],[data-discovery-mode]) .journey-gate,
 .hunt-map[data-field-bag-open=true]>.journey-guide,.hunt-map:has(.hm-details)>.journey-guide {visibility:hidden}
 

@@ -148,6 +148,9 @@ const SaveStore = (() => {
     if (state?.firstJourney?.ember !== undefined) return 50;
     // 49: GS1 (docs/graduate-stage1/plan.md §6.8) — a map in progress on balance revision 5 or later. Nothing of it stays in
     // the save once the map ends, so the mark goes with the map.
+    // 50: BC1 (docs/tutorial-guide/plan-boss.md §10) — map version 13 (a pack or a stage boss), the stage the hunt stands on
+    // (mapHunt.stage) and a stage boss's result. Earlier builds read these as a future save, not as a damaged one.
+    if (state?.mapHunt?.version >= game.mapRules.stageVersion || state?.mapHunt?.stage !== undefined || state?.mapHunt?.last?.stage !== undefined || state?.mapHunt?.gauge !== undefined) return 50;
     if (state?.mapHunt?.run?.balance >= game.mapRules.gradRevision) return 49;
     // 48: cards 7~8 (docs/first-journey-next/plan.md §8.1) — the open forest mark, the two trainings, card 8's gear and notices.
     const j = state?.firstJourney;
@@ -405,6 +408,8 @@ const SaveStore = (() => {
     // newest: a draft revision (OB1-B revision 4) is known to this build, though the game does not admit it.
     if (Number.isSafeInteger(m?.run?.balance) && m.run.balance > game.mapBalance.newest()) throw fault("future");
     if (m?.firstFall?.version > 1) throw fault("future");
+    // BC1: the stage the hunt stands on, 1 … highest + 1. An older save has none and reads as highest + 1.
+    if (m?.stage !== undefined && (!Number.isSafeInteger(m.stage) || m.stage < 1 || !count(m.highest) || m.stage > m.highest + 1)) throw fault("corrupt");
     if (!object(m) || !Number.isInteger(m.version) || m.version < 1 || !count(m.highest) || !count(m.tickets) ||
         (m.version >= 2 && !data.instantHuntLoot) ||
         (m.version >= 4 && !data.lootDelivery) ||
@@ -418,6 +423,16 @@ const SaveStore = (() => {
         typeof fall.run !== "string" || !fall.run || fall.run.length > 200 || fall.refunded !== 1 ||
         !Number.isSafeInteger(fall.bossWins) || fall.bossWins < 0 || fall.bossWins > 2 ||
         !(data.hunting?.exploration?.consumed >= 1) || data.lootDelivery?.version !== 3)) throw fault("corrupt");
+    const staged = m.run?.version >= game.mapRules.stageVersion;
+    // BC1 v3.11 §5.8.4 (PD conditions 1, 2): the boss challenge gauge, whatever version the map in progress is. ① it stands on
+    // the stage not passed yet; ② a count of zero or more — no upper bound here (code review 2 C1): the need moves with every
+    // revision that changes the ratio, the first-win share or the stage's count, and reading cuts the count to the need of the
+    // day, so a bound could only refuse a save that was written whole; ③ a first challenge in progress stands on exactly the need its own
+    // map sealed — a boss of a stage not passed opens on a full gauge only.
+    const gauge = m.gauge, first = staged && m.run.stage === "boss" && m.run.first === 1 && m.run.firstJourney === undefined;
+    if (gauge !== undefined && (!object(gauge) || Object.keys(gauge).length !== 2 || gauge.tier !== m.highest + 1 ||
+        !count(gauge.kills))) throw fault("corrupt");
+    if (first && m.run.threat?.gaugeNeed !== undefined && gauge?.kills !== m.run.threat.gaugeNeed) throw fault("corrupt");
     for (const [tier, ms] of Object.entries(m.best)) {
       const n = Number(tier);
       if (!Number.isSafeInteger(n) || n < 1 || n > m.highest || String(n) !== tier || !count(ms) || !ms)
@@ -426,16 +441,20 @@ const SaveStore = (() => {
     if (m.run !== null) {
       const r = m.run, entry = data.hunting.lastStart;
       const journey = r?.firstJourney !== undefined;
-      if (r?.delivery?.version > 3 || r?.delivery?.policyVersion > 1) throw fault("future");
+      if (r?.delivery?.version > 4 || r?.delivery?.policyVersion > 1) throw fault("future");
       if (!game.mapRules.validRun(r) || r.version !== m.version || !["combat","event","level"].includes(r.phase) || data.hunt ||
           (r.itemLevelRules !== undefined && (r.itemLevelRules !== 1 || data.itemLevelVersion !== 1)) ||
           entry?.id !== r.id || entry.rank !== r.tier || r.tier > m.highest + 1)
         throw fault("corrupt");
+      // BC1: a version 13 map stands on the save's stage; a boss map is a first challenge exactly when the stage is not passed yet.
+      // A first-journey map of version 13 (plan §10 v3.5) keeps the lesson's own entry and ledger, checked below.
+      if (staged && (r.tier !== (m.stage ?? m.highest + 1) || (!journey && (data.itemLevelVersion !== 1 || r.itemLevelRules !== 1 ||
+          (r.stage === "boss" && (r.first === 1) !== (r.tier > m.highest)) || entry.source !== "free")))) throw fault("corrupt");
       // S3: a rally map in progress needs the first fall at the third boss and no clear yet (validRun checks its shape).
       if (r.rally !== undefined && (m.firstFall?.bossWins !== 2 || m.highest >= 1)) throw fault("corrupt");
       // v3.4 §20.5: a revision 4 stage 1 map carries a third-boss set exactly when it was entered before the first clear
       // (the clear only comes when a map ends, so it cannot happen under a map in progress).
-      if (r.version >= game.mapRules.levelVersion && r.balance >= game.mapRules.rallyRevision && r.tier === 1 &&
+      if (!staged && r.version >= game.mapRules.levelVersion && r.balance >= game.mapRules.rallyRevision && r.tier === 1 &&
           (r.bossSet !== undefined) !== (m.highest < 1)) throw fault("corrupt");
       // GS1 (docs/graduate-stage1/plan.md §6.8): the graduate's set belongs to a save that opened the map after card 8, and on
       // revision 5 that save's guarantee map carries no other set.
@@ -456,10 +475,11 @@ const SaveStore = (() => {
           throw fault("corrupt");
       }
       if(!journey && (data.lootDelivery || r.delivery !== undefined) && (!data.lootDelivery || !delivery.valid(r) ||
-          (r.version >= game.mapRules.earlyDamageVersion && ![2,3].includes(r.delivery?.version)) ||
-          (r.delivery?.version >= 2 && data.lootDelivery.version < r.delivery.version) ||
-          // S2: ledger version 3 belongs to revision 4 maps and only to them.
-          (r.version >= game.mapRules.levelVersion && (r.delivery?.version === 3) !== (r.balance >= game.mapRules.rallyRevision))))throw fault("corrupt");
+          (r.version >= game.mapRules.earlyDamageVersion && ![2,3,4].includes(r.delivery?.version)) ||
+          // Ledger version 4 (map version 13) keeps the save-wide mark at 3.
+          (r.delivery?.version >= 2 && data.lootDelivery.version < Math.min(3,r.delivery.version)) ||
+          // S2: ledger version 3 belongs to revision 4 maps and only to them (version 13 maps carry ledger 4).
+          (!staged && r.version >= game.mapRules.levelVersion && (r.delivery?.version === 3) !== (r.balance >= game.mapRules.rallyRevision))))throw fault("corrupt");
       if (!count((r.delivery?.paid ?? 0)+(r.supplyGold ?? 0)+(r.chestGold ?? 0))) throw fault("corrupt");
       if(r.foodPaid!==undefined && (typeof r.foodPaid!=="boolean" || r.supplies!==1))throw fault("corrupt");
       if(r.chestGold!==undefined && (!count(r.chestGold) || Boolean(r.chestGold)!==Boolean(r.chests)))throw fault("corrupt");
@@ -482,6 +502,23 @@ const SaveStore = (() => {
     const elder = l?.boss, lostElder = l?.firstJourney==="boss" && !l.won && !l.retreated && data.firstJourney?.ember !== undefined;
     if (lostElder ? !(object(elder) && Object.keys(elder).length===2 && Number.isSafeInteger(elder.maxHp) &&
         Number.isSafeInteger(elder.hp) && elder.hp>=1 && elder.hp<=elder.maxHp) : elder!==undefined) throw fault("corrupt");
+    // BC1: a stage boss's result (the only result version 13 leaves). No kills; one boss win when won; the share of the boss
+    // left when not (1 to 100). A won stage is passed, so it lies at or under highest.
+    if (l?.stage !== undefined && (l.stage !== "boss" || l.kills !== 0 || l.bossWins !== Number(l.won) || (l.won && (l.retreated || l.tier > m.highest)) ||
+        !Number.isSafeInteger(l.bossLeft) || l.bossLeft < 0 || l.bossLeft > 100 || (l.bossLeft === 0) !== l.won ||
+        (l.first !== undefined && l.first !== 1) || l.rally !== undefined || l.firstJourney !== undefined || l.previousBest !== null ||
+        l.supplyGold !== undefined || l.chestGold !== undefined)) throw fault("corrupt");
+    // BC1 v3.11 §5.8.6-5: what a stage boss's first win handed over, kept beside that result only. Shape and range: counts of
+    // zero or more, the materials no more than a first win's share can be, a score for each piece named. Not checked against
+    // the wallets. A result of an older map or of the first journey carries none.
+    if (l?.spoils !== undefined) {
+      const sp = l.spoils, mt = sp?.materials, most = l.stage === "boss" && count(l.tier) && l.tier >= 1 ? game.mapSpoilsMax(l.tier) : null;
+      const counts = (v, n) => Array.isArray(v) && v.length === n && v.every(count), sum = v => v.reduce((a, b) => a + b, 0);
+      if (!most || !l.won || l.first !== 1 || !object(sp) || Object.keys(sp).length !== 4 || !object(mt) || Object.keys(mt).length !== 5 ||
+          !["ore","fiber","shards","seals"].every(k => count(mt[k]) && mt[k] <= most[k]) || !counts(mt.charms, 3) || sum(mt.charms) > most.charms ||
+          !counts(sp.embers, 10) || sum(sp.embers) > most.embers || !Array.isArray(sp.gear) || sp.gear.length !== l.gear?.length || !sp.gear.every(count) ||
+          !count(sp.salvaged)) throw fault("corrupt");
+    }
     if (l?.goldPolicy > 2) throw fault("future");
     if (l?.goldPolicy !== undefined && (l.goldPolicy !== 2 || ![2,3].includes(data.lootDelivery?.version))) throw fault("corrupt");
     // S1: a rally result is the stage 1 third boss alone: no kills, one boss win when won, no best of its own.
@@ -503,7 +540,7 @@ const SaveStore = (() => {
         !count(l.gold+(l.supplyGold ?? 0)+(l.chestGold ?? 0)) ||
         !count(l.kills) || l.kills > 60 || !count(l.bossWins) || l.bossWins > 3 ||
         !Array.isArray(l.gear) || !l.gear.every(name => typeof name === "string") ||
-        (l.won && l.rally === undefined && l.firstJourney===undefined &&
+        (l.won && l.rally === undefined && l.firstJourney===undefined && l.stage === undefined &&
           (l.retreated || l.kills !== 60 || l.bossWins !== 3 || !m.best[l.tier])) ||
         !(l.previousBest === null || (count(l.previousBest) && l.previousBest > 0))))
       throw fault("corrupt");

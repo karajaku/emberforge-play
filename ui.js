@@ -221,7 +221,7 @@ function storageAction(action) {
     return;
   }
   if (action === "reset") return;
-  if (action === "recover" && !confirm("표시된 직전 정상본으로 복구할까요? 비축 식량도 그때의 잔량으로 돌아갑니다. 현재 원본도 별도로 보존합니다.")) return;
+  if (action === "recover" && !confirm("표시된 직전 정상본으로 복구할까요? " + (Game.foodRetired() ? "" : "비축 식량도 그때의 잔량으로 돌아갑니다. ") + "현재 원본도 별도로 보존합니다.")) return;
   return locked(() => {
     if (!storageError) return; // Ignore already queued recovery/retry double-clicks.
     if (action === "recover") state = store.recover();
@@ -300,6 +300,8 @@ function fitNoticeRails() {
     rail.classList.toggle('can-scroll-up', rail.scrollTop > 1);
     rail.classList.toggle('can-scroll-down', rail.scrollTop + rail.clientHeight < rail.scrollHeight - 1);
   }
+  // The rails move without resizing the screen (a notice opening or closing): the guide's hand follows them.
+  FirstForestView.placeGuide();
 }
 function revealNoticeRailButton(button) {
   const rail = button.closest('.notice-bounded');
@@ -1035,7 +1037,7 @@ function render() {
   HuntWatch.afterRender();
   HuntingMapView.afterRender();
   // Food is the old hunt screen's entry cost only (plan §3.4): its wallet shows while that screen stands.
-  document.querySelector(".ticket-wallet").hidden = !screen.querySelector(".watch-ground");
+  document.querySelector(".ticket-wallet").hidden = Game.foodRetired() || !screen.querySelector(".watch-ground");
   if (id !== "forest") FirstForestView.mountGuide(state,id);
   EmberView.afterRender();
   bindOutfitQuotes(screen);
@@ -1052,7 +1054,8 @@ function render() {
 }
 const preparedAfterFall = new Set();
 // Where food can still be spent: a saved old hunt, or the boss retry that opens after stage 60.
-const foodInUse = s => !!s.hunt || Game.blades.state(s).cleared >= 60;
+// BC1 (plan-boss.md §8): the new hunt rules use no food, so nothing on screen offers or counts it.
+const foodInUse = s => !Game.foodRetired() && (!!s.hunt || Game.blades.state(s).cleared >= 60);
 
 // What the screen knows and the guide's reading needs (web/apprentice.js choose and card). null while the save is
 // not ready: no card and no hand then.
@@ -1316,9 +1319,9 @@ function modalDataContent() {
       const purchased = Game.huntingStatus(state).purchased;
       return [
         "처음부터 시작할까요?",
-        desc("장비, 골드, 재료, 환생과 이야기 기록을 초기화합니다. 기본 비축 식량은 " +
+        desc("장비, 골드, 재료, 환생과 이야기 기록을 초기화합니다." + (Game.foodRetired() ? "" : " 기본 비축 식량은 " +
           Game.hunting.initial + "개로 돌아갑니다." +
-          (purchased ? " 구매 식량 " + fmt(purchased) + "개는 유지됩니다." : "")) +
+          (purchased ? " 구매 식량 " + fmt(purchased) + "개는 유지됩니다." : ""))) +
         desc("출석 수령 기록은 유지됩니다. 현재 저장을 별도로 보관하고 새 진행을 저장한 뒤 시작합니다.") +
           '<div class="actions">' + openBtn("settings", "취소") +
           '<button class="action danger" data-new-game>진행을 지우고 시작</button></div>',

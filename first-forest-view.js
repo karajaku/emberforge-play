@@ -136,24 +136,41 @@ const FirstForestView = (() => {
       '<button type="button" data-act="firstJourneyNotice" data-arg="'+key+'">확인</button></section>';
   }
 
-  function journeyGate(s) {
+  // The boss gate: eight cells, the words under them and the boss's face to press. One part for the first journey's
+  // "처치 n/8" and the stage's boss gauge (plan-boss.md §7.6.3). o: {mark, id, cells (null: no bar), status, action,
+  // face, name, label, ready, leaving: {from, age} (the cells a result gave back, drawn while they empty)}.
+  // o.count: the cells of the bar (8 unless given; the first journey's is its gaugeMax). o.state: data-state of the gate.
+  // o.bubble: the white bubble under the button (the first journey's "가이드 2 완료 시 도전 가능"), described by the button.
+  function gateMarkup(o) {
+    const leaving=o.leaving, bar=o.cells!==null, count=o.count ?? 8;
+    const bubble=o.bubble?'<p class="journey-gate-bubble" id="'+o.id+'-why">'+o.bubble+'</p>':'';
+    return '<div class="journey-gate" '+o.mark+(o.state?' data-state="'+o.state+'"':'')+' data-ready="'+o.ready+'"'+(bar?'':' data-bar="none"')+'>'+
+      (bar?'<div class="journey-gate-progress"><div class="journey-gauge" aria-hidden="true"'+(o.count?' style="--journey-gauge-cells:'+count+'"':'')+'>'+
+        Array.from({length:count},(_,i)=>{
+          const out=!!leaving && i>=o.cells && i<leaving.from;
+          return '<i data-journey-cell data-filled="'+(i<o.cells)+'"'+(out?' data-leaving style="--gate-leave-age:'+(-Math.round(leaving.age))+'ms"':'')+'></i>';
+        }).join('')+
+        '</div><span id="'+o.id+'">'+o.status+'</span></div>':'')+
+      '<button type="button" class="journey-boss-button" data-map-action="'+o.action+'" aria-label="'+o.name+' 도전"'+
+      (bar?' aria-describedby="'+o.id+(bubble?' '+o.id+'-why':'')+'"':'')+(o.ready?'':' disabled')+'><img src="'+o.face+
+      '" alt=""><span>'+o.label+'</span></button>'+bubble+'</div>';
+  }
+  // held: the boss's result is still being shown (hunting-map-view.js bossHeld). The rules empty the gauge when the boss
+  // is pressed; the gate keeps the full gauge it was pressed on through the fight and its result (plan-boss.md §7.6.2).
+  function journeyGate(s, held=false) {
     const g=Game.firstJourney.guide(s);
+    if(!g || g.gauge===null)return "";
+    const j=s.firstJourney, fighting=s.mapHunt?.run?.firstJourney==="boss" || held;
     // No gauge once the elder has fallen: nothing there can be pressed (plan §2 rule 4).
-    if(!g || g.gauge===null || s.firstJourney.wins)return "";
+    if(j.wins && !held)return "";
     // The button's row of the rules' table (docs/first-journey-craft/plan.md §4.2): fighting, charging ①, waiting ②, ready ③.
-    const j=s.firstJourney, row=g.button, fighting=row==="fighting";
-    const status=fighting?"고목왕과 전투 중":"처치 "+j.gauge+"/"+g.gaugeMax;
-    const locked=row!=="ready";
+    // A result still shown (held) reads as the fight it ends, with the full gauge it was pressed on.
+    const row=held?"fighting":g.button, locked=row!=="ready" || fighting;
     // ② The white bubble says why it cannot be pressed yet (user's spec, 2026-12-09): under the button, its tail up,
     // inside the gate so it moves with it. It is not the guide's cream bubble (that one asks for a press, plan §4.2).
-    const bubble=row==="waiting"?'<p class="journey-gate-bubble" id="journey-gate-why">가이드 2 완료 시 도전 가능</p>':'';
-    return '<div class="journey-gate" data-journey-gate data-state="'+row+'" data-ready="'+!locked+'">'+
-      '<div class="journey-gate-progress"><div class="journey-gauge" aria-hidden="true" style="--journey-gauge-cells:'+g.gaugeMax+'">'+
-      Array.from({length:g.gaugeMax},(_,i)=>'<i data-journey-cell data-filled="'+(i<j.gauge)+'"></i>').join('')+
-      '</div><span id="journey-gate-status">'+status+'</span></div>'+
-      '<button type="button" class="journey-boss-button" data-map-action="first-boss" aria-label="고목왕 도전" '+
-      'aria-describedby="journey-gate-status'+(bubble?' journey-gate-why':'')+'"'+(locked?' disabled':'')+'><img src="'+art.elder+
-      '" alt=""><span>'+(fighting?"전투 중":locked?"잠김":"도전")+'</span></button>'+bubble+'</div>';
+    return gateMarkup({mark:"data-journey-gate", id:"journey-gate-status", state:row, count:g.gaugeMax, cells:fighting?g.gaugeMax:j.gauge,
+      status:fighting?"고목왕과 전투 중":"처치 "+j.gauge+"/"+g.gaugeMax, bubble:row==="waiting"?"가이드 2 완료 시 도전 가능":"",
+      action:"first-boss", face:art.elder, name:"고목왕", label:fighting?"전투 중":locked?"잠김":"도전", ready:!locked});
   }
 
   let guideContext=null, guidePanel=null, guideSignature="", guideObserver=null;
@@ -758,7 +775,7 @@ const FirstForestView = (() => {
   }
   // The guide is drawn inside the render that follows a saved action; a slip here must not read as a failed save.
   const guarded=fn=>(...args)=>{try{return fn(...args);}catch(error){console.error(error);}};
-  return {training,trainedValues,drillReady,noticeReady,craftNumbers,mountGuide:guarded(mountGuide),journeyGate,journeyNotice,
-    placeGuideCard:guarded(placeGuideCard),selectGuideTarget:guarded(selectGuideTarget)};
+  return {training,trainedValues,drillReady,noticeReady,craftNumbers,mountGuide:guarded(mountGuide),journeyGate,gateMarkup,journeyNotice,
+    placeGuideCard:guarded(placeGuideCard),selectGuideTarget:guarded(selectGuideTarget),placeGuide:scheduleGuidePlacement};
 })();
 if(typeof window!=="undefined")window.FirstForestView=FirstForestView;

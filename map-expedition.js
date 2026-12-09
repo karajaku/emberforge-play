@@ -6,7 +6,7 @@ const MapExpedition = (() => {
   const bag = typeof module !== "undefined" ? require("./hunt-bag.js") : HuntBag;
   const heroLevel = typeof module !== "undefined" ? require("./hero-level.js") : HeroLevel;
   const journey = typeof module !== "undefined" ? require("./first-journey.js") : FirstJourney;
-  const actions = ["mapStart","mapFirstBoss","mapStep","mapEvent","mapRetreat","mapHeal","mapLevel","heroLevelPick"];
+  const actions = ["mapStart","mapFirstBoss","mapBoss","mapStage","mapStep","mapEvent","mapRetreat","mapHeal","mapLevel","heroLevelPick"];
   const positive = n => Number.isSafeInteger(n) && n > 0;
   const fail = message => ({ok:false,message});
   function status(s) {
@@ -44,6 +44,8 @@ const MapExpedition = (() => {
     const button=act==="mapFirstBoss";
     if (button ? (!journey.canBoss(s) || (arg.id??null)!==(prior?.id??null)) : (prior || arg.tier!==1))
       return fail("현재 사냥 또는 보스 도전 조건을 확인하세요.");
+    // The first journey keeps its own maps (version 12 with the fitted elder, docs/first-journey-craft/plan.md, user 2026-12-09)
+    // under the stage rules too: the stage maps of BC1 begin after the lesson (startStage refuses while the forest is open).
     const pending=j.resumeBoss, mode=button||pending?"boss":"field";
     const level=s.heroLevel??heroLevel.fresh(), id=w.id+"-"+arg.serial;
     const opts={armorRule:2,heroLevel:heroLevel.BASE}, hero=deps.snapshot(s,opts);
@@ -116,8 +118,181 @@ const MapExpedition = (() => {
     return {...result,kind:won?"win":"loss",
       message:won?"고목왕 토벌":retreat?"사냥터에서 철수했습니다.":"사냥에서 패배했습니다."};
   }
+  // ---------- BC1 (docs/tutorial-guide/plan-boss.md §5, §10): map version 13 ----------
+  // The stage the hunt stands on: 1 … highest + 1, kept in the save (mapHunt.stage). It moves only by a boss win or by
+  // the player's own move (mapStage); nothing else changes it (G2).
+  const stageOf = map => map.stage ?? map.highest + 1;
+  // v3.11 §5.8: the boss challenge gauge — the regular kills counted on the stage not passed yet (highest + 1), kept in the
+  // map record (mapHunt.gauge = {tier, kills}). A save without it, or one whose gauge stands elsewhere, reads as 0; a gauge
+  // above what the rules ask now (another revision wrote it) is read down to that need. null: these rules have no gauge.
+  function gaugeOf(map, rules) {
+    const tier = map.highest + 1, g = rules.stageGauge(tier);
+    if (!g) return null;
+    const held = map.gauge?.tier === tier ? map.gauge.kills : 0;
+    return {tier, kills:Math.min(g.need, held), need:g.need, kept:g.kept};
+  }
+  const gaugeSignal = g => ({kills:g.kills, need:g.need, kept:g.kept});
+  // The gauge as the screen reads it (§5.8.5): null while the stage rules are closed or the first journey's forest is open.
+  // standing: the hunt stands on the stage the gauge belongs to (a stage already passed has no gauge and its boss is open).
+  function gauge(s, rules) {
+    if (!rules.stageAdmissible() || journey.fieldOpen(s)) return null;
+    const map = status(s), g = gaugeOf(map, rules);
+    return g ? {...g, standing:stageOf(map) === g.tier, open:stageOf(map) !== g.tier || g.kills >= g.need} : null;
+  }
+  // §5.8.6-1: what the last result was, said in one place. won; notYet (a version 13 boss not beaten — a stage boss or the
+  // first journey's, lost or retreated from); retreat (leaving any other map); defeat (a map of version 12 or older lost).
+  // The screen reads this and does not infer it from which fields a result carries. gauge: as above, without the stage.
+  function result(s, rules) {
+    const map = status(s), l = map.last, g = gauge(s, rules);
+    const kind = !l ? null : l.won ? "won" : l.bossLeft !== undefined ? "notYet" : l.retreated ? "retreat" : "defeat";
+    return {kind, bossLeft:l?.bossLeft ?? null, retreated:!!l?.retreated, gauge:g ? gaugeSignal(g) : null};
+  }
+  // mapStart {stageRules:1}: the next pack of the stage. mapBoss: the stage's boss alone; a pack in progress closes where
+  // it stands (everything it paid stays, nothing is owed: kills pay at once).
+  function startStage(s, act, arg, random, deps, t) {
+    const map = status(s), w = s.hunting, prior = map.run, boss = act === "mapBoss", stage = stageOf(map);
+    if (!deps.rules.stageAdmissible()) return fail("아직 공개되지 않은 사냥 규칙입니다.");
+    // The first journey's forest has its own boss (mapFirstBoss): the stage boss waits until the lesson is over (code review 1 §1).
+    if (journey.fieldOpen(s)) return fail("첫 여정을 먼저 마치세요.");
+    if (s.hunt || s.artisanCache?.status === "pending" ||
+      s.chests.some(c => c.source === "forest" && c.id === s.lastHunt?.chestId))
+      return fail("이전 사냥을 먼저 정산하세요.");
+    if (!positive(arg?.serial) || arg.serial !== w.serial + 1 || arg.tier !== stage ||
+        (boss ? (arg.id ?? null) !== (prior?.id ?? null) || (prior && (prior.stage !== "field" || prior.firstJourney)) : !!prior))
+      return fail("현재 사냥 상태를 다시 확인하세요.");
+    if (s.heroLevel !== undefined && !heroLevel.valid(s.heroLevel)) return fail("영웅 레벨 기록을 확인하세요.");
+    const h = s.heroLevel ?? heroLevel.fresh(), id = w.id + "-" + arg.serial, first = boss && stage > map.highest;
+    // v3.11 §5.8.4: the boss of a stage not passed yet opens with a full gauge. Not a damaged save — not open yet.
+    const full = first ? gaugeOf(map, deps.rules) : null;
+    if (full && full.kills < full.need) return fail("보스 도전 게이지를 먼저 채우세요.");
+    const run = deps.rules.create(stage, deps.snapshot(s, {armorRule:2, heroLevel:heroLevel.BASE}), Math.floor(random()*4294967296) >>> 0, id,
+      deps.rules.stageVersion, {level:h.level, xp:h.xp, counts:{...h.counts}}, {stage:boss ? "boss" : "field", ...(first ? {first:1} : {})});
+    // The first-ember guarantee stays (plan §5.2): a stage 1 pack of a save that never held an ember.
+    const aw = s.affixWallet, guarantee = !boss && stage === 1 &&
+      (!aw || (aw.counts.every(n => !n) && !aw.claimed.length && !aw.revision && !aw.pending && aw.fit === undefined));
+    let ledger;
+    try { ledger = delivery.create(run, 0, {ledger:4, multiplier:deps.goldMultiplier(t), guarantee:guarantee ? 1 : 0}); }
+    catch { return fail("골드 보상 범위를 확인하세요."); }
+    w.serial = arg.serial;
+    w.lastStart = {request:w.serial, id, rank:stage, source:"free"};
+    s.huntNumber = (s.huntNumber || 0) + 1;
+    const task = deps.routeTask(s);
+    if (s.weapon.route?.trait === "edge" && task?.open && stage >= task.needed) s.weapon.route.hunt = s.huntNumber;
+    s.monsterHunt = {version:1};
+    s.instantHuntLoot = {version:1};
+    run.pickups = [];
+    run.itemLevelRules = 1;
+    s.itemLevelVersion = 1;
+    run.delivery = ledger;
+    // The save-wide mark stays 3 (ledger 4 belongs to version 13 maps, which save format 50 marks).
+    s.lootDelivery = {version:Math.max(s.lootDelivery?.version || 1, 3)};
+    s.heroLevel = {version:1, level:h.level, xp:h.xp, counts:{...h.counts}, pending:h.pending ?? 0};
+    map.version = run.version;
+    map.run = run;
+    map.stage = stage;
+    // The line of the last challenge stands until the next one is pressed (plan §5.4).
+    if (boss) map.last = null;
+    // The gauge stays full while the fight runs; it changes when the challenge ends (§5.8.2). Written as read (the save
+    // check asks for exactly the need this map sealed).
+    if (full) map.gauge = {tier:full.tier, kills:full.kills};
+    s.mapHunt = map;
+    return {ok:true, message:"", ...(boss && prior ? {mapClosed:prior.id} : {})};
+  }
+  // mapStage {stage}: stand on a stage already reached. A pack in progress closes; a boss fight must end first.
+  function moveStage(s, arg, deps) {
+    const map = status(s), run = map.run, stage = arg?.stage;
+    if (!deps.rules.stageAdmissible()) return fail("아직 공개되지 않은 사냥 규칙입니다.");
+    if (journey.fieldOpen(s)) return fail("첫 여정을 먼저 마치세요.");
+    if (!positive(stage) || stage > map.highest + 1) return fail("아직 열리지 않은 스테이지입니다.");
+    if (run && (run.version < deps.rules.stageVersion || run.stage !== "field" || (arg.id ?? null) !== run.id))
+      return fail(run.stage === "boss" ? "보스와 싸우는 중에는 옮길 수 없습니다." : "현재 사냥 상태를 다시 확인하세요.");
+    if (!run && arg.id != null) return fail("현재 사냥 상태를 다시 확인하세요.");
+    if (stage === stageOf(map)) return fail("이미 서 있는 스테이지입니다.");
+    map.run = null;
+    map.stage = stage;
+    map.last = null;
+    s.mapHunt = map;
+    return {ok:true, message:"", mapStage:stage};
+  }
+  // A command on a running version 13 map. Kills pay at once: gold from the ledger, gear from the sealed rolls, the
+  // guarantee ember, and (a pack) the material dice of this command.
+  function stageStep(s, act, map, run, next, t, random, deps) {
+    const field = next.stage === "field", deaths = act === "mapStep" ? next.hits.filter(h => h.side === "player" && h.defeated) : [];
+    const incoming = field ? deaths.reduce((sum, h) => sum + run.delivery.goldById[h.enemyId], 0) : 0;
+    if (!Number.isSafeInteger(s.gold + incoming + (field ? 0 : run.delivery.budget))) return fail("골드 보관 한도로 사냥을 멈췄습니다.");
+    const drops = next.loot.slice(run.pickups.length);
+    let pickups = [];
+    if (drops.length) {
+      deps.ensureWallet(s);
+      pickups = drops.map(drop => deps.rewards.pickup(s, next, drop, random));
+    }
+    next.pickups = run.pickups.concat(pickups);
+    const ledger = field ? {...run.delivery, paidIds:[...run.delivery.paidIds]} : {...run.delivery};
+    next.delivery = ledger;
+    const mapDrops = [];
+    for (const h of deaths) {
+      const items = [];
+      if (field) {
+        const amount = ledger.goldById[h.enemyId];
+        ledger.paid += amount; s.gold += amount; ledger.paidIds.push(h.enemyId);
+        items.push({type:"gold", rarity:"normal", name:"골드", count:amount, icon:"coins"});
+      }
+      if (Number.isInteger(h.lootIndex)) items.push(next.pickups[h.lootIndex]);
+      if (field) {
+        if (ledger.emberN && !ledger.emberPaid && ledger.paidIds.length === ledger.emberAt) {
+          deps.ensureWallet(s).fit = 1;
+          ledger.emberPaid = true; items.push(deps.rewards.ember(ledger.emberN));
+        }
+        items.push(...deps.rewards.fieldDrops(s, next, random, {forestYield:deps.forestYield, ensureWallet:deps.ensureWallet, emberWeights:delivery.weights}));
+      }
+      mapDrops.push({mapId:next.id, enemyId:h.enemyId, at:h.at, cell:h.cell, kind:h.enemyKind, grade:h.enemyGrade, items});
+    }
+    // v3.11 §5.8.1: the kills this command paid fill the gauge, when the pack is of the stage not passed yet.
+    let filled = null;
+    if (field && deaths.length && next.tier === map.highest + 1) {
+      const g = gaugeOf(map, deps.rules);
+      if (g) { map.gauge = {tier:g.tier, kills:Math.min(g.need, g.kills + deaths.length)}; filled = {mapGauge:{...gaugeSignal(g), kills:map.gauge.kills}}; }
+    }
+    syncLevel(s, next, deps.rules);
+    const signals = act === "mapStep" ? {mapId:next.id, mapHits:next.hits, ...(next.heals?.length ? {mapHeals:next.heals} : {}),
+      ...(next.levelFill ? {mapLevelFill:next.levelFill} : {})} :
+      act === "mapHeal" ? {mapId:next.id, mapHeals:next.heals} : {};
+    const retreat = act === "mapRetreat", won = next.phase === "won" && !retreat;
+    if (!retreat && !won && next.phase !== "lost") { map.run = next; return {ok:true, message:"", mapPickups:pickups, mapDrops, ...signals, ...filled}; }
+    map.run = null;
+    // A pack that ended (twenty kills, or closed) leaves no result: the next pack follows at once.
+    if (field) return {ok:true, message:"", mapPickups:pickups, mapDrops, ...signals, ...filled, mapPack:won ? "cleared" : "closed"};
+    let reward = {gold:0, ...deps.rewards.summary(next.pickups), embers:[]};
+    if (won) {
+      reward = deps.rewards.bossCredit(s, next, random, {...deps, emberWeights:delivery.weights});
+      ledger.paid = reward.gold;
+      const passed = next.tier > map.highest;
+      map.highest = Math.max(map.highest, next.tier);
+      map.stage = next.tier + 1;
+      // §5.8.2: the next stage's gauge starts at 0, in the command that raised highest (PD condition 1).
+      if (passed && (map.gauge || deps.rules.stageGauge(map.highest + 1))) map.gauge = {tier:map.highest + 1, kills:0};
+    } else if (next.first === 1) {
+      // Not passed (lost, or retreated from): what the map's own rules leave, half of the need (§5.8.2).
+      const g = gaugeOf(map, deps.rules);
+      if (g) map.gauge = {tier:g.tier, kills:Math.min(g.need, next.threat.gaugeKept ?? g.kept)};
+    }
+    const after = gaugeOf(map, deps.rules);
+    const {clearPickups = [], ...receipt} = reward, boss = next.enemies[0];
+    // §5.8.6-5: a first win keeps what it handed over beside its result (until the next boss result or a stage move).
+    const spoils = won && next.first === 1 ? deps.rewards.spoils(next.pickups, clearPickups, item => deps.gearScore(s, item)) : null;
+    if (mapDrops.length) mapDrops.at(-1).items.push(...clearPickups);
+    // The stage boss's result: won, or how much of the boss was left (a whole percent, rounded up; plan §5.4).
+    map.last = {id:next.id, tier:next.tier, stage:"boss", won, retreated:retreat, elapsed:next.elapsed, kills:0, bossWins:next.bossWins,
+      previousBest:null, ...receipt, ...(next.first === 1 ? {first:1} : {}), ...(spoils ? {spoils} : {}),
+      bossLeft:won ? 0 : Math.max(1, Math.min(100, Math.ceil(100 * boss.hp / boss.maxHp)))};
+    return {ok:true, message:won ? next.tier + "스테이지 보스 처치" : "보스 체력 " + map.last.bossLeft + "% 남음 · 사냥 계속", kind:won ? "win" : "info",
+      mapPickups:pickups, mapDrops, ...signals, mapPack:won ? "bossWon" : "bossNotYet", ...(after ? {mapGauge:gaugeSignal(after)} : {}), ...(spoils ? {mapSpoils:structuredClone(spoils)} : {})};
+  }
   function start(s, arg, random, deps, t) {
     const map = status(s), w = s.hunting, tier = arg?.tier;
+    // §5.8.6-3: once the stage rules are open no map of version 12 or older is made (a map of the old rules would pass the
+    // gauge by). One already running still ends by its own rules.
+    if (deps.rules.stageAdmissible()) return fail("스테이지 사냥으로 들어갑니다.");
     // LP1 §5.1: a version 12 map (pointRules 1) enters with points left; older map rules still ask for the picks first.
     if (s.heroLevel?.pending > 0 && arg?.pointRules !== 1) return fail("레벨 업 능력을 먼저 고르세요.");
     if (s.hunt || s.artisanCache?.status === "pending" ||
@@ -231,6 +406,8 @@ const MapExpedition = (() => {
       if (run.tier > map.highest) {
         map.highest = run.tier;
         map.tickets = 1;
+        // PD condition 1 (v3.11): every way highest rises moves a gauge the save holds to the new stage, at 0.
+        if (map.gauge) map.gauge = {tier:map.highest + 1, kills:0};
       } else if (run.tier === map.highest && map.tickets < Number.MAX_SAFE_INTEGER) map.tickets++;
       if (!rally) map.best[run.tier] = Math.min(previousBest ?? Infinity,run.elapsed);
     }
@@ -258,6 +435,11 @@ const MapExpedition = (() => {
   }
   function perform(s, act, arg, t, random, deps) {
     if (act === "mapFirstBoss" || (act === "mapStart" && journey.fieldOpen(s))) return startJourney(s,act,arg,random,deps);
+    if (act === "mapBoss" || (act === "mapStart" && arg?.stageRules !== undefined)) {
+      if (act === "mapStart" && arg.stageRules !== 1) return fail("사냥 규칙을 확인하세요.");
+      return startStage(s,act,arg,random,deps,t);
+    }
+    if (act === "mapStage") return moveStage(s,arg,deps);
     if (act === "mapStart") return start(s,arg,random,deps,t);
     if (act === "heroLevelPick") return pickOutside(s,arg);
     const map = s.mapHunt, stored = map?.run;
@@ -301,6 +483,7 @@ const MapExpedition = (() => {
       if (next === run) return fail(run.phase === "level" ? "능력을 고른 뒤 사냥을 이어가세요." : "발견을 마친 뒤 사냥을 이어가세요.");
     }
     if (run.firstJourney) return journeyStep(s,act,map,run,next,deps);
+    if (run.version >= deps.rules.stageVersion) return stageStep(s,act,map,run,next,t,random,deps);
     // Refuse before equipment, progression, wallet or food commits on any new kill.
     if(act==="mapStep"){
       const deaths=next.hits.filter(h=>h.side==="player" && h.defeated);
@@ -360,6 +543,6 @@ const MapExpedition = (() => {
     syncLevel(s, next, deps.rules);
     return {ok:true,message:"",mapPickups:pickups,mapDrops,...signals};
   }
-  return {actions,status,perform,neverHeldEmber};
+  return {actions,status,perform,neverHeldEmber,stageOf,gauge,result};
 })();
 if (typeof module !== "undefined") module.exports = MapExpedition;
