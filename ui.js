@@ -843,6 +843,49 @@ for (const type of ["pointerup", "pointercancel"])
   }, true);
 addEventListener("blur", () => { pressedControl = null; });
 
+// A finger lifted on a control of the hunt scene that the phone did not turn into a click is pressed once by hand
+// (2026-12-09: on a phone the guide's reward and the boss gate took several taps, while every emulated tap landed;
+// mobile browsers may drop the click of a tap when the page changes around it, and the hunt redraws about five times a
+// second). Any click in that time means the tap was heard, so nothing is pressed twice; a real click that still comes
+// late (a phone may hold it while it watches the page change) is swallowed once, for a second after the hand press.
+const tapFallbackMs = 350, lateClickMs = 1000;
+let tapFallback = null, tapPressed = null;
+document.addEventListener("pointerup", event => {
+  if (event.pointerType !== "touch" || !event.isPrimary) return;
+  const control = pressedControl;
+  if (!control?.isConnected || !control.closest(".hunt-map")) return;
+  const box = control.getBoundingClientRect();
+  if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) return;
+  const pending = tapFallback = { control, heard: false };
+  setTimeout(() => {
+    if (tapFallback !== pending) return;
+    tapFallback = null;
+    if (pending.heard) return;
+    const target = control.isConnected ? control : pressedCounterpart(control, document);
+    if (!target || target.disabled || target.getAttribute("aria-disabled") === "true") return;
+    tapPressed = { control, target, until: performance.now() + lateClickMs };
+    target.click();
+  }, tapFallbackMs);
+}, true);
+// On window, so that no handler registered before this one can hide a click from it.
+addEventListener("click", event => {
+  if (tapFallback) tapFallback.heard = true;
+  const late = tapPressed;
+  if (!late || !event.isTrusted) return;
+  tapPressed = null;
+  if (performance.now() > late.until) return;
+  const hit = event.target.closest?.(pressableControl);
+  if (hit && (hit === late.control || hit === late.target || hit === pressedCounterpart(late.control, document))) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+}, true);
+// A new touch is a new tap: its click is the player's, not the late one.
+addEventListener("pointerdown", event => {
+  if (tapFallback) tapFallback.heard = true;
+  if (event.pointerType === "touch") tapPressed = null;
+}, true);
+
 // The pressed control's one counterpart in the new content: same tag and the same naming attributes (at least one),
 // then, among several, the one whose data-* attributes are all the same.
 function pressedCounterpart(control, content) {
