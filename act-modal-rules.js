@@ -30,6 +30,7 @@ const ActModalRules = (() => {
   // Tower steps draw their own battle in the tower scene, so their battle result opens no battle window.
   const towerBattles = Object.freeze(["manualTowerStep", "fastTowerStep", "startTower", "towerMode", "resumeTower"]);
   const closing = Object.freeze(["craftFinish", "autoMine", "promoteSword", "chooseSwordTrait", "journeyBulk"]);
+  const profile = Object.freeze(["profileName", "profileTitle", "profileTitleClear", "profileIcon"]);
   const closingAlways = Object.freeze(["sell", "rebirth", "restart", "guild", "fuse", "raid"]);
 
   // Each entry: when(c, modal) → truthy to apply; to: the next window (a string or c → string); signal: what act()
@@ -68,6 +69,8 @@ const ActModalRules = (() => {
     { when: c => c.ok && c.action === "finalStart", to: "final" },
     { when: c => c.ok && c.finalKey && !c.finalTrial, to: "" },
     { when: c => c.action === "temper" || (closingAlways.includes(c.action) && c.ok), to: "" },
+    // Profile (docs/profile/plan.md §6, §7): a name, title or picture that was set comes back to the profile sheet.
+    { when: c => c.ok && profile.includes(c.action), to: "profile" },
     { when: c => c.battle && !towerBattles.includes(c.action), to: "battle", signal: "battle" },
   ];
 

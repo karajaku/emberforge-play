@@ -458,7 +458,7 @@ const SaveStore = (() => {
           (r.bossSet !== undefined) !== (m.highest < 1)) throw fault("corrupt");
       // GS1 (docs/graduate-stage1/plan.md §6.8): the graduate's set belongs to a save that opened the map after card 8, and on
       // revision 5 that save's guarantee map carries no other set.
-      const graduate = data.firstJourney?.version === 2 && data.firstJourney.forest === 2;
+      const graduate = game.firstJourney.graduated(data);
       if (r.bossSet === "grad" && !graduate) throw fault("corrupt");
       if (r.balance >= game.mapRules.gradRevision && r.tier === 1 && r.delivery?.version === 3 && r.delivery.guarantee === 1 &&
           (r.bossSet === "grad") !== graduate) throw fault("corrupt");
@@ -598,6 +598,8 @@ const SaveStore = (() => {
         Object.keys(instant).length !== 1)) throw fault("corrupt");
     if (data?.heroLevel?.version > 1) throw fault("future");
     if (data?.heroLevel !== undefined && !game.heroLevel.valid(data.heroLevel)) throw fault("corrupt");
+    if (data?.profile?.version > game.profileRules.version) throw fault("future");
+    if (data?.profile !== undefined && !game.profileRules.valid(data.profile)) throw fault("corrupt");
     if (data?.mapHunt !== undefined) validateMapHunt(data);
     if (data?.heirloom !== undefined) throw fault("future");
     const balanceMarkers = [data?.balanceVersion, data?.hunt?.balanceVersion,

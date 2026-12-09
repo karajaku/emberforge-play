@@ -243,13 +243,28 @@ function storageAction(action) {
 const replaceFieldBag = () => { if (ready && current() === "forest" && typeof HuntingMapView !== "undefined") HuntingMapView.refreshFieldBag(); };
 const toast = el("toast");
 let toastTimer = 0, toastRevision = 0, toastDeadline = 0, toastRemaining = 4500, toastPaused = false;
+// A title earned (docs/profile/plan.md §7.2): one line in the notice, no window, the hunt goes on. It waits for a notice
+// already up (a destroyed item's, say) and for an open window (the story a first win opens) and is shown once after them.
+let titleNotice = "", titleUp = false;
+function announceTitles(names) {
+  titleNotice = (titleNotice ? titleNotice + ", " : "칭호 획득 · ") + names.join(", ");
+  showTitleNotice();
+}
+function showTitleNotice() {
+  if (!titleNotice || titleUp || modal || toast.classList.contains("on")) return;
+  titleUp = true;
+  notify(titleNotice, "title");
+  if (!toast.classList.contains("on")) titleUp = false; // the notice was not put up (an old hunt in progress): it waits
+}
 function dismissToast() {
   clearTimeout(toastTimer);
   toast.classList.remove("on");
   el("noticeSlot").hidden = true;
+  if (titleUp) { titleUp = false; titleNotice = ""; } // the title's line has been read (or closed)
   refreshGuide();
   requestAnimationFrame(() => { fitNoticeRails(); showLessonAlert(); replaceFieldBag(); });
   document.querySelectorAll(".has-notice").forEach(node => node.classList.remove("has-notice"));
+  showTitleNotice();
 }
 // Bound side actions by the measured caption, including wrapped names and summaries.
 let forgeRailObserver;
@@ -327,7 +342,10 @@ function placeToast() {
   document.querySelectorAll(".has-notice").forEach(node => node.classList.remove("has-notice"));
   const inModal = !el("shade").hidden;
   if (inModal && (modal.startsWith("blade") || modal.startsWith("soul:") ||
-      modal.startsWith("outfit:") || modal.startsWith("inventory-") || modal === "storyScene")) { dismissToast(); return; }
+      modal.startsWith("outfit:") || modal.startsWith("inventory-") || modal === "storyScene" || ProfileView.owns(modal))) {
+    titleUp = false; // a title's line covered by a window is shown again when the window closes
+    dismissToast(); return;
+  }
   const host = inModal ? el("modalBody") :
     document.querySelector("#screen > .forge-layout") || el("screen");
   host.prepend(slot);
@@ -363,6 +381,8 @@ toast.addEventListener("keydown", event => {
 function notify(msg, kind = "info", forgeItem = false, title = "") {
   if (HuntWatch.active && current() === 'forest' && !modal) return;
   if (!msg) return;
+  // A profile window shows a refused command's message in its own line; no notice is laid over the sheet.
+  if (ProfileView.owns(modal) && !el("shade").hidden && ProfileView.status(msg)) { dismissToast(); return; }
   if ((modal.startsWith("blade") || modal.startsWith("soul:")) && !el("shade").hidden) {
     let status=el("bladeActionStatus");
     if (!status) {
@@ -374,6 +394,7 @@ function notify(msg, kind = "info", forgeItem = false, title = "") {
     status.textContent=msg;
     return;
   }
+  if (titleUp && msg !== titleNotice) titleUp = false; // another notice takes the line: the title follows it
   clearTimeout(toastTimer);
   toastRevision++;
   toastRemaining = 4500;
@@ -652,7 +673,9 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     const stagedHit = HuntWatch.present(beforeHuntHealth, action, result);
     if(stagedHit && result.ok && (result.mapPickups?.length || !state.hunt))HuntingMapView.refreshFieldBag();
     if (!stagedHit) {
-      render();
+      // A map step redraws several times a second: the chip reads its number again only when the level moved (plan §8.1).
+      mapStepRedraw = action === "mapStep";
+      try { render(); } finally { mapStepRedraw = false; }
       if (modal) {
         // Keep the receipt, keyboard focus and expanded comparisons stable between automatic turns.
         // RL2 §R2-5: the map keeps running behind a rail detail; its steps do not redraw the detail.
@@ -699,7 +722,9 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     // A drill's reward taken on the forest's card is the same: its notice would still stand over the next drill's button.
     const journeyReceipt = result.ok && (action === "firstJourneyTrain" || action === "firstJourneyClaim" ||
       (["firstJourneyGuide","firstJourneyOpen"].includes(action) && !!Game.firstJourney.notice(state)));
-    if (!repeatGuard && (!["affixUse","affixChoose","affixReroll"].includes(action) || !result.ok) && action !== "temperStart" && !sceneReceipt && !journeyReceipt && !(result.ok && ["openChest", "openTowerChests"].includes(action)) && !result.battle && !result.impact && result.message)
+    // The profile sheet shows a name, title or picture that was set: no notice repeats it.
+    const profileReceipt = result.ok && ProfileView.owns(modal) && action.startsWith("profile");
+    if (!repeatGuard && (!["affixUse","affixChoose","affixReroll"].includes(action) || !result.ok) && action !== "temperStart" && !sceneReceipt && !journeyReceipt && !profileReceipt && !(result.ok && ["openChest", "openTowerChests"].includes(action)) && !result.battle && !result.impact && result.message)
     {
       // The rule's log line ends with the result's name; the notice titles it and says what is gone and what is worn now.
       const text = !destroyed ? result.message : result.message.replace(/ · 강화 파괴$/, "") +
@@ -713,6 +738,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
       else if (/\(잔여 0개\)/.test(text) && el("noticeText").scrollHeight > el("noticeText").clientHeight + 1)
         el("noticeMessage").textContent = "가호 소진 · " + text.split(" · ")[0];
     }
+    if (result.titles?.length) announceTitles(result.titles);
     if (result.ok && action !== "temperStart") {
       const stage = document.querySelector("#screen .scene");
       const chest = ["openChest", "openTowerChests"].includes(action);
@@ -989,6 +1015,9 @@ function renderScreen(screen, view) {
   screen.innerHTML = view;
 }
 
+let mapStepRedraw = false;
+// Header gold: under 360px a million or more takes the chip's short form (docs/profile/plan.md §8.1).
+const drawGold = () => { el("gold").textContent = ProfileView.gold(state.gold, document.documentElement.clientWidth, brief); };
 function render() {
   if (!state) return;
   const towerTrayScroll=document.querySelector(".tower-chest-tray")?.scrollLeft || 0;
@@ -1011,7 +1040,8 @@ function render() {
   phonePageNav(id);
   if (InventoryView.cleanupActive) el("pageNav").hidden = true;
   renderMobileNav(parent);
-  el("gold").textContent = brief(state.gold);
+  drawGold();
+  ProfileView.sync(state, mapStepRedraw);
   const wallet = Game.huntingStatus(state);
   el("huntTickets").textContent = brief(wallet.free + wallet.purchased);
   const titles = {
@@ -1188,6 +1218,7 @@ function modalDataContent() {
   if (modal.startsWith("forgeItem:")) return ForgeItemView.modalContent(modal);
   if (modal.startsWith("outfit:")) return OutfitView.modal(s, modal);
   if (modal.startsWith("soul:")) return SoulView.modal(s, modal);
+  if (ProfileView.owns(modal)) return ProfileView.modal(s, modal, HuntingMapView.sheetTier());
   if (modal === "huntLoot") return HuntLootView.detailView(s);
   if (modal === "firstGearCompare") return HuntWatch.compareLoot(s);
   if (modal.startsWith("blade")) return BladeView.modal(s, modal);
@@ -1634,6 +1665,7 @@ function showModal(key, trigger = document.activeElement) {
   modal = key;
   displayModal();
   if(EmberScene.visible) {EmberScene.focus();return;}
+  if (ProfileView.owns(modal)) return ProfileView.focus(modal);
   if (key === "forgeItem:filter") el("shade").scrollTop = 0;
   const focus = key === "confirmNewGame" ? el("modalBody").querySelector("[data-open=settings]") :
     el("shade").querySelector(key === "firstJourneyNotice" ? '[data-act="firstJourneyNotice"]' :
@@ -1661,6 +1693,7 @@ function closeModal(focus = true) {
   refreshGuide();
   syncMusic();
   if (provisionDialog) HuntWatch.refreshWallet();
+  showTitleNotice();
   if (!focus) return;
   syncJourneyNotice();
   if (modal === "firstJourneyNotice") return;
@@ -1685,6 +1718,7 @@ function dismissModal() {
   GameSound.stop();
   if (modal === "confirmNewGame") showModal("settings");
   else if (modal === "storyScene") storyInput("close");
+  else if (ProfileView.sub(modal)) ProfileView.back(); // a name, title or picture window closes back to the sheet
   else {
     closeModal();
     autoStory(); // the closed dialog was the only blocker; check once
@@ -1940,6 +1974,7 @@ document.addEventListener("click", (e) => {
   if (d.go && HuntingMapView.sheetOpen === "growth" && b.closest("#pageNav")) HuntingMapView.dropSheet();
   if (d.go) return nav(d.go);
   if (current() === "shop" && ShopView.click(d, state)) return;
+  if (ProfileView.click(d, b)) return;
   if (d.open?.startsWith("towerChest-")) {
     towerChestTier = Number(d.open.slice(11)); towerScreen = "chests"; towerMode = "infinite"; towerSceneError=""; closeModal(false);
     if (current() !== "tower") location.hash = "tower"; else render(); return;
@@ -2070,7 +2105,7 @@ function flush() {
     state.points += Math.floor(state.activeMs / 60000);
     state.activeMs %= 60000;
     save();
-    el("gold").textContent = brief(state.gold);
+    drawGold();
     const wallet = Game.huntingStatus(state);
     el("huntTickets").textContent = brief(wallet.free + wallet.purchased);
   });

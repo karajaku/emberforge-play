@@ -68,7 +68,7 @@ const EquipmentTooltip = (() => {
   // BC1 (design-boss-challenge.md 확인 4, 안 A): the same piece at the worn piece's enhancement level, by the game's comparison.
   function sameLevel(s, item, type) {
     const found = GearCompareView.sameLevel(s,item,type);
-    return found ? '<p class="equipment-same-level" data-same-level>같은 +' + found.level + '이면 전투력 ' + found.score.toLocaleString("ko-KR",{maximumFractionDigits:2}) +
+    return found ? '<p class="equipment-same-level" data-same-level>같은 +' + found.level + '이면 장비 점수 ' + found.score.toLocaleString("ko-KR",{maximumFractionDigits:2}) +
       ' <i aria-hidden="true">▲</i> · 착용보다 +' + found.gain.toLocaleString("ko-KR",{maximumFractionDigits:2}) + '</p>' : "";
   }
   function render(s, item, type, options = {}) {

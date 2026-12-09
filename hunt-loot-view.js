@@ -53,7 +53,7 @@ const HuntLootView = (() => {
     const tone = delta > 0 ? "up" : delta < 0 ? "down" : "equal";
     const slot = Game.outfit.slots.find(slot => slot.key === comparison.slot);
     const baseline = owned.kind === "ring" && slot ? slot.name+" 대비" : "착용 대비";
-    const score = '<small class="loot-score">전투력 '+fmt(comparison.score)+' · '+baseline+
+    const score = '<small class="loot-score">장비 점수 '+fmt(comparison.score)+' · '+baseline+
       ' <em data-tone="'+tone+'">'+change+'</em></small>';
     // A weapon carries its interval and one hit (hand-over §7.5).
     const pace = owned.type === "blade" ? '<small class="loot-pace">'+BladeView.hitLine(s,item)+'</small>' : '';

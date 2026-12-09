@@ -1,0 +1,139 @@
+/* Profile (docs/profile/plan.md §8). Materials are the approved HUD plates only (assets/hud): iron for the chip and the
+   sheet, gold for the portrait's frame and the settling buttons, leather for the lines and 닫기. Nothing is drawn here. */
+
+/* ── The chip: the header's left end. One button; the picture, then title / name / power. ── */
+.ui-game .pf-chip { flex:0 1 auto; box-sizing:border-box; position:relative; display:flex; align-items:center; gap:6px; height:46px; min-width:44px; max-width:176px; margin:0; padding:0 8px 0 0;
+  border:3px solid transparent; border-image:url("assets/hud/iron.webp") 48 fill / 6px; border-radius:0; background:none; box-shadow:none;
+  color:#fff0ce; font:inherit; text-align:left; text-shadow:0 1px 2px #160e08; cursor:pointer; }
+.ui-game .pf-chip[hidden] { display:none; }
+.ui-game .pf-chip:active:enabled { transform:none; box-shadow:none; filter:brightness(1.15); }
+.ui-game .pf-chip:focus-visible { outline:2px solid #ffe594; outline-offset:1px; }
+.pf-face { flex:none; box-sizing:border-box; display:block; width:40px; height:40px; border:2px solid transparent; border-image:url("assets/hud/gold.webp") 48 / 3px; }
+.pf-words { display:grid; min-width:0; line-height:1.12; }
+.pf-title { overflow:hidden; font-size:10px; font-weight:700; color:#b9ae98; white-space:nowrap; text-overflow:ellipsis; }
+.pf-name { overflow:hidden; font-size:13px; font-weight:900; color:#fff6df; white-space:nowrap; text-overflow:ellipsis; }
+.pf-power { display:flex; align-items:center; gap:3px; font-size:12px; font-weight:900; color:#ffd77a; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.pf-power img { flex:none; width:13px; height:13px; image-rendering:pixelated; }
+/* Gold moves beside the menu; it keeps its own width and the chip gives way (its name shortens). */
+.ui-game .headwrap .resources { flex:1 0 auto; }
+.ui-game .headwrap .wallet { flex:none; justify-content:flex-end; padding-inline:4px; }
+/* The short header (game-ui.css, max-height 760): the stage button stands 54px down, the chip keeps 6px from it.
+   The press area stays 44px high (::after reaches one pixel past the chip's own box, above and below). */
+@media (max-height:760px) {
+  .ui-game .pf-chip { height:42px; }
+  .ui-game .pf-chip::after { content:""; position:absolute; inset:-4px -3px; }
+  .pf-face { width:36px; height:36px; }
+  .pf-title { font-size:9px; }
+  .pf-name { font-size:12px; }
+  .pf-power { font-size:11px; }
+}
+/* 320: the title line is left to the sheet (name and power only). */
+@media (max-width:350px) {
+  .ui-game .pf-chip { gap:5px; padding-right:6px; }
+  .pf-title { display:none; }
+}
+
+/* ── The windows: #shade's, with the iron sheet over the dimmed scene. The header and the menu bar stay in sight. ── */
+#shade[data-modal^="profile"]:not([hidden]) { display:block; padding:0; overflow:hidden; background:#070b0dcc; backdrop-filter:none; }
+#shade[data-modal^="profile"] .dialog { position:absolute; left:10px; right:10px; top:calc(62px + env(safe-area-inset-top)); bottom:calc(58px + env(safe-area-inset-bottom));
+  box-sizing:border-box; display:flex; flex-direction:column; gap:8px; width:auto; max-width:none; max-height:none; margin:0; padding:8px 10px 10px; overflow:hidden;
+  border:6px solid transparent; border-image:url("assets/hud/iron.webp") 48 fill / 12px; border-radius:0; background:none; box-shadow:none;
+  --text:#fff0ce; --muted:#b9ae98; color:#fff0ce; font-size:13px; text-shadow:0 1px 2px #160e08; }
+/* The name window sits at the top: a phone's keyboard covers the lower half. */
+#shade[data-modal="profile:name"] .dialog { bottom:auto; }
+/* The picture window is as tall as its pictures and stands on the menu bar: its buttons stay under the thumb. */
+#shade[data-modal="profile:icons"] .dialog { top:auto; }
+#shade[data-modal^="profile"] .dialog-head { display:block; min-height:0; margin:0; padding:0; border:0; border-radius:0; background:none; position:static; }
+#shade[data-modal^="profile"] .dialog-head [data-close] { display:none; }
+#shade[data-modal^="profile"] #modalTitle { margin:0; font:900 16px/1.3 var(--sans); letter-spacing:0; color:#ffe59b; text-align:center; text-shadow:0 1px 2px #160e08; outline:0; }
+#shade[data-modal^="profile"] #modalBody { flex:1; min-height:0; display:flex; }
+.pf-sheet { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; gap:8px; }
+.pf-sheet button { box-sizing:border-box; margin:0; border-radius:0; box-shadow:none; font:inherit; text-shadow:inherit; }
+.pf-sheet button:active:enabled { transform:none; box-shadow:none; filter:brightness(1.15); }
+.pf-sheet :is(button,input,ul):focus-visible { outline:2px solid #ffe594; outline-offset:-2px; }
+.pf-sheet p { margin:0; color:inherit; }
+
+.pf-id { flex:none; display:flex; gap:10px; align-items:flex-start; }
+.pf-sheet .pf-facebtn { flex:none; display:grid; justify-items:center; gap:2px; min-width:44px; min-height:44px; padding:0; border:0; background:none; color:#ffd77a; font-size:11px; }
+.pf-portrait { box-sizing:border-box; display:block; width:84px; height:84px; border:3px solid transparent; border-image:url("assets/hud/gold.webp") 48 / 5px; }
+.pf-idwords { flex:1; min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:5px; align-content:start; }
+/* A line: what it is now, and on the right the verb a press does. A name too long for one row keeps the whole row and
+   the verb moves under it (the sheet shows the name whole; only the chip shortens it). */
+.pf-sheet .pf-line { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; align-content:center; gap:0 6px; width:100%; min-height:44px; padding:0 8px;
+  border:3px solid transparent; border-image:url("assets/hud/leather.webp") 48 fill / 6px; background:none; color:#fff0ce; text-align:left; }
+.pf-line b { min-width:0; max-width:100%; overflow:hidden; font-size:15px; font-weight:900; white-space:nowrap; text-overflow:ellipsis; }
+.pf-line span { min-width:0; overflow:hidden; color:#cbbfa8; white-space:nowrap; text-overflow:ellipsis; }
+.pf-line small { flex:none; margin-left:auto; font-size:11px; line-height:1.2; color:#ffd77a; }
+.pf-lvline { display:flex; align-items:center; gap:7px; }
+.pf-lvline b { font-size:14px; color:#ffe59b; }
+.pf-lvline small { font-size:11px; color:#d9c9a4; font-variant-numeric:tabular-nums; }
+.pf-xp { flex:1; height:7px; overflow:hidden; border-radius:4px; background:#1a1410; }
+.pf-xp i { display:block; height:100%; background:#e7c267; }
+.pf-points { font-size:11px; color:#ffd77a; }
+.pf-two { flex:none; display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.pf-two p { display:grid; justify-items:center; gap:1px; }
+.pf-two small { font-size:11px; color:#b9ae98; }
+.pf-two b { display:flex; align-items:center; gap:4px; font-size:20px; line-height:1.2; font-weight:900; color:#ffd77a; font-variant-numeric:tabular-nums; }
+.pf-two b[data-none] { color:#cbbfa8; }
+.pf-two img { width:18px; height:18px; image-rendering:pixelated; }
+.pf-sheet .pf-hint { flex:none; font-size:11px; line-height:1.3; color:#b9ae98; text-align:center; }
+.pf-sub { flex:none; margin:0; font-size:12px; font-weight:900; color:#d9c9a4; }
+.pf-stats { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; margin:0; padding:0; list-style:none; }
+.pf-stats li { display:flex; justify-content:space-between; align-items:center; gap:8px; min-height:30px; padding:1px 4px; }
+.pf-stats span { min-width:0; display:grid; }
+.pf-stats small { font-size:11px; line-height:1.25; color:#b9ae98; }
+.pf-stats b { flex:none; font-weight:900; color:#fff6df; font-variant-numeric:tabular-nums; }
+.pf-sheet .pf-close, .pf-sheet .pf-main { flex:none; min-height:48px; padding:0 8px; border:4px solid transparent; border-image:url("assets/hud/leather.webp") 48 fill / 8px; background:none;
+  color:#fff0ce; font-size:16px; font-weight:900; }
+/* The settling button (바꾸기, 달기, 이 그림 쓰기): the same leather as the forge's 강화 and the shop's 구매, in the gold rim the
+   selected shelf and the portrait wear. The bright gold plate of the first mock-up was louder than any button in the game. */
+.pf-sheet .pf-main { border-image:url("assets/hud/gold.webp") 48 / 8px; background:url("assets/hud/leather.webp") center / 118% 150%; color:#ffe59b; }
+.pf-sheet .pf-main:disabled { opacity:1; filter:grayscale(.8) brightness(.6); }
+.pf-actions { flex:none; display:grid; grid-template-columns:1fr 1.4fr; gap:8px; }
+
+/* name */
+.pf-input { display:grid; gap:4px; font-size:12px; color:#d9c9a4; }
+#modalBody .pf-input input { box-sizing:border-box; width:100%; min-height:44px; padding:0 10px; border:2px solid #d4ad6b; border-radius:4px; background:#1a1410; color:#fff6df; font:inherit; font-size:16px; }
+.pf-sheet .pf-namehint { display:flex; justify-content:space-between; text-align:left; font-variant-numeric:tabular-nums; }
+.pf-sheet .pf-refusal { flex:none; min-height:15px; font-size:11px; line-height:15px; color:#ffb09a; }
+.pf-sheet .pf-refusal:empty { min-height:0; }
+.pf-sheet[data-profile="name"] .pf-refusal { min-height:30px; }
+
+/* titles */
+.pf-now { flex:none; display:grid; justify-items:center; }
+.pf-now small { font-size:11px; color:#b9ae98; }
+.pf-now b { font-size:16px; }
+.pf-now b[data-none] { color:#cbbfa8; }
+.pf-titles { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; margin:0; padding:0; list-style:none; display:grid; gap:6px; align-content:start; }
+.pf-titles li { display:flex; align-items:center; gap:8px; min-height:48px; padding:0 2px 0 6px; }
+.pf-titles span { flex:1; min-width:0; display:grid; }
+.pf-titles b { font-size:14px; }
+.pf-titles small { font-size:11px; color:#b9ae98; }
+.pf-titles li .pf-main, .pf-titles li .pf-close { min-width:64px; min-height:44px; font-size:14px; border-width:3px; border-image-width:6px; }
+.pf-titles li[data-locked] :is(b,small) { color:#8f8778; }
+.pf-titles em { flex:none; min-width:64px; font-style:normal; font-size:12px; color:#8f8778; text-align:center; }
+
+/* pictures */
+.pf-preview { flex:none; display:grid; place-items:center; padding:4px 0; }
+.pf-preview .pf-portrait { width:120px; height:120px; }
+.pf-icons { flex:none; margin:0; padding:0; list-style:none; display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+.pf-sheet .pf-icons button { position:relative; display:block; width:100%; aspect-ratio:1; min-width:44px; min-height:44px; padding:0; border:3px solid transparent; border-image:url("assets/hud/iron.webp") 48 / 5px; background:none; color:#fff6df; }
+.pf-sheet .pf-icons button[aria-pressed="true"] { border-image-source:url("assets/hud/gold.webp"); }
+.pf-icons img { display:block; width:100%; height:100%; }
+.pf-icons small { position:absolute; left:0; right:0; bottom:0; background:#0b0f11cc; font-size:10px; line-height:15px; text-align:center; }
+
+@media (max-width:350px) {
+  #shade[data-modal^="profile"] .dialog { gap:6px; padding:6px 8px 8px; }
+  .pf-sheet { gap:6px; }
+  .pf-portrait { width:64px; height:64px; }
+  .pf-preview .pf-portrait { width:96px; height:96px; }
+  .pf-two b { font-size:17px; }
+  .pf-line b { font-size:14px; }
+  .pf-sheet .pf-line { padding:0 6px; }
+}
+
+/* A title's notice (ui.js announceTitles) lies over the top of the scene instead of pushing it down: the hunt goes on
+   under it, and the boss gate and the buttons a tap is aimed at stay where they are. */
+.ui-game #screen > #noticeSlot:has(> #toast.title) { position:fixed; top:calc(58px + env(safe-area-inset-top)); z-index:6; margin:0;
+  left:calc(max(0px, (100vw - 480px) / 2) + 8px); right:calc(max(0px, (100vw - 480px) / 2) + 8px); }
+@media (max-height:760px) { .ui-game #screen > #noticeSlot:has(> #toast.title) { top:calc(54px + env(safe-area-inset-top)); } }

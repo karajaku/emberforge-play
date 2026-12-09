@@ -63,23 +63,37 @@ const Apprentice = (() => {
       if ((one && usableEmber(s, item)) || (fit && usableEmber(s, item, true))) return {slot, item};
     return null;
   }
-  // The strongest wearable upgrade among blades and chests: the largest positive comparison score.
+  // The strongest wearable upgrade among blades and chests: the largest positive comparison score — among those that do
+  // not lower the profile's combat power when worn (docs/profile/plan.md §4.5.1: the card never sends the chip down).
+  // The power now unknown (null): the score alone decides, as before the profile (§4.8 condition 3).
+  const wornPower = (s, patch) => safe(() => G().profilePower({...s, bladeForge: {...s.bladeForge, ...patch}}).power, null);
   function better(s) {
-    let best = null;
     const rack = s.bladeForge;
     if (!rack) return null;
-    const consider = (items, type, slot, worn) => {
+    const found = [];
+    const consider = (items, type, slot, worn, field) => {
       for (const item of items || []) {
         if (item.id === worn?.id) continue;
         const q = safe(() => G().forgeItems.quote(s, item.id), null);
         if (!q || q.equipBlocked) continue;
         const c = safe(() => G().compareGear(s, item, type), null);
         const delta = worn ? (c ? c.delta : 0) : (c ? Math.max(1, c.score) : 1);
-        if (delta > 0 && (!best || delta > best.delta)) best = {item, type, slot, delta, from: worn ? c.currentScore : 0, to: c ? c.score : 0};
+        if (delta > 0) found.push({item, type, slot, delta, from: worn ? c.currentScore : 0, to: c ? c.score : 0, patch: {[field]: item.id}});
       }
     };
-    consider(rack.items, "blade", "weapon", blade(s));
-    consider(rack.armors, "chest", "chest", chest(s));
+    consider(rack.items, "blade", "weapon", blade(s), "equipped");
+    consider(rack.armors, "chest", "chest", chest(s), "armorEquipped");
+    found.sort((a, b) => b.delta - a.delta);
+    let best = null;
+    if (found.length) {
+      const now = wornPower(s, {});
+      // The five largest scores only: a card draw asks twice, and a full rack would build 80 heroes (measured 3.6 ms on the
+      // development PC; a phone is slower). A sixth candidate that would pass waits until one above it is worn or sold.
+      for (const one of found.slice(0, 5)) {
+        const next = now === null ? null : wornPower(s, one.patch);
+        if (now === null || (next !== null && next >= now)) { const {patch, ...rest} = one; best = rest; break; }
+      }
+    }
     return best;
   }
   const enhanced = (s, slot, n) => ((slot === "weapon" ? blade(s) : chest(s))?.level || 0) >= n;
@@ -219,7 +233,7 @@ const Apprentice = (() => {
       equip: () => {
         const up = better(s);
         return { route: "bag", selector: "", item: up?.item.id, slot: up?.slot,
-          fact: up ? "전투력 " + Math.round(up.from).toLocaleString("ko-KR") + "→" + Math.round(up.to).toLocaleString("ko-KR") : "" };
+          fact: up ? "장비 점수 " + Math.round(up.from).toLocaleString("ko-KR") + "→" + Math.round(up.to).toLocaleString("ko-KR") : "" };
       },
       craft: () => {
         const offer = wallet(s)?.pending;

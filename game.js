@@ -34,6 +34,8 @@ const Game = (() => {
   const modeEquations = typeof module !== "undefined" ? require("./mode-equations.js") : ModeEquations;
   const heroUnits = typeof module !== "undefined" ? require("./hero-units.js") : HeroUnits;
   const heroLevel = typeof module !== "undefined" ? require("./hero-level.js") : HeroLevel;
+  const affixCombat = typeof module !== "undefined" ? require("./affix-combat.js") : AffixCombat;
+  const profileRules = typeof module !== "undefined" ? require("./profile-rules.js") : ProfileRules;
   const equipmentBalance = typeof module !== "undefined" ? require("./equipment-balance.js") : EquipmentBalance;
   const monsterGold = typeof module !== "undefined" ? require("./monster-gold-equations.js") : MonsterGoldEquations;
   const mapRewards = typeof module !== "undefined" ? require("./map-rewards.js") : MapRewards;
@@ -79,6 +81,23 @@ const Game = (() => {
       intervalMs: asc.mapTiming(kind, haste).interval,
       ...(lowHaste ? {lowHpIntervalMs:asc.mapTiming(kind, haste + lowHaste).interval} : {}),
       bladeCombat: st, fieldKit: outfit.build(s), ...(lifeParts ? {lifeParts} : {}) };
+  }
+  // The hero a map entry builds from the worn gear, before any stage condition (docs/profile/plan.md §4.3): the sealed
+  // level-free snapshot, the map's units, then the level and the picks. The character sheet and the profile both read it.
+  function entryHero(s, level, counts) {
+    const revision = mapRules.revisionFor(mapRules.levelVersion), units = api.mapEquations.units(revision);
+    const {lifeParts, ...snapshot} = mapSnapshot(s, {armorRule:2, heroLevel:heroLevel.BASE});
+    return heroLevel.applyMap(mapRules.unitHero(snapshot, revision), lifeParts, level, counts, units);
+  }
+  // The profile's number (docs/profile/plan.md §4): the worn gear and the level now, never the run's own hero, no stage.
+  // null when it cannot be computed; never stored.
+  function profilePower(s) {
+    try {
+      const run = api.mapStatus(s).run, lv = (run && mapRules.levelOf(run)) || (heroLevel.valid(s.heroLevel) ? s.heroLevel : heroLevel.fresh());
+      const units = api.mapEquations.units(mapRules.revisionFor(mapRules.levelVersion)), hero = entryHero(s, lv.level, lv.counts);
+      const deps = {combat:asc, affix:affixCombat};
+      return {power:profileRules.power(hero, units, deps), capped:profileRules.guardCapped(hero, units, deps), hero, units, deps};
+    } catch (error) { return {power:null, capped:false, hero:null, units:null, deps:null}; }
   }
 
   // Keep the admission stage, the item generation level and the reward source separate.
@@ -625,6 +644,7 @@ const Game = (() => {
       activeMs: 0,
       marks: 0,
       guild: null,
+      profile: profileRules.fresh(),
       week: week(t),
       day: "",
       last: t,
@@ -1476,7 +1496,14 @@ const Game = (() => {
     const before = activeField && [activeField.hero.bladeId,activeField.hero.armorId];
     // BC1 §5.3: a version 13 pack is rebuilt whenever the gear a command left differs from the sealed one (not a list of commands).
     const pack = !activeField && s.mapHunt?.run?.stage==="field" ? s.mapHunt.run : null;
+    // Titles (docs/profile/plan.md §7.2): held as soon as their record stands, written here and nowhere else. Only a title
+    // this command reached is announced (result.titles) — not one an older save already met, and none during the first journey.
+    const titlesBefore = s.profile ? profileRules.met(s, firstJourney.graduated(s)) : null;
     const result = performAction(s, ...rest);
+    if (result.ok && titlesBefore && s.profile) {
+      const got = profileRules.collect(s, firstJourney.graduated(s)).filter(id => !titlesBefore.includes(id));
+      if (got.length && !firstJourney.active(s)) result.titles = got.map(id => profileRules.titleOf(id).name);
+    }
     if (result.ok && pack && pack===s.mapHunt?.run && !String(rest[0]).startsWith("map"))
       mapRules.rearmField(pack,mapSnapshot(s,{armorRule:2,heroLevel:heroLevel.BASE}));
     if (result.ok && activeField && activeField===s.mapHunt?.run && (before[0]!==blades.current(s).id ||
@@ -2959,6 +2986,29 @@ const Game = (() => {
         s.guild = { name: n, raids: 0, last: "" };
         return success("길드를 창설했습니다.");
       }
+      case "profileName": {
+        const n = String(arg ?? "").trim();
+        if (!profileRules.validName(n)) return fail(profileRules.nameRefusal);
+        if (!s.profile) s.profile = profileRules.fresh();
+        s.profile.name = n;
+        return success("이름을 바꿨습니다.");
+      }
+      case "profileTitle": {
+        if (!s.profile?.titles.includes(arg)) return fail("아직 얻지 못한 칭호입니다.");
+        s.profile.title = arg;
+        return success("칭호를 달았습니다 · " + profileRules.titleOf(arg).name);
+      }
+      case "profileTitleClear": {
+        if (!s.profile || s.profile.title === null) return fail("달고 있는 칭호가 없습니다.");
+        s.profile.title = null;
+        return success("칭호를 뗐습니다.");
+      }
+      case "profileIcon": {
+        if (!profileRules.icons.includes(arg)) return fail("고를 수 없는 그림입니다.");
+        if (!s.profile) s.profile = profileRules.fresh();
+        s.profile.icon = arg;
+        return success("프로필 그림을 바꿨습니다.");
+      }
       case "raid": {
         if (!s.guild || s.guild.last === day(t))
           return fail("하루 한 번 길드 레이드에 도전할 수 있습니다.");
@@ -3021,6 +3071,7 @@ const Game = (() => {
   }
   const api = {
     firstJourney,
+    profileRules, entryHero, profilePower,
     monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, mapBalance, mapFoodAvailable, huntGoldTally, huntBag:bagReceipts.read,
     foodRetired, validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status, mapStage:s=>expeditions.stageOf(expeditions.status(s)),
     mapSpoilsMax:tier=>mapRewards.spoilsMax(tier, mapBalance.definitions.find(d => d.key === "boss.firstShare").range[1], forestYield(tier)),

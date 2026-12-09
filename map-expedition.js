@@ -356,7 +356,7 @@ const MapExpedition = (() => {
     // entry before the first clear are "rally"; after the clear (and on other stages) there is none, as on revision 3.
     // GS1 (docs/graduate-stage1/plan.md §6.1): a save that finished the first journey (card 8, then opened the map) meets the
     // graduate's set on its guarantee map, revision 5 on. Every other save keeps "first".
-    const graduate = s.firstJourney?.version === 2 && s.firstJourney.forest === 2;
+    const graduate = journey.graduated(s);
     const bossSet = !onboarding || tier !== 1 ? undefined : arg.rally === 1 ? "rally" :
       guarantee ? (graduate && revision >= deps.rules.gradRevision ? "grad" : "first") :
       map.highest < 1 ? "rally" : undefined;

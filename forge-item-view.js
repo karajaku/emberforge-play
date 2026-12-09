@@ -276,7 +276,7 @@ const ForgeItemView = (() => {
     const grade = (q.type === "blade" ? BladeView.hitMark(s,q.item) + " · " : "") + Game.blades.itemRarity(q.item).name + " · " + ItemDisplay.meta(q.item);
     const status = q.wornSlot ? (q.kind === "ring" ? slotName(q.wornSlot) + " 착용" : "착용 중") : (q.disposeBlocked ? "미착용 · " + q.disposeBlocked : "미착용");
     return '<div class="forge-item-summary"><span>' + grade + ' · ' + status + '</span>' +
-      (compactLevel ? '<span class="forge-item-compact-level">' + compactLevel + '</span>' : '') + '<span>전투력 <b>' +
+      (compactLevel ? '<span class="forge-item-compact-level">' + compactLevel + '</span>' : '') + '<span>점수 <b>' +
       fmt(c.score) + '</b> <i data-tone="' + (c.delta > 0 ? "up" : c.delta < 0 ? "down" : "same") + '">' +
       baseline + ' ' + delta + '</i>' + sameLevel(s,q) + '</span><span class="forge-item-value">' + icon("coins") + '가치 <b>' + fmt(q.value) +
       ' G</b></span></div>';
@@ -454,7 +454,7 @@ const ForgeItemView = (() => {
         const current = c.current ? ItemDisplay.name(c.current) + ItemDisplay.meta(c.current) : "빈칸";
         const delta = (c.delta > 0 ? "+" : c.delta < 0 ? "−" : "") + fmt(Math.abs(c.delta));
         return '<button class="action forge-ring-choice" data-forge-action="forgeItemEquip" data-equip-slot="' + slot + '">' +
-          '<b>' + slotName(slot) + (slot === baseline ? ' <small class="forge-ring-baseline">비교 기준</small>' : '') + '</b><span>' + current + '</span><small>전투력 차이 ' + delta + '</small></button>';
+          '<b>' + slotName(slot) + (slot === baseline ? ' <small class="forge-ring-baseline">비교 기준</small>' : '') + '</b><span>' + current + '</span><small>점수 차이 ' + delta + '</small></button>';
       });
       return ["반지 착용 위치", line("착용할 반지",ItemDisplay.name(q.item) + ItemDisplay.meta(q.item)) +
         '<div class="forge-ring-choices">' + choices.join("") + '</div><button class="action" data-close>취소</button>'];

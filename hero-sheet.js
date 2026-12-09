@@ -7,10 +7,8 @@ const HeroSheet = (() => {
   const H = () => Game.heroLevel, maps = () => Game.mapRules;
   // The hero outside a map: entry's own snapshot, sealed hero and units, the selected stage's frailty included.
   function outsideHero(s, tier, counts, level) {
-    const rules = maps(), revision = rules.revisionFor(rules.levelVersion), units = Game.mapEquations.units(revision);
-    const {lifeParts, ...snapshot} = Game.mapSnapshot(s, {armorRule:2, heroLevel:H().BASE});
-    const bound = rules.unitHero(snapshot, revision), frail = rules.preview(tier).effects.length >= 4 ? .94 : 1;
-    const hero = H().applyMap(bound, lifeParts, level, counts, units);
+    const frail = maps().preview(tier).effects.length >= 4 ? .94 : 1;
+    const hero = Game.entryHero(s, level, counts);
     return {hero, maxHp:Math.max(1, Math.round(hero.hp*frail))};
   }
   const read = (hero, maxHp) => ({attack:hero.bladeCombat.attack, life:maxHp, guard:hero.bladeCombat.armorRating});
@@ -81,5 +79,5 @@ const HeroSheet = (() => {
       '<p class="hm-sheet-hint">' + hint + '</p>' +
       '<div class="hm-discovery-row hm-sheet-row" role="group" aria-label="능력 포인트 쓰기">' + cells + '</div></div>';
   }
-  return {options, data, markup, names, number};
+  return {options, data, markup, names, number, outsideHero};
 })();

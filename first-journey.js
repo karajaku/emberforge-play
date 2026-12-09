@@ -58,6 +58,8 @@ const FirstJourney = (() => {
   }
   // Cards 1~5: the boss gauge, the forced wooden gear and the claim cards on the forest.
   const active = s => s?.firstJourney?.version === 2 && s.firstJourney.claimed < 5;
+  // The journey is finished and the adventure map opened (the one reading of it: the guarantee map, the save check, the title).
+  const graduated = s => s?.firstJourney?.version === 2 && s.firstJourney.forest === 2;
   // The food-free moss forest (plan §2): cards 1~5, and a save that claimed card 5 under these rules (forest 1) until
   // the player opens the adventure map (forest 2). A save without the mark keeps the rules it was made under.
   const fieldOpen = s => active(s) || (s?.firstJourney?.version === 2 && s.firstJourney.forest === 1);
@@ -358,7 +360,7 @@ const FirstJourney = (() => {
     };
   }
 
-  return {active,fieldOpen,worldClosed,last,drills,effect,spares,stepsOf,trained,canJoin,join,valid,validRack,guide,canBoss,claim,notice,queueNotice,confirmNotice,requiredItem,protectedReason,act,openWorld,training,mapValues,
+  return {active,graduated,fieldOpen,worldClosed,last,drills,effect,spares,stepsOf,trained,canJoin,join,valid,validRack,guide,canBoss,claim,notice,queueNotice,confirmNotice,requiredItem,protectedReason,act,openWorld,training,mapValues,
     gaugeMax,bossFit,craft,settled,swordCap,swordCapReason,enhanceCap,buttonState,bossRunAllowed,defeatAction,craftDeferred,withoutCraft,crafted,needsMigration,migrate,rewards,titles};
 })();
 if (typeof module !== "undefined") module.exports = FirstJourney;

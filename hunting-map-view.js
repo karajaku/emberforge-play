@@ -2912,5 +2912,5 @@ const HuntingMapView = (() => {
       !levelChosen && !sheet && !fieldBagOpen;
   }
   return {get resultSettled(){return resultSettled();},
-    railDetail,view,beforeRender,afterRender,refreshDiscoveryClock,refreshFieldBag:updateFieldBag,placeFieldBag(){const root=document.querySelector('.hunt-map');if(root&&root.contains(fieldBagDock))placeFieldBag(root,false);},fieldBagHosts,pickupSlot,receiveLoot,receiveHits,receiveHeals,receiveLevel,menuLink,usesLegacy,sheetView,dropSheet,get sheetOpen(){return sheet?.from||'';},legacyLink,pause,get active(){return playing;}};
+    railDetail,view,beforeRender,afterRender,refreshDiscoveryClock,refreshFieldBag:updateFieldBag,placeFieldBag(){const root=document.querySelector('.hunt-map');if(root&&root.contains(fieldBagDock))placeFieldBag(root,false);},fieldBagHosts,pickupSlot,receiveLoot,receiveHits,receiveHeals,receiveLevel,menuLink,usesLegacy,sheetView,sheetTier,dropSheet,get sheetOpen(){return sheet?.from||'';},legacyLink,pause,get active(){return playing;}};
 })();

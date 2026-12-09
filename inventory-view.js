@@ -9,7 +9,7 @@ const GearCompareView = (() => {
     const {score, delta} = comparison;
     const arrow = delta > 0 ? "▲" : delta < 0 ? "▼" : "";
     const text = compact && score >= 100000 ? score.toLocaleString("ko-KR", {notation:"compact", maximumFractionDigits:1}) : number(score);
-    return '<span class="gear-score" data-tone="' + tone(delta) + '"><small>전투력</small> <b>' +
+    return '<span class="gear-score" data-tone="' + tone(delta) + '"><small>점수</small> <b>' +
       text + (arrow ? ' <i aria-hidden="true">' + arrow + '</i>' : "") + '</b></span>';
   }
 
@@ -31,12 +31,12 @@ const GearCompareView = (() => {
     return '<small class="bag-compare-label" data-same-level>+' + number(found.level) + '이면 ' + number(found.score) +
       ' <i data-tone="up" aria-hidden="true">▲</i></small>';
   }
-  const sameLevelText = found => found ? "+" + number(found.level) + "이면 전투력 " + number(found.score) + ", 착용보다 " + number(found.gain) + " 높음" : "";
+  const sameLevelText = found => found ? "+" + number(found.level) + "이면 장비 점수 " + number(found.score) + ", 착용보다 " + number(found.gain) + " 높음" : "";
 
   function accessible(comparison) {
     const {score, delta} = comparison;
     const difference = delta ? ", 현재보다 " + number(Math.abs(delta)) + (delta > 0 ? " 높음" : " 낮음") : "";
-    return "전투력 " + number(score) + difference;
+    return "장비 점수 " + number(score) + difference;
   }
 
   function detail(comparison, type, totals = []) {
@@ -82,7 +82,7 @@ const GearCompareView = (() => {
         itemRow("사냥 공격", "초당 " + next.rateText + "회", now && now.rateText !== next.rateText ? '<span class="gear-equal">' + now.rateText + '회</span>' : difference(0, ""));
     }
     const shown = value => Number.isInteger(value) ? number(value) : value.toFixed(1);
-    const individual = itemRow(outfit ? "장비 전투력" : "전투력", number(score), difference(delta, "")) + lead + rows
+    const individual = itemRow("장비 점수", number(score), difference(delta, "")) + lead + rows
       // HL1 (§6 갑옷 상세): a chest's table leaves out the hero's health, which the level gives and no chest changes.
       .filter(stat => !(weapon && ["attack","minDamage","maxDamage","interval"].includes(stat.key)) && !(type === "chest" && stat.key === "hp")).map(UnitDisplay.row).map(stat =>
       stat.format === "interval" ? interval(stat) :
