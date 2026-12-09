@@ -824,8 +824,9 @@ const EmberScene = (() => {
       const b = e.target.closest("button");
       if (!b || b.disabled) return;
       const d = b.dataset;
-      // The first journey's defeat `검 세공` (plan §10.3): the forge opens with this ember picked on the bench.
-      if (d.emberPreselect && !timing) homeN = Number(d.emberPreselect) || 0;
+      // The first journey's defeat `검 세공` (plan §10.3) and the defeat guide's `세공` (plan-defeat.md §7.2): the forge opens
+      // with this ember (a grade, or the fitted one) picked on the bench.
+      if (d.emberPreselect && !timing) homeN = d.emberPreselect === "fit" ? "fit" : Number(d.emberPreselect) || 0;
       if (timing && !("emberStop" in d || "emberCancel" in d || d.go || "close" in d)) {
         e.preventDefault();
         e.stopImmediatePropagation();

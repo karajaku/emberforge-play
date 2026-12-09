@@ -319,7 +319,7 @@ const MapEquations = (() => {
         } else sized = {stageBossHp: row.HPb3 * late * join("life"), stageBossHit: join("hit") * p["stageBoss.kindHit"][maps.stageBossKind(tier)],
           stageBossSkill: join("skill")};
         staged = {fieldCount: st.count, goldFactor: st.goldFactor, killXp: st.killXp, gearFactor: st.gearFactor,
-          maxHits: p["field.maxHits"], hold: p["field.hold"], bossGold: st.bossGold, bossXp: st.bossXp, ...sized,
+          maxHits: p["field.maxHits"], hold: p["field.hold"], ...(p["field.enemyHit"] !== undefined ? {fieldHit: p["field.enemyHit"]} : {}), bossGold: st.bossGold, bossXp: st.bossXp, ...sized,
           // v3.7 §5.7: the first win's material share β and the odds of a seal on a win over a stage already cleared.
           ...(p["boss.sealChance"] !== undefined ? {firstShare: st.share, sealChance: p["boss.sealChance"]} : {}),
           // v3.11 §5.8: the gauge this map was made under (the save check of a first challenge reads the sealed need).

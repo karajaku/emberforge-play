@@ -319,7 +319,7 @@ const HuntingMap = (() => {
     const strikePower = run.version >= 3 ? 0.88 : 1;
     const earlyStrikeScale=1+(boss ? .10 : 1.5)*earlyDamageWeight(run);
     // OB1-B §8.2: the stage 1 third boss's own multiplier (revision 4 on, its sealed set) scales its basic hit and, through it, its skill.
-    const attack=fitted ? fitted.attack : hasThreat(run) ? (boss?run.threat.boss:run.threat.normal)*(1+g*.08)*fx(run,"might")*(bossIndex===2?run.threat.finalBossHit ?? 1:1)*(stageBoss?run.threat.stageBossHit:1)
+    const attack=fitted ? fitted.attack : hasThreat(run) ? (boss?run.threat.boss:run.threat.normal)*(1+g*.08)*fx(run,"might")*(bossIndex===2?run.threat.finalBossHit ?? 1:1)*(stageBoss?run.threat.stageBossHit:1)*(staged&&!boss&&isField(run)?run.threat.fieldHit ?? 1:1)
       : strikePower*(boss?2.45:1.15)*depth(run.tier)*(1+g*.08)*(run.pressure?.attack ?? 1)*fx(run,"might")*earlyStrikeScale;
     return {id,kind,grade,level:run.tier,element:kind==="moth"?"바람":"땅",name:boss&&!stageBoss?bosses[bossIndex][1]:def.name,
       hp:maxHp,maxHp,attack,front:false,readyAt:run.elapsed+entryDelay.base+Math.floor(roll(3)*entryDelay.spread),

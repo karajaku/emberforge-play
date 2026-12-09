@@ -66,7 +66,8 @@ const MapBalance = (() => {
     {key:"field.nLate", group:"tune", unit:"마리", meaning:"이음 단계(ref.rampTier)부터의 기준 수 N(t)", basis:"기준선: 12·23·25·33스테이지 121·128·130·127", range:[110,150]},
     {key:"field.gearKills", group:"tune", unit:"마리", meaning:"옛 한 판의 장비 주사위를 일반 처치로 센 수(일반 60 ÷ 일반 몫 0.64). 장비 확률 배수 = 이 값 ÷ N(t)", basis:"기준선 3-2: 장비의 우두머리 몫 35~37%", range:[90,98]},
     {key:"field.maxHits", group:"tune", unit:"타", meaning:"일반 적 기본 체력의 상한 = 이 값 × 지금 묶음에 짜인 장비의 평타(능력 포인트의 공격 몫 제외). 어떤 영웅도 1분에 한 마리 이상 잡게 한다(B6)", basis:"plan-boss.md §5.3: 일반 등급 약 18초, 유니크 약 48초", range:[16,32]},
-    {key:"field.hold", group:"locked", unit:"규칙", meaning:"일반 전투에서 체력이 바닥났을 때. 1: 버팀(체력이 1 아래로 내려가지 않고 전투가 이어짐). 0: 물러남(묶음을 닫음)", basis:"plan-boss.md §4.1 가(추천안)", reason:"사용자 시안 선택(체력 바닥)을 기다리는 갈림. 값은 측정용 잠정 기본값이며 갈림은 이 열쇠 하나와 전투 판정의 가지 하나에만 있다(PD 재심사 4장)"},
+    {key:"field.hold", group:"locked", unit:"규칙", meaning:"일반 전투에서 체력이 바닥났을 때. 1: 버팀(체력이 1 아래로 내려가지 않고 전투가 이어짐). 0: 짐(묶음을 닫고 패배 결과를 남김, 잃는 것 없음 — 개정판 8, 사용자 2026-12-09 \"지는것은 가능\")", basis:"plan-boss.md §4.1 가(추천안), 개정판 8은 plan-defeat.md §5.1", reason:"사용자 시안 선택(체력 바닥)을 기다리는 갈림. 값은 측정용 잠정 기본값이며 갈림은 이 열쇠 하나와 전투 판정의 가지 하나에만 있다(PD 재심사 4장)"},
+    {key:"field.enemyHit", group:"tune", unit:"배", meaning:"새 판(버전 13) 일반 묶음의 적 공격(평타·기술)에 곱하는 배수. 보스와 첫 여정 판은 읽지 않음. 일반 묶음 패배(field.hold 0)가 정상 진행한 영웅에게 사실상 없도록 맞춤", basis:"plan-defeat.md §5.2: E1 측정에서 (나)가 1% 이하가 되는 가장 큰 값을 0.05 간격으로", range:[0.6,1]},
     {key:"boss.firstShare", group:"tune", unit:"비율", meaning:"보스 첫 승리 보상 β: 옛 한 판 몫(골드 W·경험치 X) 가운데 그 스테이지 보스를 처음 이길 때 한 번 주는 몫. 기준 체류 = 일반 (1−β)N(t)마리 + 보스 첫 승리 = 옛 한 판 몫", basis:"plan-boss.md §5.5", range:[.15,.45]},
     {key:"boss.gaugeRatio", group:"tune", unit:"비율", meaning:"보스 도전 게이지 비율 κ: 아직 넘지 못한 스테이지의 보스에 도전하려면 채워야 하는 일반 처치 수 g(t) = ⌈κ × (1 − β) × N(t)⌉. 기준 체류의 일반 처치 수 (1 − β)N(t)에 대한 비율. 누구든 스테이지를 넘을 때 그 스테이지 몫 자원의 β + κ(1 − β) 이상을 받는다", basis:"plan-boss.md §5.8.1 (사용자 답 2026-12-08: 스테이지마다 보스 도전 게이지). κ ≥ 0.60이면 '세 스테이지 뒤'보다 앞서지 않고 κ ≥ 0.86이면 '한 스테이지 뒤' 안", range:[.6,.9]},
     {key:"boss.gaugeKeep", group:"tune", unit:"비율", meaning:"남김 비율 h: 그 스테이지의 첫 도전을 못 넘으면(지거나 물러나면) 게이지가 ⌊h × g(t)⌋로 남는다. 1이면 열린 채, 0이면 처음부터", basis:"plan-boss.md §5.8.2 (PD pd-review-v311.md: 0.5에 얼림 — 측정 뒤 옮기는 손잡이가 아님)", range:[.25,.75]},
@@ -101,6 +102,24 @@ const MapBalance = (() => {
       "weapon.spread":{axe:.30, mace:.16, dagger:.10}, "weapon.single.dagger":155, "counter.cap":3,
       "s1.life":58, "s1.hitMin":6, "s1.hitMax":10, "s1.attacksPerSecond":1.45, "s1.killHits":1.75, "s1.enemyHit":8, "s1.openShare":0, "s1.bossShare":.04,
     };
+  // Revision 7's numbers (BC1), named so revision 8 can start from them. The values are unchanged; revision 7 stays frozen.
+  const bc1 = {...pb1, "level.refShare":.95, "armor.rule":2, "s1.bossShare":.055, "hit.skillBasis":"after",
+        "stage1.finalBossLife.first":1.6, "stage1.finalBossHit.first":1.7, "stage1.finalBossSkill.first":1.9,
+        "stage1.finalBossLife.rally":1.35, "stage1.finalBossHit.rally":1, "stage1.finalBossSkill.rally":3,
+        "stage1.finalBossLife.grad":1.35, "stage1.finalBossHit.grad":1, "stage1.finalBossSkill.grad":2.8,
+        "field.nFirst":165, "field.nLate":132, "field.gearKills":94, "field.maxHits":24, "field.hold":1, "boss.firstShare":.3, "boss.sealChance":.1, "boss.gaugeRatio":.86, "boss.gaugeKeep":.5,
+        "stageBoss.life":1.4, "stageBoss.hit":2.2, "stageBoss.skill":1, "stageBoss.kindHit":{tusk:1, alpha:1, wyrm:1, elder:1},
+        "stageBoss.s1.life":1, "stageBoss.s1.hit":1, "stageBoss.s1.skill":1,
+        // v3.2: the target formula (rule 2) with the draft values. ampShare was counted in the reduced C's first measurement (boss-c-first.json:
+        // 569 of 1931 landed fangs, 138 of 617 landed breaths); modelRatio is the P4 run's (boss-c-p4.json: 1.02 × 1.233 ÷ 1.2), frozen before any search.
+        // Frozen after the second provisional D (pd-review-boss-d2.md §5): margin 1.25, 48 s, ratio 2.0 — provisional (the hold and the always-pressed
+        // challenge are assumptions the user has not chosen); measured again if the wall is chosen.
+        "stageBoss.rule":2, "stageBoss.margin":1.25, "stageBoss.margin.first":2, "stageBoss.killSeconds":48, "stageBoss.skillRatio":2,
+        // After provisional D (pd-review-boss-d.md §3): the moving mean cost stage 12 about 7% of margin (boss-d-diag.json), so the boss is
+        // sized for the stage's own reference hero (smooth 0, the F2 branch the PD had allowed).
+        // modelRatio was frozen again once, the same way, from the check run on the step formula (boss-d/p4check-step-…-s1600001.json:
+        // 1.048 × 1.1747 ÷ 1.2), before the search.
+        "stageBoss.modelRatio":1.026, "stageBoss.ampShare":{alpha:.29, wyrm:.22}, "stageBoss.smooth":0};
   const revisions = freeze([
     // draft: the game refuses to admit a map on it (only the balance tool and tests may).
     {id:1, draft:true, date:"2026-12-02", note:"PB1 관문 A 후보(미공개 초안, 공개되지 않음)", economy:"sword-raising-2026-11-30-guards", params:pb1},
@@ -141,23 +160,15 @@ const MapBalance = (() => {
     // change in place would mark every running save damaged. The next tuning is revision 8. Every key it shares with
     // revision 6 has 6's value, so the first journey's version 12 maps fight exactly as on 6 (BC1-FR2).
     {id:7, draft:true, date:"2026-12-08", note:"BC1 초안(개정판 6 위, grad 기술 배수 2.8): 끝없는 일반 묶음(N 165→132, 장비 94, 상한 24타, 버팀)과 스테이지 보스(β 0.30; 세기는 목표에서 역산 — 여유 1.2·48초·기술 비 1.5, 측정용 초안값). 그 밖의 값은 개정판 5와 같음", economy:"sword-raising-2026-11-30-guards",
-      params:{...pb1, "level.refShare":.95, "armor.rule":2, "s1.bossShare":.055, "hit.skillBasis":"after",
-        "stage1.finalBossLife.first":1.6, "stage1.finalBossHit.first":1.7, "stage1.finalBossSkill.first":1.9,
-        "stage1.finalBossLife.rally":1.35, "stage1.finalBossHit.rally":1, "stage1.finalBossSkill.rally":3,
-        "stage1.finalBossLife.grad":1.35, "stage1.finalBossHit.grad":1, "stage1.finalBossSkill.grad":2.8,
-        "field.nFirst":165, "field.nLate":132, "field.gearKills":94, "field.maxHits":24, "field.hold":1, "boss.firstShare":.3, "boss.sealChance":.1, "boss.gaugeRatio":.86, "boss.gaugeKeep":.5,
-        "stageBoss.life":1.4, "stageBoss.hit":2.2, "stageBoss.skill":1, "stageBoss.kindHit":{tusk:1, alpha:1, wyrm:1, elder:1},
-        "stageBoss.s1.life":1, "stageBoss.s1.hit":1, "stageBoss.s1.skill":1,
-        // v3.2: the target formula (rule 2) with the draft values. ampShare was counted in the reduced C's first measurement (boss-c-first.json:
-        // 569 of 1931 landed fangs, 138 of 617 landed breaths); modelRatio is the P4 run's (boss-c-p4.json: 1.02 × 1.233 ÷ 1.2), frozen before any search.
-        // Frozen after the second provisional D (pd-review-boss-d2.md §5): margin 1.25, 48 s, ratio 2.0 — provisional (the hold and the always-pressed
-        // challenge are assumptions the user has not chosen); measured again if the wall is chosen.
-        "stageBoss.rule":2, "stageBoss.margin":1.25, "stageBoss.margin.first":2, "stageBoss.killSeconds":48, "stageBoss.skillRatio":2,
-        // After provisional D (pd-review-boss-d.md §3): the moving mean cost stage 12 about 7% of margin (boss-d-diag.json), so the boss is
-        // sized for the stage's own reference hero (smooth 0, the F2 branch the PD had allowed).
-        // modelRatio was frozen again once, the same way, from the check run on the step formula (boss-d/p4check-step-…-s1600001.json:
-        // 1.048 × 1.1747 ÷ 1.2), before the search.
-        "stageBoss.modelRatio":1.026, "stageBoss.ampShare":{alpha:.29, wyrm:.22}, "stageBoss.smooth":0}},
+      params:bc1},
+    // DF1 (docs/tutorial-guide/plan-defeat.md §5.1, §5.2; user 2026-12-09 "일반 사냥에서도 질 수 있다. 다만 밸런스상 질 일이 없을뿐"):
+    // revision 7 with the regular pack lost at 0 health (field.hold 0) and the regular enemies' hit scaled by field.enemyHit
+    // (map version 13 regular packs only; the first journey's version 12 maps and every boss read neither key).
+    // field.enemyHit .6 is PROVISIONAL (PD 2026-12-09: the floor of its range; fixed only after the planner fixes §8.2 and the PD approves again).
+    {id:8, draft:true, date:"2026-12-09", note:"DF1: 개정판 7 위, 일반 묶음 패배(hold 0)와 일반 적 공격 배수 field.enemyHit, 쉼 제거에 맞춘 인장 확률 0.095", economy:"sword-raising-2026-11-30-guards",
+      // boss.sealChance .1 → .095 (PD 2026-12-09, plan-defeat.md E4-다): with the rest after a boss win gone, re-challenges come faster and the
+      // total seal supply at stage 60 measured 0.103 a minute (cap 0.1). (24 − 4 first-win seals) ÷ 205 repeat wins ≈ 0.098, one 0.005 step under.
+      params:{...bc1, "field.hold":0, "field.enemyHit":.6, "boss.sealChance":.095}},
   ]);
   // latest: the newest published revision (what the game admits and shows). newest: the newest of all, a draft included.
   const latest = () => { for (let i = revisions.length - 1; i >= 0; i--) if (!revisions[i].draft) return revisions[i].id; return revisions[revisions.length - 1].id; };

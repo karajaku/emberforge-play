@@ -606,6 +606,15 @@ body[data-motion=off] .hunt-map :is(.hm-idle-pose,.hm-sheet img,.hm-action-pose,
 @media(max-width:350px) {.hm-auto-risk i {display:none}}
 .hm-trophy [data-auto-full] {color:#ffe6a7}
 .hm-trophy .hm-choice {margin-top:8px}
+/* DF1 defeat guide (plan-defeat.md §7.1, mockups 42~44): the elder's result part, 60px under the scene's centre so its two
+   buttons sit in the thumb's half; afterRender still keeps its title under the top gauge. */
+.hunt-map .hm-stage.hm-trophy[data-defeat-guide] {translate:0 60px}
+.hm-elder-left .hm-defeat-face {display:block;width:30px;height:30px;filter:drop-shadow(0 1px 1px #130d09)}
+.hm-elder-left .hm-defeat-face img {width:800%;height:100%;object-fit:fill;filter:none}
+/* §6: a stage boss won keeps its title while the next pack walks in; it never takes a tap and fades at its end. */
+.hm-won-linger {pointer-events:none;z-index:3}
+body[data-motion=on] .hm-won-linger {animation:hm-won-linger 2.6s linear both;animation-delay:var(--linger-age,0ms)}
+@keyframes hm-won-linger {0%,80% {opacity:1} 100% {opacity:0}}
 .hm-hold {position:absolute;z-index:26;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;pointer-events:none;font-size:14px}
 .hunt-map .hm-choice button b,.hm-auto-modes button b {display:block;font-weight:800}
 /* The way of hunting beside `지도 선택` (design-map-select.md §3): two lines of text, no plate, not a button. */

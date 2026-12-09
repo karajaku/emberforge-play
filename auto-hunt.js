@@ -54,7 +54,8 @@ const AutoHunt = (() => {
     const from = env.penaltyFrom ?? penaltyFrom, p = pref(chosen), top = highest(m);
     if (!last || last.won || last.retreated) return p;
     // A version 13 boss not beaten is no defeat (BC1 §5.4): nothing was lost, the way of hunting stays.
-    if (last.bossLeft !== undefined) return p;
+    // DF1 (plan-defeat.md §5.5): a version 13 regular pack lost is the same — nothing was lost, the way of hunting stays.
+    if (last.bossLeft !== undefined || last.stage === "field") return p;
     // Stage 1 before its first clear costs nothing: the plan turns the rally and the restart.
     if (top < 1 || last.firstJourney) return p;
     const ticket = last.tier > 1 && last.tier > top, risk = last.tier >= from;
@@ -66,7 +67,7 @@ const AutoHunt = (() => {
   // Count a finished map once: the defeats in a row on one stage.
   function record(memo, last) {
     if (!last || memo?.seen === last.id) return memo || {seen: null, streak: 0, tier: 0};
-    const lost = !last.won && !last.retreated && last.bossLeft === undefined;
+    const lost = !last.won && !last.retreated && last.bossLeft === undefined && last.stage !== "field";
     return {seen: last.id, tier: last.tier, streak: lost ? (memo?.tier === last.tier ? (memo.streak || 0) : 0) + 1 : 0};
   }
   return {modes, penaltyFrom, pref, reach, safeTier, plan, afterDefeat, record};

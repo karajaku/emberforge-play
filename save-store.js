@@ -504,7 +504,14 @@ const SaveStore = (() => {
         Number.isSafeInteger(elder.hp) && elder.hp>=1 && elder.hp<=elder.maxHp) : elder!==undefined) throw fault("corrupt");
     // BC1: a stage boss's result (the only result version 13 leaves). No kills; one boss win when won; the share of the boss
     // left when not (1 to 100). A won stage is passed, so it lies at or under highest.
-    if (l?.stage !== undefined && (l.stage !== "boss" || l.kills !== 0 || l.bossWins !== Number(l.won) || (l.won && (l.retreated || l.tier > m.highest)) ||
+    // DF1 (plan-defeat.md §5.7): a regular pack lost (revision 8 on). Its kills, the last blow's enemy and its share left; nothing else.
+    const fieldGrades = ["normal","magic","rare","unique"];
+    if (l?.stage === "field" && (l.won !== false || l.retreated !== false || l.bossWins !== 0 || l.gold !== 0 || l.gear?.length !== 0 || !Number.isSafeInteger(l.kills) || l.kills < 0 ||
+        l.kills > 19 || !Number.isSafeInteger(l.foeLeft) || l.foeLeft < 1 || l.foeLeft > 100 || !object(l.foe) ||
+        Object.keys(l.foe).length !== 2 || typeof l.foe.kind !== "string" || !fieldGrades.includes(l.foe.grade) || l.previousBest !== null ||
+        !Number.isSafeInteger(l.tier) || l.tier < 1 || l.tier > m.highest + 1 ||
+        ["bossLeft","first","spoils","rally","firstJourney","supplyGold","chestGold"].some(k => l[k] !== undefined))) throw fault("corrupt");
+    if (l?.stage !== undefined && l.stage !== "field" && (l.stage !== "boss" || l.kills !== 0 || l.bossWins !== Number(l.won) || (l.won && (l.retreated || l.tier > m.highest)) ||
         !Number.isSafeInteger(l.bossLeft) || l.bossLeft < 0 || l.bossLeft > 100 || (l.bossLeft === 0) !== l.won ||
         (l.first !== undefined && l.first !== 1) || l.rally !== undefined || l.firstJourney !== undefined || l.previousBest !== null ||
         l.supplyGold !== undefined || l.chestGold !== undefined)) throw fault("corrupt");

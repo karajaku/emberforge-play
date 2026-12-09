@@ -1769,6 +1769,11 @@ const HuntingMapView = (() => {
   // packs (user, 2026-12-09: "20마리 죽일때마다 화면이 덜컹거리고 초기화 되는 느낌"). The id of the pack that ended.
   // seamFrom: the pack that ended and was followed at once; its last blows and drops keep playing over the next pack.
   let packSeam='',seamFrom='';
+  // DF1 (plan-defeat.md §5.5, option A): after a pack lost or a boss not passed the hunt stops on the defeat guide.
+  // defeatLeft: the result whose guide was walked away from (another screen) or answered with `사냥 계속` — this tab
+  // only, so a reload stands the guide again. wonLinger: a stage boss won, its title kept over the next pack's approach (§6).
+  let defeatLeft='',wonLinger=null;
+  const wonLingerFor=2600;
   let autoMoving=false,moveAsked=false,pickMode='advance',autoWhy='';
   const autoRest=5000;
   const autoModes={advance:'전진',repeat:'반복'};
@@ -1807,9 +1812,9 @@ const HuntingMapView = (() => {
     autoMemo=AutoHunt.record(autoMemo,last);
     autoBefore=null;autoHold=null;dropAutoWait();
     if(autoMoving)return;   // the sheet's 이동 enters at once
-    // A stage boss not passed has no result screen (plan-boss.md §7.6.4): the hunt goes on with the stage's next pack,
-    // with no rest (the rest's clock stood on that screen).
-    if(stagedRules(state) && last.stage==='boss' && !last.won)return;
+    // DF1 (plan-defeat.md §5.5, §6): under the stage rules a pack lost or a boss not passed stands as the defeat guide
+    // (no rest, no change of the way of hunting), and a stage boss won has no rest: the next pack follows its show.
+    if(stagedRules(state) && (last.stage==='boss' || last.stage==='field'))return;
     if(!last.won && !last.retreated){
       const before=huntPref(),after=AutoHunt.afterDefeat(m,last,before,autoMemo,env);
       if(m.highest>=1 && !last.firstJourney){
@@ -1936,6 +1941,78 @@ const HuntingMapView = (() => {
     const n=Math.round(100*b.hp/b.maxHp);
     return '<div class="hm-elder-left" role="img" aria-label="고목왕 체력 '+n+'% 남음"><img src="assets/hunt/boss-elder.webp" alt="">'+
       '<span>고목왕 체력</span><i style="--elder-left:'+n+'%"></i><b>'+n+'%</b></div>';
+  }
+  // DF1 (plan-defeat.md §5.4): the result that stands as the defeat guide — a stage's pack lost (fell) or its boss not
+  // passed, retreat included (notYet). The first journey's own forest keeps its elder's result.
+  function defeatResult(s,m){
+    const l=m.last;
+    if(m.run || !l || l.won || !stagedRules(s) || !(l.stage==='field' || l.stage==='boss'))return null;
+    const kind=Game.mapResult(s).kind;
+    return kind==='fell' || kind==='notYet'?l:null;
+  }
+  // The guide stops the hunt until it is answered (`사냥 계속`, a stage move, the boss) or walked away from.
+  const defeatStands=(s,m)=>{const l=defeatResult(s,m);return !!l && defeatLeft!==l.id;};
+  // The card's task now (tutorial-guide plan-C): the guide's growth button never says the same task (plan-defeat U3).
+  function cardTask(s){
+    try{
+      const c=typeof lessonContext==='function'?Apprentice.card(s,lessonContext()):null,id=c?.id||'';
+      return /^(q\.enhance|c1\.weapon|c1\.chest)$/.test(id)?'enhance':/^(q\.craft|c1\.craft)$/.test(id)?'craft':/^(q\.level|c1\.level|c1\.pick)$/.test(id)?'level':'';
+    }catch{return '';}
+  }
+  const slotWord=slot=>slot==='weapon'?'무기':'흉갑';
+  // §7.2: the one growth button, the first candidate whose condition holds and that the card is not saying now.
+  // Every number is the forge's own (Game.forgeItems.quote, Game.affixQuote, the points the Lv button counts).
+  function growthButton(s){
+    const said=cardTask(s),pts=heroPointsLeft(s);
+    const level=()=>'<button class="hm-go" data-map-action="hero-sheet" data-defeat-grow="level"><b>능력 고르기</b><small>능력 포인트 '+pts+'</small></button>';
+    if(pts>=3 && said!=='level')return level();
+    const worn=[['weapon',Game.blades.current(s)],['armor',Game.blades.currentArmor(s)]].filter(([,item])=>item && !item.firstJourneyEmpty);
+    if(said!=='enhance'){
+      let best=null;
+      for(const [slot,item] of worn){
+        let q=null;try{q=Game.forgeItems.quote(s,item.id);}catch{}
+        if(!q || q.enhanceBlocked || !(q.cost<=(s.gold||0)))continue;
+        if(!best || q.cost<best.cost)best={slot,item,cost:q.cost};
+      }
+      if(best)return '<button class="hm-go" data-go="forge" data-gear="'+best.slot+'" data-defeat-grow="enhance"><b>장비 강화</b><small>'+
+        slotWord(best.slot)+' +'+best.item.level+' → +'+(best.item.level+1)+' · '+fmt(best.cost)+' G</small></button>';
+    }
+    if(said!=='craft'){
+      const w=s.affixWallet,counts=w?.counts||[],held=counts.reduce((a,b)=>a+(b||0),0)+(w?.fit===1?1:0);
+      if(held>0 && !w?.pending)for(const [slot,item] of worn){
+        const usable=(n,fit)=>{try{return !(fit?Game.affixQuote(s,item.id,undefined,1):Game.affixQuote(s,item.id,n)).reason;}catch{return false;}};
+        const n=counts.findIndex((c,i)=>c>0 && usable(i+1)),pick=n>=0?String(n+1):w?.fit===1 && usable(0,true)?'fit':'';
+        if(pick)return '<button class="hm-go" data-go="forge" data-gear="'+slot+'" data-ember-preselect="'+pick+'" data-defeat-grow="craft"><b>세공</b><small>불씨 '+held+'개 · '+slotWord(slot)+'에 한 줄</small></button>';
+      }
+    }
+    if(pts>=1 && said!=='level')return level();
+    return '';
+  }
+  // §7.1: the defeat guide, the first journey's elder result (its face and bar, a line, a choice) on a stage's result.
+  function defeatGuide(s,l){
+    const boss=l.stage==='boss',g=Game.mapGauge(s);
+    const kind=boss?Game.mapRules.stageBossKind(l.tier):l.foe?.kind;
+    const left=boss?l.bossLeft:l.foeLeft,who=boss?'보스 체력':'적 체력';
+    // The face is the fight's own picture (creature): a boss's portrait, a regular enemy's still (its sheet's first frame).
+    const own=bodies[kind]?kind:'tree',sheetFace=!boss && (own==='boar' || own==='golem');
+    const face=boss?'<img src="assets/hunt/boss-'+kind+'.webp" alt="">':sheetFace?'<span class="hm-sheet hm-defeat-face"><img src="assets/'+own+'-sheet.png" alt=""></span>':
+      '<img src="assets/hunt/'+own+'.webp" alt="">';
+    const line=boss?'골드·장비 그대로'+(g?.standing?' · 보스 게이지 '+g.kills+'/'+g.need+'부터':''):'잃은 것 없음 · 주운 골드·장비 그대로';
+    const grow=growthButton(s);
+    return '<div class="hm-stage hm-trophy hm-elder-trophy" data-defeat-guide="'+(boss?'boss':'field')+'"><h3>'+(boss?'보스를 넘지 못함':l.tier+'단계에서 쓰러짐')+'</h3>'+
+      '<div class="hm-elder-left" role="img" aria-label="'+who+' '+left+'% 남음">'+face+'<span>'+who+'</span><i style="--elder-left:'+left+'%"></i><b>'+left+'%</b></div>'+
+      '<small>'+line+'</small>'+choice(grow,'<button data-map-action="defeat-continue"'+(grow?'':' class="hm-primary"')+'><b>사냥 계속</b></button>')+'</div>';
+  }
+  // §6: the title of a stage boss won stays over the next pack while it walks in, and goes with the first blow (the
+  // forest's centre never carries words and blow numbers at once) or after wonLingerFor.
+  function lingerTitle(r){
+    const w=wonLinger;
+    if(!w || !r || r.id===w.id || r.stage!=='field')return '';
+    const now=performance.now();
+    if(!w.run){w.run=r.id;w.at=now;setTimeout(()=>{if(wonLinger===w){wonLinger=null;render();}},wonLingerFor+20);}
+    if(w.run!==r.id || now-w.at>=wonLingerFor || signalMapId===r.id || r.kills>0){wonLinger=null;return '';}
+    return '<div class="hm-stage hm-trophy hm-won-linger" data-stage-won data-linger aria-hidden="true" style="--linger-age:-'+Math.round(now-w.at)+'ms"><h3>'+w.tier+'단계 보스 처치</h3>'+
+      (w.next>w.tier?'<b>'+w.next+'단계로 이동</b>':'')+'</div>';
   }
   function receipt(last,m) {
     if(!last)return '';
@@ -2284,6 +2361,7 @@ const HuntingMapView = (() => {
     settleAuto(m);
     const fieldOpen=Game.firstJourney.fieldOpen(s);
     const planned=r?null:autoNext(m);
+    const defeat=r?null:defeatResult(s,m);
     // The stage on the heading: the running map's, the sheet's choice while it is open, otherwise the next entry's.
     const gate=bossGate(s,m),journeyGate=gate.markup;
     // While a stage boss's result is still shown, the heading names the stage it was fought on (§7.6.2).
@@ -2315,9 +2393,12 @@ const HuntingMapView = (() => {
     const scene=sheeting ? HeroSheet.markup(HeroSheet.data(s,n),{chosen:sheet.chosen,place:'hunt'}).replace(/<\/div>$/,choice(sheetClose())+'</div>') :
       picking ? combat(s,r)+levelScene(s,r,n) :
       r ? find?discoveryScene(find,r,active):event?'<div class="hm-stage"><img alt="" src="assets/hunt/exploration-'+(event==='food'?'supply':'chest-closed')+'.png"><h3>'+(event==='food'?'보급 발견':'상자 발견')+'</h3><p>'+(event==='food'?'체력 +'+supply:fmt(Math.max(1,Math.round(Game.bladePrizeGold(n)*.25)))+' G')+'</p>'+
-        choice(btn('pass','지나가기'),btn('take',event==='food'?'보급 받기':'상자 열기',true))+'</div>':combat(s,r)+held
+        choice(btn('pass','지나가기'),btn('take',event==='food'?'보급 받기':'상자 열기',true))+'</div>':combat(s,r)+held+lingerTitle(r)
       // Between two packs the field goes on (the moss forest's and a stage's alike): the forest stands empty, never the boss's stage art.
-      : locked || (m.last?(stagedRules(s) && m.last.stage==='boss' && !m.last.won?'':receipt(m.last,m)):fieldOpen||stagedRules(s)?'':'<div class="hm-stage"><img alt="" src="assets/hunt/boss-elder.webp"><h3>이끼숲 초입</h3><p>중간보스 둘 · 최종보스 하나</p></div>');
+      // DF1: a stage's pack lost or boss not passed stands as the defeat guide once its last blows and loot have played
+      // (gate.held); a stage boss won keeps its result until the next pack is entered (no rest, §6). With the stage rules
+      // switched off a pack lost draws no old result (§5.8: an empty scene).
+      : locked || (m.last?(defeat?(gate.held || !defeatStands(s,m)?'':defeatGuide(s,defeat)):m.last.stage==='field'?'':receipt(m.last,m)):fieldOpen||stagedRules(s)?'':'<div class="hm-stage"><img alt="" src="assets/hunt/boss-elder.webp"><h3>이끼숲 초입</h3><p>중간보스 둘 · 최종보스 하나</p></div>');
     const overlay=panel==='stage'?stageSheet(s,m):panel==='select'?details(s,m):panel==='effects'?effectsSheet(s,m,n):panel==='boss'?'<div class="hm-details"><h2>재도전할 우두머리</h2><p>일반 둘과 선택한 보스'+(Game.foodRetired()?'':' · 식량 1 · 보유 '+fmt(Game.huntingStatus(s).free+Game.huntingStatus(s).purchased))+'</p>'+[45,50,55,60].map((rank,i)=>btn('boss-'+i,html(Game.trail.enemy(rank,Game.trail.region(rank).boss).name))).join('')+btn('close','닫기')+'</div>':'';
     const player=r||(receiptPlayer?.id===m.last?.id?receiptPlayer:null);
     // BC1 (plan-boss.md §7): the flask's cell stands only in a stage boss fight; a stage's pack has no flask to drink.
@@ -2334,8 +2415,6 @@ const HuntingMapView = (() => {
     const lv=heroButton(heroLv.level,points,picking||sheeting);
     // §7.6.3: under the stage rules the heading keeps the stage's name, a boss not passed (one line) and a full storage.
     const staged=!fieldOpen && stagedRules(s) && (!r || r.version>=Game.mapRules.stageVersion);
-    const outcome=staged?Game.mapResult(s):null;
-    const notYet=staged && !gate.held && outcome.kind==='notYet' && m.last?.stage==='boss';
     // The first journey's boss comes from the gauge and its button, never from a kill count (plan §4.1), so the moss
     // forest's heading carries no kill count and no clock (user, 2026-12-09): the field reads its stage alone.
     const quietField=fieldOpen && (r ? r.firstJourney==="field" : !m.last);
@@ -2346,9 +2425,9 @@ const HuntingMapView = (() => {
     const full=m.last?.overflow?.length?' · 보관함 가득':'';
     // The bottom group (plan §4), stacked up from the bottom menu: the experience bar across the screen, the health line
     // on the left, the bag (placed by placeFieldBag) and the flask's cell on the right. The guide card stands over the health line.
-    const line=player?'<div class="hm-player"'+(crisis?' data-crisis="true"':'')+(filling?' data-level-fill style="--hm-fill-age:'+(-Math.round(now-levelRise.start-fillFrom))+'ms"':'')+'>'+lv+' · <span class="hm-hp-word">내 체력 </span><span class="hm-hp-num">'+Math.ceil(hpShown)+' / '+Math.ceil(player.maxHp)+'</span>'+meter(hpShown,player.maxHp)+'<small>'+(r?ownSkill(r):'전리품 획득')+'</small></div>':
-      '<div class="hm-player" data-idle>'+lv+'<small>'+(autoHold?'사냥 보류':'다음 사냥 준비')+'</small></div>';
-    const headLine=staged?[notYet?'보스 체력 '+outcome.bossLeft+'% 남음 · 사냥 계속':'',full.slice(3)].filter(Boolean).join(' · '):
+    const line=player?'<div class="hm-player"'+(crisis?' data-crisis="true"':'')+(filling?' data-level-fill style="--hm-fill-age:'+(-Math.round(now-levelRise.start-fillFrom))+'ms"':'')+'>'+lv+' · <span class="hm-hp-word">내 체력 </span><span class="hm-hp-num">'+Math.ceil(hpShown)+' / '+Math.ceil(player.maxHp)+'</span>'+meter(hpShown,player.maxHp)+'<small>'+(r?ownSkill(r):defeat && defeatStands(s,m)?'사냥 멈춤':'전리품 획득')+'</small></div>':
+      '<div class="hm-player" data-idle>'+lv+'<small>'+(autoHold?'사냥 보류':defeat && defeatStands(s,m)?'사냥 멈춤':'다음 사냥 준비')+'</small></div>';
+    const headLine=staged?full.slice(3):
       quietField?'':fieldProgress || (r?.rally===1?'보스 3 / 3 · '+time(r.elapsed):r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+full;
     return '<section class="hunt-map" data-stage-tier="'+n+'" data-playing="'+!!(active&&!find&&!picking)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(find&&!sheeting?' data-discovery-mode':'')+(picking?' data-level-mode':'')+(sheeting?' data-sheet-mode':'')+(fieldOpen&&journeyGate||Game.firstJourney.guide(s)?' data-journey-map':'')+(!fieldOpen&&journeyGate?' data-boss-gate':'')+'><header class="hm-heading"><h2>'+(staged?stageNameButton(n,stageFighting(r)):n+'단계 · '+(r?.rally===1?'고목왕 설욕':'땅의 이끼숲'))+'</h2>'+(headLine?'<small>'+headLine+'</small>':'')+'</header>'+
       '<div class="hm-tools">'+(fieldOpen||staged?'<span></span>':btn('select','지도 선택')+way)+journeyGate+(r&&!staged?btn('effects','지도 효과'):'')+'</div>'+
@@ -2473,6 +2552,8 @@ const HuntingMapView = (() => {
     if(m.last && autoMemo?.seen!==m.last.id){settleAuto(m);queueMicrotask(render);return;}
     if(autoWait){refreshAutoClock();return;}
     if(autoHold)return;
+    // DF1 (plan-defeat.md §5.5, option A): the defeat guide holds the next entry until it is answered or left.
+    if(defeatStands(state,m))return;
     const next=autoNext(m);
     if(!next.enter)return;   // only "running", and a run was ruled out above
     // One request per entry number and stage: a refusal is not asked again until something changes.
@@ -2480,9 +2561,13 @@ const HuntingMapView = (() => {
     if(autoAttempt===key)return;
     autoAttempt=key;
     queueMicrotask(()=>{
-      if(allowed() && !usesLegacy(state) && !Game.mapStatus(state).run && !autoWait && !autoHold)
+      if(allowed() && !usesLegacy(state) && !Game.mapStatus(state).run && !autoWait && !autoHold && !defeatStands(state,Game.mapStatus(state))){
+        // §6: a stage boss won keeps its title over the next pack's approach.
+        const l=Game.mapStatus(state).last;
+        if(stagedRules(state) && l?.stage==='boss' && l.won && wonLinger?.id!==l.id)
+          wonLinger={id:l.id,tier:l.tier,next:Game.mapStage(state),run:'',at:0};
         void enter(next.enter.tier,next.enter.stage==='field'?{stageRules:1}:next.enter.rally?{rally:1}:{},false);
-      else autoAttempt='';
+      }else autoAttempt='';
     });
   }
   // ---- The boss gate (plan-boss.md §7.6): the first journey's 처치 n/8 and the stage's boss gauge, one part ----
@@ -2493,7 +2578,8 @@ const HuntingMapView = (() => {
   const gateLeaveFor=600;
   function bossHeld(m){
     const l=m.last;
-    if(!l || m.run || !(l.stage==='boss' || l.firstJourney==='boss'))return false;
+    // DF1: a stage's pack lost is held the same way, so its guide stands after the last blows (plan-defeat.md §5.5).
+    if(!l || m.run || !(l.stage==='boss' || l.stage==='field' || l.firstJourney==='boss'))return false;
     const now=performance.now();
     return signalMapId===l.id && (frames.length>0 || signals.some(c=>now-c.contact<visibleFor)) ||
       lootContext?.id===l.id && drops.length>0;
@@ -2669,6 +2755,8 @@ const HuntingMapView = (() => {
       // Leaving only holds the hunt. A refused entry is judged once more on the way back.
       clearPickups();pause();panel='';legacy=false;moveAsked=false;autoAttempt='';
       if(autoHold?.kind==='locked')autoHold=null;
+      // DF1 (plan-defeat.md §5.5): leaving the adventure screen answers the defeat guide; the hunt goes on on the way back.
+      if(typeof state!=='undefined' && state){const m=Game.mapStatus(state),l=defeatResult(state,m);if(l)defeatLeft=l.id;}
     }});
   document.addEventListener('keydown',e=>{if(e.key==='Escape' && sheet && !modal){e.preventDefault();closeSheet();}});
   document.addEventListener('click',e=>{
@@ -2800,6 +2888,15 @@ const HuntingMapView = (() => {
         if(prefs.sound)GameSound.unlock();
         GameMusic.unlock();
         render();return;
+      // DF1 (plan-defeat.md §5.5): `사냥 계속` enters the stage's next pack at once; that entry clears the result.
+      case 'defeat-continue':{
+        const l=defeatResult(state,m);
+        if(!l || r || startPending)return;
+        defeatLeft=l.id;autoAttempt='';
+        if(prefs.sound)GameSound.unlock();
+        GameMusic.unlock();
+        autoHunt();return;
+      }
       case 'level-pick':await chooseLevel(button.dataset.levelPick);return;
       case 'level-later':await bankLevel();return;
       case 'hero-sheet':if(button.getAttribute('aria-disabled')!=='true')openSheet(current()==='growth'?'growth':'hunt');return;

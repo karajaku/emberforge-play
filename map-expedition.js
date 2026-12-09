@@ -144,7 +144,8 @@ const MapExpedition = (() => {
   // The screen reads this and does not infer it from which fields a result carries. gauge: as above, without the stage.
   function result(s, rules) {
     const map = status(s), l = map.last, g = gauge(s, rules);
-    const kind = !l ? null : l.won ? "won" : l.bossLeft !== undefined ? "notYet" : l.retreated ? "retreat" : "defeat";
+    // DF1 (plan-defeat.md §5.3): fell — a version 13 regular pack lost (revision 8 on, field.hold 0).
+    const kind = !l ? null : l.won ? "won" : l.stage === "field" ? "fell" : l.bossLeft !== undefined ? "notYet" : l.retreated ? "retreat" : "defeat";
     return {kind, bossLeft:l?.bossLeft ?? null, retreated:!!l?.retreated, gauge:g ? gaugeSignal(g) : null};
   }
   // mapStart {stageRules:1}: the next pack of the stage. mapBoss: the stage's boss alone; a pack in progress closes where
@@ -192,6 +193,9 @@ const MapExpedition = (() => {
     map.stage = stage;
     // The line of the last challenge stands until the next one is pressed (plan §5.4).
     if (boss) map.last = null;
+    // DF1 (plan-defeat.md §5.3, user 2026-12-09 안 A): a result not passed (a regular pack lost, or a boss not beaten) is gone once the
+    // next regular pack starts. A boss's win stays (its first-win spoils are shown until the next boss result or a stage move).
+    else if (map.last && !map.last.won && (map.last.stage === "field" || map.last.stage === "boss")) map.last = null;
     // The gauge stays full while the fight runs; it changes when the challenge ends (§5.8.2). Written as read (the save
     // check asks for exactly the need this map sealed).
     if (full) map.gauge = {tier:full.tier, kills:full.kills};
@@ -260,6 +264,15 @@ const MapExpedition = (() => {
     const retreat = act === "mapRetreat", won = next.phase === "won" && !retreat;
     if (!retreat && !won && next.phase !== "lost") { map.run = next; return {ok:true, message:"", mapPickups:pickups, mapDrops, ...signals, ...filled}; }
     map.run = null;
+    // DF1 (plan-defeat.md §5.3; revision 8, field.hold 0): a regular pack lost. Nothing owned goes down (each kill was paid when
+    // it fell); the result names the last blow's enemy and how much of it was left (the boss's bossLeft formula).
+    if (field && next.phase === "lost" && !retreat) {
+      const h = next.lastHit, foe = next.enemies.find(e => e.id === h?.enemyId);
+      map.last = {id:next.id, tier:next.tier, stage:"field", won:false, retreated:false, elapsed:next.elapsed, kills:next.kills, bossWins:0, gold:0, gear:[],
+        previousBest:null, foe:{kind:foe?.kind ?? "", grade:foe?.grade ?? "normal"},
+        foeLeft:foe ? Math.max(1, Math.min(100, Math.ceil(100 * foe.hp / foe.maxHp))) : 100};
+      return {ok:true, message:"", mapPickups:pickups, mapDrops, ...signals, ...filled, mapPack:"fell"};
+    }
     // A pack that ended (twenty kills, or closed) leaves no result: the next pack follows at once.
     if (field) return {ok:true, message:"", mapPickups:pickups, mapDrops, ...signals, ...filled, mapPack:won ? "cleared" : "closed"};
     let reward = {gold:0, ...deps.rewards.summary(next.pickups), embers:[]};
@@ -285,7 +298,7 @@ const MapExpedition = (() => {
     map.last = {id:next.id, tier:next.tier, stage:"boss", won, retreated:retreat, elapsed:next.elapsed, kills:0, bossWins:next.bossWins,
       previousBest:null, ...receipt, ...(next.first === 1 ? {first:1} : {}), ...(spoils ? {spoils} : {}),
       bossLeft:won ? 0 : Math.max(1, Math.min(100, Math.ceil(100 * boss.hp / boss.maxHp)))};
-    return {ok:true, message:won ? next.tier + "스테이지 보스 처치" : "보스 체력 " + map.last.bossLeft + "% 남음 · 사냥 계속", kind:won ? "win" : "info",
+    return {ok:true, message:won ? next.tier + "스테이지 보스 처치" : "", kind:won ? "win" : "info", // DF1 §5.3: the screen's defeat guide says it
       mapPickups:pickups, mapDrops, ...signals, mapPack:won ? "bossWon" : "bossNotYet", ...(after ? {mapGauge:gaugeSignal(after)} : {}), ...(spoils ? {mapSpoils:structuredClone(spoils)} : {})};
   }
   function start(s, arg, random, deps, t) {
