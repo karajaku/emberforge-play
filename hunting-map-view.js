@@ -741,7 +741,7 @@ const HuntingMapView = (() => {
     if(document.hidden||storageError||current()!=='forest'||phonePage()!=='hunt'){clearPickups();return;}
     if(lootContext){
       const map=Game.mapStatus(state),id=lootContext.legacy?(state.hunt?.id||state.lastHunt?.id):(map.run?.id||map.last?.id);
-      if(id!==lootContext.id){clearPickups();return;}
+      if(id!==lootContext.id && lootContext.id!==seamFrom){clearPickups();return;}
     }
     const groups=new Map(),eventGroups=new Map();
     for(const d of drops){
@@ -773,7 +773,7 @@ const HuntingMapView = (() => {
   function receiveLoot(items,receipts){
     if(document.hidden||storageError||modal||current()!=='forest'||phonePage()!=='hunt')return;
     const now=performance.now(),legacyContext=!Array.isArray(receipts),map=Game.mapStatus(state);
-    const id=legacyContext?(state.hunt?.id||state.lastHunt?.id):(map.run?.id||map.last?.id);
+    const id=legacyContext?(state.hunt?.id||state.lastHunt?.id):(map.run?.id||(seamFrom && receipts[0]?.mapId===seamFrom?seamFrom:map.last?.id));
     if(lootContext&&(lootContext.id!==id||lootContext.legacy!==legacyContext))clearPickups();
     lootContext={id,legacy:legacyContext};
     const incoming=Array.isArray(receipts)?receipts:[{mapId:'legacy-'+ ++receiptSerial,enemyId:'legacy',legacy:true,items:items||[]}];
@@ -824,8 +824,14 @@ const HuntingMapView = (() => {
   }
   function receiveHits(id,hits,beforeRun){
     const map=Game.mapStatus(state);
-    if(!drawing() || (map.run?.id ?? map.last?.id)!==id)return;
-    if(signalMapId!==id)clearHits();
+    // The step that ended a pack of twenty leaves neither a run nor a result: its blows are still drawn, over the next pack.
+    const packEnd=!map.run && beforeRun?.id===id && (beforeRun.stage==='field' || beforeRun.firstJourney==='field') && map.last?.id!==id;
+    if(!drawing() || (map.run?.id ?? map.last?.id)!==id && !packEnd)return;
+    if(packEnd)seamFrom=id;
+    // The ended pack's last blows keep their time on screen when the next pack's first blows come; only its held
+    // formation gives way (the next pack is the one drawn now).
+    if(signalMapId && signalMapId===seamFrom && id!==seamFrom){frames.length=0;shownRun=null;}
+    else if(signalMapId!==id)clearHits();
     signalMapId=id;
     const start=Math.max(performance.now(),frames.at(-1)?.time || 0,signals.at(-1)?.start || 0);
     const windup=motionEnabled()?windupFor:0, first=hits[0].at;
@@ -1260,7 +1266,7 @@ const HuntingMapView = (() => {
     }
     for(let i=signals.length-1;i>=0;i--)if(now-signals[i].contact>=visibleFor)signals.splice(i,1);
     const m=Game.mapStatus(state);
-    if(signalMapId && signalMapId!==(m.run?.id ?? m.last?.id)){clearHits();return;}
+    if(signalMapId && signalMapId!==(m.run?.id ?? m.last?.id) && signalMapId!==seamFrom){clearHits();return;}
     const incoming=[],outgoing=new Map(),badges=new Map(),effects=[],ghosts=[],reactions=new Map(),boundary=frames.length?[frames[0].time-now]:[];
     const arena=scene.querySelector('.hm-scene'),W=arena?.clientWidth,H=arena?.clientHeight, motion=motionEnabled();
     if(motion)for(const c of signals)if(c.hit.side==='enemy' && c.motionEpoch===MonsterMotion.epoch){
@@ -1433,7 +1439,7 @@ const HuntingMapView = (() => {
   }
   function play(id) {
     stopDiscoveryClock(true);
-    playing=true;liveId=id;stamp=performance.now();generation++;
+    playing=true;liveId=id;stamp=performance.now();generation++;packSeam='';
   }
   function legacyHeld(s) {
     return !!(s.hunt || s.artisanCache?.status==='pending' || s.chests?.some(c=>c.source==='forest' && c.id===s.lastHunt?.chestId));
@@ -1758,6 +1764,11 @@ const HuntingMapView = (() => {
   // autoWait: the rest after a result. autoMemo: results counted in this tab. autoHold: why nothing is asked for
   // (the gold cap, a refused entry). autoBefore: the way of hunting a defeat changed, for its `다시 도전`.
   let autoWait=null,autoMemo=null,autoHold=null,autoBefore=null,autoAnnouncement=null,autoPref=null;
+  // A pack of twenty that ended (a stage pack, or the first journey's) leaves no result and is followed by the next at once:
+  // the hunt enters it without waiting for the last blows and drops to finish, so the screen never stands empty between
+  // packs (user, 2026-12-09: "20마리 죽일때마다 화면이 덜컹거리고 초기화 되는 느낌"). The id of the pack that ended.
+  // seamFrom: the pack that ended and was followed at once; its last blows and drops keep playing over the next pack.
+  let packSeam='',seamFrom='';
   let autoMoving=false,moveAsked=false,pickMode='advance',autoWhy='';
   const autoRest=5000;
   const autoModes={advance:'전진',repeat:'반복'};
@@ -1863,7 +1874,7 @@ const HuntingMapView = (() => {
       await act('mapStart',request);
       const started=Game.mapStatus(state).run;
       if(started && state.hunting.lastStart?.request===serial){
-        autoHold=null;
+        autoHold=null;packSeam='';
         if(allowed())play(started.id);
       }else if(!started){
         // The hold says why in the rules' own words: the same request on a copy of the save gives the refusal again.
@@ -2266,9 +2277,10 @@ const HuntingMapView = (() => {
   const sheetClose=()=>'<button data-map-action="sheet-close" class="hm-primary">닫기</button>';
   function view(s) {
     const m=Game.mapStatus(s);
-    const visibleRun=frames.length && shownRun?.id===(m.run?.id ?? m.last?.id)?shownRun:m.run;
+    const visibleRun=frames.length && (shownRun?.id===(m.run?.id ?? m.last?.id) || !!seamFrom && shownRun?.id===seamFrom)?shownRun:m.run;
     const r=visibleRun?Game.mapRules.holdFormation(visibleRun):null;
-    if(playing && (!r||r.id!==liveId))pause(!r);
+    // The ended pack's last blows drawn over the next pack, which is the one playing: not a reason to stop.
+    if(playing && (!r||r.id!==liveId) && !(r && r.id===seamFrom && m.run?.id===liveId))pause(!r);
     settleAuto(m);
     const fieldOpen=Game.firstJourney.fieldOpen(s);
     const planned=r?null:autoNext(m);
@@ -2445,6 +2457,7 @@ const HuntingMapView = (() => {
     const m=Game.mapStatus(state);
     if(autoHold?.kind==='gold' && state.gold!==autoHold.gold)autoHold=null;
     if(m.run){
+      packSeam='';
       if(playing && liveId===m.run.id)return;
       if(sheet || busy || autoHold?.kind==='gold')return;
       // As the sheet's close always did: the stop's and the discovery's clocks keep what they had left.
@@ -2453,7 +2466,8 @@ const HuntingMapView = (() => {
       queueMicrotask(render);
       return;
     }
-    if(frames.length || drops.length || busy || fieldBagOpen || sheet || autoMoving)return;
+    const seam=!!packSeam;
+    if((!seam && (frames.length || drops.length)) || busy || fieldBagOpen || sheet || autoMoving)return;
     // A result this tab has not counted yet (the tick came before the screen was built): count it first.
     // Its defeat rule and its rest come before any entry, so a lost stage is never entered again unlowered.
     if(m.last && autoMemo?.seen!==m.last.id){settleAuto(m);queueMicrotask(render);return;}
@@ -2627,6 +2641,7 @@ const HuntingMapView = (() => {
     if(!ms)return;stamp=now;busy=true;
     try {
       await act('mapStep',{id:r.id,elapsed:r.elapsed,ms,fixedFormation:1},undefined,()=>allowed()&&generation===token?'mapStep':null);
+      {const m=Game.mapStatus(state);if(!m.run && (r.stage==='field' || r.firstJourney==='field') && m.last?.id!==r.id)packSeam=r.id;}
       // A step the rules refuse (the gold cap) is told by its own notice; the hunt is held instead of pushing against it.
       const after=Game.mapStatus(state).run;
       if(generation===token && allowed() && after?.id===r.id && after.elapsed===r.elapsed && after.phase!=='level' && !Game.mapRules.discovery(after)){
@@ -2637,6 +2652,9 @@ const HuntingMapView = (() => {
       busy=false;
       if(drinkWaiting){drinkWaiting=false;void drink();}
       pressQueued();
+      // The pack just ended: the next one is entered now, not on the next tick (450 ms of an empty forest otherwise).
+      // The last blows stay on screen (keepHits) and play out over the new pack's approach.
+      if(packSeam===r.id && !Game.mapStatus(state).run && allowed()){seamFrom=r.id;pause(true);autoHunt();}
       // The step that raised a level drew its stop while it was in flight: the stop's clock starts now.
       if(levelOpen)refreshLevelClock();
     }
