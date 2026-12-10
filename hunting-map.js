@@ -9,6 +9,7 @@ const HuntingMap = (() => {
   const heroUnits = node ? require("./hero-units.js") : HeroUnits;
   const trail = node ? require("./hunt-trail.js") : HuntTrail;
   const heroLevel = node ? require("./hero-level.js") : HeroLevel;
+  const drops = node ? require("./drop-tables.js") : DropTables;
   const grades = ["normal","magic","rare","unique","boss"];
   const rarities = ["normal","magic","rare","unique"];
   const types = ["weapon","armor","outfit"];
@@ -172,22 +173,31 @@ const HuntingMap = (() => {
   // (R3: m^(1 − effects.offset)); earlier versions keep the written multiplier.
   const written = Object.freeze({vitality:1.08,fatigue:1.05,might:1.12,fury:.92,elite:1.12,wither:.82,champion:1.12,ambush:.75,ritual:1.2});
   const fx = (run,key)=>run.version>=unitVersion ? (run.threat?.effects?.[key] ?? 1) : has(run,key) ? written[key] : 1;
-  const gearRate = [3,6,15,40,60], rareRate=[6,15,38,65,60], uniqueRate=[.12,.3,1,3,4];
-
-  // The eleven sets of modifiers are shared by admission previews, loot and save checks.
-  const plans=Array.from({length:11},(_,size)=>{
-    const effects=Object.freeze(mods.slice(0,size)), risk=effects.reduce((sum,e)=>sum+e.risk,0), odds={};
-    for (const [i,grade] of grades.entries()) {
-      const gear=gearRate[i], rarePlus=gear*(rareRate[i]+risk*.85)/100;
-      const unique=gear*uniqueRate[i]*(1+risk*.08)/100;
-      odds[grade]=Object.freeze({gear,rarePlus,unique});
-    }
-    return Object.freeze({name:"이끼숲",element:"땅",effects,risk,odds:Object.freeze(odds)});
+  // The eleven sets of modifiers are shared by admission previews, loot and save checks. GD1: the gear odds of each set come
+  // from the drop data (web/drop-data.js through DropTables.mapOdds), once per drop revision. A map in progress reads the
+  // revision it sealed (run.drops, a map without the mark revision 1); a preview outside a map reads the latest (§4.3 R2~R4).
+  const effectSets=Array.from({length:11},(_,size)=>{
+    const effects=Object.freeze(mods.slice(0,size));
+    return {effects,risk:effects.reduce((sum,e)=>sum+e.risk,0)};
   });
-  function preview(tier) {
-    if (!validTier(tier)) throw RangeError("Invalid map tier");
-    return plans[count(tier)];
+  const planCache=new Map();
+  function plansOf(rev) {
+    const params=drops.revision(rev);
+    let plans=planCache.get(params);
+    if (!plans) {
+      plans=effectSets.map(({effects,risk})=>Object.freeze({name:"이끼숲",element:"땅",effects,risk,odds:drops.mapOdds(params,risk)}));
+      planCache.set(params,plans);
+    }
+    return plans;
   }
+  const runDrops = run => run?.drops ?? 1;
+  function preview(tier,rev=drops.latest()) {
+    if (!validTier(tier)) throw RangeError("Invalid map tier");
+    return plansOf(rev)[count(tier)];
+  }
+  // The stage window's odds of a stage (hunting-map-view.js '자세히', §4.3 R4 and [v2-c5]): the stage of the version 13 map in
+  // progress shows the revision that map sealed, every other stage the latest.
+  const stageOdds = (tier,run) => preview(tier,run && run.version>=stageVersion && run.tier===tier ? runDrops(run) : drops.latest());
   function randomAt(seed,index,salt) {
     let n=(seed ^ Math.imul(index+1,0x9e3779b9) ^ Math.imul(salt,0x27d4eb2d))>>>0;
     n=Math.imul(n^(n>>>16),0x85ebca6b);
@@ -245,17 +255,20 @@ const HuntingMap = (() => {
   }
   // share (version 13 packs): every rarity's odds times the sealed gear share (field.gearKills / N(t)).
   const gearShare = run => run.version>=stageVersion && isField(run) ? run.threat.gearFactor : 1;
-  function rollGear(tier,grade,probability,typeRoll,share=1) {
-    const odds=preview(tier).odds[grade], p=probability*100/share;
+  // rev: the drop revision the roll reads (a map's sealed one); without it revision 1, the values before GD1.
+  function rollGear(tier,grade,probability,typeRoll,share=1,rev=1) {
+    const params=drops.revision(rev), odds=preview(tier,rev).odds[grade], p=probability*100/share;
     if (p>=odds.gear) return null;
-    const rarity=p<odds.unique?"unique":p<odds.rarePlus?"rare":p<odds.rarePlus+(odds.gear-odds.rarePlus)*.45?"magic":"normal";
-    return {rarity,type:types[Math.floor(typeRoll*3)]};
+    return {rarity:drops.pickRarity(params,odds,p),type:drops.pickType(params,typeRoll)};
   }
   // BC1 §5.5 (v3.1): the stage boss's first win always leaves one boss-grade piece. The dice of whether it drops is gone (the
   // same roll, scaled into the gear part of the odds), the dice of its rarity and its kind stay as they are.
-  const stageBossGear = run => rollGear(run.tier,"boss",randomAt(run.seed,63,11)*preview(run.tier).odds.boss.gear/100,randomAt(run.seed,63,12));
-  function gradeFor(roll) {
-    return roll<.70?"normal":roll<.90?"magic":roll<.98?"rare":"unique";
+  const stageBossGear = run => rollGear(run.tier,"boss",randomAt(run.seed,63,11)*preview(run.tier,runDrops(run)).odds.boss.gear/100,
+    randomAt(run.seed,63,12),1,runDrops(run));
+  // A regular's grade: the cumulative shares ÷ 10000 of monster.gradeShare (7000/10000 is the same number as .70, §4.9).
+  function gradeFor(roll,params=drops.legacy()) {
+    const [normal,magic,rare]=drops.gradeThresholds(params);
+    return roll<normal?"normal":roll<magic?"magic":roll<rare?"rare":"unique";
   }
   function depth(tier) {
     return 1 + .038 * Math.min(tier-1,59) + .6 * Math.log2(1+Math.max(0,tier-60)/20);
@@ -302,7 +315,7 @@ const HuntingMap = (() => {
     const staged=run.version>=stageVersion, stageBoss=staged && boss && isStageBoss(run) && !run.firstJourney;
     const kind=stageBoss?stageBossKind(run.tier):boss?bosses[bossIndex][0]:run.firstJourney==="field"?"boar":packs[Math.floor(roll(2)*packs.length)];
     const def=trail.enemy(1,kind);
-    const grade=boss?"boss":gradeOverride || gradeFor(roll(1)), g=grades.indexOf(grade);
+    const grade=boss?"boss":gradeOverride || gradeFor(roll(1),drops.forRun(run)), g=grades.indexOf(grade);
     const base=boss?[445,540,670][bossIndex]:52 * (run.version>=2?1.20:1);
     const factor=boss?1:gradeHp[g];
     // Version 10: the sealed formula gives the stage's regular and boss health; grade and effects multiply it.
@@ -482,6 +495,9 @@ const HuntingMap = (() => {
           (options.bossSet!==undefined && (options.bossSet!=="rally" || stage!=="boss"))) ||
         (options.first!==undefined && (options.first!==1 || stage!=="boss")) : stage!==undefined || options?.first!==undefined)
       throw TypeError("Invalid stage map input");
+    // GD1 R2: a stage map (version 13, not the first journey's) seals the drop revision it entered with; no other map does.
+    if (options?.drops!==undefined && (!staged || options.firstJourney!==undefined || !int(options.drops,1,drops.latest())))
+      throw TypeError("Invalid drop revision input");
     const firstJourney=options?.firstJourney, journeyBoss=firstJourney==="boss";
     // A first-journey boss map needs its fitted numbers (fitJourneyBoss); no other map takes them.
     if (journeyBoss !== validJourneyBoss(options?.journeyBoss)) throw TypeError("Invalid first journey boss input");
@@ -514,6 +530,8 @@ const HuntingMap = (() => {
     if (firstJourney) run.firstJourney=firstJourney;
     if (journeyBoss) run.journeyBoss={...options.journeyBoss};
     if (staged) { run.stage=stage; if (options.first===1) run.first=1; }
+    // Before the first enemy is made: every roll of this map, its grades included, reads the sealed revision.
+    if (options?.drops!==undefined) run.drops=options.drops;
     if (rally || journeyBoss || (staged && stage==="boss")) {
       // The full map's third boss itself (id 63): its gold share, its gear roll and its numbers match the full map.
       if (rally) run.rally=1;
@@ -726,7 +744,7 @@ const HuntingMap = (() => {
     for(const unit of dead) {
       // Version 13: a pack's gear odds carry the sealed share; the stage boss rolls once, on its first win only.
       const gear=run.firstJourney || (isStageBoss(run) && run.first!==1) ? null : isStageBoss(run) ? stageBossGear(run) :
-        rollGear(run.tier,unit.grade,randomAt(run.seed,unit.id,11),randomAt(run.seed,unit.id,12),gearShare(run));
+        rollGear(run.tier,unit.grade,randomAt(run.seed,unit.id,11),randomAt(run.seed,unit.id,12),gearShare(run),runDrops(run));
       const death=run.hits.findLast(h=>h.side==='player' && h.enemyId===unit.id && h.defeated);
       if(death)Object.assign(death,{enemyKind:unit.kind,enemyGrade:unit.grade,lootIndex:gear?run.loot.length:null});
       if(gear && !run.firstJourney) run.loot.push(gear);
@@ -977,6 +995,9 @@ const HuntingMap = (() => {
         // The one optional key of a version 13 hit record: true or false, on an enemy's hit only.
         ![r.lastHit,...r.hits].every(h=>h===null || h.surge===undefined || (typeof h.surge==="boolean" && h.side==="enemy"))
       : r.stage!==undefined || r.first!==undefined) return false;
+    // GD1 R2·R3: the sealed drop revision — an integer the game knows, on a version 13 map that is not the first journey's only
+    // (a newer revision than the game knows is a future save, save-store.js). A map without the mark reads revision 1.
+    if (r.drops!==undefined && (!staged || r.firstJourney!==undefined || !int(r.drops,1,drops.latest()))) return false;
     const rally = r.rally!==undefined, solo = rally || r.firstJourney==="boss" || stageBoss;
     if (r.firstJourney!==undefined && (!["field","boss"].includes(r.firstJourney) || (r.version!==pointsVersion && !staged) ||
         r.tier!==1 || rally || r.loot.length || (r.firstJourney==="field" && (r.bossWins!==0 || r.kills>20)))) return false;
@@ -1047,7 +1068,7 @@ const HuntingMap = (() => {
       }
       if (r.firstJourney==="boss") return r.loot.length===0;
       // The stage boss rolls its gear on a first win only.
-      const item=stageBoss ? (r.first===1 ? stageBossGear(r) : null) : rollGear(r.tier,"boss",randomAt(r.seed,63,11),randomAt(r.seed,63,12));
+      const item=stageBoss ? (r.first===1 ? stageBossGear(r) : null) : rollGear(r.tier,"boss",randomAt(r.seed,63,11),randomAt(r.seed,63,12),1,runDrops(r));
       return JSON.stringify(r.loot.map(l=>[l.type,l.rarity]))===JSON.stringify(r.bossWins && item ? [[item.type,item.rarity]] : []);
     }
     const ids=new Set(), occupied=new Set();
@@ -1096,21 +1117,22 @@ const HuntingMap = (() => {
     if (r.firstJourney==="field") return r.loot.length===0;
     let cursor=0;
     function checkDrop(id,grade) {
-      const item=rollGear(r.tier,grade,randomAt(r.seed,id,11),randomAt(r.seed,id,12),gearShare(r));
+      const item=rollGear(r.tier,grade,randomAt(r.seed,id,11),randomAt(r.seed,id,12),gearShare(r),runDrops(r));
       if(!item) return true;
       const saved=r.loot[cursor++];
       return saved?.type===item.type && saved.rarity===item.rarity;
     }
     if(recordedIds){
-      for(const id of r.defeatedIds) if(!checkDrop(id,id>60?"boss":gradeFor(randomAt(r.seed,id,1)))) return false;
+      for(const id of r.defeatedIds) if(!checkDrop(id,id>60?"boss":gradeFor(randomAt(r.seed,id,1),drops.forRun(r)))) return false;
     } else for(let id=1;id<=r.kills;id++){
-        if(!checkDrop(id,gradeFor(randomAt(r.seed,id,1))))return false;
+        if(!checkDrop(id,gradeFor(randomAt(r.seed,id,1),drops.forRun(r))))return false;
         if(id%20===0 && id/20<=r.bossWins && !checkDrop(60+id/20,"boss")) return false;
       }
     return r.loot.length===cursor;
   }
   return {rearmField,surge,skillPowers,bossAttackWeight,stageBossBeatMs:enemyBeat({version:stageVersion})*4200,enemyTurn:battle,currentVersion,discoveryVersion,discoveryRewardVersion,fixedFormationVersion,earlyDamageVersion,threatVersion,threatRules,unitVersion,
     levelVersion,pointsVersion,stageVersion,stageAdmissible,stageGauge,stageBossKind,stageKinds,lastVersion,rallyRevision,gradRevision,enterDraftRevision,levelOf,pickLevel,foodHeld,revisionFor,useEquations,allowDraftBalance,unitAdmissible,approachMs,entryDelay,unitHero,gradeHp,gradeProfiles,threatAt,strikeFor,heal,hasFixedFormation,holdFormation,approach,create,fitJourneyBoss,journeyBossBlows,preview,step,choose,validRun,rollGear,formation,weaponArea,rearmFirstField,
-    discovery,discoveryTable,discoveryRewardTable,discoveryTiers,discoveryTiersAt,rewardProfiles,goldReferenceProfiles};
+    discovery,discoveryTable,discoveryRewardTable,discoveryTiers,discoveryTiersAt,rewardProfiles,goldReferenceProfiles,
+    gradeFor,stageBossGear,randomAt,stageOdds};
 })();
 if(typeof module!=="undefined")module.exports=HuntingMap;

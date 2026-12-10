@@ -6,6 +6,7 @@ const MapExpedition = (() => {
   const bag = typeof module !== "undefined" ? require("./hunt-bag.js") : HuntBag;
   const heroLevel = typeof module !== "undefined" ? require("./hero-level.js") : HeroLevel;
   const journey = typeof module !== "undefined" ? require("./first-journey.js") : FirstJourney;
+  const dropTables = typeof module !== "undefined" ? require("./drop-tables.js") : DropTables;
   const actions = ["mapStart","mapFirstBoss","mapBoss","mapStage","mapStep","mapEvent","mapRetreat","mapHeal","mapLevel","heroLevelPick"];
   const positive = n => Number.isSafeInteger(n) && n > 0;
   const fail = message => ({ok:false,message});
@@ -167,7 +168,9 @@ const MapExpedition = (() => {
     const full = first ? gaugeOf(map, deps.rules) : null;
     if (full && full.kills < full.need) return fail("보스 도전 게이지를 먼저 채우세요.");
     const run = deps.rules.create(stage, deps.snapshot(s, {armorRule:2, heroLevel:heroLevel.BASE}), Math.floor(random()*4294967296) >>> 0, id,
-      deps.rules.stageVersion, {level:h.level, xp:h.xp, counts:{...h.counts}}, {stage:boss ? "boss" : "field", ...(first ? {first:1} : {})});
+      deps.rules.stageVersion, {level:h.level, xp:h.xp, counts:{...h.counts}},
+      // GD1 R2: the map seals the latest drop revision at entry; every drop roll and save check of it reads that one.
+      {stage:boss ? "boss" : "field", ...(first ? {first:1} : {}), drops:dropTables.latest()});
     // The first-ember guarantee stays (plan §5.2): a stage 1 pack of a save that never held an ember.
     const aw = s.affixWallet, guarantee = !boss && stage === 1 &&
       (!aw || (aw.counts.every(n => !n) && !aw.claimed.length && !aw.revision && !aw.pending && aw.fit === undefined));
@@ -247,7 +250,8 @@ const MapExpedition = (() => {
           deps.ensureWallet(s).fit = 1;
           ledger.emberPaid = true; items.push(deps.rewards.ember(ledger.emberN));
         }
-        items.push(...deps.rewards.fieldDrops(s, next, random, {forestYield:deps.forestYield, ensureWallet:deps.ensureWallet, emberWeights:delivery.weights}));
+        // The material dice read the map's sealed drop revision (map-rewards.js, run.drops).
+        items.push(...deps.rewards.fieldDrops(s, next, random, {ensureWallet:deps.ensureWallet}));
       }
       mapDrops.push({mapId:next.id, enemyId:h.enemyId, at:h.at, cell:h.cell, kind:h.enemyKind, grade:h.enemyGrade, items});
     }
@@ -277,7 +281,7 @@ const MapExpedition = (() => {
     if (field) return {ok:true, message:"", mapPickups:pickups, mapDrops, ...signals, ...filled, mapPack:won ? "cleared" : "closed"};
     let reward = {gold:0, ...deps.rewards.summary(next.pickups), embers:[]};
     if (won) {
-      reward = deps.rewards.bossCredit(s, next, random, {...deps, emberWeights:delivery.weights});
+      reward = deps.rewards.bossCredit(s, next, random, deps);
       ledger.paid = reward.gold;
       const passed = next.tier > map.highest;
       map.highest = Math.max(map.highest, next.tier);

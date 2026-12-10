@@ -11,7 +11,8 @@ function createAffixForge({
   weaponAttack,
 }) {
   const journey = typeof module !== "undefined" ? require("./first-journey.js") : FirstJourney;
-  const weights = [2200, 1700, 800, 600, 2500, 600, 100, 800, 100, 600];
+  // GD1: the old hunt's repeating ember (no map revision to seal) reads drop revision 1.
+  const dropTables = typeof module !== "undefined" ? require("./drop-tables.js") : DropTables;
   const milestone = [1, 2, 3, 5];
   const materials = [1, 2, 3, 5];
   const craftOutcomes = { 6: "replaced", 7: "rerolled", 8: "removed", 9: "unique", 10: "corrupted" };
@@ -38,7 +39,10 @@ function createAffixForge({
         w.counts[drop.n-1]++;
         received.push({...drop,count:1,source:"hunt",sourceStage:rank});
       }
-    } else if (rng() < (rank % 5 === 0 ? 0.4 : 0.2)) credit(rules.weighted(weights, rng) + 1, "hunt");
+    } else {
+      const old = dropTables.legacy();
+      if (rng() < old["clear.ember"][rank % 5 === 0 ? "fifth" : "normal"]) credit(rules.weighted(old["ember.kindWeights"], rng) + 1, "hunt");
+    }
     return received;
   }
   function journeyEntry(s, source) {

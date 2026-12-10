@@ -4,7 +4,10 @@
 // local balance page call the same function. A table is computed once per parameter set and remembered.
 const MapEquations = (() => {
   const NOW = Date.UTC(2026, 10, 23, 3, 0, 0);
-  const gradeOdds = [.70, .20, .08, .02];
+  // GD1: monster.gradeShare ÷ 10000 (locked: the same in every drop revision; 7000/10000 is the number .70, §4.9).
+  // Read when used, so a page with broken drop data still loads to its protection screen (ui.js).
+  const dropTables = typeof module !== "undefined" ? require("./drop-tables.js") : DropTables;
+  const gradeOdds = () => { const share = dropTables.legacy()["monster.gradeShare"]; return ["normal", "magic", "rare", "unique"].map(g => share[g] / 10000); };
 
   // deps: Game (freshJourney, mapSnapshot, blades, monsterGold, mapRules), Balance (dropBase), data (MapBalance).
   function create(Game, Balance, data) {
@@ -46,7 +49,7 @@ const MapEquations = (() => {
       const {regular, bosses, run} = maps.gradeProfiles(tier);
       const base = maps.goldReferenceProfiles().regular[0], {unit} = gold.calibration(), bonus = gold.riskBonus(run);
       const pay = profile => Math.max(1, Math.round(unit * gold.weight(profile, base) * bonus));
-      return {regular: regular.reduce((sum, profile, g) => sum + gradeOdds[g] * pay(profile), 0), bosses: bosses.reduce((sum, profile) => sum + pay(profile), 0)};
+      return {regular: regular.reduce((sum, profile, g) => sum + gradeOdds()[g] * pay(profile), 0), bosses: bosses.reduce((sum, profile) => sum + pay(profile), 0)};
     }
     function expectedBudget(tier) {
       const parts = budgetParts(tier);
@@ -226,9 +229,9 @@ const MapEquations = (() => {
         rows.push(row);
       }
       if (p["hit.skillBasis"] === "after") skillAfter(u, refs, rows);
-      const ghp = gradeOdds.reduce((sum, odds, g) => sum + odds * maps.gradeHp[g], 0);
+      const odds = gradeOdds(), ghp = odds.reduce((sum, o, g) => sum + o * maps.gradeHp[g], 0);
       // The share of a pack's health in magic grade and above, which the elite effect multiplies.
-      const eliteShare = 1 - gradeOdds[0] / ghp;
+      const eliteShare = 1 - odds[0] / ghp;
       return {params: p, units: u, refs, rows, ghp, eliteShare};
     }
     function table(which) {

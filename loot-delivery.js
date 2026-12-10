@@ -2,7 +2,11 @@
 // A persisted payment schedule, separate from the combat RNG and equipment ledger.
 const LootDelivery = (() => {
   const gold = typeof module!=="undefined" ? require("./monster-gold-equations.js") : MonsterGoldEquations;
-  const weights = [2200,1700,800,600,2500,600,100,800,100,600];
+  const dropTables = typeof module!=="undefined" ? require("./drop-tables.js") : DropTables;
+  // GD1: ledgers 1~3 belong to maps of version 12 or older (no new entry): their repeating ember reads drop revision 1.
+  // A version 13 map's ember is a kill's own dice (map-rewards.js), on the revision that map sealed. Read when used, so a page
+  // whose drop data failed its check still loads to the protection screen (ui.js).
+  const firstRevision = () => dropTables.legacy();
   const count = run => run.kills + run.bossWins;
   const portion = (budget, n, total) => Math.floor(budget / total) * n + Math.floor((budget % total) * n / total);
   function create(run, budget, options) {
@@ -16,7 +20,8 @@ const LootDelivery = (() => {
     };
     let emberN = 0, emberAt = 0;
     const startCount = count(run), remaining = 63 - startCount;
-    if (random() < (run.tier % 5 === 0 ? .4 : .2)) {
+    const old = firstRevision(), weights = old["ember.kindWeights"];
+    if (random() < old["clear.ember"][run.tier % 5 === 0 ? "fifth" : "normal"]) {
       let value = random() * weights.reduce((a,b) => a+b,0);
       emberN = weights.findIndex(w => (value -= w) < 0) + 1;
       emberAt = startCount + 1 + Math.floor(random() * remaining);
@@ -106,6 +111,6 @@ const LootDelivery = (() => {
   }
   const payment = (run,id,ordinal) => run.delivery.version>=2 ? run.delivery.goldById[id] :
     portion(run.delivery.budget,ordinal,63-run.delivery.startCount)-run.delivery.paid;
-  return {create,valid,count,portion,payment,guaranteeAt,weights};
+  return {create,valid,count,portion,payment,guaranteeAt};
 })();
 if (typeof module !== "undefined") module.exports = LootDelivery;

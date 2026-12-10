@@ -403,9 +403,10 @@ const BladeRules = (() => {
       if (options.itemLevel !== undefined) item.itemLevel = options.itemLevel;
       if (isArmor) item.type="armor";
       item.lootVersion=1;
-      item.grade=loot.rollGrade(rank,rng,!options.monsterRules);
+      // GD1: options.drops — the drop revision of the map the piece fell on (sealed); without it revision 1.
+      item.grade=loot.rollGrade(rank,rng,!options.monsterRules,options.drops);
       const rule=loot.baseGradeRules[item.grade];
-      if (newAffixes) affixes.generateDrop(item,rng,options.rarity);
+      if (newAffixes) affixes.generateDrop(item,rng,options.rarity,options.drops);
       else {
         const count=integer(rule.min,rule.max,rng);
         for (let i=0;i<count;i++) addMod(item,null,rng);

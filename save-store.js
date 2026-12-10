@@ -15,6 +15,10 @@ const SaveStore = (() => {
   const standardKeys = saveKeys("emberforge.save.v1");
   const classicKeys = saveKeys("emberforge.classic.save.v1");
   const fault = (code) => Object.assign(new Error(code), { code });
+  const dropTables = typeof module !== "undefined" ? require("./drop-tables.js") : DropTables;
+  // GD1: drop data that failed its check (web/drop-data.js) stops every save read and write before it starts (ui.js shows
+  // the protection screen with the check's message).
+  const dataGuard = () => { if (dropTables.error) throw fault("data"); };
   const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
   const validWork = w => Array.isArray(w) && w.length === 3 && w.every(v => v === null || v === 0 || v === 1);
   const dieValue = (n, sides) => Number.isInteger(n) && n >= 1 && n <= sides;
@@ -446,6 +450,12 @@ const SaveStore = (() => {
       const r = m.run, entry = data.hunting.lastStart;
       const journey = r?.firstJourney !== undefined;
       if (r?.delivery?.version > 4 || r?.delivery?.policyVersion > 1) throw fault("future");
+      // GD1 R2: a sealed drop revision this game does not know comes from a newer build; one that is not a whole number ≥ 1
+      // is corrupt (the rest of the mark's rules are in HuntingMap.validRun).
+      if (r?.drops !== undefined) {
+        if (!Number.isSafeInteger(r.drops) || r.drops < 1) throw fault("corrupt");
+        if (r.drops > dropTables.latest()) throw fault("future");
+      }
       if (!game.mapRules.validRun(r) || r.version !== m.version || !["combat","event","level"].includes(r.phase) || data.hunt ||
           (r.itemLevelRules !== undefined && (r.itemLevelRules !== 1 || data.itemLevelVersion !== 1)) ||
           entry?.id !== r.id || entry.rank !== r.tier || r.tier > m.highest + 1)
@@ -1029,6 +1039,7 @@ const SaveStore = (() => {
       return best;
     }
     function load({ guardArchived = false } = {}) {
+      dataGuard();
       const raw = read(standardKeys.current);
       let journey;
       try { journey = JSON.parse(raw); } catch { /* decode reports corrupt data below */ }
@@ -1062,6 +1073,7 @@ const SaveStore = (() => {
       try { return decode(raw); } catch { return null; }
     }
     function commit(state, mode = "normal") {
+      dataGuard();
       // Keep the same serialized candidate across retries (including a reset's
       // generation). No new game/action/random roll is executed on retry.
       if (!pending) {
@@ -1109,6 +1121,7 @@ const SaveStore = (() => {
       return result;
     }
     function recover() {
+      dataGuard();
       check();
       // Never recover over a future version, including one written since load.
       if (expected !== null) { try { decode(expected); } catch (e) { if (e.code === "future") throw e; } }

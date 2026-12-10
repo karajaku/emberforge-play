@@ -2268,10 +2268,26 @@ window.addEventListener("emberforge-rules-updated", () => {
 });
 el("brandIcon").innerHTML = icon("anvil");
 el("coinIcon").innerHTML = icon("coins");
-locked(() => {
-  state = readState();
-  if (!state) { state = newPlayerState(); save(); }
-  else if (store.needsMigration) save();
-  resumeSaved();
-}, true);
-requestAnimationFrame(animate);
+// GD1: drop data that failed its check (DropTables.error) stops the game before the save is read or written: the save
+// protection screen, in its own layout, says so with the check's message and offers only a reload.
+function showDataGuard(message) {
+  storageError = "data";
+  el("saveGuardTitle").textContent = "게임 자료 확인 필요 · 진행 일시 중지";
+  el("saveGuardMessage").textContent = message;
+  for (const id of ["saveGuardPending", "saveGuardTime", "saveBackupInfo"]) el(id).textContent = "";
+  for (const id of ["saveRetry", "saveRecover", "saveReset"]) el(id).hidden = true;
+  el("saveReload").textContent = "다시 읽기";
+  el("saveGuard").hidden = false;
+  for (const node of document.querySelectorAll("body > header, body > main, #noticeSlot, #guide-status, #mobileNav, #shade")) node.inert = true;
+  el("saveGuardTitle").focus();
+}
+if (DropTables.error) showDataGuard(DropTables.error);
+else {
+  locked(() => {
+    state = readState();
+    if (!state) { state = newPlayerState(); save(); }
+    else if (store.needsMigration) save();
+    resumeSaved();
+  }, true);
+  requestAnimationFrame(animate);
+}

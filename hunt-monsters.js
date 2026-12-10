@@ -1,6 +1,10 @@
 "use strict";
 // HM1-R2: probabilities are per defeated monster, not per stage or chest.
 const HuntMonsters = (() => {
+  // GD1: the old forest's ember and charm kinds read drop revision 1 (an old forest hunt seals no revision; gd1-plan §6.3 keeps
+  // the rest of this table in the code). Read when used, so a page with broken drop data still loads to its protection screen.
+  const dropTables = typeof module !== "undefined" ? require("./drop-tables.js") : DropTables;
+  const charmKinds = () => ["spirit","smith","god"].map(k => dropTables.legacy()["charm.kindWeights"][k]);
   const bossKinds = Object.freeze(["tusk", "alpha", "wyrm", "elder"]);
   const grades = Object.freeze({
     normal: {name:"일반",chance:70,hp:1,attack:1,gear:45,ember:8,ore:50,oreCount:1,fiber:40,shards:25,charm:.8,gold:.5,rarities:[80,19,.99,.01],emberMultipliers:[1,1,1]},
@@ -9,7 +13,7 @@ const HuntMonsters = (() => {
     boss: {name:"우두머리",chance:2,hp:1.65,attack:1.2,gear:100,ember:60,ore:100,oreCount:2,fiber:100,shards:100,charm:15,gold:1.25,rarities:[5,45,49,1],emberMultipliers:[1,2,8]},
   });
   const gradeKeys = Object.keys(grades), rarities = ["normal","magic","rare","unique"];
-  const baseEmberWeights = [2200,1700,800,600,2500,600,100,800,100,600];
+  const baseEmberWeights = () => dropTables.legacy()["ember.kindWeights"];
   const emberClasses = [0,0,1,1,0,1,2,1,2,1];
   const materialRarities = {ore:"보통",fiber:"보통",shards:"희귀",spirit:"희귀",smith:"매우 희귀",god:"최희귀",seal:"매우 희귀",ascensionSeal:"최희귀"};
   const validStage = n => Number.isSafeInteger(n) && n >= 1;
@@ -49,16 +53,22 @@ const HuntMonsters = (() => {
     return h.escapedWaves.every(i=>Number.isInteger(i) && i<=h.wave && h.encounters[i]?.kind==="goblin");
   }
   function emberRarity(n) { return {key:["common","rare","exotic"][emberClasses[n-1]],name:["보통","희귀","최희귀"][emberClasses[n-1]]}; }
-  function emberWeights(grade) { return baseEmberWeights.map((w,i)=>w*grades[grade].emberMultipliers[emberClasses[i]]); }
+  function emberWeights(grade) { return baseEmberWeights().map((w,i)=>w*grades[grade].emberMultipliers[emberClasses[i]]); }
   function rollDrops(grade, rng) {
     const g=grades[grade], hit=p=>rng()*100<p;
     const gear=hit(g.gear) ? {type:["weapon","armor","outfit"][weighted([35,30,35],rng)],rarity:rarities[weighted(g.rarities,rng)]} : null;
     const ember=hit(g.ember) ? weighted(emberWeights(grade),rng)+1 : null;
     const ore=hit(g.ore) ? g.oreCount : 0, fiber=hit(g.fiber), shards=Number(hit(g.shards));
     const charms=[0,0,0];
-    if (hit(g.charm)) charms[weighted([60,30,10],rng)]++;
+    if (hit(g.charm)) charms[weighted(charmKinds(),rng)]++;
     return {gear,ember,ore,fiber,shards,charms};
   }
-  return {grades,gradeKeys,rarities,bossKinds,materialRarities,validStage,itemLevel,weighted,create,validEncounters,emberRarity,emberWeights,rollDrops};
+  // The old forest table's charm line (blade-view.js): the kind shares of charm.kindWeights, revision 1 unless given.
+  function charmShareText(params = dropTables.legacy()) {
+    const w = params["charm.kindWeights"], total = w.spirit + w.smith + w.god;
+    const pct = n => Number((n / total * 100).toPrecision(3)) + "%";
+    return "정령 " + pct(w.spirit) + " · 대장장이 " + pct(w.smith) + " · 신 " + pct(w.god);
+  }
+  return {grades,gradeKeys,rarities,bossKinds,materialRarities,validStage,itemLevel,weighted,create,validEncounters,emberRarity,emberWeights,rollDrops,charmShareText};
 })();
 if (typeof module !== "undefined") module.exports=HuntMonsters;

@@ -22,6 +22,7 @@ const Game = (() => {
   const shop = typeof module !== "undefined" ? require("./relic-shop.js") : RelicShop;
   const compare = typeof module !== "undefined" ? require("./gear-comparison.js") : createGearComparison;
   const affixes=typeof module!=="undefined"?require("./affix-craft.js"):AffixCraft;
+  const dropTables=typeof module!=="undefined"?require("./drop-tables.js"):DropTables;
   const makeAffixForge=typeof module!=="undefined"?require("./affix-forge.js"):createAffixForge;
   const af=makeAffixForge({rules:affixes,blades,outfit,forgeItems,journeyForge,name,pay:payForgeFee,weaponAttack});
   const compareGear = compare({blades, outfit, endgame, craft, dice, stats, battleWeapon:af.battleWeapon});
@@ -672,7 +673,9 @@ const Game = (() => {
     return type === "armor" ? live.current.game.armors[g.grade] : live.current.game.swords[bladeStage(g)];
   }
   const liningCosts = Object.freeze([3, 12, 30, 75, 180]);
-  const forestYield = rank => rank >= 16 ? 3 : rank >= 6 ? 2 : 1;
+  // GD1: the old clear's fiber steps (clear.fiber) of drop revision 1 — the old forest, its chests and the old maps' clears.
+  // A version 13 map reads its sealed revision in map-rewards.js.
+  const forestYield = rank => dropTables.fiber(dropTables.legacy(), rank);
   function huntStats(s) {
     const base = stats(s);
     return { attack: base.attack, hp: Math.round(base.hp * (100 + 4 * s.huntLining) / 100) };
@@ -3080,7 +3083,7 @@ const Game = (() => {
     profileRules, entryHero, profilePower,
     monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, mapBalance, mapFoodAvailable, huntGoldTally, huntBag:bagReceipts.read,
     foodRetired, validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status, mapStage:s=>expeditions.stageOf(expeditions.status(s)),
-    mapSpoilsMax:tier=>mapRewards.spoilsMax(tier, mapBalance.definitions.find(d => d.key === "boss.firstShare").range[1], forestYield(tier)),
+    mapSpoilsMax:tier=>mapRewards.spoilsMax(tier, mapBalance.definitions.find(d => d.key === "boss.firstShare").range[1]),
     mapGauge:s=>expeditions.gauge(s,mapRules), mapResult:s=>expeditions.result(s,mapRules),
     monsters,affixes,validEmberOffer:af.validPending,affixQuote:af.quote,affixHeld:af.heldCount,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladeDuel, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,
     startSwordRecord, freshJourney, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold, goldShopItems, goldShopPrice, diveOxygen, journeyMineDepth, tankOutlook,

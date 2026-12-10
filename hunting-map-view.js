@@ -1586,7 +1586,8 @@ const HuntingMapView = (() => {
   function stageSheet(s,m){
     const now=Game.mapStage(s),top=m.highest+1,pick=Math.min(top,Math.max(1,stagePick||now)),r=m.run,fighting=stageFighting(r);
     const kind=Game.mapRules.stageBossKind(pick),boss=Game.trail.enemy(1,kind).name;
-    const p=Game.mapRules.preview(pick),rev=stageRevision(),sealed=Game.mapEquations.effects(pick,rev);
+    // GD1 [v2-c5]: the stage of the map in progress shows the drop revision that map sealed; any other stage the latest.
+    const p=Game.mapRules.stageOdds(pick,r),rev=stageRevision(),sealed=Game.mapEquations.effects(pick,rev);
     const effects=p.effects.length?'<ul class="hm-stage-effects" aria-label="스테이지 효과">'+p.effects.map(e=>'<li>'+html(stageEffect(e,sealed))+'</li>').join('')+'</ul>':
       '<p class="hm-stage-effects" data-none>효과 없음</p>';
     // A pack's gear odds carry the stage's sealed share (hunting-map.js gearShare); the boss leaves one piece on its first win.

@@ -9,6 +9,11 @@ const MapRewards = (() => {
   const monsters = node ? require("./hunt-monsters.js") : HuntMonsters;
   const endgame = node ? require("./blade-endgame.js") : BladeEndgame;
   const affixes = node ? require("./affix-craft.js") : AffixCraft;
+  const dropTables = node ? require("./drop-tables.js") : DropTables;
+  // GD1: the material and kind values of a map's rolls come from the drop revision it sealed (run.drops; a map without the mark,
+  // every map of version 12 or older and the first journey's, reads revision 1). Weighted lists in the code's order.
+  const charmWeights = p => [p["charm.kindWeights"].spirit, p["charm.kindWeights"].smith, p["charm.kindWeights"].god];
+  const emberChance = (p, tier) => p["clear.ember"][tier % 5 === 0 ? "fifth" : "normal"];
 
   function describe(item, type) {
     const result={type,grade:item.grade,rarity:blades.itemRarity(item).key,
@@ -29,14 +34,14 @@ const MapRewards = (() => {
     if (drop.type === "outfit") {
       const result = outfit.reward(s, {
         rank: run.tier, encounterVersion: 1, affixRules: 1, dropRarity: drop.rarity,
-        itemLevelRules: run.itemLevelRules,
+        itemLevelRules: run.itemLevelRules, drops: dropTables.forRun(run),
       }, rng, true);
       item = result.outfitDrop;
       if (result.outfitSalvaged) receipt.overflow.push("착용 장비 보관함 가득 참 · 각인석 +1");
     } else {
       [item] = blades.rollGear(s, monsters.itemLevel(run.tier), null, rng, [drop.type], gift,
         100, true, receipt.overflow, {rarity: drop.rarity, monsterRules: true,
-          itemLevel: run.itemLevelRules === 1 ? run.tier : undefined});
+          itemLevel: run.itemLevelRules === 1 ? run.tier : undefined, drops: dropTables.forRun(run)});
     }
     if (item) {
       const name = drop.type === "outfit" ? outfit.name(item) : blades.name(item);
@@ -67,15 +72,16 @@ const MapRewards = (() => {
   function credit(s, run, rng, time, {grantEmbers, bladePrizeGold, forestYield}) {
     if (run.phase !== "won") throw new Error("완주한 지도만 정산할 수 있습니다.");
     const forge = blades.state(s);
-    const firstGift = run.tier === 1 && Math.max(forge.cleared, s.huntBest) === 0;
+    const firstGift = run.tier === 1 && Math.max(forge.cleared, s.huntBest) === 0, legacy = dropTables.legacy();
     // One provision buys a whole map. Pay materials against the entry, independently
     // of the number of enemies needed to summon the final boss.
     const receipt = {
       gold: run.delivery?.budget ?? bladePrizeGold(run.tier, time), ...summary(run.pickups || []), firstGift, clearPickups:[],
       ore: 1 + Number(rng() < .35), fiber: forestYield(run.tier),
-      shards: Number(rng() < .65), seals: 1, charms: [0, 0, 0], embers: [],
+      shards: Number(rng() < legacy["clear.shards"]), seals: 1, charms: [0, 0, 0], embers: [],
     };
-    if (rng() < .05) receipt.charms[monsters.weighted([60, 30, 10], rng)]++;
+    // An old map's clear (version 12 or older, no new entry): revision 1. The ore's .35 stays in the code (gd1-plan §6.3).
+    if (rng() < legacy["clear.charm"]) receipt.charms[monsters.weighted(charmWeights(legacy), rng)]++;
     forge.equipmentVersion = 1;
     if (firstGift) {
       for (const type of ["weapon", "armor", "outfit"]) grantEquipment(s, run, {type}, true, rng, receipt);
@@ -119,22 +125,23 @@ const MapRewards = (() => {
   // version 13 pack. Each material falls with odds (its mean count per old clear) / N(t), N(t) sealed on the map. The roll
   // uses the command's random stream and goes straight into the wallets; it is never written to run.loot or run.pickups
   // (those pair one to one with the gear rolls). A retried save writes the same candidate, so it is not rolled twice.
-  const clearMaterials = Object.freeze({ore:1.35, shards:.65, seals:1, charm:.05});
+  // GD1: the means (clear.ore, clear.shards, clear.seals, clear.charm, clear.fiber, clear.ember) and the kind weights are the
+  // sealed drop revision's.
   const charmNames = ["정령의 가호","대장장이의 가호","신의 가호"], charmIcons = ["spirit","smith","god"];
-  function fieldDrops(s, run, rng, {forestYield, ensureWallet, emberWeights}) {
-    const n = run.threat.fieldCount, forge = blades.state(s), items = [];
+  function fieldDrops(s, run, rng, {ensureWallet}) {
+    const n = run.threat.fieldCount, forge = blades.state(s), items = [], p = dropTables.forRun(run);
     const material = (name, icon, rarity) => items.push({type:"material", name, icon, rarity, count:1});
-    if (rng() < clearMaterials.ore / n && forge.ore < Number.MAX_SAFE_INTEGER) { forge.ore++; material("각인석", "ore", "normal"); }
-    if (rng() < forestYield(run.tier) / n && s.forestFiber < Number.MAX_SAFE_INTEGER) { s.forestFiber++; material("숲결 섬유", "fiber", "normal"); }
-    if (rng() < clearMaterials.shards / n && s.shards < Number.MAX_SAFE_INTEGER) { s.shards++; material("별의 파편", "shards", "rare"); }
-    if (rng() < clearMaterials.seals / n && forge.seals < Number.MAX_SAFE_INTEGER) { forge.seals++; material("우두머리 인장", "seal", "rare"); }
-    if (rng() < clearMaterials.charm / n) {
-      const i = monsters.weighted([60, 30, 10], rng);
+    if (rng() < p["clear.ore"] / n && forge.ore < Number.MAX_SAFE_INTEGER) { forge.ore++; material("각인석", "ore", "normal"); }
+    if (rng() < dropTables.fiber(p, run.tier) / n && s.forestFiber < Number.MAX_SAFE_INTEGER) { s.forestFiber++; material("숲결 섬유", "fiber", "normal"); }
+    if (rng() < p["clear.shards"] / n && s.shards < Number.MAX_SAFE_INTEGER) { s.shards++; material("별의 파편", "shards", "rare"); }
+    if (rng() < p["clear.seals"] / n && forge.seals < Number.MAX_SAFE_INTEGER) { forge.seals++; material("우두머리 인장", "seal", "rare"); }
+    if (rng() < p["clear.charm"] / n) {
+      const i = monsters.weighted(charmWeights(p), rng);
       if (s.charms[i] < Number.MAX_SAFE_INTEGER) { s.charms[i]++; material(charmNames[i], charmIcons[i], "rare"); }
     }
-    // The repeating ember of an old map (20%, 40% on every fifth stage), with the same kind weights.
-    if (rng() < (run.tier % 5 === 0 ? .4 : .2) / n) {
-      const i = monsters.weighted(emberWeights, rng), wallet = ensureWallet(s);
+    // The repeating ember of an old map (clear.ember: normal, fifth on every fifth stage), with the ember kind weights.
+    if (rng() < emberChance(p, run.tier) / n) {
+      const i = monsters.weighted(p["ember.kindWeights"], rng), wallet = ensureWallet(s);
       if (wallet.counts[i] < Number.MAX_SAFE_INTEGER) { wallet.counts[i]++; items.push(ember(i + 1)); }
     }
     return items;
@@ -142,20 +149,20 @@ const MapRewards = (() => {
   // v3.7 §5.7.1: the first win's share of one material, β × M — the whole part, and one more with the odds of the rest
   // (the mean is exactly β × M).
   const shareCount = (mean, rng) => { const whole = Math.floor(mean), rest = mean - whole; return whole + (rest > 0 && rng() < rest ? 1 : 0); };
-  function firstMaterials(s, run, rng, {forestYield, ensureWallet, emberWeights}) {
-    const share = run.threat.firstShare, forge = blades.state(s), items = [];
+  function firstMaterials(s, run, rng, {ensureWallet}) {
+    const share = run.threat.firstShare, forge = blades.state(s), items = [], p = dropTables.forRun(run);
     const room = (held, n) => Math.min(n, Number.MAX_SAFE_INTEGER - held);
     const material = (name, icon, rarity, count) => { if (count) items.push({type:"material", name, icon, rarity, count}); return count; };
-    forge.ore += material("각인석", "ore", "normal", room(forge.ore, shareCount(share * clearMaterials.ore, rng)));
-    s.forestFiber += material("숲결 섬유", "fiber", "normal", room(s.forestFiber, shareCount(share * forestYield(run.tier), rng)));
-    s.shards += material("별의 파편", "shards", "rare", room(s.shards, shareCount(share * clearMaterials.shards, rng)));
-    forge.seals += material("우두머리 인장", "seal", "rare", room(forge.seals, shareCount(share * clearMaterials.seals, rng)));
-    for (let n = shareCount(share * clearMaterials.charm, rng); n > 0; n--) {
-      const i = monsters.weighted([60, 30, 10], rng);
+    forge.ore += material("각인석", "ore", "normal", room(forge.ore, shareCount(share * p["clear.ore"], rng)));
+    s.forestFiber += material("숲결 섬유", "fiber", "normal", room(s.forestFiber, shareCount(share * dropTables.fiber(p, run.tier), rng)));
+    s.shards += material("별의 파편", "shards", "rare", room(s.shards, shareCount(share * p["clear.shards"], rng)));
+    forge.seals += material("우두머리 인장", "seal", "rare", room(forge.seals, shareCount(share * p["clear.seals"], rng)));
+    for (let n = shareCount(share * p["clear.charm"], rng); n > 0; n--) {
+      const i = monsters.weighted(charmWeights(p), rng);
       if (s.charms[i] < Number.MAX_SAFE_INTEGER) { s.charms[i]++; material(charmNames[i], charmIcons[i], "rare", 1); }
     }
-    for (let n = shareCount(share * (run.tier % 5 === 0 ? .4 : .2), rng); n > 0; n--) {
-      const i = monsters.weighted(emberWeights, rng), wallet = ensureWallet(s);
+    for (let n = shareCount(share * emberChance(p, run.tier), rng); n > 0; n--) {
+      const i = monsters.weighted(p["ember.kindWeights"], rng), wallet = ensureWallet(s);
       if (wallet.counts[i] < Number.MAX_SAFE_INTEGER) { wallet.counts[i]++; items.push(ember(i + 1)); }
     }
     return items;
@@ -165,7 +172,7 @@ const MapRewards = (() => {
   // materials from the same table the pack's dice read. Every win records the stage as cleared and, from stage 60 on,
   // marks that boss's proof. The ascension seal (v3.7 §5.7.2): one on the stage's first win; on a win over a stage already
   // cleared, one with the sealed odds sealChance (a map that sealed none pays one every win, as before).
-  function bossCredit(s, run, rng, {grantEmbers, forestYield, ensureWallet, emberWeights}) {
+  function bossCredit(s, run, rng, {grantEmbers, ensureWallet}) {
     if (run.phase !== "won" || run.stage !== "boss") throw new Error("이긴 보스 도전만 정산할 수 있습니다.");
     const forge = blades.state(s), first = run.first === 1;
     const receipt = {gold:0, ...summary(run.pickups || []), firstGift:false, clearPickups:[], embers:[]};
@@ -180,7 +187,7 @@ const MapRewards = (() => {
       receipt.embers = clearEmbers.map(drop => drop.n);
       receipt.clearPickups.push(...clearEmbers.map(drop => ember(drop.n)));
       // Rolled after everything the first win already rolled, with this command's stream; straight into the wallets.
-      if (run.threat.firstShare !== undefined) receipt.clearPickups.push(...firstMaterials(s, run, rng, {forestYield, ensureWallet, emberWeights}));
+      if (run.threat.firstShare !== undefined) receipt.clearPickups.push(...firstMaterials(s, run, rng, {ensureWallet}));
     }
     forge.cleared = Math.max(forge.cleared, run.tier);
     s.huntBest = Math.max(s.huntBest, run.tier);
@@ -215,12 +222,13 @@ const MapRewards = (() => {
     return {materials, embers, gear, salvaged};
   }
   // The most a first win can hand over at a share of the clear's materials (floor + one for the fraction); the embers add the
-  // four milestone embers a late first clear may still owe.
-  function spoilsMax(tier, share, fiber) {
-    const most = mean => Math.floor(share * mean) + 1;
-    return {ore:most(clearMaterials.ore), fiber:most(fiber), shards:most(clearMaterials.shards), seals:most(clearMaterials.seals),
-      charms:most(clearMaterials.charm), embers:most(tier % 5 === 0 ? .4 : .2) + 4};
+  // four milestone embers a late first clear may still owe. GD1 §4.3: the means are the largest of every drop revision (they
+  // are never removed, so the cap never falls under spoils recorded on an earlier revision).
+  function spoilsMax(tier, share) {
+    const most = mean => Math.floor(share * mean) + 1, top = key => dropTables.maxOver(key);
+    return {ore:most(top("clear.ore")), fiber:most(dropTables.maxOver("clear.fiber", tier)), shards:most(top("clear.shards")), seals:most(top("clear.seals")),
+      charms:most(top("clear.charm")), embers:most(dropTables.maxOver("clear.ember", tier % 5 === 0 ? "fifth" : "normal")) + 4};
   }
-  return {credit,pickup,summary,ember,describe,fieldDrops,bossCredit,clearMaterials,spoils,spoilsMax};
+  return {credit,pickup,summary,ember,describe,fieldDrops,bossCredit,spoils,spoilsMax};
 })();
 if (typeof module !== "undefined") module.exports = MapRewards;

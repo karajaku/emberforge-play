@@ -1,5 +1,6 @@
 "use strict";
 const HuntLoot = (() => {
+  const dropTables = typeof module !== "undefined" ? require("./drop-tables.js") : DropTables;
   const baseGradeNames = ["베이스 I", "베이스 II", "베이스 III", "베이스 IV"];
   function equipmentLevelName(level) {
     return Number.isSafeInteger(level) && level >= 1 ? "Lv." + level.toLocaleString("ko-KR") : "";
@@ -21,16 +22,14 @@ const HuntLoot = (() => {
     { caps: [2, 2], min: 3, max: 4 },
     { caps: [3, 3], min: 4, max: 6 },
   ];
-  // Grade rolls use basis points. Equipment types roll independently.
-  function weights(rank, bossBonus=true) {
-    const boss = bossBonus && rank % 5 === 0;
-    const rare = (400 + 20 * (rank - 1)) * (boss ? 1.5 : 1);
-    const epic = rank < 11 ? 0 : (50 + 10 * (rank - 11)) * (boss ? 2 : 1);
-    const legend = rank < 31 ? 0 : (2 + 2 * (rank - 31)) * (boss ? 2.5 : 1);
-    return [10000 - rare - epic - legend, rare, epic, legend];
+  // Grade rolls use basis points. Equipment types roll independently. GD1: the weights are the drop data's (baseGrade.*);
+  // params is the revision the roll reads — a map's sealed one, otherwise revision 1.
+  function weights(rank, bossBonus=true, params=dropTables.legacy()) {
+    return dropTables.baseGradeWeights(params, rank, bossBonus);
   }
   function dropOdds(rank, first = false) {
-    const itemPercent = rank % 5 === 0 || (first && rank % 5 === 1) ? 100 : 20;
+    const legacy = dropTables.legacy()["baseGrade.legacyItemPercent"];
+    const itemPercent = rank % 5 === 0 || (first && rank % 5 === 1) ? legacy.bossOrFirst : legacy.normal;
     const distribution = weights(rank);
     return {
       itemPercent,
@@ -38,9 +37,9 @@ const HuntLoot = (() => {
       perWin: distribution.map((w) => (w * itemPercent) / 10000),
     };
   }
-  function rollGrade(rank, rng, bossBonus=true) {
+  function rollGrade(rank, rng, bossBonus=true, params=dropTables.legacy()) {
     let roll = Math.min(9999, Math.floor(rng() * 10000));
-    const chances = weights(rank,bossBonus);
+    const chances = weights(rank,bossBonus,params);
     for (let grade = 0; grade < 3; grade++) {
       if (roll < chances[grade]) return grade;
       roll -= chances[grade];

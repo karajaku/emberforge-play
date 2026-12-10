@@ -3,6 +3,7 @@
 const AffixCraft = (() => {
   const balance = typeof module !== "undefined" ? require("./equipment-balance.js") : EquipmentBalance;
   const live = typeof module !== "undefined" ? require("./live-affixes.js") : LiveAffixes;
+  const dropTables = typeof module !== "undefined" ? require("./drop-tables.js") : DropTables;
   const kinds = ["weapon", "armor", "helm", "shoulder", "legs", "gloves", "neck", "ring", "cloak"];
   const prefixes = [
     "날카로운",
@@ -290,9 +291,10 @@ const AffixCraft = (() => {
     const grade = item.promotionGrade ?? (item.recordId ? item.grade : 0);
     return (value * (10 + grade)) / (10 + (mod.migrationGrade || 0));
   }
-  function generateDrop(item, rng, rarity) {
-    const count = rarity===undefined ? weighted([5000, 2100, 1400, 900, 450, 135, 15], rng) :
-      rarity==="magic" ? 1+weighted([50,35,15],rng) : rarity==="rare" ? 4+weighted([70,25,5],rng) : 0;
+  // GD1: the line counts are the drop data's (lines.*); params is the sealed revision of the map the piece fell on, otherwise 1.
+  function generateDrop(item, rng, rarity, params=dropTables.legacy()) {
+    const count = rarity===undefined ? weighted(params["lines.unrated"], rng) :
+      rarity==="magic" ? 1+weighted(params["lines.magic"],rng) : rarity==="rare" ? 4+weighted(params["lines.rare"],rng) : 0;
     item.mods = [];
     item.affixVersion = 1;
     if (rarity==="unique") { item.unique=kindOf(item); item.uniqueStats=[10,10,20]; }

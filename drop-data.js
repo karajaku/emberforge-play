@@ -1,0 +1,819 @@
+"use strict";
+// 잿불 대장간 게임 자료 · 드랍 (GD1). 협업판 '아이템·드랍' 탭이 이 파일을 다시 씁니다.
+// /*JSON*/ 두 표시 사이의 JSON만 바뀝니다. 손으로 고친 뒤에는 node tools/game-data-check.cjs web/drop-data.js
+const DropData = /*JSON*/{
+ "format": 1,
+ "name": "drops",
+ "definitions": [
+  {
+   "key": "monster.gradeShare",
+   "group": "locked",
+   "name": "몬스터 등급 출현률",
+   "unit": "만분율",
+   "meaning": "지도 일반 몬스터가 일반·매직·레어·유니크로 나올 몫. 굴림 기준값은 누적 ÷ 10000",
+   "basis": "GD1 이전 코드 값(hunting-map.js:258 gradeFor의 .70/.90/.98, map-equations.js:7, monster-gold-equations.js:61). 등급 체계: docs/hunt-monster-ranks.md",
+   "shape": "byKey",
+   "parts": [
+    "normal",
+    "magic",
+    "rare",
+    "unique"
+   ],
+   "range": [
+    0,
+    10000
+   ],
+   "integer": true,
+   "decimals": 0,
+   "sum": {
+    "eq": 10000
+   },
+   "reason": "지도 밸런스 식이 같은 비율을 가정한다(map-equations.js gradeOdds: 기준 장비의 기대 골드·매직 이상 체력 몫, monster-gold-equations.js 골드 단가 보정). 바꾸면 봉인된 진행 중 판의 위협 수치 재계산이 달라져 손상 판정된다. 지도 밸런스 개정판과 함께 바꾸는 후속(GD-M)에서 푼다",
+   "used": [
+    "hunting-map.js gradeFor",
+    "map-equations.js gradeOdds",
+    "monster-gold-equations.js calibration"
+   ]
+  },
+  {
+   "key": "map.gear.chance",
+   "group": "tune",
+   "name": "처치 1마리당 장비 확률",
+   "unit": "%",
+   "meaning": "지도 일반 몬스터를 잡았을 때 장비가 떨어질 확률. 스테이지 판에서는 여기에 스테이지 장비 몫(field.gearKills ÷ N)을 곱한다",
+   "basis": "GD1 이전 코드 값(hunting-map.js:175 gearRate). 처음 정한 문서 미확인",
+   "shape": "byKey",
+   "parts": [
+    "normal",
+    "magic",
+    "rare",
+    "unique"
+   ],
+   "range": [
+    0,
+    100
+   ],
+   "integer": false,
+   "decimals": 4,
+   "used": [
+    "hunting-map.js rollGear",
+    "hunting-map-view.js 스테이지 창 자세히"
+   ]
+  },
+  {
+   "key": "map.gear.bossChance",
+   "group": "locked",
+   "name": "옛 지도 보스 장비 확률",
+   "unit": "%",
+   "meaning": "버전 12 이하 지도의 보스를 잡았을 때 장비가 떨어질 확률. 스테이지 보스는 첫 승리에 늘 1개를 주며 이 값은 그 계산에서 약분된다",
+   "basis": "GD1 이전 코드 값(hunting-map.js:175 gearRate[4]). 처음 정한 문서 미확인",
+   "shape": "number",
+   "range": [
+    0,
+    100
+   ],
+   "integer": false,
+   "decimals": 4,
+   "reason": "스테이지 보스는 첫 승리에 늘 장비 1개를 주므로(hunting-map.js stageBossGear) 이 값은 결과를 거의 바꾸지 않는다. 버전 12 이하 지도 전용",
+   "used": [
+    "hunting-map.js rollGear(boss)",
+    "hunting-map.js stageBossGear"
+   ]
+  },
+  {
+   "key": "map.gear.rarePlus",
+   "group": "tune",
+   "name": "장비가 나왔을 때 레어 이상(위험 0)",
+   "unit": "%",
+   "meaning": "장비가 떨어졌을 때 레어 이상일 확률(위험 점수 0 기준). 위험 1점마다 map.gear.riskRarePlus만큼 더한다",
+   "basis": "GD1 이전 코드 값(hunting-map.js:175 rareRate). 처음 정한 문서 미확인",
+   "shape": "byKey",
+   "parts": [
+    "normal",
+    "magic",
+    "rare",
+    "unique",
+    "boss"
+   ],
+   "range": [
+    0,
+    100
+   ],
+   "integer": false,
+   "decimals": 4,
+   "used": [
+    "hunting-map.js rollGear",
+    "hunting-map-view.js 스테이지 창 자세히"
+   ]
+  },
+  {
+   "key": "map.gear.unique",
+   "group": "tune",
+   "name": "장비가 나왔을 때 유니크(위험 0)",
+   "unit": "%",
+   "meaning": "장비가 떨어졌을 때 유니크일 확률(위험 점수 0 기준). 위험 1점마다 (1 + 위험 × map.gear.riskUnique)배",
+   "basis": "GD1 이전 코드 값(hunting-map.js:175 uniqueRate). 처음 정한 문서 미확인",
+   "shape": "byKey",
+   "parts": [
+    "normal",
+    "magic",
+    "rare",
+    "unique",
+    "boss"
+   ],
+   "range": [
+    0,
+    100
+   ],
+   "integer": false,
+   "decimals": 4,
+   "used": [
+    "hunting-map.js rollGear",
+    "hunting-map-view.js 스테이지 창 자세히"
+   ]
+  },
+  {
+   "key": "map.gear.riskRarePlus",
+   "group": "tune",
+   "name": "위험 1점당 레어 이상 증가",
+   "unit": "%p/위험 점수",
+   "meaning": "지도 효과의 위험 점수 1점마다 레어 이상 확률(%)에 더하는 값",
+   "basis": "GD1 이전 코드 값(hunting-map.js:181 risk*.85). 처음 정한 문서 미확인",
+   "shape": "number",
+   "range": [
+    0,
+    2
+   ],
+   "integer": false,
+   "decimals": 4,
+   "used": [
+    "hunting-map.js rollGear"
+   ]
+  },
+  {
+   "key": "map.gear.riskUnique",
+   "group": "tune",
+   "name": "위험 1점당 유니크 배율 증가",
+   "unit": "배율/위험 점수",
+   "meaning": "지도 효과의 위험 점수 1점마다 유니크 확률에 곱하는 배율의 증가분",
+   "basis": "GD1 이전 코드 값(hunting-map.js:182 (1+risk*.08)). 처음 정한 문서 미확인",
+   "shape": "number",
+   "range": [
+    0,
+    0.2
+   ],
+   "integer": false,
+   "decimals": 4,
+   "used": [
+    "hunting-map.js rollGear"
+   ]
+  },
+  {
+   "key": "map.gear.riskMax",
+   "group": "locked",
+   "name": "위험 점수 최댓값",
+   "unit": "점",
+   "meaning": "지도 효과 10개의 위험 합. 검증이 위험 0과 이 값에서 레어 이상·유니크 순서를 확인한다",
+   "basis": "hunting-map.js:157-163 지도 효과의 위험 합에서 나오는 값(검사가 HuntingMap.preview(20).risk와 대조)",
+   "shape": "number",
+   "range": [
+    0,
+    100
+   ],
+   "integer": true,
+   "decimals": 0,
+   "reason": "지도 효과의 위험 합에서 나오는 값이다. 지도 효과를 바꾸는 코드 변경과 함께만 바뀐다",
+   "used": [
+    "drop-tables.js 검증 map.order"
+   ]
+  },
+  {
+   "key": "map.gear.magicShare",
+   "group": "tune",
+   "name": "레어 미만 장비 가운데 매직 몫",
+   "unit": "비율",
+   "meaning": "레어 미만으로 떨어진 장비 가운데 매직의 몫. 나머지는 일반",
+   "basis": "GD1 이전 코드 값(hunting-map.js:251 (odds.gear-odds.rarePlus)*.45). 처음 정한 문서 미확인",
+   "shape": "number",
+   "range": [
+    0,
+    1
+   ],
+   "integer": false,
+   "decimals": 4,
+   "used": [
+    "hunting-map.js rollGear"
+   ]
+  },
+  {
+   "key": "map.gear.typeWeights",
+   "group": "tune",
+   "name": "장비 종류 나눔",
+   "unit": "가중치",
+   "meaning": "떨어진 장비가 무기·흉갑·착용 장비 가운데 무엇인가의 가중치",
+   "basis": "GD1 이전 코드 값(hunting-map.js:252 Math.floor(typeRoll*3), 셋이 같은 몫)",
+   "shape": "byKey",
+   "parts": [
+    "weapon",
+    "armor",
+    "outfit"
+   ],
+   "range": [
+    0,
+    100
+   ],
+   "integer": true,
+   "decimals": 0,
+   "sum": {
+    "min": 1
+   },
+   "used": [
+    "hunting-map.js rollGear"
+   ]
+  },
+  {
+   "key": "clear.ore",
+   "group": "tune",
+   "name": "각인석(옛 한 판 평균)",
+   "unit": "개",
+   "meaning": "옛 지도 한 판 완주가 주던 각인석 평균. 스테이지 일반 처치마다 값 ÷ N(t)의 확률로 1개, 보스 첫 승리는 β × 값",
+   "basis": "GD1 이전 코드 값(map-rewards.js:122 clearMaterials.ore). docs/tutorial-guide/plan-boss.md §5.2·v3.7",
+   "shape": "number",
+   "range": [
+    0,
+    5
+   ],
+   "integer": false,
+   "decimals": 4,
+   "used": [
+    "map-rewards.js fieldDrops",
+    "map-rewards.js firstMaterials",
+    "map-rewards.js spoilsMax"
+   ]
+  },
+  {
+   "key": "clear.shards",
+   "group": "tune",
+   "name": "별의 파편(옛 한 판 평균)",
+   "unit": "개",
+   "meaning": "옛 지도 한 판 완주가 주던 별의 파편 평균. 쓰는 방식은 각인석과 같다",
+   "basis": "GD1 이전 코드 값(map-rewards.js:122, :76(옛 정산)). docs/tutorial-guide/plan-boss.md §5.2·v3.7",
+   "shape": "number",
+   "range": [
+    0,
+    5
+   ],
+   "integer": false,
+   "decimals": 4,
+   "used": [
+    "map-rewards.js fieldDrops",
+    "map-rewards.js firstMaterials",
+    "map-rewards.js credit",
+    "map-rewards.js spoilsMax"
+   ]
+  },
+  {
+   "key": "clear.seals",
+   "group": "tune",
+   "name": "우두머리 인장(옛 한 판 평균)",
+   "unit": "개",
+   "meaning": "옛 지도 한 판 완주가 주던 우두머리 인장 평균. 쓰는 방식은 각인석과 같다",
+   "basis": "GD1 이전 코드 값(map-rewards.js:122). docs/tutorial-guide/plan-boss.md §5.2·v3.7",
+   "shape": "number",
+   "range": [
+    0,
+    3
+   ],
+   "integer": false,
+   "decimals": 4,
+   "used": [
+    "map-rewards.js fieldDrops",
+    "map-rewards.js firstMaterials",
+    "map-rewards.js spoilsMax"
+   ]
+  },
+  {
+   "key": "clear.charm",
+   "group": "tune",
+   "name": "가호(옛 한 판 평균)",
+   "unit": "개",
+   "meaning": "옛 지도 한 판 완주가 주던 가호 평균. 종류는 charm.kindWeights",
+   "basis": "GD1 이전 코드 값(map-rewards.js:122, :78(옛 정산)). docs/tutorial-guide/plan-boss.md §5.2·v3.7",
+   "shape": "number",
+   "range": [
+    0,
+    1
+   ],
+   "integer": false,
+   "decimals": 4,
+   "used": [
+    "map-rewards.js fieldDrops",
+    "map-rewards.js firstMaterials",
+    "map-rewards.js credit",
+    "map-rewards.js spoilsMax"
+   ]
+  },
+  {
+   "key": "clear.fiber",
+   "group": "tune",
+   "name": "숲결 섬유(옛 한 판 개수, 단계별)",
+   "unit": "개",
+   "meaning": "옛 지도 한 판 완주의 숲결 섬유 개수. from 단계부터 count개(계단표). 스테이지 처치·보스 첫 승리의 평균 M으로 쓴다",
+   "basis": "GD1 이전 코드 값(game.js:675 forestYield: 16단계부터 3, 6단계부터 2, 그 아래 1)",
+   "shape": "steps",
+   "parts": [
+    "from",
+    "count"
+   ],
+   "range": [
+    0,
+    10
+   ],
+   "integer": true,
+   "decimals": 0,
+   "used": [
+    "game.js forestYield",
+    "map-rewards.js fieldDrops",
+    "map-rewards.js firstMaterials",
+    "map-rewards.js spoilsMax",
+    "save-store.js 옛 숲 보물함 검증"
+   ]
+  },
+  {
+   "key": "clear.ember",
+   "group": "tune",
+   "name": "반복 불씨 확률(옛 한 판)",
+   "unit": "확률",
+   "meaning": "옛 한 판에 반복 불씨 1개가 나올 확률. fifth는 5의 배수 단계. 종류는 ember.kindWeights",
+   "basis": "GD1 이전 코드 값(map-rewards.js:136·:157·:222, loot-delivery.js:19, affix-forge.js:41의 .2/.4). docs/tutorial-guide/plan-boss.md §5.2",
+   "shape": "byKey",
+   "parts": [
+    "normal",
+    "fifth"
+   ],
+   "range": [
+    0,
+    1
+   ],
+   "integer": false,
+   "decimals": 4,
+   "used": [
+    "map-rewards.js fieldDrops",
+    "map-rewards.js firstMaterials",
+    "map-rewards.js spoilsMax",
+    "loot-delivery.js create",
+    "affix-forge.js grant"
+   ]
+  },
+  {
+   "key": "charm.kindWeights",
+   "group": "tune",
+   "name": "가호 종류 나눔",
+   "unit": "가중치",
+   "meaning": "가호가 나왔을 때 정령·대장장이·신 가호의 나눔",
+   "basis": "GD1 이전 코드 값(hunt-monsters.js:59, map-rewards.js:78·:132·:154의 [60,30,10])",
+   "shape": "byKey",
+   "parts": [
+    "spirit",
+    "smith",
+    "god"
+   ],
+   "range": [
+    0,
+    100
+   ],
+   "integer": true,
+   "decimals": 0,
+   "sum": {
+    "eq": 100
+   },
+   "used": [
+    "hunt-monsters.js rollDrops",
+    "map-rewards.js credit",
+    "map-rewards.js fieldDrops",
+    "map-rewards.js firstMaterials",
+    "blade-view.js 옛 숲 확률표 문구"
+   ]
+  },
+  {
+   "key": "ember.kindWeights",
+   "group": "tune",
+   "name": "불씨 종류 가중치(불씨 1~10)",
+   "unit": "가중치",
+   "meaning": "불씨가 나올 때 1~10번 가운데 어느 종류인가의 가중치",
+   "basis": "GD1 이전 코드 값(hunt-monsters.js:12, affix-forge.js:14, loot-delivery.js:5)",
+   "shape": "list",
+   "parts": [
+    "불씨 1",
+    "불씨 2",
+    "불씨 3",
+    "불씨 4",
+    "불씨 5",
+    "불씨 6",
+    "불씨 7",
+    "불씨 8",
+    "불씨 9",
+    "불씨 10"
+   ],
+   "range": [
+    0,
+    10000
+   ],
+   "integer": true,
+   "decimals": 0,
+   "sum": {
+    "eq": 10000
+   },
+   "used": [
+    "hunt-monsters.js emberWeights",
+    "affix-forge.js grant",
+    "loot-delivery.js create",
+    "map-rewards.js fieldDrops",
+    "map-rewards.js firstMaterials"
+   ]
+  },
+  {
+   "key": "baseGrade.rare",
+   "group": "tune",
+   "name": "베이스 II 가중치",
+   "unit": "만분율 · 만분율/단계 · 단계",
+   "meaning": "장비 베이스 II의 가중치 = from 단계부터 base + slope × (단계 − from). 5단계마다 보스 보너스(잠김)를 곱할 수 있다. 베이스 I은 10000 − (II + III + IV)",
+   "basis": "GD1 이전 코드 값(hunt-loot.js:27 400 + 20 × (단계 − 1))",
+   "shape": "byKey",
+   "parts": [
+    "base",
+    "slope",
+    "from"
+   ],
+   "range": {
+    "base": [
+     0,
+     5000
+    ],
+    "slope": [
+     0,
+     100
+    ],
+    "from": [
+     1,
+     60
+    ]
+   },
+   "integer": {
+    "base": false,
+    "slope": false,
+    "from": true
+   },
+   "decimals": {
+    "base": 4,
+    "slope": 4,
+    "from": 0
+   },
+   "used": [
+    "hunt-loot.js weights",
+    "hunt-loot.js rollGrade"
+   ]
+  },
+  {
+   "key": "baseGrade.epic",
+   "group": "tune",
+   "name": "베이스 III 가중치",
+   "unit": "만분율 · 만분율/단계 · 단계",
+   "meaning": "장비 베이스 III의 가중치 = from 단계부터 base + slope × (단계 − from), 그 전에는 0",
+   "basis": "GD1 이전 코드 값(hunt-loot.js:28 11단계부터 50 + 10 × (단계 − 11))",
+   "shape": "byKey",
+   "parts": [
+    "base",
+    "slope",
+    "from"
+   ],
+   "range": {
+    "base": [
+     0,
+     5000
+    ],
+    "slope": [
+     0,
+     100
+    ],
+    "from": [
+     1,
+     60
+    ]
+   },
+   "integer": {
+    "base": false,
+    "slope": false,
+    "from": true
+   },
+   "decimals": {
+    "base": 4,
+    "slope": 4,
+    "from": 0
+   },
+   "used": [
+    "hunt-loot.js weights",
+    "hunt-loot.js rollGrade"
+   ]
+  },
+  {
+   "key": "baseGrade.legend",
+   "group": "tune",
+   "name": "베이스 IV 가중치",
+   "unit": "만분율 · 만분율/단계 · 단계",
+   "meaning": "장비 베이스 IV의 가중치 = from 단계부터 base + slope × (단계 − from), 그 전에는 0",
+   "basis": "GD1 이전 코드 값(hunt-loot.js:29 31단계부터 2 + 2 × (단계 − 31))",
+   "shape": "byKey",
+   "parts": [
+    "base",
+    "slope",
+    "from"
+   ],
+   "range": {
+    "base": [
+     0,
+     5000
+    ],
+    "slope": [
+     0,
+     100
+    ],
+    "from": [
+     1,
+     60
+    ]
+   },
+   "integer": {
+    "base": false,
+    "slope": false,
+    "from": true
+   },
+   "decimals": {
+    "base": 4,
+    "slope": 4,
+    "from": 0
+   },
+   "used": [
+    "hunt-loot.js weights",
+    "hunt-loot.js rollGrade"
+   ]
+  },
+  {
+   "key": "baseGrade.bossBonus",
+   "group": "locked",
+   "name": "5단계마다 보스 보너스 배수",
+   "unit": "배",
+   "meaning": "보스 보너스를 켠 굴림에서 5의 배수 단계의 베이스 II·III·IV 가중치에 곱하는 배수",
+   "basis": "GD1 이전 코드 값(hunt-loot.js:27-29의 1.5, 2, 2.5)",
+   "shape": "byKey",
+   "parts": [
+    "rare",
+    "epic",
+    "legend"
+   ],
+   "range": [
+    1,
+    5
+   ],
+   "integer": false,
+   "decimals": 4,
+   "reason": "지도 장비는 보스 보너스 없이 굴린다(blade-rules.js:406 !options.monsterRules). 옛 숲·탐험에서만 쓰여 지금 진입 경로에서 고쳐도 효과가 없다",
+   "used": [
+    "hunt-loot.js weights(bossBonus)"
+   ]
+  },
+  {
+   "key": "baseGrade.legacyItemPercent",
+   "group": "locked",
+   "name": "옛 숲 장비 확률",
+   "unit": "%",
+   "meaning": "옛 숲·탐험 승리의 장비 확률. 5단계마다와 첫 판(1단계 넘김)은 bossOrFirst",
+   "basis": "GD1 이전 코드 값(hunt-loot.js:33의 20/100)",
+   "shape": "byKey",
+   "parts": [
+    "normal",
+    "bossOrFirst"
+   ],
+   "range": [
+    0,
+    100
+   ],
+   "integer": true,
+   "decimals": 0,
+   "reason": "옛 숲·탐험에서만 쓴다(blade-rules.js:387). 새 저장에서는 닿지 않는 길이다",
+   "used": [
+    "hunt-loot.js dropOdds"
+   ]
+  },
+  {
+   "key": "lines.magic",
+   "group": "tune",
+   "name": "매직 옵션 줄 수(1/2/3줄)",
+   "unit": "가중치",
+   "meaning": "매직 장비의 옵션 줄 수가 1·2·3줄일 가중치",
+   "basis": "GD1 이전 코드 값(affix-craft.js:295 [50,35,15])",
+   "shape": "list",
+   "parts": [
+    "1줄",
+    "2줄",
+    "3줄"
+   ],
+   "range": [
+    0,
+    100
+   ],
+   "integer": true,
+   "decimals": 0,
+   "sum": {
+    "eq": 100
+   },
+   "used": [
+    "affix-craft.js generateDrop"
+   ]
+  },
+  {
+   "key": "lines.rare",
+   "group": "tune",
+   "name": "레어 옵션 줄 수(4/5/6줄)",
+   "unit": "가중치",
+   "meaning": "레어 장비의 옵션 줄 수가 4·5·6줄일 가중치",
+   "basis": "GD1 이전 코드 값(affix-craft.js:295 [70,25,5])",
+   "shape": "list",
+   "parts": [
+    "4줄",
+    "5줄",
+    "6줄"
+   ],
+   "range": [
+    0,
+    100
+   ],
+   "integer": true,
+   "decimals": 0,
+   "sum": {
+    "eq": 100
+   },
+   "used": [
+    "affix-craft.js generateDrop"
+   ]
+  },
+  {
+   "key": "lines.unrated",
+   "group": "tune",
+   "name": "희귀도 없이 만든 장비의 줄 수(0~6줄)",
+   "unit": "가중치",
+   "meaning": "희귀도를 정하지 않고 만든 장비(첫 선물 3종 등)의 옵션 줄 수가 0~6줄일 가중치",
+   "basis": "GD1 이전 코드 값(affix-craft.js:294 [5000,2100,1400,900,450,135,15]. 첫 선물 3종이 이 길을 탄다(map-rewards.js:178))",
+   "shape": "list",
+   "parts": [
+    "0줄",
+    "1줄",
+    "2줄",
+    "3줄",
+    "4줄",
+    "5줄",
+    "6줄"
+   ],
+   "range": [
+    0,
+    10000
+   ],
+   "integer": true,
+   "decimals": 0,
+   "sum": {
+    "eq": 10000
+   },
+   "used": [
+    "affix-craft.js generateDrop"
+   ]
+  }
+ ],
+ "revisions": [
+  {
+   "id": 1,
+   "date": "2026-12-11",
+   "note": "GD1: 코드에 있던 값을 그대로 옮김",
+   "params": {
+    "monster.gradeShare": {
+     "normal": 7000,
+     "magic": 2000,
+     "rare": 800,
+     "unique": 200
+    },
+    "map.gear.chance": {
+     "normal": 3,
+     "magic": 6,
+     "rare": 15,
+     "unique": 40
+    },
+    "map.gear.bossChance": 60,
+    "map.gear.rarePlus": {
+     "normal": 6,
+     "magic": 15,
+     "rare": 38,
+     "unique": 65,
+     "boss": 60
+    },
+    "map.gear.unique": {
+     "normal": 0.12,
+     "magic": 0.3,
+     "rare": 1,
+     "unique": 3,
+     "boss": 4
+    },
+    "map.gear.riskRarePlus": 0.85,
+    "map.gear.riskUnique": 0.08,
+    "map.gear.riskMax": 19,
+    "map.gear.magicShare": 0.45,
+    "map.gear.typeWeights": {
+     "weapon": 1,
+     "armor": 1,
+     "outfit": 1
+    },
+    "clear.ore": 1.35,
+    "clear.shards": 0.65,
+    "clear.seals": 1,
+    "clear.charm": 0.05,
+    "clear.fiber": [
+     {
+      "from": 1,
+      "count": 1
+     },
+     {
+      "from": 6,
+      "count": 2
+     },
+     {
+      "from": 16,
+      "count": 3
+     }
+    ],
+    "clear.ember": {
+     "normal": 0.2,
+     "fifth": 0.4
+    },
+    "charm.kindWeights": {
+     "spirit": 60,
+     "smith": 30,
+     "god": 10
+    },
+    "ember.kindWeights": [
+     2200,
+     1700,
+     800,
+     600,
+     2500,
+     600,
+     100,
+     800,
+     100,
+     600
+    ],
+    "baseGrade.rare": {
+     "base": 400,
+     "slope": 20,
+     "from": 1
+    },
+    "baseGrade.epic": {
+     "base": 50,
+     "slope": 10,
+     "from": 11
+    },
+    "baseGrade.legend": {
+     "base": 2,
+     "slope": 2,
+     "from": 31
+    },
+    "baseGrade.bossBonus": {
+     "rare": 1.5,
+     "epic": 2,
+     "legend": 2.5
+    },
+    "baseGrade.legacyItemPercent": {
+     "normal": 20,
+     "bossOrFirst": 100
+    },
+    "lines.magic": [
+     50,
+     35,
+     15
+    ],
+    "lines.rare": [
+     70,
+     25,
+     5
+    ],
+    "lines.unrated": [
+     5000,
+     2100,
+     1400,
+     900,
+     450,
+     135,
+     15
+    ]
+   }
+  }
+ ]
+}/*JSON*/;
+if (typeof module !== "undefined") module.exports = DropData;

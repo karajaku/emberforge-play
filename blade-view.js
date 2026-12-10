@@ -201,7 +201,7 @@ const BladeView = (() => {
       desc('다음 새 출발 기준입니다. 주 조우 2회는 각각 독립 추첨하며, 우두머리는 네 종류가 각각 25%입니다. 레어 고블린 15%는 별도 추가 조우입니다. 재접속해도 상대는 바뀌지 않습니다.')+table+rarities+
       desc('장비가 나오면 무기 35% · 흉갑 30% · 기타 35%이며 기타 7부위는 균등합니다. 일반 0줄, 매직 1~3줄, 레어 4~6줄이며 유니크는 고유 효과를 가집니다. 장비 생성레벨은 60까지이고, 획득 단계는 별도로 남습니다.')+
       '<details class="loot-rules"><summary>불씨별 고유 희귀도와 지급률</summary>'+embers+'</details>'+
-      '<details class="loot-rules"><summary>재료 · 가호 · 인장</summary>'+desc('섬유 수량은 이 단계에서 '+Game.forestYield(Math.min(60,rank))+'개입니다. 가호가 나왔을 때 정령 60% · 대장장이 30% · 신 10%입니다.')+
+      '<details class="loot-rules"><summary>재료 · 가호 · 인장</summary>'+desc('섬유 수량은 이 단계에서 '+Game.forestYield(Math.min(60,rank))+'개입니다. 가호가 나왔을 때 '+m.charmShareText()+'입니다.')+
       line('정령 가호',materialNames.spirit)+line('대장장이 가호',materialNames.smith)+line('신 가호',materialNames.god)+line('우두머리 인장',materialNames.seal+' · 실제 우두머리 처치당 1개')+line('초월 인장',materialNames.ascensionSeal+' · 60단계 이상 실제 우두머리 처치당 해당 종류 1개')+'</details>'+
       desc('단계 전체를 승리해야 처치별 전리품을 합산해 한 번 받습니다. 패배·퇴각과 달아난 고블린은 전리품을 주지 않습니다. 첫 1단계 장비와 첫 1·2·3·5단계 불씨는 별도 학습 선물입니다. 보물함·수레는 이 전투 드롭표와 다른 획득처입니다. 우두머리 재도전은 일반 2회와 선택한 우두머리 1회이며 단계 진척은 없습니다. 이전 저장의 진행 중 전투는 당시 규칙으로 끝납니다.')];
   }

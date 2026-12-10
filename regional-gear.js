@@ -148,9 +148,10 @@ const RegionalGear = (() => {
     const element = first || rng()<.35 ? weak : pick(elementKeys);
     const item = {id:"g"+(++kit.serial),kind:first ? "ring" : pick(Object.keys(kinds)),element,
       mode:first || rng()<.6 ? "infuse" : "expose",rank:level,base:balance.dropBase(Math.min(60,rank)),
-      grade:blades.rollGrade(level,rng,!(h.encounterVersion===1 || h.monsters===1)),level:0};
+      grade:blades.rollGrade(level,rng,!(h.encounterVersion===1 || h.monsters===1),h.drops),level:0};
     if (h.itemLevelRules === 1) item.itemLevel = h.rank;
-    if (h.affixRules===1) affixes.generateDrop(item,rng,h.dropRarity);
+    // GD1: h.drops — the sealed drop revision of the map the piece fell on; without it revision 1.
+    if (h.affixRules===1) affixes.generateDrop(item,rng,h.dropRarity,h.drops);
     kit.items.push(item);
     return {outfitDrop:{...item,...h.dropSource}};
   }

@@ -4,6 +4,9 @@ const MonsterGoldEquations = (() => {
   const node=typeof module!=="undefined";
   const economy=node?require("./enhancement-economy.js"):EnhancementEconomy;
   const maps=node?require("./hunting-map.js"):HuntingMap;
+  // GD1: monster.gradeShare ÷ 10000 (locked: every drop revision has the same, §4.3).
+  const dropTables=node?require("./drop-tables.js"):DropTables;
+  const gradeOdds=()=>{const share=dropTables.legacy()["monster.gradeShare"];return ["normal","magic","rare","unique"].map(g=>share[g]/10000);};
   const policyVersion=1, targetLevel=13, targetMaps=3;
   const riskKeys=new Set(["fatigue","frailty","wither","ambush","ritual"]);
   const maxMultiplier=100000/1400*10;
@@ -58,7 +61,7 @@ const MonsterGoldEquations = (() => {
   function calibration() {
     const reference=maps.goldReferenceProfiles(),base=reference.regular[0];
     const regular=reference.regular.map(e=>weight(e,base)),bosses=reference.bosses.map(e=>weight(e,base));
-    const expectedWeight=60*regular.reduce((n,w,i)=>n+w*[.7,.2,.08,.02][i],0)+bosses.reduce((n,w)=>n+w,0);
+    const expectedWeight=60*regular.reduce((n,w,i)=>n+w*gradeOdds()[i],0)+bosses.reduce((n,w)=>n+w,0);
     const minDelta=Math.min(...regular.slice(1).map((w,i)=>w-regular[i]));
     const findMultiplier=1+maps.discoveryRewardTable.reduce((sum,row)=>sum+row.chance/10000*(row.supplyBps+row.chestBps)/10000,0);
     const cost=anchorCost(),unit=Math.max(cost/(targetMaps*findMultiplier*expectedWeight),1/minDelta);
