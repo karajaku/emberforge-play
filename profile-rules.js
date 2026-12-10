@@ -93,7 +93,9 @@ const ProfileRules = (() => {
     const passes = (st.passesBlocks ?? st.blockedDamagePercent === 40) ? (st.blockedDamagePercent ?? 25) / 100 : 0;
     const chi = hit * (1 + critChance / 100 * (critScale - 1)) + top * critScale + blocked * passes;
     const w = (st.journeyWork?.[0] === 1 ? 0.97 : 1) * (st.journeyWork?.[2] === 1 ? 1.03 : 1);
-    const g = st.journeyWork?.[0] === 1 ? 0.95 : 1;
+    // The first craft's guard card (FJ03) takes its share off every blow, the same factor the fight applies
+    // (docs/first-craft-cards/plan.md §4.5), so the power reads it as endurance.
+    const g = (st.journeyWork?.[0] === 1 ? 0.95 : 1) * deps.affix.journeyWard(st);
     const flat = (st.affix?.live?.PN07 || 0) * units.damage;
     const s = st.strike, h = st.hitScale || 1, I = hero.intervalMs, H = hero.hp, R = st.armorRating || 0, G = st.defense || 0;
     const sigma = deps.sigma0 ?? sigma0, threshold = units.rating * sigma * H;
@@ -125,6 +127,7 @@ const ProfileRules = (() => {
     extra("defense", "상시 피해 감소", st.defense, pct, "최대 45%");
     extra("skillWard", "기술 피해 감소", st.skillWard, pct, "적의 기술에만");
     extra("lastWard", "위기 피해 감소", st.lastWard, pct, "체력이 절반 이하일 때");
+    extra("journeyWard", "받는 피해 감소", a?.journeyWard, pct, "첫불씨로 새긴 옵션");
     extra("attackBonus", "공격 증가", a?.applied?.P1, v => "+" + pct(v), "위 공격에 이미 들어 있음");
     extra("strikeBonus", "일반 공격 피해", a?.applied?.P2, v => "+" + pct(v), "평타에만");
     extra("flat", "물리 추가 피해", p?.flat, one, "맞을 때마다");

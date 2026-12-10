@@ -1352,6 +1352,10 @@ body:has(#emberStage[data-ember-cards]:not([hidden])) #mobileNav { visibility: h
 #emberStage[data-ember-cards] .ember-scene-footer > button { height: 100%; min-height: 44px; gap: 1px; }
 #emberStage[data-ember-cards] .ember-scene-footer svg { height: 17px; }
 #emberStage[data-ember-cards] .ember-scene-footer b { font-size: 15px; }
+/* The first craft's three cards (docs/first-craft-cards/plan.md §9, mock-ups docs/first-craft-cards/mockups): no re-roll,
+   one 새기기 in the middle where the forge's hammer stands, and the fourth row (the card's fight number) on one line. */
+#emberStage[data-ember-journey-cards] .ember-scene-footer { grid-template-columns: minmax(160px, 52%); justify-content: center; }
+#emberStage[data-ember-journey-cards] .ember-option-card .ember-card-scope { white-space: nowrap; }
 
 
 /* The green check follows craft eligibility. Selection keeps its own gold accent. */

@@ -142,6 +142,10 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    // 51: the first craft's cards (docs/first-craft-cards/plan.md §7) — an FJ02 or FJ03 line on a sword. Earlier builds read
+    // those keys as unknown lines; the mark makes them refuse the save as future. Once the map opens the line becomes an
+    // ordinary one and the save is 50 again (the format follows the content).
+    if (state?.bladeForge?.items?.some(item => item?.mods?.some(m => m?.key === "FJ02" || m?.key === "FJ03"))) return 51;
     // 50: the first-ember journey (docs/first-journey-craft/plan.md §9.1) — the first journey's ember mark, its fitted boss and
     // the FJ01 line. Earlier builds read the ember mark as an unknown field and the boss map without its 64 cap; the mark
     // makes them refuse the save as future. (Integration rule: the largest format on main plus one.)

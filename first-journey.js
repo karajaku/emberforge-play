@@ -24,11 +24,21 @@ const FirstJourney = (() => {
   // The first journey's boss (plan §6.2, recommendation ①, measured in docs/first-journey-craft/balance-measure.md §6):
   // t0 the seconds a hero without the craft line needs, phi the boss's basic-hit interval over 3696 ms, sigma the share of
   // the hero's maximum health one basic hit takes after mitigation, skill the announced skill over the basic hit.
-  const bossFit = Object.freeze({t0: 28, phi: .12, sigma: .055, skill: 1.6});
-  // The first journey's ember (plan §5): kept apart from the ember wallet, it writes this one line on the wooden sword.
-  const craft = Object.freeze({key: "FJ01", item: "woodSword-1"});
-  // (b) of PD condition 2: opening the adventure map turns the line into an ordinary flat attack line at tier 1's top.
-  const settled = Object.freeze({key: "PN01", tier: 1, value: 18});
+  // docs/first-craft-cards/plan.md §5.6: t0 28 → 26 with sigma 0.055 → 0.059 (the same ratio), so the guard card's win
+  // ends inside 30 seconds and the hero without a line still loses (pre-measure.md P2, 42 cells × 800 fights).
+  const bossFit = Object.freeze({t0: 26, phi: .12, sigma: .059, skill: 1.6});
+  // The first journey's ember (plan §5): kept apart from the ember wallet, it writes one line on the wooden sword. The line
+  // is the card the player picks of these three, always the same three in this order (docs/first-craft-cards/plan.md §4):
+  // FJ01 a harder hit (+10), FJ02 a quicker swing (+125%), FJ03 a lighter blow taken (−50%).
+  const craft = Object.freeze({item: "woodSword-1", cards: Object.freeze(["FJ01", "FJ02", "FJ03"])});
+  const craftLine = m => craft.cards.includes(m?.key);
+  // (b) of PD condition 2, kept for all three cards (docs/first-craft-cards/plan.md §8.1): opening the adventure map turns
+  // the line into the ordinary weapon line of the same meaning at tier 1's top.
+  const settled = Object.freeze({
+    FJ01: Object.freeze({key: "PN01", tier: 1, value: 18}),
+    FJ02: Object.freeze({key: "SN01", tier: 1, value: 1.5}),
+    FJ03: Object.freeze({key: "SN08", tier: 1, value: 0.2}),
+  });
   const natural = value => Number.isSafeInteger(value) && value >= 0;
   // woodSword, forgeOpen and woodArmor belong to saves from before the first-ember journey; new saves never queue them.
   const noticeOrder = ["woodSword", "bossWon", "forgeOpen", "woodArmor", "trainingOpen", "stoneHammer", "worldOpen", "craftSettled"];
@@ -217,11 +227,26 @@ const FirstJourney = (() => {
     s.mapHunt.run.journeyBoss?.crafted === 0;
   // The save the fitted boss is sized on: the same save with the first-ember line taken off every sword (plan §6.2 bare).
   function withoutCraft(s) {
-    const rack = s.bladeForge, strip = item => item?.mods?.some(m => m.key === craft.key) ?
-      {...item, mods:item.mods.filter(m => m.key !== craft.key)} : item;
+    const rack = s.bladeForge, strip = item => item?.mods?.some(craftLine) ?
+      {...item, mods:item.mods.filter(m => !craftLine(m))} : item;
     return {...s, bladeForge:{...rack, items:rack.items.map(strip)}};
   }
-  const crafted = s => (s?.bladeForge?.items ?? []).some(item => item?.mods?.some(m => m.key === craft.key));
+  const crafted = s => (s?.bladeForge?.items ?? []).some(item => item?.mods?.some(craftLine));
+  // The same save with card `key` on the wooden sword in place of any first-ember line (docs/first-craft-cards/plan.md §9.1):
+  // what the card screen and the result compare. Never stored.
+  function withCard(s, key) {
+    const bare = withoutCraft(s), def = {key, tier: 1};
+    return {...bare, bladeForge:{...bare.bladeForge, items:bare.bladeForge.items.map(item => item?.firstForestItem === craft.item ?
+      {...item, mods:[...(item.mods ?? []), {...def, value: cardValue(key)}]} : item)}};
+  }
+  // The cards' stored values live in AffixCraft.defs (fixed). Read when called, so the script order does not matter.
+  const cardDef = key => (typeof module !== "undefined" ? require("./affix-craft.js") : AffixCraft).defs[key];
+  const cardValue = key => cardDef(key).fixed;
+  // Which card a graduate picked, found back from the sword's settled line (plan §8.3); null if that line is gone.
+  function settledCard(s) {
+    const sword = (s?.bladeForge?.items ?? []).find(item => item?.firstForestItem === craft.item);
+    return craft.cards.find(k => sword?.mods?.some(m => m.key === settled[k].key && m.tier === 1 && m.value === settled[k].value)) ?? null;
+  }
 
   function claim(s, arg, blades) {
     const g = guide(s);
@@ -270,8 +295,8 @@ const FirstJourney = (() => {
     if (["woodSword-2", "woodArmor-2"].some(mark => claimed < last ? count(mark) : count(mark) > 1)) return false;
     // The first-ember line (plan §5.3): on the wooden sword only (AffixCraft.validLines), never on a save from before the
     // first-ember journey, at most one while the moss forest is open and only once the ember is used, and none once the
-    // adventure map is open (PD condition 4: it became PN01 there).
-    const j = s.firstJourney, lines = [...items,...armors].filter(i=>i?.mods?.some(m=>m?.key===craft.key)).length;
+    // adventure map is open (PD condition 4: it became an ordinary line there). Any of the three cards counts as that line.
+    const j = s.firstJourney, lines = [...items,...armors].filter(i=>i?.mods?.some(craftLine)).length;
     if (lines > (j.ember === 2 && j.forest !== 2 ? 1 : 0)) return false;
     if (!active(s)) return count("woodSword-1") <= 1 && count("woodArmor-1") <= 1;
     // Cards 1~5: the wooden sword from the start, no wooden armour (plan §8.1).
@@ -315,12 +340,13 @@ const FirstJourney = (() => {
     if (s.mapHunt?.run?.firstJourney) s.mapHunt.run = null;
     // The moss forest's last result goes with it: the story and the chapter 1 guide read mapHunt.last as "a food map was played".
     if (s.mapHunt?.last?.firstJourney) s.mapHunt.last = null;
-    // (b), PD condition 2 (a default before the user's review): the first-ember line becomes the ordinary flat attack line
-    // at tier 1's top, so the graduate's wooden sword does not outgrow the stage 1~10 drops. A notice says so.
+    // (b), PD condition 2 (user: "그대로 두기", kept for all three cards): the first-ember line becomes the ordinary weapon
+    // line of the same meaning at tier 1's top, so the graduate's wooden sword does not outgrow the stage 1~10 drops.
+    // A notice says so.
     let settledLines = 0;
     for (const item of s.bladeForge?.items ?? []) {
-      const index = item?.mods?.findIndex(m => m.key === craft.key) ?? -1;
-      if (index >= 0) { item.mods[index] = {...settled}; settledLines++; }
+      const index = item?.mods?.findIndex(craftLine) ?? -1;
+      if (index >= 0) { item.mods[index] = {...settled[item.mods[index].key]}; settledLines++; }
     }
     queueNotice(j, "worldOpen", ...(settledLines ? ["craftSettled"] : []));
     return { ok: true, message: "모험 지도 개방", kind: "info" };
@@ -333,7 +359,36 @@ const FirstJourney = (() => {
     const lv = game.heroLevel.resolve(s, "current");
     const hero = game.heroLevel.applyMap(game.mapRules.unitHero(snapshot, rev), lifeParts, lv.level, lv.counts, u), st = hero.bladeCombat;
     return {attack:hero.attack * (st.hitScale || 1), life:hero.hp,
-      guard:game.mapEquations.mitigated(game.mapEquations.threatAt(1, rev).normal, st.armorRating || 0, st.defense, u.rating)};
+      // FJ03 (docs/first-craft-cards/plan.md §4.5): shown only (the training screen), the same factor the fight applies.
+      guard:game.mapEquations.mitigated(game.mapEquations.threatAt(1, rev).normal, st.armorRating || 0, st.defense, u.rating) *
+        game.affixCombat.journeyWard(st)};
+  }
+
+  // docs/first-craft-cards/plan.md §9.1: the numbers of card `key` on the card screen and the result, from the rules alone.
+  // Two boss runs are opened as the boss button would open them (never stored): the same save without the line and with
+  // card `key` on the wooden sword; the boss is fitted to the hero without the line for both, as entry fits it.
+  // display: UnitDisplay (its heroWeapon and weaponOf, the forge's numbers). Returns {line, main, sub}, each {label, before, after}.
+  function cardNumbers(s, key, game, display) {
+    if (!craft.cards.includes(key)) throw Error("Unknown first craft card: " + key);
+    const rules = game.mapRules, opts = {armorRule:2, heroLevel:game.heroLevel.BASE}, version = rules.pointsVersion;
+    const level = s.heroLevel ?? game.heroLevel.fresh(), plain = withoutCraft(s), card = withCard(s, key);
+    const fit = rules.fitJourneyBoss(game.mapSnapshot(plain, opts), level, version, bossFit, true);
+    const side = save => {
+      const run = rules.create(1, game.mapSnapshot(save, opts), 1, "card-" + key, version,
+        {level:level.level, xp:level.xp, counts:level.counts}, {firstJourney:"boss", bossSet:"rally", journeyBoss:{...fit}});
+      const sword = (save.bladeForge?.items ?? []).find(item => item?.firstForestItem === craft.item);
+      return {hero:display.heroWeapon(run.hero), forge:sword ? display.weaponOf(save, sword) : null, blows:rules.journeyBossBlows(run)};
+    };
+    const b = side(plain), a = side(card), eps = 1e-9;
+    const span = e => { const lo = Math.floor(e + eps), hi = Math.ceil(e - eps); return lo === hi ? String(lo) : lo + "–" + hi; };
+    const def = cardDef(key);
+    const line = key === "FJ01" ? "+" + display.shortDecimal(Number(display.affix(key, def.fixed))) :
+      (key === "FJ02" ? "+" : "−") + def.fixed + "%";
+    const dps = {label:"초당 피해", before:b.forge?.dpsText ?? "", after:a.forge?.dpsText ?? ""};
+    if (key === "FJ01") return {line, main:{label:"한 대", before:b.hero.range, after:a.hero.range}, sub:dps};
+    if (key === "FJ02") return {line, main:{label:"초당 공격", before:b.hero.rateText, after:a.hero.rateText}, sub:dps};
+    return {line, main:{label:"고목왕 평타", before:span(b.blows.normal), after:span(a.blows.normal), e:[b.blows.normal, a.blows.normal]},
+      sub:{label:"고목왕 기술", before:span(b.blows.skill), after:span(a.blows.skill), e:[b.blows.skill, a.blows.skill]}};
   }
 
   function training(s, game, artwork) {
@@ -361,6 +416,6 @@ const FirstJourney = (() => {
   }
 
   return {active,graduated,fieldOpen,worldClosed,last,drills,effect,spares,stepsOf,trained,canJoin,join,valid,validRack,guide,canBoss,claim,notice,queueNotice,confirmNotice,requiredItem,protectedReason,act,openWorld,training,mapValues,
-    gaugeMax,bossFit,craft,settled,swordCap,swordCapReason,enhanceCap,buttonState,bossRunAllowed,defeatAction,craftDeferred,withoutCraft,crafted,needsMigration,migrate,rewards,titles};
+    gaugeMax,bossFit,craft,settled,swordCap,swordCapReason,enhanceCap,buttonState,bossRunAllowed,defeatAction,craftDeferred,withoutCraft,crafted,craftLine,withCard,settledCard,cardNumbers,needsMigration,migrate,rewards,titles};
 })();
 if (typeof module !== "undefined") module.exports = FirstJourney;

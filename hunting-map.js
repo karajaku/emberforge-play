@@ -534,15 +534,17 @@ const HuntingMap = (() => {
   //   basic    A_B  = strikeFor(σ·H): after mitigation exactly the share σ of the hero's maximum health H
   //   skill    P_S  = strikeFor(κS·σ·H) / A_B, so the announced skill takes κS times the basic hit after mitigation
   //   interval round(3696 · φ) ms (3696 = 0.88 × 4200, the stage boss's beat)
-  // whole / bare: mapSnapshot of the save and of the same save without the first-ember line. level: {level, counts}.
-  // fit: FirstJourney.bossFit. Level and points move H and dps0 together, so they do not move the outcome; the line does.
-  function fitJourneyBoss(whole,bare,level,version,fit,crafted) {
+  // bare: mapSnapshot of the save without the first-ember line. level: {level, counts}. crafted: whether the hero it met
+  // carried the line. fit: FirstJourney.bossFit. Level and points move H and dps0 together, so they do not move the outcome;
+  // the line does. Every number here comes from the hero without the line (docs/first-craft-cards/plan.md §5.1): a card that
+  // raised H, R or D must not raise the boss's blow with it, or the guard card would cancel itself.
+  function fitJourneyBoss(bare,level,version,fit,crafted) {
     const revision=revisionFor(version), u=unitsOf(revision);
-    const bind=w=>{const {lifeParts,...snap}=w;return heroLevel.applyMap(unitHero(snap,revision),lifeParts,level.level,level.counts,u);};
-    const hero=bind(whole), plain=bind(bare), H=frailHp(1,hero.hp), interval=plain.intervalMs;
+    const {lifeParts,...snap}=bare;
+    const plain=heroLevel.applyMap(unitHero(snap,revision),lifeParts,level.level,level.counts,u), H=frailHp(1,plain.hp), interval=plain.intervalMs;
     const dps0=balanceOf().dps(bare.bladeCombat,plain.bladeCombat.attack,u,interval);
     const lead=(entryDelay.base+entryDelay.spread/2+interval/2)/1000;
-    const st=hero.bladeCombat, R=st.armorRating||0, D=st.defense||0, c=u.rating;
+    const st=plain.bladeCombat, R=st.armorRating||0, D=st.defense||0, c=u.rating;
     const attack=strikeFor(fit.sigma*H,R,D,c);
     return {hp:Math.max(1,Math.round((fit.t0-lead)*dps0)),attack,skill:strikeFor(fit.skill*fit.sigma*H,R,D,c)/attack,
       interval:Math.round(enemyBeat({version})*4200*fit.phi),crafted:crafted?1:0};
@@ -630,6 +632,14 @@ const HuntingMap = (() => {
       ...(hasUnits(run)?{healCarry:run.healCarry,counterCharges:run.counterCharges}:{}),
       hp:run.hp,maxHp:run.maxHp,skillReady:run.skillReady,momentum:run.momentum,counter:run.counter,fortified:run.fortified,
       lastMove:run.lastMove,lastAttackAt:run.lastAttackAt,firstHit:e.firstHit,wounds:e.wounds,ruptured:e.ruptured,usedAffixSkill:e.usedAffixSkill};
+  }
+  // The first journey's boss: its plain basic hit and its announced skill's ordinary landing on the hero of this run, before
+  // rounding (docs/first-craft-cards/plan.md §9.1), through the fight's own input (battle) and calculation (normalHit).
+  function journeyBossBlows(run) {
+    const e=run.enemies.find(unit=>unit.grade==="boss");
+    if(!e||!run.journeyBoss) return null;
+    const h=battle(run,e);
+    return {normal:combat.normalHit(h),skill:combat.normalHit(h,e.skill,h.enemySkillState.power)};
   }
   const mend = run => fx(run,"wither");
   // One charge restores a share of maximum HP at once; the cooldown is the only time cost.
@@ -1100,7 +1110,7 @@ const HuntingMap = (() => {
     return r.loot.length===cursor;
   }
   return {rearmField,surge,skillPowers,bossAttackWeight,stageBossBeatMs:enemyBeat({version:stageVersion})*4200,enemyTurn:battle,currentVersion,discoveryVersion,discoveryRewardVersion,fixedFormationVersion,earlyDamageVersion,threatVersion,threatRules,unitVersion,
-    levelVersion,pointsVersion,stageVersion,stageAdmissible,stageGauge,stageBossKind,stageKinds,lastVersion,rallyRevision,gradRevision,enterDraftRevision,levelOf,pickLevel,foodHeld,revisionFor,useEquations,allowDraftBalance,unitAdmissible,approachMs,entryDelay,unitHero,gradeHp,gradeProfiles,threatAt,strikeFor,heal,hasFixedFormation,holdFormation,approach,create,fitJourneyBoss,preview,step,choose,validRun,rollGear,formation,weaponArea,rearmFirstField,
+    levelVersion,pointsVersion,stageVersion,stageAdmissible,stageGauge,stageBossKind,stageKinds,lastVersion,rallyRevision,gradRevision,enterDraftRevision,levelOf,pickLevel,foodHeld,revisionFor,useEquations,allowDraftBalance,unitAdmissible,approachMs,entryDelay,unitHero,gradeHp,gradeProfiles,threatAt,strikeFor,heal,hasFixedFormation,holdFormation,approach,create,fitJourneyBoss,journeyBossBlows,preview,step,choose,validRun,rollGear,formation,weaponArea,rearmFirstField,
     discovery,discoveryTable,discoveryRewardTable,discoveryTiers,discoveryTiersAt,rewardProfiles,goldReferenceProfiles};
 })();
 if(typeof module!=="undefined")module.exports=HuntingMap;

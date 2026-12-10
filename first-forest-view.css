@@ -330,7 +330,8 @@ body[data-motion=on] .forge-slide>:is(.ff-forge-equipment,.ff-forge-flash){anima
   color:#fff2d1; text-shadow:0 2px 3px #191008;
   background:radial-gradient(ellipse at center,#263a42a0,transparent 78%);
 }
-.journey-notice h2,.journey-notice p {margin:0; text-wrap:balance}
+/* Korean words stay whole when a line breaks (`일반 공 / 격력` read as two words; first-craft-cards QA 2026-12-10). */
+.journey-notice h2,.journey-notice p {margin:0; text-wrap:balance; word-break:keep-all}
 .journey-notice h2 {color:#ffe194; font-size:clamp(21px,5.2vw,25px); line-height:1.18}
 .journey-notice img {
   width:min(36vw,132px); height:clamp(79px,19dvh,144px); margin:4px 0;

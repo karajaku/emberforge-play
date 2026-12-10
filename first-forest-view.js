@@ -78,24 +78,12 @@ const FirstForestView = (() => {
       '<div class="ff-drill-loadout"><div class="ff-drill-equipped">'+(v.armor?trainingArt(v.armor,'armor'):'')+'<span>'+weapon+(armor?'<br>'+armor:'')+'</span></div></div>'+
       controls+'</section>';
   }
-  // The first journey's craft in the numbers the map fights with (docs/first-journey-craft/plan.md §5.4): the hero a map
-  // would bind now (mapSnapshot → HeroUnits → HeroLevel.applyMap, the path of the training scene and of the fitted boss),
-  // with and without the first-ember line. One hit's range (as the hit numbers show it), and the damage per second of
-  // §6.2 (the swing model the boss's health is sized on). line: the line's own amount, in the map's units.
-  function craftNumbers(s) {
-    const G=Game, J=G.firstJourney, rev=G.mapRules.revisionFor(G.mapRules.pointsVersion), u=G.mapEquations.units(rev);
-    const lv=G.heroLevel.resolve(s,"current");
-    // The damage per second is the forge's own line for the same sword (UnitDisplay.weaponOf, `초당 피해` above the odds),
-    // so the result and the forge never show two numbers for one sword; the hit range is the hero's, as the fight deals it.
-    const bind=save=>{
-      const {lifeParts,...snap}=G.mapSnapshot(save,{armorRule:2,heroLevel:G.heroLevel.BASE});
-      const hero=G.heroLevel.applyMap(G.mapRules.unitHero(snap,rev),lifeParts,lv.level,lv.counts,u);
-      const sword=(save.bladeForge?.items??[]).find(item=>item?.firstForestItem===J.craft.item);
-      const w=sword?UnitDisplay.weaponOf(save,sword):null;
-      return {...UnitDisplay.heroWeapon(hero),dps:w?.dps,dpsText:w?.dpsText??""};
-    };
-    return {before:bind(J.withoutCraft(s)),after:bind(s),
-      line:UnitDisplay.shortDecimal(Number(UnitDisplay.affix(J.craft.key,G.affixes.defs[J.craft.key].fixed)))};
+  // The first craft's card numbers (docs/first-craft-cards/plan.md §9.1): the rules' own (FirstJourney.cardNumbers, the
+  // map's hero with and without the card, the fitted boss's plain blow). key: the card; without it, the card on the sword.
+  function craftNumbers(s, key) {
+    const J=Game.firstJourney, sword=(s.bladeForge?.items??[]).find(item=>item?.firstForestItem===J.craft.item);
+    const card=key ?? sword?.mods?.find(J.craftLine)?.key ?? J.craft.cards[0];
+    return {key:card, ...J.cardNumbers(s,card,Game,UnitDisplay)};
   }
   // After the open forest closes the forge keeps its notebook: the three trained values stand above it, a line each.
   function trainedValues(v) {
@@ -112,14 +100,28 @@ const FirstForestView = (() => {
     worldOpen: {title:"모험 지도 개방", image:"mapicon", hint:"모험에서 지도를 골라 입장하세요"},
     // pd-approval.md condition 2 (b), a default before the user's review: opening the map turned the first-ember line
     // (FJ01, +10 on the map) into the ordinary flat attack line. The two numbers are the rules' own, in the map's units.
-    craftSettled: {title:"첫 세공 정리", image:"woodSword", amount:()=>craftSettledLine(),
-      hint:"첫 여정의 공격력 +10이 일반 공격력 옵션으로 바뀌었습니다"},
+    craftSettled: {title:"첫 세공 정리", image:"woodSword", amount:()=>craftSettledLine(), hint:()=>craftSettledHint()},
   };
+  // docs/first-craft-cards/plan.md §8.3: which card the graduate picked is read back from the sword's settled line; if that
+  // line is gone (changed by another ember before the notice) the notice says it without a card name.
+  const settledWords = {
+    FJ01:{name:"공격력", hint:"첫 여정의 공격력 +10이 일반 공격력 옵션으로 바뀌었습니다"},
+    FJ02:{name:"공격속도", hint:"첫 여정의 공격속도 +125%가 일반 공격속도 옵션으로 바뀌었습니다"},
+    FJ03:{name:"받는 피해", hint:"첫 여정의 받는 피해 감소가 일반 옵션으로 바뀌었습니다"},
+  };
+  const settledState = () => typeof state!=="undefined" ? state : null;
+  function craftSettledHint() {
+    const card=Game.firstJourney.settledCard(settledState());
+    return card ? settledWords[card].hint : "첫 여정의 옵션이 일반 옵션으로 바뀌었습니다";
+  }
   function craftSettledLine() {
-    const J=Game.firstJourney, sword=typeof state!=="undefined" && state?.bladeForge?.items.find(i=>i.firstForestItem===J.craft.item);
-    const before=UnitDisplay.affix(J.craft.key,Game.affixes.defs[J.craft.key].fixed);
-    const after=sword && typeof AffixView!=="undefined" ? AffixView.value(J.settled,sword) : UnitDisplay.affix(J.settled.key,J.settled.value);
-    return "공격력 +"+Number(before)+" → +"+after;
+    const J=Game.firstJourney, s=settledState(), card=J.settledCard(s);
+    if (!card) return "";
+    const sword=s?.bladeForge?.items.find(i=>i.firstForestItem===J.craft.item), line=J.settled[card];
+    const after=sword && typeof AffixView!=="undefined" ? AffixView.value(line,sword) : UnitDisplay.affix(line.key,line.value);
+    if (card==="FJ01") return "공격력 +"+Number(UnitDisplay.affix(card,Game.affixes.defs[card].fixed))+" → +"+after;
+    // The general line keeps the card's direction: 공격속도 goes up (+), 받는 피해 goes down (−; SN08 is 받는 피해 감소).
+    return settledWords[card].name+" "+(card==="FJ02"?"+125% → +":"−50% → −")+after;
   }
   // These two open where the claim button was pressed: they take no input for their first 300ms.
   const guardedNotices=new Set(["stoneHammer","worldOpen","craftSettled"]);
@@ -132,7 +134,7 @@ const FirstForestView = (() => {
     if (key === "stoneHammer" && !hammerGuide) {hammerGuide = true; hammerLeft = false;}
     return '<section class="journey-notice" data-journey-notice="'+key+'" aria-labelledby="journey-notice-title">'+
       '<h2 id="journey-notice-title">'+notice.title+'</h2><img src="'+art[notice.image]+'" alt="">'+
-      (notice.amount?'<strong>'+escapeHtml(typeof notice.amount==="function"?notice.amount():notice.amount)+'</strong>':'')+(notice.hint?'<p>'+notice.hint+'</p>':'')+
+      (notice.amount?'<strong>'+escapeHtml(typeof notice.amount==="function"?notice.amount():notice.amount)+'</strong>':'')+(notice.hint?'<p>'+escapeHtml(typeof notice.hint==="function"?notice.hint():notice.hint)+'</p>':'')+
       '<button type="button" data-act="firstJourneyNotice" data-arg="'+key+'">확인</button></section>';
   }
 
@@ -271,6 +273,10 @@ const FirstForestView = (() => {
     reward:[{flip:true,from:"rewardTop",dy:10}],
     slot:[{flip:false,from:"artTop",dy:0}],
     boss:[{flip:false,from:"bottom",dy:-2}],
+    // 새기기 on the first craft's cards: the fingertip just right of the word, level with the hammer, the hand hanging
+    // over the button's own right half, clear of the cards and the detail line above (first-craft-cards mock-ups 02~05).
+    // The fingertip stands 12px past the word, so the ring (21px) round it leaves the word clear.
+    choose:[{flip:false,from:"art",dy:0}],
     else:[{flip:true,from:"top",dy:2},{flip:false,from:"bottom",dy:-2}],
     body:{lean:40,back:14,length:48}
   };
@@ -278,7 +284,8 @@ const FirstForestView = (() => {
     return target.closest("#mobileNav")?"tab":
       target.matches("[data-journey-card] button") && target.querySelector("[data-guide-reward]")?"reward":
       target.matches('[data-journey-card] button,.forge-strike,[data-forge-action="forgeItemEnhance"]')?"press":
-      target.closest("#screen .bag-slot")?"slot":target.matches(".journey-boss-button")?"boss":"else";
+      target.closest("#screen .bag-slot")?"slot":target.matches(".journey-boss-button")?"boss":
+      target.matches("[data-ember-journey-choose]")?"choose":"else";
   }
 
   function placeCue() {
@@ -288,7 +295,8 @@ const FirstForestView = (() => {
     const card=guideTarget.matches("[data-journey-card] button");
     const reward=card && guideTarget.querySelector("[data-guide-reward]")?.getBoundingClientRect();
     const word=reward || card && guideTarget.querySelector("strong")?.getBoundingClientRect();
-    const point=word?word.left+word.width/2:box.left+box.width/2;
+    const chooseWord=guideTarget.matches("[data-ember-journey-choose]") && guideTarget.querySelector("b")?.getBoundingClientRect();
+    const point=chooseWord?chooseWord.right+12:word?word.left+word.width/2:box.left+box.width/2;
     const phone=document.querySelector("#mobileNav")?.getBoundingClientRect();
     const viewport=window.visualViewport;
     const viewLeft=viewport?.offsetLeft??0, viewTop=viewport?.offsetTop??0;
@@ -669,6 +677,10 @@ const FirstForestView = (() => {
     const find=selector=>document.querySelector(selector);
     const point=target=>cue(target||null,"",false,"silent");
     if(emberScene){
+      // The first craft's cards (docs/first-craft-cards/plan.md §9.4): no hand on the cards (a pointed card reads as the
+      // answer); once one is picked, 새기기.
+      const pick=EmberScene.journeyPick;
+      if(pick!==null){point(pick>=0?find('#emberStage [data-ember-journey-choose]:not(:disabled)'):null);return;}
       // The scene's own 세공 before the stops, then the stop until the first one is made.
       const stops=EmberScene.timingStops;
       point(stops===0?find("#emberStage [data-ember-stop]:not(:disabled)"):

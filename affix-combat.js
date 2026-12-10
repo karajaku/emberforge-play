@@ -61,6 +61,9 @@ const AffixCombat = (() => {
       baseSkillWard: stats.skillWard,
       baseLastWard: stats.lastWard,
       baseFortify: mods.fortify || 0,
+      // FJ03 (docs/first-craft-cards/plan.md §4.3): the share of every blow the hero takes that the first craft removes,
+      // applied last in incoming(), after the 15% floor, so no defense cap holds it.
+      ...(v("FJ03") ? { journeyWard: v("FJ03") } : {}),
     };
     for (const [key, id, max] of [
       ["haste", "S1", 25],
@@ -125,6 +128,9 @@ const AffixCombat = (() => {
       minDamage: Math.round((stats.minDamage + v("PN01")) * attackMultiplier) + fixed,
       maxDamage: Math.round((stats.maxDamage + v("PN01")) * attackMultiplier) + fixed,
       ...(fixed ? { fixedAttack: fixed } : {}),
+      // FJ02 (plan §4.2): the swing interval is divided by this where the map binds the hero (game.js mapSnapshot) and where
+      // the forge shows the weapon (UnitDisplay.weaponOf). It is outside the haste cap; the heavy strike's cooldown stays.
+      ...(v("FJ02") ? { journeyPace: 1 + v("FJ02") / 100 } : {}),
       heavy: scale("heavy", atk * skillFactor("P3") * (has("shoulder") ? 0.85 : 1) * (has("neck") ? 0.8 : 1)),
       counter: scale("counter", atk * skillFactor("P4") * (has("shoulder") ? 1.4 : 1)),
       rupture: scale("rupture", atk * skillFactor("P5")),
@@ -205,12 +211,15 @@ const AffixCombat = (() => {
     const a = h.bladeCombat.affix;
     return (a?.killHeal || 0) + (h.hp <= h.maxHp / 2 ? a?.live?.SN109 || 0 : 0);
   }
+  // FJ03 (docs/first-craft-cards/plan.md §4.5): the one place the guard card's factor is made. incoming() and every number
+  // shown without incoming() (the training screen's block, the card screen) call this.
+  const journeyWard = (st) => 1 - (st?.affix?.journeyWard || 0) / 100;
   const skillResistance = { fang: "SN04", breath: "SN05", crush: "SN05", dust: "SN06", bind: "SN06" };
   function incoming(h, skill, incoming, guard, wardFactor, legacyShield, current) {
     const a = h.bladeCombat.affix;
     const st = h.bladeCombat;
     const progressGuard =
-      (st.promotedTrait === 2 && h.hp < h.maxHp * 0.35 ? 0.87 : 1) * (st.journeyWork?.[0] === 1 ? 0.95 : 1);
+      (st.promotedTrait === 2 && h.hp < h.maxHp * 0.35 ? 0.87 : 1) * (st.journeyWork?.[0] === 1 ? 0.95 : 1) * journeyWard(st);
     if (!a) return current * progressGuard;
     let result = current;
     if (a.live) {
@@ -240,6 +249,7 @@ const AffixCombat = (() => {
     cap,
     attackFactor,
     incoming,
+    journeyWard,
     critChance,
     critMultiplier,
     directHit,

@@ -75,11 +75,13 @@ const Game = (() => {
     if (bare) {st.opening=0;st.passesBlocks=false;}
     const kind = item.weaponKind || "sword";
     const haste = st.mods.haste || 0, lowHaste = st.affix?.applied.SN105 || 0;
+    // FJ02, the first craft's pace card (docs/first-craft-cards/plan.md §4.2): the interval over 1 + X/100, past the haste cap.
+    const beat = h => asc.journeyInterval(asc.mapTiming(kind, h).interval, st);
     return { kind, skill: st.style, bladeId:item.id, armorId:blades.currentArmor(s).id,
       hp: st.hp, attack: st.attack, minDamage: st.minDamage,
       maxDamage: st.maxDamage, defense: st.defense, critChance: st.critChance, haste,
-      intervalMs: asc.mapTiming(kind, haste).interval,
-      ...(lowHaste ? {lowHpIntervalMs:asc.mapTiming(kind, haste + lowHaste).interval} : {}),
+      intervalMs: beat(haste),
+      ...(lowHaste ? {lowHpIntervalMs:beat(haste + lowHaste)} : {}),
       bladeCombat: st, fieldKit: outfit.build(s), ...(lifeParts ? {lifeParts} : {}) };
   }
   // The hero a map entry builds from the worn gear, before any stage condition (docs/profile/plan.md §4.3): the sealed
@@ -1512,6 +1514,7 @@ const Game = (() => {
     markAttackSpeed(s);
     return result;
   }
+  const firstJourneyClosed = ["trial", "startTower", "fastTower", "autoMine", "dive"];
   function performAction(s, act, arg, t = Date.now(), random = Math.random, pressedAt = t) {
     settle(s, t);
     const fail = (message) => ({ ok: false, message });
@@ -1577,6 +1580,9 @@ const Game = (() => {
       if (result.ok && result.message) success(result.message, result.kind);
       return result;
     }
+    // docs/first-craft-cards/plan.md §4.5 (PD 2026-12-10): the tower, the trial and the mine belong to the open world; while
+    // the first journey's forest is open their fights would meet the first craft's lines outside the map's rules.
+    if (firstJourneyClosed.includes(act) && firstJourney.fieldOpen(s)) return fail("첫 여정을 먼저 마치세요.");
     if (act === "huntStart" && s.mapHunt?.run) return fail("진행 중인 지도를 먼저 마치세요.");
     if (act === "affixUse") {
       const result=af.use(s,arg,random);
@@ -3142,6 +3148,7 @@ const Game = (() => {
     heroLevel,
   };
   // Version 10 maps read the balance formulas through the finished game API (BL1-1).
+  api.affixCombat = affixCombat;
   api.mapEquations = mapEquations.create(api, equipmentBalance, mapBalance);
   mapRules.useEquations(api.mapEquations);
   // UC1: modes on the common rules read the map's reference gear and units through the same instance.

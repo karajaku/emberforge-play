@@ -110,6 +110,13 @@ const AffixCraft = (() => {
   // the damage unit (8/30) is +10.0 on the map's hits (a test pins it). No tier curve, no low-base factor, no refine grade.
   defs.FJ01 = { name: "공격력", kind: "고정", unit: "", side: "P", journey: true, fixed: 37.5,
     description: "첫 여정의 첫불씨로 새긴 고정 공격력입니다." };
+  // The first craft's other two cards (docs/first-craft-cards/plan.md §4): lines of the same kind on the same wooden sword.
+  // FJ02 divides the swing interval by 1 + value/100 (outside the haste cap); FJ03 multiplies the damage the hero takes by
+  // 1 − value/100 (outside the defense cap). The values are the sizes the pre-measurement picked (pre-measure.md P1).
+  defs.FJ02 = { name: "공격속도", kind: "고정", unit: "%", side: "S", journey: true, fixed: 125,
+    description: "첫 여정의 첫불씨로 새긴 공격속도입니다. 다음 공격까지의 시간이 줄어듭니다." };
+  defs.FJ03 = { name: "받는 피해 감소", kind: "고정", unit: "%", side: "S", journey: true, fixed: 50,
+    description: "첫 여정의 첫불씨로 새긴 피해 감소입니다. 받는 피해가 줄어듭니다." };
   const familyOf = (mod) => family[mod.key] || mod.key;
   const sideOf = (mod) => defs[mod.key]?.side || (mod.key === "bracing" ? "P" : mod.key === "lastWard" ? "S" : familyOf(mod)[0]);
   const kindOf = (item) => item.kind || item.type || "weapon";

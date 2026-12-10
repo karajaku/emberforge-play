@@ -153,10 +153,12 @@ function createAffixForge({
       s._save?.generation,
       s.firstJourney?.ember,
     ]);
-    // journey 1: the first journey's ember, a fixed line and no card (plan §5.2). deferred 1: a boss fight is on, bound
-    // before this craft; the line counts from the next fight (plan §7).
-    return { id, item, n, count, reason, token, cardChoice:!journeyCraft && cardEmbers.includes(n), ...(fit === 1 ? { fit: 1 } : {}),
-      ...(journeyCraft ? { journey: 1, ...(s.mapHunt?.run?.firstJourney === "boss" ? { deferred: 1 } : {}) } : {}) };
+    // journey 1: the first journey's ember, one of the same three fixed cards, picked on the card screen and written by the
+    // one command that carries it (docs/first-craft-cards/plan.md §6.2): nothing is stored while the player picks.
+    // deferred 1: a boss fight is on, bound before this craft; the line counts from the next fight (plan §7).
+    return { id, item, n, count, reason, token, cardChoice:cardEmbers.includes(n), ...(fit === 1 ? { fit: 1 } : {}),
+      ...(journeyCraft ? { journey: 1, cards: [...journey.craft.cards],
+        ...(s.mapHunt?.run?.firstJourney === "boss" ? { deferred: 1 } : {}) } : {}) };
   }
   function cardBase(item, removedIndex) {
     const mods = [...(item.mods || [])];
@@ -235,7 +237,8 @@ function createAffixForge({
     if (fit !== undefined && (fit !== 1 || (n !== undefined && n !== q.n)))
       return { ok:false, message:"맞춤 불씨는 착용 무기나, 일반·1옵션 매직에 씁니다." };
     if (q.reason || token !== q.token) return { ok:false, message:q.reason || "장비가 바뀌었습니다." };
-    if (q.journey) return craftFirst(s, q);
+    if (q.journey) return journey.craft.cards.includes(arg.card) ? craftFirst(s, q, arg.card) :
+      { ok:false, message:"새길 카드를 고르세요." };
     if (cardEmbers.includes(q.n)) return openCards(s, q, rng);
     const before = structuredClone(q.item),
       result = rules.apply(before, n, rng, blades.modDefs);
@@ -270,11 +273,12 @@ function createAffixForge({
       message: rules.currency[n - 1] + (item ? " 사용 · 옵션 " + item.mods.length + "개" : " 사용 · 장비 파괴"),
     };
   }
-  // The first journey's ember: the one fixed line on the wooden sword, at once (plan §5.2-3). The wallet is not touched.
-  function craftFirst(s, q) {
+  // The first journey's ember: the picked card's fixed line on the wooden sword, at once (plan §5.2-3,
+  // docs/first-craft-cards/plan.md §6.2). The wallet is not touched.
+  function craftFirst(s, q, card) {
     const entry = list(s).find((e) => e.id === q.id), before = structuredClone(q.item);
-    const def = rules.defs[journey.craft.key];
-    const item = { ...structuredClone(q.item), mods: [{ key: journey.craft.key, tier: 1, value: def.fixed }] };
+    const def = rules.defs[card];
+    const item = { ...structuredClone(q.item), mods: [{ key: card, tier: 1, value: def.fixed }] };
     writeItem(entry.source, q.id, item);
     // A save holding crafted gear keeps a wallet (the save check asks for one). It stays empty: no count, no revision, so
     // the graduate's guarantee map (MapExpedition.neverHeldEmber) and the chapter guide's `crafted` are unchanged.
@@ -282,7 +286,7 @@ function createAffixForge({
     s.firstJourney.ember = 2;
     return { ok: true, id: q.id, n: 1, consumed: 1, journey: 1, ...(q.deferred ? { deferred: 1 } : {}),
       operationId: [s._save?.generation || s.created, q.id, "first-ember"].join(":"),
-      outcome: "added", kind: "win", before, item, message: "첫불씨 사용 · 공격력 옵션 확정" };
+      outcome: "added", kind: "win", before, item, card, message: "첫불씨 사용 · " + def.name + " 새김" };
   }
   function writeItem(target, id, item) {
     target.affixVersion = 1;

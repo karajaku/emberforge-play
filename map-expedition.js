@@ -49,9 +49,9 @@ const MapExpedition = (() => {
     const pending=j.resumeBoss, mode=button||pending?"boss":"field";
     const level=s.heroLevel??heroLevel.fresh(), id=w.id+"-"+arg.serial;
     const opts={armorRule:2,heroLevel:heroLevel.BASE}, hero=deps.snapshot(s,opts);
-    // docs/first-journey-craft/plan.md §6.2: the boss is fitted to this hero and to the same hero without the first-ember
-    // line (the button and a boss carried over from the old forest alike, PD §15-5).
-    const journeyBoss=mode==="boss" ? deps.rules.fitJourneyBoss(hero,deps.snapshot(journey.withoutCraft(s),opts),
+    // docs/first-journey-craft/plan.md §6.2: the boss is fitted to the same hero without the first-ember line, every number of
+    // it (docs/first-craft-cards/plan.md §5.1; the button and a boss carried over from the old forest alike, PD §15-5).
+    const journeyBoss=mode==="boss" ? deps.rules.fitJourneyBoss(deps.snapshot(journey.withoutCraft(s),opts),
       level,deps.rules.pointsVersion,journey.bossFit,journey.crafted(s)) : undefined;
     const run=deps.rules.create(1,hero,pending?.seed??(Math.floor(random()*4294967296)>>>0),id,
       deps.rules.pointsVersion,{level:level.level,xp:level.xp,counts:level.counts},

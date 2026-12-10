@@ -32,7 +32,8 @@ const UnitDisplay = (() => {
   }
   const eps = 1e-9;
   // A weapon in the new units: a = attack × hit scale, its whole-number range, damage and attacks per second.
-  // fixed: the first journey's fixed line (FJ01), which moves the range without widening it.
+  // fixed: the first journey's fixed line (FJ01), which moves the range without widening it. (FJ02·FJ03 are percents and
+  // have no unit amount here: they show through the interval and the boss's blow, docs/first-craft-cards/plan.md §9.1.)
   function line({attack, spread = 0, interval, fixed = 0}) {
     const base = attack - fixed;
     const low = Math.max(0, Math.floor(fixed + base * (1 - spread) + eps)), high = Math.ceil(fixed + base * (1 + spread) - eps);
@@ -46,7 +47,8 @@ const UnitDisplay = (() => {
     const G = host(), u = units();
     // HL1 (C5): the item's own numbers, without the hero's level.
     const st = G.blades.skills(s, item, undefined, undefined, undefined, false, true, {heroLevel: G.blades.levelBase}), kind = item.weaponKind || "sword", haste = st.mods?.haste || 0;
-    const base = AttackSpeedCombat.mapTiming(kind, haste).interval;
+    // FJ02 (docs/first-craft-cards/plan.md §4.2): the same division as game.js mapSnapshot, so the forge and the map agree.
+    const base = AttackSpeedCombat.journeyInterval(AttackSpeedCombat.mapTiming(kind, haste).interval, st);
     if (!u) return line({attack: st.attack * (st.hitScale || 1), spread: 0, interval: base});
     return line({attack: st.attack * u.damage * (st.hitScale || 1), spread: u.spread[kind] ?? 0, interval: Math.round(base * u.time),
       fixed: (st.fixedAttack || 0) * u.damage * (st.hitScale || 1)});

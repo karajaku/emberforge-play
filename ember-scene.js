@@ -16,6 +16,9 @@ const EmberScene = (() => {
     finalStrikeAt = null,
     homeN = 0, // a bench ember number, or "fit" for the fitted ember (OB1-B §9.2)
     timingFit = false,
+    // The first craft's three cards (docs/first-craft-cards/plan.md §6.1): a screen variable, never saved. {id, key, index,
+    // numbers} from the third stop until 새기기, leaving the scene or another route.
+    journeyPick = null,
     windowBlurred = false;
   const related = (key) => /^(blade(?:Armor)?(?:Work|Final|Lining)|soul:|craft$|final$)/.test(key);
   function isRoute(key) {
@@ -315,6 +318,74 @@ const EmberScene = (() => {
       escapeHtml(effect || AffixView.optionDef(mod).description || "이 옵션을 장비에 새깁니다.") + '</span>' +
       (context ? '<small class="ember-card-context">' + escapeHtml(context) + '</small>' : '');
   }
+  // The first craft's card faces (plan §9.2): what grows, the option, its amount; the fourth row is the card's own fight
+  // number before and after (FirstJourney.cardNumbers). The detail line's words once a card is picked (design-pre §2).
+  const journeyCardWords = {
+    FJ01: ["한 방", "공격력", "한 대가 세집니다"],
+    FJ02: ["빠르기", "공격속도", "더 자주 칩니다"],
+    FJ03: ["버티기", "받는 피해", "덜 아프게 맞습니다"],
+  };
+  function journeyPickValid(s, key) {
+    if (!journeyPick || timing || key !== journeyPick.key) return false;
+    const q = Game.affixQuote(s, journeyPick.id, 1);
+    return !!(q.journey && q.cardChoice && !q.reason);
+  }
+  // Same bench and card plates as displayCards; one 새기기 in the middle, no re-roll, a way out in the header.
+  function displayJourneyCards(s) {
+    const item = Game.affixList(s).find(entry => entry.id === journeyPick.id)?.item;
+    const keys = Game.firstJourney.craft.cards;
+    selectedId = journeyPick.id;
+    selectedN = 1;
+    detail = "";
+    journeyPick.numbers ??= Object.fromEntries(keys.map(key => [key, FirstForestView.craftNumbers(s, key)]));
+    const chosen = keys[journeyPick.index], numbers = journeyPick.numbers;
+    const itemMeta = item ? ItemDisplay.meta(item) : "";
+    const cards = keys.map((key, index) => {
+      const [scope, name] = journeyCardWords[key], n = numbers[key], selected = index === journeyPick.index;
+      return button('data-goal-step="ember-card" data-ember-card="' + index + '" aria-pressed="' + selected + '"' +
+        (selected ? ' aria-describedby="emberCardDetail"' : ''),
+        '<small>' + scope + '</small><b>' + name + '</b><strong>' + escapeHtml(n.line) + '</strong>' +
+        '<small class="ember-card-scope">' + escapeHtml(n.main.label + " " + n.main.before + " → " + n.main.after) + '</small>',
+        "ember-option-card");
+    }).join("");
+    const pickedInfo = chosen ? (() => {
+      const [, name, words] = journeyCardWords[chosen], n = numbers[chosen];
+      return '<span class="ember-card-effect">' + name + " " + escapeHtml(n.line) + " · " + words + '</span>' +
+        '<small class="ember-card-context">' + escapeHtml(n.sub.label + " " + n.sub.before + " → " + n.sub.after) + '</small>';
+    })() : "어느 카드든 고목왕을 이깁니다 · 한 장을 고르세요";
+    host.dataset.emberCards = "on";
+    host.dataset.emberJourneyCards = "";
+    host.dataset.emberResult = "false";
+    host.dataset.emberRisk = "false";
+    host.removeAttribute("data-ember-journey");
+    host.classList.remove("ember-result-destroyed");
+    host.innerHTML = '<header class="ember-scene-header"><span>' + EmberView.art(1,24) + escapeHtml(Game.affixes.currency[0]) +
+      '</span><b>새길 카드 선택</b>' + button('data-close aria-label="세공대 닫기"', icon("x")) +
+      '</header><div class="ember-scene-name"><strong>' + (item ? ItemDisplay.name(item) : "") + '</strong><span>' +
+      (itemMeta ? itemMeta + ' · ' : '') + '불씨 1개 사용 · 옵션 한 줄 추가</span></div><div class="ember-scene-centre">' +
+      '<div class="ember-scene-gear">' + (item ? equipment(item,true) : "") + '</div></div><div class="ember-option-grid">' + cards +
+      '</div><div class="ember-scene-info" id="emberCardDetail" role="status">' + pickedInfo +
+      '</div><footer class="ember-scene-footer">' +
+      button('data-affix-act="affixChoose" data-ember-journey-choose' + (chosen ? "" : " disabled"),
+        controlArt("hammer") + "<b>새기기</b>", "ember-main-action") + '</footer>';
+    EmberView.afterRender();
+    syncToast();
+  }
+  // 새기기 (plan §6.2-3): a fresh quote's token, so a level-up while choosing does not refuse it; the ember is spent here.
+  function chooseJourney() {
+    const card = Game.firstJourney.craft.cards[journeyPick?.index];
+    if (!card || sending) return;
+    const q = Game.affixQuote(state, journeyPick.id, 1);
+    if (q.reason || !q.journey) {
+      notify(q.reason || "장비 정보가 바뀌었습니다. 다시 선택해주세요.");
+      journeyPick = null;
+      display(state, modal);
+      return;
+    }
+    sending = true;
+    host.querySelectorAll("button").forEach((b) => (b.disabled = true));
+    Promise.resolve(act("affixUse", { id: journeyPick.id, n: 1, card, token: q.token })).finally(() => (sending = false));
+  }
   function displayCards(s, offer) {
     const item = Game.affixList(s).find(entry => entry.id === offer.id)?.item;
     selectedId = offer.id;
@@ -346,6 +417,7 @@ const EmberScene = (() => {
         "ember-option-card");
     }).join("");
     host.dataset.emberCards = "on";
+    delete host.dataset.emberJourneyCards;
     host.dataset.emberResult = "false";
     host.dataset.emberRisk = "false";
     host.classList.remove("ember-result-destroyed");
@@ -376,7 +448,10 @@ const EmberScene = (() => {
     el("screen").inert = true;
     document.body.dataset.emberScene = "on";
     if (s.affixWallet?.pending) return displayCards(s,s.affixWallet.pending);
+    if (journeyPickValid(s, key)) return displayJourneyCards(s);
+    journeyPick = null;
     delete host.dataset.emberCards;
+    delete host.dataset.emberJourneyCards;
     const p = parse(s, key),
       item = p.result ? receipt?.item || receipt?.before : p.entry?.item;
     const name = item ? ItemDisplay.label(item) + (p.result && !receipt?.item ? " · 영구 소실" : "") :
@@ -590,18 +665,21 @@ const EmberScene = (() => {
     syncToast();
   }
   const anyEmber = (s) => s.affixWallet?.fit === 1 || Game.affixes.currency.some((_, i) => Game.affixHeld(s, i + 1) > 0);
-  // The first journey's craft result (plan §5.4, design-pre §c): the line it wrote, one hit before and after in the map's
-  // units, and the damage per second under it. The numbers are the rules' own (FirstForestView.craftNumbers), taken when
-  // the result first shows.
+  // The first journey's craft result (docs/first-craft-cards/plan.md §9.1·§9.3): the card it wrote, the card's main number
+  // before and after, and its sub number under it. The numbers are the rules' own (FirstJourney.cardNumbers through
+  // FirstForestView.craftNumbers), taken when the result first shows.
   function journeyResultInfo(s) {
-    const n = (receipt.journeyNumbers ??= FirstForestView.craftNumbers(s));
-    return '<b class="ember-journey-line">+ 공격력 ' + n.line + ' 새김</b>' +
-      '<strong class="ember-journey-hit">한 대 피해 <em>' + n.before.range + ' → ' + n.after.range + '</em></strong>' +
-      '<small>초당 피해 ' + n.before.dpsText + ' → ' + n.after.dpsText + ' · 첫불씨 ' + fmt(Game.affixHeld(s, 1)) + '개</small>' +
+    const n = (receipt.journeyNumbers ??= FirstForestView.craftNumbers(s, receipt.card));
+    // The card's own option word (journeyCardWords), as on the card: FJ03's def name says 감소 and the amount says −.
+    const name = journeyCardWords[n.key]?.[1] ?? Game.affixes.defs[n.key].name;
+    return '<b class="ember-journey-line">' + name + ' ' + n.line + ' 새김</b>' +
+      '<strong class="ember-journey-hit">' + n.main.label + ' <em>' + n.main.before + ' → ' + n.main.after + '</em></strong>' +
+      '<small>' + n.sub.label + ' ' + n.sub.before + ' → ' + n.sub.after + ' · 첫불씨 ' + fmt(Game.affixHeld(s, 1)) + '개</small>' +
       (receipt.deferred ? '<small class="ember-journey-deferred">이번 보스전에는 반영되지 않습니다 · 다음 도전부터 적용</small>' : '');
   }
   function hide() {
     cancelTiming();
+    journeyPick = null;
     finalStrikeAt = null;
     if (receipt) receipt.strikeAt = null;
     if (host) host.hidden = true;
@@ -620,6 +698,7 @@ const EmberScene = (() => {
     return true;
   }
   function result(r, arg) {
+    journeyPick = null;
     receipt = { ...r, id: arg.id, n: arg.n, timingMarks: [...marks], strikeAt: finalStrikeAt };
     finalStrikeAt = null;
   }
@@ -664,7 +743,7 @@ const EmberScene = (() => {
         (fit ? "맞춤 불씨" : escapeHtml(Game.affixes.currency[homeN - 1])) +
         "</b> · " +
         (fit ? (quote.reason ? "착용 무기에 맞춰 쓰이는 불씨" : escapeHtml(Game.affixes.currency[kind - 1]) + "로 쓰임 · " + escapeHtml(AffixView.effects[kind - 1]))
-          : quote.journey ? "공격력 옵션 확정 · 일반에 1줄 추가" : escapeHtml(AffixView.effects[homeN - 1])) +
+          : quote.journey ? "카드 3장 중 1장 · 일반에 1줄 추가" : escapeHtml(AffixView.effects[homeN - 1])) +
         "<small>보유 " +
         fmt(quote.count || 0) +
         "개 · 소모1개" +
@@ -731,7 +810,7 @@ const EmberScene = (() => {
       "<b>" +
       (timingFit ? "맞춤 불씨(" + escapeHtml(Game.affixes.currency[selectedN - 1]) + ")" : escapeHtml(Game.affixes.currency[selectedN - 1])) +
       "</b> · 중앙에서 세 번 멈추세요<small>" +
-      (journeyQuote() ? "3타에 첫불씨 사용 · 공격력 옵션 확정<br>그전 취소는 무료 · 타이밍은 연출만" :
+      (journeyQuote() ? "3타 뒤 카드 3장 중 선택<br>새기기 전 취소는 무료 · 타이밍은 연출만" :
         Game.affixQuote(state,selectedId,selectedN).cardChoice ? "3타에 불씨 1개 사용 · 카드 1장 확정<br>그전 취소는 무료 · 타이밍은 연출만" :
         "타이밍은 타격 연출에만 반영 · 결과 확률은 동일") + "</small>";
     host.querySelector(".ember-scene-tray").innerHTML =
@@ -775,7 +854,15 @@ const EmberScene = (() => {
           { duration: 180 },
         );
     }
-    if (result.complete) {
+    if (result.complete && journeyQuote()) {
+      // The first craft (plan §6.1): the third stop opens the three cards; the ember is spent on 새기기, not here.
+      finalStrikeAt = performance.now();
+      cancelTiming();
+      journeyPick = { id: selectedId, key: modal, index: -1, numbers: null };
+      display(state, modal);
+      FirstForestView.selectGuideTarget();
+      focus();
+    } else if (result.complete) {
       finalStrikeAt = performance.now();
       const request = timingFit ? { ...result.request, fit: 1 } : result.request;
       cancelTiming();
@@ -849,6 +936,8 @@ const EmberScene = (() => {
         detail = "risk";
         display(state, modal);
         focus();
+      } else if ("emberJourneyChoose" in d && journeyPick) {
+        chooseJourney();
       } else if (d.affixAct === "affixUse") {
         startTiming(JSON.parse(d.affixArg));
       } else if ("emberStop" in d) {
@@ -874,7 +963,12 @@ const EmberScene = (() => {
     const b = e.target.closest("#emberStage button");
     if (!b || b.disabled) return;
     const d = b.dataset;
-    if ("emberCard" in d && state.affixWallet?.pending) {
+    if ("emberCard" in d && journeyPick && !state.affixWallet?.pending) {
+      journeyPick.index = Number(d.emberCard);
+      display(state, modal);
+      FirstForestView.selectGuideTarget();
+      focus();
+    } else if ("emberCard" in d && state.affixWallet?.pending) {
       cardIndex = Number(d.emberCard);
       display(state, modal);
       FirstForestView.selectGuideTarget();
@@ -923,6 +1017,10 @@ const EmberScene = (() => {
     // The stops made so far while the timing runs, null when it does not (card 4's hand, first-forest-view.js).
     get timingStops() {
       return timing ? marks.length : null;
+    },
+    // The first craft's card screen (plan §9.4): the picked card's index (-1 before a pick), null when it is not up.
+    get journeyPick() {
+      return active && journeyPick && host?.hasAttribute("data-ember-journey-cards") ? journeyPick.index : null;
     },
   };
 })();

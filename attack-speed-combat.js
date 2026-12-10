@@ -57,6 +57,9 @@ const AttackSpeedCombat = (() => {
     const weapon = timing(weaponKind);
     return { interval:intervalFor(weapon.interval * .90, haste), hitScale:weapon.hitScale };
   }
+  // FJ02 (docs/first-craft-cards/plan.md §4.5): the one place the pace card divides a swing interval. Outside the haste
+  // cap; game.js mapSnapshot and UnitDisplay.weaponOf call it, nothing else divides.
+  const journeyInterval = (interval, st) => st?.journeyPace ? Math.round(interval / st.journeyPace) : interval;
   // The game binds the kind's hit scale with the other combat numbers (blade-rules), and the base interval
   // is that scale's: a running encounter keeps the kind values it started with even when the kind table of
   // a later build differs (hand-over §2.9). Without a bound scale the table above decides.
@@ -307,6 +310,27 @@ const AttackSpeedCombat = (() => {
     };
   }
 
+  // The damage one enemy attack does to the hero before the final rounding: mitigation, then AffixCombat.incoming. The fight
+  // (enemyAttack) and the first craft's card numbers (normalHit, docs/first-craft-cards/plan.md §9.1) both call this, so
+  // the screen and the fight read one calculation.
+  function blowTaken(h, skill, power, amplified, critical, guard) {
+    const st = h.bladeCombat, mods = st.mods, unit = st.units, ascended = st.ascension === st.style;
+    const incoming = h.enemyAttack * power * (amplified ? 1.5 : 1) * (critical ? 1.5 : 1);
+    const ironCounter = ascended && st.style === "counter";
+    const fortified = !!h.fortified;
+    const shield = fortified ? (1 - (mods.fortify || 0) / 100) * (ironCounter ? 0.65 : 1) : 1;
+    const skillWard = skill ? (st.skillWard || 0) : 0;
+    const lastWard = h.hp <= h.maxHp / 2 ? (st.lastWard || 0) : 0;
+    const wardFactor = st.armorAscension === "skillWard" ? (skill ? 0.7 : 1.08) : 1;
+    const rating = st.armorRating || 0;
+    const reduction = rating > 0 ? Math.min(.5, rating / (rating + (unit?.rating ?? 8) * incoming)) : 0;
+    const hit = incoming * (1 - reduction) * guard * (1 - st.defense / 100) * shield * (1 - skillWard / 100) * (1 - lastWard / 100) * wardFactor;
+    return af.incoming(h,skill,incoming,guard,wardFactor,fortified?(1-(st.affix?.baseFortify||0)/100)*(ironCounter?.65:1):1,hit);
+  }
+  // A plain basic hit (no skill, an ordinary landing, no amplification) before rounding; with a skill key and its power,
+  // that skill's ordinary landing. The rounding then gives floor or ceil of this (roundUnit).
+  const normalHit = (h, skill = null, power = 1) => blowTaken(h, skill, skill ? power : 1, false, false, 1);
+
   // The second half of the shipped d20 turn: the enemy's own attack against the player's defense target.
   function enemyAttack(h, at, rng) {
     const st = h.bladeCombat, mods = st.mods, ascended = st.ascension === st.style;
@@ -331,20 +355,9 @@ const AttackSpeedCombat = (() => {
     // Root prison: two seconds later, but between three and seven seconds from this hit (§6.2).
     if (landed && skill === "bind")
       ready.heavyStrike = at + Math.round(Math.min(rootBind.max * pace, Math.max(rootBind.min * pace, ready.heavyStrike - at + rootBind.delay * pace)));
-    const amplified = amplifies(skill, h);
     const guard = landed ? 1 : guarded && skill === "crush" ? 0.5 * (1 - (st.guardBonus || 0) / 100) : 0;
-    const incoming = h.enemyAttack * (skill ? state.power : 1) * (amplified ? 1.5 : 1) * (check.outcome === "critical" ? 1.5 : 1);
-    const ironCounter = ascended && st.style === "counter";
-    const fortified = !!h.fortified;
-    const shield = fortified ? (1 - (mods.fortify || 0) / 100) * (ironCounter ? 0.65 : 1) : 1;
-    const skillWard = skill ? (st.skillWard || 0) : 0;
-    const lastWard = h.hp <= h.maxHp / 2 ? (st.lastWard || 0) : 0;
-    const armorEffect = st.armorAscension;
-    const wardFactor = armorEffect === "skillWard" ? (skill ? 0.7 : 1.08) : 1;
-    const rating = st.armorRating || 0;
-    const reduction = rating > 0 ? Math.min(.5, rating / (rating + (unit?.rating ?? 8) * incoming)) : 0;
-    let hit = incoming * (1 - reduction) * guard * (1 - st.defense / 100) * shield * (1 - skillWard / 100) * (1 - lastWard / 100) * wardFactor;
-    hit=af.incoming(h,skill,incoming,guard,wardFactor,fortified?(1-(st.affix?.baseFortify||0)/100)*(ironCounter?.65:1):1,hit);
+    const armorEffect = st.armorAscension, fortified = !!h.fortified, amplified = amplifies(skill, h);
+    let hit = blowTaken(h, skill, skill ? state.power : 1, amplified, check.outcome === "critical", guard);
     const absorbed = armorEffect === "plating" ? Math.max(0, hit - h.maxHp * 0.15) * 0.5 : 0;
     const rolled = unit ? roundUnit(Math.max(0, hit - absorbed), rng) : Math.max(0, Math.round(hit - absorbed)), taken = Math.min(h.hp, rolled);
     let percent = guarded ? mods.guard || 0 : 0;
@@ -451,7 +464,7 @@ const AttackSpeedCombat = (() => {
   function amplifies(skill, h) { return (skill === "fang" && h.hp <= h.maxHp / 2) || (skill === "breath" && h.lastMove === "heavyStrike"); }
 
   return { id, diceVersion, baseInterval, kinds, enemyInterval, hasteCap, minInterval, encounterLimit, goblinEscape, amplifies,
-    cooldown, attackCheck, roundUnit, rootBind, defaults, timing, mapTiming, bound, begin, rebind, hasNext, advance, upcoming, fireAt, step, playerAttack, enemyAttack, nextSkill,
+    cooldown, attackCheck, roundUnit, rootBind, defaults, timing, mapTiming, journeyInterval, normalHit, bound, begin, rebind, hasNext, advance, upcoming, fireAt, step, playerAttack, enemyAttack, nextSkill,
     powerVersion, samples, estimate };
 })();
 if (typeof module !== "undefined") module.exports = AttackSpeedCombat;
