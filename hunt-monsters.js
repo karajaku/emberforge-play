@@ -80,7 +80,8 @@ const HuntMonsters = (() => {
     const c = params["clear.ember"];
     // A zero the board may save (0~1): say what the rule does then, never "a low chance" of nothing [PD 통합 조건 4].
     const clear = c.normal > 0
-      ? "일반 적을 처치할 때마다 낮은 확률로 불씨 1개를 발견합니다. 5의 배수 단계에서는 " + times(ratio) + "입니다."
+      ? "일반 적을 처치할 때마다 낮은 확률로 불씨 1개를 발견합니다. 5의 배수 단계에서는 " +
+        (c.fifth > 0 ? times(ratio) + "입니다." : "나오지 않습니다.")
       : c.fifth > 0
         ? "일반 단계에서는 불씨가 나오지 않고, 5의 배수 단계의 일반 적을 처치할 때만 낮은 확률로 불씨 1개를 발견합니다."
         : "지금은 사냥에서 불씨가 나오지 않습니다.";
