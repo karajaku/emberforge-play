@@ -5,6 +5,10 @@
 .forge-item-browser .forge-slide-track { position:absolute; inset:0; }
 .forge-item-browser .forge-slide { position:absolute; inset:0; pointer-events:none; }
 .forge-item-browser .scene:has(.forge-slide) { overflow:hidden; }
+.ui-game .forge-item-browser .scene .forge-slide > [data-forge-inspect] { pointer-events:auto; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+/* The small first-journey picture keeps its drawn size; a clear margin widens the tap past 44px. */
+.ui-game .forge-item-browser .scene .forge-slide > .ff-forge-equipment[data-forge-inspect] { box-sizing:content-box; padding:8px 10px; }
+.forge-item-browser .forge-slide > [data-forge-inspect]:focus-visible { outline:2px solid #ffd77a; outline-offset:4px; }
 .forge-item-pager { position:absolute; z-index:2; top:8px; left:50%; transform:translateX(-50%); color:#fff1cd; font-size:13px; font-variant-numeric:tabular-nums; pointer-events:none; }
 .forge-item-browser.forge-control-layout .forge-readout > .forge-step-row {
   display:grid; grid-template-columns:44px minmax(0,1fr) 44px; gap:4px; align-items:center; padding:0;

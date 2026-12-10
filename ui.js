@@ -1585,7 +1585,8 @@ function displayModal() {
   el("shade").dataset.modal = modal;
   const equipmentItem = html.includes('class="equipment-tooltip"');
   el("shade").classList.toggle("equipment-sheet", equipmentItem);
-  const bagItem = current() === "bag" && (modal.startsWith("inventory-") || modal.startsWith("outfit:item:") || modal.startsWith("bagCompare:"));
+  const bagItem = current() === "bag" && (modal.startsWith("inventory-") || modal.startsWith("outfit:item:") || modal.startsWith("bagCompare:")) ||
+    current() === "forge" && !!modal && modal === ForgeItemView.inspected;
   el("shade").classList.toggle("bag-item-sheet", bagItem);
   el("shade").querySelector(".bag-sheet-close").hidden = !bagItem && !equipmentItem;
   const titleNode = el("modalTitle");

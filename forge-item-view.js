@@ -236,7 +236,44 @@ const ForgeItemView = (() => {
     track.className = "forge-slide-track";
     track.append(makeSlide(s,scene,q));
     scene.append(track);
+    // The piece in the middle opens the same sheet the bag opens for it.
+    const art = q && inspectKey(q) && track.querySelector(":scope > .forge-slide > :is(canvas, .outfit-art, .ff-forge-equipment)");
+    if (art) {
+      art.dataset.forgeInspect = inspectKey(q);
+      art.tabIndex = 0;
+      art.setAttribute("role","button");
+      art.setAttribute("aria-haspopup","dialog");
+      art.setAttribute("aria-label",itemName(q) + " 정보 보기");
+      art.removeAttribute("aria-hidden");
+    }
   }
+  // The bag's key for the shown piece (inventory-view.js entries, outfit-view.js entries).
+  function inspectKey(q = shown) {
+    if (!q || q.item?.firstJourneyEmpty) return "";
+    if (q.type === "outfit") return "outfit:item:" + q.id;
+    return "inventory-" + (q.type === "chest" ? "huntarmor-" : "blade-") + q.id;
+  }
+  let swipedAt = -Infinity, inspected = "";
+  // The key rides on the drawn piece, so a tap opens what the player sees.
+  function inspect(art) {
+    const key = art.dataset.forgeInspect;
+    if (!key || modal || !art.isConnected) return;
+    cancelSwipe();
+    inspected = key;
+    showModal(key,art);
+  }
+  document.addEventListener("click", event => {
+    const art = event.target.closest?.(".forge-item-browser [data-forge-inspect]");
+    // A drag that moved the slide is not a tap on the piece.
+    if (art && event.timeStamp - swipedAt > 400) inspect(art);
+  });
+  document.addEventListener("keydown", event => {
+    if ((event.key !== "Enter" && event.key !== " ") || event.repeat) return;
+    const art = event.target.closest?.(".forge-item-browser [data-forge-inspect]");
+    if (!art) return;
+    event.preventDefault();
+    inspect(art);
+  });
   function makeSlide(s,surface,q) {
     const slide = document.createElement("div");
     slide.className = "forge-slide";
@@ -362,6 +399,7 @@ const ForgeItemView = (() => {
     if (!active || event.pointerId !== active.pointer ||
         event.type === "lostpointercapture" && event.target !== active.surface) return;
     swipe = null;
+    if (active.horizontal) swipedAt = event.timeStamp;
     const dx = event.clientX - active.x;
     const released = event.type === "pointerup" && active.horizontal && !modal;
     const flick = Math.abs(dx) >= 20 && event.timeStamp - active.movedAt < 80 &&
@@ -606,7 +644,7 @@ const ForgeItemView = (() => {
   document.addEventListener('keydown',event => {
     if (riskTarget && event.key === 'Escape') { event.preventDefault(); closeRiskNotice(); }
   });
-  return {view,selectSlot,selectItem,step,directionTo,detailKey,strike,odds,hold,held,deferTap,ackReady,afterDestroy,slide,stageVanish,endVanish,slotName,vanishMs,decorate,equipButton,disposalButtons,modalContent,filterChange,preview,request,guard,detail,openRiskNotice,closeRiskNotice,filtering,cancelSwipe,capped,
-    get riskOpen(){return Boolean(riskTarget);},
+  return {view,selectSlot,selectItem,step,directionTo,detailKey,inspectKey,strike,odds,hold,held,deferTap,ackReady,afterDestroy,slide,stageVanish,endVanish,slotName,vanishMs,decorate,equipButton,disposalButtons,modalContent,filterChange,preview,request,guard,detail,openRiskNotice,closeRiskNotice,filtering,cancelSwipe,capped,
+    get riskOpen(){return Boolean(riskTarget);},get inspected(){return inspected;},
     get shown(){return shown;},get version(){return selectionVersion;},invalidate(){selectionVersion++;}};
 })();
