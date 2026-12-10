@@ -352,7 +352,7 @@ const EmberScene = (() => {
       const [, name, words] = journeyCardWords[chosen], n = numbers[chosen];
       return '<span class="ember-card-effect">' + name + " " + escapeHtml(n.line) + " · " + words + '</span>' +
         '<small class="ember-card-context">' + escapeHtml(n.sub.label + " " + n.sub.before + " → " + n.sub.after) + '</small>';
-    })() : "어느 카드든 고목왕을 이깁니다 · 한 장을 고르세요";
+    })() : "";
     host.dataset.emberCards = "on";
     host.dataset.emberJourneyCards = "";
     host.dataset.emberResult = "false";
