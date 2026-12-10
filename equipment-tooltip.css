@@ -3,12 +3,13 @@
 #shade.equipment-sheet .dialog {
   --text:#ddd9cf; --muted:#aaa69d; --gold:#ffda79; --mint:#9fe0bd;
   display:grid; grid-template-rows:auto minmax(0,1fr) auto;
-  width:min(470px,100%); max-height:calc(100dvh - 16px); min-height:0;
-  padding:0; overflow:hidden; color:var(--text); background:#090c0e;
+  /* ID1 §4: the close ✕ hangs 8px under the sheet, so the sheet leaves room for it (44 + 8) and the pair is centred together. */
+  position:relative; width:min(470px,100%); max-height:calc(100dvh - 16px - 52px); min-height:0; margin:0 0 52px;
+  padding:0; overflow:visible; color:var(--text); background:#090c0e;
   border:1px solid #8e7952; border-radius:5px; box-shadow:0 12px 55px #000c;
 }
 #shade.equipment-sheet .dialog-head {
-  position:relative; inset:auto; margin:0; padding:11px 48px; min-height:64px;
+  position:relative; inset:auto; margin:0; padding:11px 12px; min-height:64px; border-radius:5px 5px 0 0;
   justify-content:center; text-align:center; background:#242720;
   border:0 solid transparent; border-image:var(--control-plate) 28 fill / 7px stretch;
 }
@@ -16,29 +17,30 @@
   margin:0; font-size:19px; line-height:1.3; text-align:center;
   color:#eee6d4; text-shadow:0 2px 2px #000; overflow-wrap:anywhere;
 }
-#shade.equipment-sheet .dialog-head .round {
-  position:absolute; right:5px; top:50%; transform:translateY(-50%);
-  width:44px; height:44px; min-width:44px; min-height:44px; padding:0;
-  border-radius:5px; font-size:24px;
-}
+/* ID1 §4: one close, the ✕ under the sheet. The head ✕ stays in the DOM for other dialogs. */
+#shade.equipment-sheet .dialog-head .round { display:none; }
 #shade.equipment-sheet #modalBody {
-  grid-row:2; padding:10px 12px 14px; overflow:auto; overscroll-behavior:contain;
-  min-height:0; min-width:0; scrollbar-color:#76694c #101311;
+  grid-row:2; padding:13px 12px 14px; overflow:auto; overscroll-behavior:contain;
+  min-height:0; min-width:0; scrollbar-color:#76694c #101311; border-radius:0 0 5px 5px;
 }
-#shade.equipment-sheet .bag-sheet-close {
-  grid-row:3; display:flex; align-items:center; justify-content:center; gap:6px;
-  width:100%; min-height:48px; margin:0; color:#fff1d0; background:#292b23;
+/* `.dialog` lifts these over thumb-ui.css's `#shade.bag-item-sheet .bag-sheet-close` (the bag's '닫기' bar), which an
+   equipment sheet opened from the bag also carries. The word '닫기' stays as the accessible name; only the × is drawn. */
+#shade.equipment-sheet .dialog .bag-sheet-close {
+  position:absolute; top:100%; left:50%; translate:-50% 9px; grid-row:auto;
+  display:grid; place-items:center; width:44px; height:44px; min-width:44px; min-height:44px; padding:0; margin:0;
+  color:transparent; font-size:0; line-height:0; background:#292b23;
   border:0 solid transparent; border-image:var(--control-plate) 28 fill / 7px stretch;
-  border-radius:0; box-shadow:none; font:700 15px var(--sans);
+  border-radius:7px; box-shadow:0 4px 14px #000a;
 }
-#shade.equipment-sheet .bag-sheet-close[hidden] { display:none; }
-#shade.equipment-sheet .bag-sheet-close::before { display:none; }
+#shade.equipment-sheet .dialog .bag-sheet-close[hidden] { display:none; }
+#shade.equipment-sheet .dialog .bag-sheet-close::before {
+  content:"×"; width:auto; height:auto; background:none;
+  color:#fff1d0; font:700 28px/1 var(--sans); text-shadow:0 2px 2px #000;
+}
 #shade.equipment-sheet :is(.gear-grade,#modalTitle)[data-rarity="magic"] { --rarity-ink:#a3dcff; }
 #shade.equipment-sheet :is(.gear-grade,#modalTitle)[data-rarity="rare"] { --rarity-ink:#ffda79; }
 #shade.equipment-sheet #modalTitle[data-rarity] { color:var(--rarity-ink); }
 .equipment-tooltip { min-width:0; text-align:center; line-height:1.55; font-variant-numeric:tabular-nums; }
-#shade.equipment-sheet .equipment-art { width:56px; height:56px; margin:0 auto 4px; }
-#shade.equipment-sheet .equipment-art :is(.gear-portrait,.outfit-art) { width:56px; height:56px; }
 .equipment-meta { color:#aaa69d; font-size:12px; margin-bottom:7px; }
 .equipment-stats { padding:0 4px 7px; }
 #shade.equipment-sheet .equipment-stat { margin:2px 0; color:#b8b5ad; font-size:14px; }
@@ -70,7 +72,6 @@
 #shade.equipment-sheet [data-tone="same"] { color:#d6cfbd; }
 .equipment-status { color:#b6b29d; font-size:12px; }
 #shade.equipment-sheet .equipment-warning { color:#ffc18e; font-size:13px; margin:5px 0 9px; }
-#shade.equipment-sheet .equipment-tooltip > .desc { font-size:12px; color:#e5c78f; }
 .equipment-details { margin:7px 0; text-align:left; }
 .equipment-details > summary {
   display:flex; align-items:center; justify-content:center; min-height:44px;
@@ -95,6 +96,16 @@
 .equipment-actions { display:grid; gap:7px; margin-top:10px; }
 #shade.equipment-sheet .equipment-actions button { width:100%; min-height:44px; margin:0; }
 #shade.equipment-sheet .equipment-actions :is(.primary,.action) { font-size:14px; }
+/* ID1 §5: the deciding buttons share one row in equal cells; further buttons stay full width below. A button
+   that cannot be pressed says why on a small second line. */
+#shade.equipment-sheet .equipment-action-row { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:7px; }
+#shade.equipment-sheet .equipment-action-row button {
+  min-width:0; padding:4px 6px; flex-wrap:wrap; align-content:center; column-gap:5px; row-gap:1px;
+  line-height:1.2; white-space:nowrap;
+}
+#shade.equipment-sheet .equipment-action-why {
+  flex-basis:100%; margin:0; font-size:11px; font-weight:600; line-height:1.2; opacity:.9; text-align:center;
+}
 .equipment-target { display:grid; gap:4px; }
 .equipment-target .equipment-details { margin:0; }
 #shade.equipment-sheet :is(button,summary):focus-visible { outline:2px solid #ffe398; outline-offset:2px; }
@@ -109,11 +120,6 @@
   #shade.equipment-sheet .gear-comparison table { font-size:10px; }
 }
 
-.equipment-map-area {display:flex;align-items:center;justify-content:center;gap:8px;margin:1px 0 7px;color:#cdc2a7;text-align:left;font-size:12px;line-height:1.4}
-.equipment-map-area b {color:#ffdb87;font-size:13px}
-.equipment-area-diagram {display:grid;grid-template-columns:repeat(3,7px);gap:2px;flex:none}
-.equipment-area-diagram i {height:7px;background:#413f38}
-.equipment-area-diagram .covered {background:#dfb967}
 /* BC1 (design-boss-challenge.md 확인 4, 안 A): the same piece at the worn piece's level, under the score. */
 .equipment-same-level { margin:2px 0 0; font-size:13px; color:#e7dfcb; text-align:center; }
 .equipment-same-level i { font-style:normal; color:#a1edbd; }

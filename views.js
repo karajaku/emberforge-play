@@ -116,10 +116,6 @@ const GearGradeView = {
     const visible = attr ? '<span class="gear-grade"' + attr + '>' + name + '</span>' : name;
     return '<span class="item-name" data-item-id="' + escapeHtml(item.id || (item.recordId ? "j:" + item.recordId : "")) + '">' + visible + '<span class="grade-access"> (' + rarity.name + ')</span></span>';
   },
-  detail(item) {
-    const count = item.mods?.length || 0;
-    return line("장비 등급",Game.blades.itemRarity(item).name) + (item.corrupted ? line("제작 상태","타락 · 옵션 변경 불가") : "") + (item.promotionGrade ? line("검 승급",item.promotionGrade+"등급") : "") + line("접두·접미", count + "개");
-  },
 };
 // The same identity and metadata at full and compact item surfaces. No game rules live here.
 const ItemDisplay = {

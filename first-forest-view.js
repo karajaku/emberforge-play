@@ -311,7 +311,7 @@ const FirstForestView = (() => {
     const equipment=modal?.classList.contains("equipment-sheet");
     const details=modal?
       ".journey-notice h2,.journey-notice img,.journey-notice strong,.journey-notice p,"+
-      ".dialog-head,.equipment-art":
+      ".dialog-head":
       ".hm-heading,.hm-player,.journey-gate,.journey-gate-bar,[data-journey-card],"+
       ".forge-step-stat,.forge-four-odds,.forge-layout .caption,.ff-drill-heading,.ff-drill-loadout,#ff-drill-gold,"+
       ".hm-trophy h3,.hm-trophy>b,.hm-elder-left,.hm-auto-clock,[data-journey-applied]";

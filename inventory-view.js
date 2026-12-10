@@ -122,21 +122,15 @@ const InventoryView = (() => {
       art: gearPortrait(g, type), status,
       detail() {
         const weapon = type === "weapon", journey = Game.isJourneyGear(s, g);
-        let info = GearGradeView.detail(g);
-        const craft = craftSummary(g);
-        if (craft) info += line("제작", escapeHtml(craft));
-        if (journey && weapon) info += line("이력", "기록 중인 검");
         let actions;
         if (deployed) {
-          info += line("배치 수익", fmt(Game.perMinute(g) / 6) + " G / 10초");
           actions = btn("recall", s.bag.length >= 20 ? "보관 무기 20칸 가득 참" : "보관함으로 회수", index, "primary", s.bag.length >= 20);
         } else if (stored) {
           actions = btn("equip", "장착", index, "primary");
           if (g.level >= 13 && !journey) {
             const full = s.field.length >= 2 + s.imprints.land;
-            info += line("배치 수익", fmt(Game.perMinute(g) / 6) + " G / 10초");
             actions += btn("deploy", full ? "배치 공간 가득 참" : "사냥터 배치", index, "action", full);
-          } else if (!journey) info += line("사냥터 배치", "+13부터");
+          }
         } else {
           actions = weapon ? '<button class="action" data-archive-blade>기록 검 대장간</button>' : '<button class="action" data-archive-blade="armor">기록 방어구 대장간</button>';
           if (weapon && (Game.canStoreWeapon(g) || journey)) {
@@ -145,7 +139,7 @@ const InventoryView = (() => {
           if (!journey) actions += openBtn("sell-" + type, g.level >= 1 ? "판매" : "판매 조건");
         }
         return EquipmentTooltip.render(s,journey && weapon ? {...g,promotionGrade:g.grade} : g,weapon ? "legacyWeapon" : "legacyArmor",{
-          comparison,art:gearPortrait(g,type),status:status || "보관 중",details:info,
+          comparison,status:status || "보관 중",
           actions:(journey && weapon ? AffixView.link("j:"+g.recordId) : "") + actions});
       },
     };
@@ -314,18 +308,12 @@ const InventoryView = (() => {
   function cleanupDetail(s, key) {
     const entry = entries(s).find(item => item.key === key && item.gearItem);
     if (!entry) return ["장비", desc("이미 사용했거나 옮긴 장비입니다.")];
-    const {gearItem:item, comparison, art, rarity} = entry;
+    const {gearItem:item, comparison, rarity} = entry;
     const type = entry.legacy ? (entry.itemType === "weapon" ? "legacyWeapon" : "legacyArmor") :
       key.startsWith("blade-") ? "blade" : key.startsWith("huntarmor-") ? "chest" : "outfit";
     const quote = cleanup?.quotes.get(entry.id);
-    const otherRing = type === "outfit" && item.kind === "ring" ?
-      Game.outfit.slots.find(slot => slot.kind === "ring" && slot.key !== comparison.slot) : null;
-    const actions = otherRing ? EquipmentTooltip.fold(
-      GearCompareView.detail(Game.compareGear(s,item,type,otherRing.key),type,Game.outfit.preview(s,item,otherRing.key)),
-      otherRing.name + " 비교·상세") : "";
-    const totals = type === "outfit" ? Game.outfit.preview(s,item,comparison.slot) : [];
     const status = quote ? quote.blocked || "분해 시 각인석 " + fmt(quote.ore) + "개" : "기록 장비 · 정리 보호";
-    return [entry.name + " " + entry.mark, EquipmentTooltip.render(s,item,type,{comparison,art,status,totals,actions}), rarity];
+    return [entry.name + " " + entry.mark, EquipmentTooltip.render(s,item,type,{comparison,status}), rarity];
   }
 
   function cleanupButton(action, label, cls = "action", attributes = "") {

@@ -125,7 +125,7 @@ const OutfitView = (() => {
     const base = Game.blades.economy.scrolledQuote(s, api().quote(item));
     const q = Game.blades.economy.guardedQuote(s, base);
     const comparison = Game.compareGear(s,item,"outfit",preferred);
-    let details = GearGradeView.detail(item), actions = "";
+    let actions = "";
     if (!current) {
       const ordered = [...targets].sort((a,b) => Number(b.key === comparison.slot) - Number(a.key === comparison.slot));
       for (const slot of ordered) {
@@ -138,13 +138,6 @@ const OutfitView = (() => {
           btn("outfitEquip",slot.name + (match.current ? " 교체" : " 착용"),slot.key + ":" + item.id,"primary") + '</section>';
       }
     }
-    details += line("획득", item.itemLevel ? "사냥터 " + fmt(item.itemLevel) + "단계" : "숲 " + item.rank + "단계");
-    const region = [1,6,11,16].find(rank => api().preferredElement(rank) === item.element);
-    if (region) {
-      const area = Game.trail.region(region);
-      const kind = area.pack.find(kind => api().profile(region,kind)[item.element] < 0);
-      if (kind) details += line("유리한 사냥터",area.name + " · " + Game.trail.enemy(region,kind).name);
-    }
     if (current) {
       // A level that can reset the item is struck only at the forge, where the odds, notice and result are shown.
       actions += item.level >= 20 ? line("재련","최고 단계 +20") : base.destroy > 0 ?
@@ -156,10 +149,8 @@ const OutfitView = (() => {
     }
     if (!current) actions += openBtn("outfit:salvage:" + item.id, "분해");
     actions += AffixView.link(item.id) + openBtn("outfit:slots","착용 장비로");
-    return [label(item),EquipmentTooltip.render(s,item,"outfit",{comparison,art:art(item.kind),
-      status:current ? current.name + " 착용" : "미착용",details,actions,
-      totals:current ? api().preview(s,item,current.key) : [],comparisonInActions:!current,
-      warnings:s.hunt ? desc("착용과 재련으로 바뀐 능력치는 다음 사냥부터 적용됩니다.") : ""}),Game.blades.itemRarity(item)];
+    return [label(item),EquipmentTooltip.render(s,item,"outfit",{comparison,
+      status:current ? current.name + " 착용" : "미착용",actions}),Game.blades.itemRarity(item)];
   }
   function enemyInfo(rank,kind,build) {
     const profile = api().profile(rank,kind);

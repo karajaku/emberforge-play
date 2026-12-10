@@ -1644,7 +1644,10 @@ function showModal(key, trigger = document.activeElement) {
   if(EmberScene.visible) {EmberScene.focus();return;}
   if (ProfileView.owns(modal)) return ProfileView.focus(modal);
   if (key === "forgeItem:filter") el("shade").scrollTop = 0;
-  const focus = key === "confirmNewGame" ? el("modalBody").querySelector("[data-open=settings]") :
+  // ID1: the equipment sheet hides its title ✕; its one close (the ✕ under the window) takes focus, as the title ✕ did,
+  // so Enter on open never presses an action.
+  const sheetClose = el("shade").classList.contains("equipment-sheet") ? el("shade").querySelector(".bag-sheet-close") : null;
+  const focus = key === "confirmNewGame" ? el("modalBody").querySelector("[data-open=settings]") : sheetClose ||
     el("shade").querySelector(key === "firstJourneyNotice" ? '[data-act="firstJourneyNotice"]' :
       key === "forgeItem:filter" ? "[data-forge-filter]" : "button");
   focus?.focus({ preventScroll: true });

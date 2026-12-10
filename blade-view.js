@@ -92,30 +92,22 @@ const BladeView = (() => {
   }
 
   function info(s, item, equip = "", extra = {}) {
-    const b = rules(), profile = b.weaponProfile(item);
-    return EquipmentTooltip.render(s,item,"blade",{
-      art:artwork(item),
-      traits:desc(escapeHtml(profile.trait) + (profile.trait2 ? "<br>" + escapeHtml(profile.trait2) : "")) +
-        (item.base ? desc(escapeHtml(b.bases[item.base].trait)) : ""),
-      details:GearGradeView.detail(item) + line("획득",item.itemLevel ? "사냥터 " + fmt(item.itemLevel) + "단계" : item.base ? "숲 " + item.rank + "단계" : "대장간 지급") +
-        line("+20 완성","초당 피해 "+UnitDisplay.weaponOf(s,{...item,level:20}).dpsText) + (extra.details || ""),
-      actions:equip, status:extra.status, warnings:extra.warnings,
-    });
+    return EquipmentTooltip.render(s,item,"blade",{actions:equip, status:extra.status});
   }
   function itemDetail(s, item) {
     const b = rules(), on = b.current(s).id === item.id;
     const g=Game.endgame.info(s), deployed=g.deployed.includes(item.id);
     const field = item.level >= 13 ?
       (deployed ? btn("bladeRecall","배치 회수",item.id) : !on ? btn("bladeDeploy","사냥터 배치",item.id,"action",g.deployed.length >= (g.unlocked.land?2:1) || item.id===s.hunt?.bladeId || !!item.soulChoice) : "") : "";
-    const equip = on ? "" : btn("bladeEquip","이 무기 장착",item.id,"primary",deployed);
     // A map run keeps the weapon it began with until it ends (blade-rules: bladeSalvage refuses it).
     const mapBound = item.id===s.mapHunt?.run?.hero?.bladeId;
     const guideBound = Game.firstJourney.requiredItem(s,item);
-    const actions = equip + AffixView.link(item.id) + field + soulActions(s,item) + (on ? openBtn("bladeCraft","옵션 제작","primary") :
-      openBtn("bladeSalvage-" + item.id, guideBound ? "분해 · 첫 여정에 필요" : mapBound ? "분해 · 사냥 중인 장비" : "분해 · 각인석 회수","action",guideBound || deployed || item.id===s.hunt?.bladeId || mapBound || !!item.soulChoice));
-    return info(s,item,actions,{status:deployed ? "사냥터 배치 중" : on ? "착용 중" : "미착용",
-      details:item.level >= 13 ? line("배치 수익",fmt(b.income(item)) + " G / 분") : "",
-      warnings:s.hunt && !on ? desc("새 장착 무기는 다음 사냥에 적용됩니다.") : mapRunNote(s)});
+    // ID1 §5 (사용자 결정 2026-12-11): 장착·세공·분해를 한 줄에 짧은 글로. 못 누르는 분해만 이유를 둘째 줄에.
+    const why = guideBound ? "첫 여정" : mapBound || item.id===s.hunt?.bladeId ? "사냥 중" : deployed ? "배치 중" : item.soulChoice ? "옵션 선택 중" : "";
+    const first = on ? openBtn("bladeCraft","옵션 제작","primary") + AffixView.link(item.id) :
+      btn("bladeEquip",short("장착",deployed ? "배치 중" : ""),item.id,"primary",deployed) + AffixView.link(item.id) +
+      openBtn("bladeSalvage-" + item.id,short("분해",why),"action",!!why);
+    return info(s,item,actionRow(first) + field + soulActions(s,item),{status:deployed ? "사냥터 배치 중" : on ? "착용 중" : "미착용"});
   }
   function soulActions(s,item) {
     const g=Game.endgame.info(s), deployed=g.deployed.includes(item.id);
@@ -160,22 +152,19 @@ const BladeView = (() => {
         '</select><button class="action" data-blade-target="'+prefix(item)+'Etch"'+(rack.ore<8 || !rack.seals?' disabled':'')+'>지정 각인 · 8석 + 인장 1</button>' : '') +
       SoulView.open("craft:"+item.id,"영혼 제작·전승") + desc("각인은 빈자리에 새 옵션을 새깁니다. 연마는 선택한 옵션의 등급을 유지하고 수치를 다시 뽑습니다.");
   }
-  // RL2 §R2-5: a map run fights with the numbers it began with (forge-item-rules.js 93–104).
-  function mapRunNote(s) {
-    const run=s.mapHunt?.run;
-    return !run ? "" : run.firstJourney==="field" ? desc("장착과 강화는 이끼숲에서 다음 공격부터 적용됩니다.") :
-      desc("진행 중인 지도는 출발 때 장비로 싸웁니다. 장착·강화는 다음 지도부터 적용됩니다.");
+  // ID1 §5: a short label, and the reason a button cannot be pressed on its second line.
+  function short(label, why) {
+    return label + (why ? '<small class="equipment-action-why">' + why + '</small>' : "");
   }
+  const actionRow = buttons => '<div class="equipment-action-row">' + buttons + '</div>';
   function armorDetail(s, item) {
     const b=rules(), current=b.currentArmor(s), equipped=item.id===current.id;
     const mapBound = item.id===s.mapHunt?.run?.hero?.armorId;
     const guideBound = Game.firstJourney.requiredItem(s,item);
-    return EquipmentTooltip.render(s,item,"chest",{art:artwork(item),
-      details:GearGradeView.detail(item) + line("획득",item.itemLevel ? "사냥터 " + fmt(item.itemLevel) + "단계" : item.base ? "숲 "+item.rank+"단계" : "대장간 지급") +
-        line("착용 방어력 합계",fmt(b.armorStats(s,item).armorRating)) + desc("방어력은 약한 타격일수록 받는 피해를 더 높은 비율로 줄입니다."),
-      actions:(equipped ? "" : btn("bladeArmorEquip","이 방어구 장착",item.id,"primary")) + soulActions(s,item) +
-        (equipped ? openBtn("bladeArmorCraft","옵션 제작","primary") : openBtn("bladeArmorSalvage-"+item.id,guideBound ? "분해 · 첫 여정에 필요" : mapBound ? "분해 · 사냥 중인 장비" : "분해 · 각인석 회수","action",guideBound || item.id===s.hunt?.armorId || mapBound || !!item.soulChoice)),
-      warnings:s.hunt && !equipped ? desc("새 방어구는 다음 사냥에 적용됩니다.") : mapRunNote(s)});
+    const why = guideBound ? "첫 여정" : mapBound || item.id===s.hunt?.armorId ? "사냥 중" : item.soulChoice ? "옵션 선택 중" : "";
+    return EquipmentTooltip.render(s,item,"chest",{
+      actions:actionRow(equipped ? openBtn("bladeArmorCraft","옵션 제작","primary") :
+        btn("bladeArmorEquip","장착",item.id,"primary") + openBtn("bladeArmorSalvage-"+item.id,short("분해",why),"action",!!why)) + soulActions(s,item)});
   }
   function armorModal(s, key) {
     const b=rules(), item=b.currentArmor(s), list=b.armors(s);
