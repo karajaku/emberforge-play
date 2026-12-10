@@ -441,8 +441,8 @@ const FirstForestView = (() => {
       guideCue.dataset.journeyCue="";
       guideCue.innerHTML='<span class="journey-cue-ring" aria-hidden="true"></span>'+
         '<span class="journey-cue-wave" aria-hidden="true"></span>'+
-        '<span class="journey-cue-hand" aria-hidden="true"><span class="journey-cue-palm"></span>'+
-        '<span class="journey-cue-finger"></span></span><span class="journey-cue-text" id="journey-cue-text"></span>';
+        '<span class="journey-cue-hand" aria-hidden="true"><span class="journey-cue-art"></span></span>'+
+        '<span class="journey-cue-text" id="journey-cue-text"></span>';
     }
     if(!guideCue.isConnected)document.body.append(guideCue);
     guideCue.toggleAttribute("data-quiet",quiet);

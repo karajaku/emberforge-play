@@ -266,19 +266,16 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
 /* The same hand turned over: it comes down on a button or the card from above, clear of their words (plan-C §5.3). */
 .journey-cue[data-flip] .journey-cue-hand {scale:var(--journey-hand-scale) var(--journey-hand-mirror)}
 .journey-cue[data-flip].journey-cue-at-edge .journey-cue-hand {scale:var(--journey-hand-mirror) var(--journey-hand-mirror)}
-/* The hand is two layers of one pixel-art picture (art/cue-hand.aseprite, made by Codex 2026-12-10), never an emoji:
-   a device's emoji font drew a different hand on every phone. The 32-pixel picture fills 25px; its fingertip (10.5, 1)
-   lands on the hand's own fingertip (14px 1px) and its knuckle (10.5, 14) on the finger's turning point. The layers
-   start at the hand's corner, so the coordinates below and in the checks are the hand's own; they reach 7px past its
-   right edge, where the folded fingers end. */
-.journey-cue-hand>span {
-  position:absolute; inset:0 -7px -1px 0; pointer-events:none;
-  background:no-repeat 5.797px .219px / 25px 25px; image-rendering:pixelated;
+/* The hand is a pixel-art picture, never an emoji: a device's emoji font drew a different hand on every phone. It is the
+   back of a white glove in two frames, the index straight and bent at its middle joint (art/cue-hand.aseprite, made by
+   Codex 2026-12-10; the user chose the glove and left out the closed fist). One picture pixel is one screen pixel
+   (1/1.76 of the hand's own px): the straight fingertip (17.5, 2) lands on the hand's fingertip (14px 1px). */
+.journey-cue-art {
+  position:absolute; inset:0 0 -1px 0; pointer-events:none;
+  --hand-frame-1:4.057px; --hand-frame-2:-23.216px;
+  background:url("assets/hud/cue-hand.png") no-repeat var(--hand-frame-1) -.136px / 54.545px 27.273px;
+  image-rendering:pixelated;
 }
-.journey-cue-hand>.journey-cue-palm {background-image:url("assets/hud/cue-hand-palm.png")}
-/* The index alone. Its two rows below the knuckle overlap the palm, and the knuckle is where it bends: turned about
-   the fingertip, its base swung out of the palm and the joint looked broken (2026-12-10). */
-.journey-cue-hand>.journey-cue-finger {background-image:url("assets/hud/cue-hand-finger.png");transform-origin:13.5px 11px}
 .journey-cue-text {
   left:var(--journey-bubble-left,0); top:var(--journey-bubble-top,0);
   box-sizing:border-box; width:max-content; max-width:var(--journey-bubble-max,calc(100vw - 12px));
@@ -297,25 +294,20 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
 .journey-cue-text:is([data-side=left],[data-side=right])::after {top:50%; left:100%; translate:0 -50%; border-top-color:transparent; border-left-color:#f6e8bd}
 .journey-cue-text[data-side=right]::after {left:auto; right:100%; border-left-color:transparent; border-right-color:#f6e8bd}
 @media(prefers-reduced-motion:no-preference){
-  body[data-motion=on] .journey-cue-hand {animation:journey-tap-hand 1.65s infinite}
-  body[data-motion=on] .journey-cue-finger {animation:journey-tap-finger 1.65s infinite}
+  body[data-motion=on] .journey-cue-art {animation:journey-tap-finger 1.65s steps(1,end) infinite}
   body[data-motion=on] .journey-cue-wave {animation:journey-tap-wave 1.65s infinite}
 }
-/* `transform` is in the hand's own frame, so it holds for the mirrored and flipped hands too: it carries the hand by
-   as much as the bend at the knuckle (-22deg about 13.5px 11px) moves the fingertip (14px 1px), which stays on the spot. */
-@keyframes journey-tap-hand {
-  0%,14%,71%,100% {translate:3px 5px;transform:none}
-  33%,43% {translate:0 0;transform:translate(3.78px,-.54px)}
-}
+/* The hand stays where it is; only the index bends at its middle joint, twice (까닥까닥, user decision 2026-12-10).
+   The wave leaves the fingertip with the first bend. */
 @keyframes journey-tap-finger {
-  0%,19%,62%,100% {rotate:0deg}
-  33%,43% {rotate:-22deg}
+  0%,32%,56%,100% {background-position-x:var(--hand-frame-1)}
+  20%,44% {background-position-x:var(--hand-frame-2)}
 }
 @keyframes journey-tap-wave {
-  0%,32% {opacity:0;scale:.85}
-  33% {opacity:.95;scale:.85}
-  56% {opacity:.48;scale:2.3}
-  72%,100% {opacity:0;scale:3.1}
+  0%,19% {opacity:0;scale:.85}
+  20% {opacity:.95;scale:.85}
+  43% {opacity:.48;scale:2.3}
+  59%,100% {opacity:0;scale:3.1}
 }
 
 #shade:has(.journey-notice) {
