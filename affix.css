@@ -913,7 +913,7 @@ body[data-motion="on"] .watch-receipt:has(.ember-loot) .watch-receipt-head > * {
   font-size: 18px;
 }
 #emberStage {
-  bottom: calc(var(--bench-nav-height, 60px) + env(safe-area-inset-bottom));
+  bottom: calc(var(--bench-nav-height, 60px) + var(--nav-home-room, env(safe-area-inset-bottom)));
   grid-template-rows: 48px 40px minmax(80px, 1fr) minmax(58px, auto) 88px 78px;
 }
 body[data-ember-scene] #mobileNav {

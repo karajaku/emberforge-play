@@ -35,7 +35,7 @@
 
 /* ── The windows: #shade's, with the iron sheet over the dimmed scene. The header and the menu bar stay in sight. ── */
 #shade[data-modal^="profile"]:not([hidden]) { display:block; padding:0; overflow:hidden; background:#070b0dcc; backdrop-filter:none; }
-#shade[data-modal^="profile"] .dialog { position:absolute; left:10px; right:10px; top:calc(62px + env(safe-area-inset-top)); bottom:calc(58px + env(safe-area-inset-bottom));
+#shade[data-modal^="profile"] .dialog { position:absolute; left:10px; right:10px; top:calc(62px + env(safe-area-inset-top)); bottom:calc(58px + var(--nav-home-room, env(safe-area-inset-bottom)));
   box-sizing:border-box; display:flex; flex-direction:column; gap:8px; width:auto; max-width:none; max-height:none; margin:0; padding:8px 10px 10px; overflow:hidden;
   border:6px solid transparent; border-image:url("assets/hud/iron.webp") 48 fill / 12px; border-radius:0; background:none; box-shadow:none;
   --text:#fff0ce; --muted:#b9ae98; color:#fff0ce; font-size:13px; text-shadow:0 1px 2px #160e08; }

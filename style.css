@@ -1185,7 +1185,7 @@ input {
 .impact-closeup {
   position: absolute;
   top: auto;
-  bottom: calc(70px + env(safe-area-inset-bottom));
+  bottom: calc(70px + var(--nav-home-room, env(safe-area-inset-bottom)));
   left: auto;
   right: 12px;
   height: 110px;
