@@ -540,8 +540,8 @@ function repeatPanel(s) {
   if (!r) return '<section class="repeat-panel" data-repeat-panel></section>';
   return '<section class="repeat-panel" data-repeat-panel><div class="repeat-status"><b>' + r.rank + '구역 · ' +
     (r.active ? (r.stopping ? '이번 판 후 중단' : r.chest ? '보물 수령 중' : r.battle ? '자동 사냥 중' : '다음 사냥 준비') : r.reason) + '</b>' +
-    '<small>⚔ ' + r.wins + '승 · 식량 ' + fmt(r.usedFree + r.usedPurchased) + '개 사용 · 🎁 ' + r.chests + '</small>' +
-    '<small>🪙 ' + fmt(r.gold) + ' · 조각 ' + r.shards + ' · 주문서 ' + r.scrolls + ' · 부적 ' + r.charms + '</small>' +
+    '<small>' + r.wins + '승 · 식량 ' + fmt(r.usedFree + r.usedPurchased) + '개 사용 · 보물 ' + r.chests + '</small>' +
+    '<small>골드 ' + fmt(r.gold) + ' · 조각 ' + r.shards + ' · 주문서 ' + r.scrolls + ' · 부적 ' + r.charms + '</small>' +
     (r.unconfirmed ? '<small>저장 미확정 · 위 숫자는 저장 완료분</small>' : '') +
     '</div></section>';
 }

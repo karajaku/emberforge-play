@@ -260,22 +260,25 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
 .journey-cue-wave {opacity:0;box-shadow:0 0 2px #ffe9a8a6}
 .journey-cue-hand {
   left:-14px; top:-1px; width:25px; height:25px; transform-origin:14px 1px;
-  font:400 25px/1 "Segoe UI Emoji","Apple Color Emoji",sans-serif;
-  filter:grayscale(1) sepia(1) saturate(4) hue-rotate(175deg) brightness(1.03)
-    drop-shadow(1px 0 #111b2b) drop-shadow(-1px 0 #111b2b);
   rotate:-25deg; scale:var(--journey-hand-scale);
 }
 .journey-cue-at-edge .journey-cue-hand {rotate:25deg;scale:var(--journey-hand-mirror) var(--journey-hand-scale)}
 /* The same hand turned over: it comes down on a button or the card from above, clear of their words (plan-C §5.3). */
 .journey-cue[data-flip] .journey-cue-hand {scale:var(--journey-hand-scale) var(--journey-hand-mirror)}
 .journey-cue[data-flip].journey-cue-at-edge .journey-cue-hand {scale:var(--journey-hand-mirror) var(--journey-hand-mirror)}
-.journey-cue-hand>span {position:absolute; inset:0; pointer-events:none}
-.journey-cue-palm {
-  clip-path:polygon(0 0,10px 0,10px 9px,17px 9px,17px 0,100% 0,100% 100%,0 100%);
+/* The hand is two layers of one pixel-art picture (art/cue-hand.aseprite, made by Codex 2026-12-10), never an emoji:
+   a device's emoji font drew a different hand on every phone. The 32-pixel picture fills 25px; its fingertip (10.5, 1)
+   lands on the hand's own fingertip (14px 1px) and its knuckle (10.5, 14) on the finger's turning point. The layers
+   start at the hand's corner, so the coordinates below and in the checks are the hand's own; they reach 7px past its
+   right edge, where the folded fingers end. */
+.journey-cue-hand>span {
+  position:absolute; inset:0 -7px -1px 0; pointer-events:none;
+  background:no-repeat 5.797px .219px / 25px 25px; image-rendering:pixelated;
 }
-/* Cut out the index only. Its extra length underneath overlaps the palm at the knuckle, and the knuckle is where it
-   bends: turned about the fingertip, its base swung out of the palm and the joint looked broken (2026-12-10). */
-.journey-cue-finger {clip-path:inset(0 8px 12px 10px);transform-origin:13.5px 11px}
+.journey-cue-hand>.journey-cue-palm {background-image:url("assets/hud/cue-hand-palm.png")}
+/* The index alone. Its two rows below the knuckle overlap the palm, and the knuckle is where it bends: turned about
+   the fingertip, its base swung out of the palm and the joint looked broken (2026-12-10). */
+.journey-cue-hand>.journey-cue-finger {background-image:url("assets/hud/cue-hand-finger.png");transform-origin:13.5px 11px}
 .journey-cue-text {
   left:var(--journey-bubble-left,0); top:var(--journey-bubble-top,0);
   box-sizing:border-box; width:max-content; max-width:var(--journey-bubble-max,calc(100vw - 12px));
