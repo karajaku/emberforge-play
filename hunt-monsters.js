@@ -69,6 +69,27 @@ const HuntMonsters = (() => {
     const pct = n => Number((n / total * 100).toPrecision(3)) + "%";
     return "정령 " + pct(w.spirit) + " · 대장장이 " + pct(w.smith) + " · 신 " + pct(w.god);
   }
-  return {grades,gradeKeys,rarities,bossKinds,materialRarities,validStage,itemLevel,weighted,create,validEncounters,emberRarity,emberWeights,rollDrops,charmShareText};
+  // GD1 [PD 3]: the ember guide of the forge, made from the drop data (latest revision outside a run, R4).
+  // On the map a field kill finds an ember with clear.ember ÷ N(t) (map-rewards fieldDrops; fifth on every fifth stage).
+  // The forge stands on no stage, so the guide says the rule's ratio only — never a number that needs N(t), κ or β.
+  function emberRatio(params) { const c = params["clear.ember"]; return c.normal > 0 ? c.fifth / c.normal : null; }
+  function emberGuide(params = dropTables.revision(dropTables.latest())) {
+    const w = params["ember.kindWeights"], total = w.reduce((a, b) => a + b, 0), ratio = emberRatio(params);
+    const pct = n => Number((n * 100).toPrecision(3)) + "%";
+    const times = r => r === 1 ? "같은 확률" : r === 2 ? "두 배" : Number(r.toPrecision(3)) + "배";
+    const c = params["clear.ember"];
+    // A zero the board may save (0~1): say what the rule does then, never "a low chance" of nothing [PD 통합 조건 4].
+    const clear = c.normal > 0
+      ? "일반 적을 처치할 때마다 낮은 확률로 불씨 1개를 발견합니다. 5의 배수 단계에서는 " + times(ratio) + "입니다."
+      : c.fifth > 0
+        ? "일반 단계에서는 불씨가 나오지 않고, 5의 배수 단계의 일반 적을 처치할 때만 낮은 확률로 불씨 1개를 발견합니다."
+        : "지금은 사냥에서 불씨가 나오지 않습니다.";
+    return {
+      clear,
+      ratio,
+      kinds: w.map(n => pct(n / total)),
+    };
+  }
+  return {grades,gradeKeys,rarities,bossKinds,materialRarities,validStage,itemLevel,weighted,create,validEncounters,emberRarity,emberWeights,rollDrops,charmShareText,emberGuide};
 })();
 if (typeof module !== "undefined") module.exports=HuntMonsters;

@@ -210,8 +210,9 @@ const EmberScene = (() => {
       const keys = [...Game.affixes.pool(item, true)].sort(
         (a, b) => Number(!!Game.affixes.defs[b].exclusiveSlot) - Number(!!Game.affixes.defs[a].exclusiveSlot),
       );
+      const guide = Game.monsters.emberGuide();
       return (
-        "<h2>불씨·티어 안내</h2><p>일반 단계 승리 20%, 우두머리 승리 40%로 불씨 1개를 발견합니다. 최초 1·2·3·5단계에서는 첫불씨·겹불씨·도약 불씨·별금 불씨를 한 번 받습니다.</p><p>시스템이 옵션 종류 → 티어 → 값을 무작위 결정합니다. T1이 최저, T10이 최고입니다. 장비를 얻은 사냥 단계가 높을수록 높은 티어가 나오며, 드롭과 세공은 같은 확률입니다.</p>" +
+        "<h2>불씨·티어 안내</h2><p>" + guide.clear + " 최초 1·2·3·5단계에서는 첫불씨·겹불씨·도약 불씨·별금 불씨를 한 번 받습니다.</p><p>시스템이 옵션 종류 → 티어 → 값을 무작위 결정합니다. T1이 최저, T10이 최고입니다. 장비를 얻은 사냥 단계가 높을수록 높은 티어가 나오며, 드롭과 세공은 같은 확률입니다.</p>" +
         tierGuide(entry, item) +
         Game.affixes.currency
           .map(
@@ -222,8 +223,8 @@ const EmberScene = (() => {
               "</summary><p>" +
               AffixView.effects[i] +
               "</p><p>사냥에서 불씨 발견 시 " +
-              [22, 17, 8, 6, 25, 6, 1, 8, 1, 6][i] +
-              "%</p></details>",
+              guide.kinds[i] +
+              "</p></details>",
           )
           .join("") +
         "<h3>이 부위 옵션 후보·티어 범위</h3>" +
