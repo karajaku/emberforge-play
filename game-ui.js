@@ -69,6 +69,10 @@ const GameUI = (() => {
     const content=tools.querySelector('.ui-utility-content');
     const titleActions=document.querySelector('#title .title-actions');
     content.querySelector('.title-actions')?.remove();if(titleActions)content.append(titleActions);
+    // The screen's own item (data-menu-lead: the hunt's `지도 효과`) stands first, before `설정` (docs/boss-auto/plan.md §6).
+    for(const old of content.querySelectorAll(':scope>[data-menu-lead]'))old.remove();
+    const lead=titleActions?.querySelector('[data-menu-lead]');
+    if(lead)content.prepend(lead);
     if(current()==='forge'&&phonePage('forge')==='work') {
       const rail=document.createElement('nav');rail.className='ui-forge-rail';rail.setAttribute('aria-label','대장간 작업');
       const armor = gear === "armor";
@@ -211,7 +215,7 @@ const GameUI = (() => {
   },true);
   document.addEventListener('click',event=>{
     const menu = document.querySelector('.ui-utilities[open]');
-    if (menu && (!menu.contains(event.target) || event.target.closest('[data-go],[data-open],[data-lesson]'))) menu.open = false;
+    if (menu && (!menu.contains(event.target) || event.target.closest('[data-go],[data-open],[data-lesson],[data-map-action]'))) menu.open = false;
   },true);
   document.addEventListener('keydown',event=>{
     const menu = document.querySelector('.ui-utilities[open]');

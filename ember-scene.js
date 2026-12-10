@@ -349,7 +349,7 @@ const EmberScene = (() => {
     host.dataset.emberResult = "false";
     host.dataset.emberRisk = "false";
     host.classList.remove("ember-result-destroyed");
-    host.innerHTML = '<div class="ember-scene-message"></div><header class="ember-scene-header"><span>' +
+    host.innerHTML = '<header class="ember-scene-header"><span>' +
       EmberView.art(offer.n,24) + escapeHtml(Game.affixes.currency[offer.n-1]) + '</span><b>' +
       (offer.cards.length === 4 ? "보너스 카드 등장" : "새길 카드 선택") +
       '</b></header><div class="ember-scene-name"><strong>' + (item ? ItemDisplay.name(item) : "") +
@@ -365,7 +365,7 @@ const EmberScene = (() => {
     if (canvas && Number.isFinite(finalStrikeAt) && performance.now()-finalStrikeAt < 480)
       canvas.dataset.emberStrikeAt = String(finalStrikeAt);
     EmberView.afterRender();
-    placeToast();
+    syncToast();
   }
   function display(s, key) {
     ensure();
@@ -375,7 +375,6 @@ const EmberScene = (() => {
     if (!timing) host.removeAttribute("data-timing");
     el("screen").inert = true;
     document.body.dataset.emberScene = "on";
-    document.body.append(el("noticeSlot"));
     if (s.affixWallet?.pending) return displayCards(s,s.affixWallet.pending);
     delete host.dataset.emberCards;
     const p = parse(s, key),
@@ -520,7 +519,7 @@ const EmberScene = (() => {
         primary +
         button('data-ember-detail="currency"', icon("scroll-text") + "<span>도감</span>");
     host.innerHTML =
-      '<div class="ember-scene-message"></div><header class="ember-scene-header"><span>' +
+      '<header class="ember-scene-header"><span>' +
       icon("coins") +
       fmt(s.gold) +
       " G</span><b>불씨 세공대</b>" +
@@ -588,7 +587,7 @@ const EmberScene = (() => {
     }
     if (timing) paintTiming();
     EmberView.afterRender();
-    placeToast();
+    syncToast();
   }
   const anyEmber = (s) => s.affixWallet?.fit === 1 || Game.affixes.currency.some((_, i) => Game.affixHeld(s, i + 1) > 0);
   // The first journey's craft result (plan §5.4, design-pre §c): the line it wrote, one hit before and after in the map's

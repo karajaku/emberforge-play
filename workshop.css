@@ -159,8 +159,6 @@ body:is([data-place="bag"],[data-place="growth"]) .titlebar {
 #shade:is([data-modal="shop"],[data-modal="daily"],[data-modal="guards"]) { --place-art: url("assets/hud/armory.webp"); }
 .craft-scene:not(.sparring), .final-scene { background-image: url("assets/hud/workshop.webp"); }
 .inheritance select, input { border-color: #97815a; border-radius: 1px; background-color: #172027; }
-#toast { border-image: var(--leather) 48 fill / 7px; border-radius: 0; }
-#toast.loss { border-image-source: var(--red); }
 @media (max-width: 910px) and (min-width: 701px) {
   .headwrap { gap: 12px; padding-inline: 16px; }
   .headwrap .navitem { padding-inline: 8px; gap: 4px; }

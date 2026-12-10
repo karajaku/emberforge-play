@@ -44,7 +44,7 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
 }
 
 @media(min-height:568px) and (max-height:650px){
-  .ui-game #screen > .forge-bench-home:not(.has-notice) .stage-side .scene:has(.ff-forge-equipment){min-height:120px}
+  .ui-game #screen > .forge-bench-home .stage-side .scene:has(.ff-forge-equipment){min-height:120px}
 }
 /* The guide sits in the live scene. It has no effect on the map's control rows.
    One look for every card (user decision 2026-12-08, mock-up 42 plan 2): the same plate and the same rows of words.
@@ -122,65 +122,122 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
   20%,50% {box-shadow:0 3px 0 #182219,0 0 11px 4px #ffcf4de0}
 }
 
-.hunt-map[data-journey-map] .hm-heading {min-height:46px; justify-items:start; align-content:center; text-align:left}
-.hunt-map[data-journey-map] .hm-heading h2 {font-size:clamp(16px,4.4vw,22px)}
-.hunt-map[data-journey-map] .hm-tools {position:relative; min-height:44px; margin-top:0}
-/* The stage's boss gauge stands in the same row and place as the first journey's (plan-boss.md §7.6.3). */
-.hunt-map[data-boss-gate] .hm-tools {position:relative}
+/* BA1 (docs/boss-auto/plan.md §3, design-impl-gauge.md): the boss gate. One row under the currency row, in place of
+   the title line: the map's picture, one thick bar with the stage's name and the count over a continuous fill, and the
+   boss's face at its right end on the same axis, with one word under the face. The first journey's forest and a
+   stage's screen use the same part. The row keeps the height the title line had, so the scene below stands where it
+   stood; the face and its word reach a little into the scene's empty top.
+   Sizes (390·414 / 320): face 48 / 44, bar 32 / 28, picture 37×40 / 34×36, name 15 / 13, count and word 12 / 11. */
+.hm-gate-row {position:relative; z-index:26; flex:none; height:44px; pointer-events:none}
+@media(max-height:640px){.hm-gate-row {height:39px}}
 .journey-gate {
-  position:absolute; z-index:1; inset-block-start:var(--journey-gate-y,50%); inset-inline-start:50%; translate:-50% -50%;
-  width:min(63%,194px); display:flex; align-items:center;
-  --journey-boss-metal: url("assets/hud/metal.webp");
+  --gate-face:48px; --gate-art:33px; --gate-bar:32px; --gate-icon-w:37px; --gate-icon-h:40px; --gate-bar-start:10px;
+  --gate-name:15px; --gate-count:12px; --gate-word:12px;
+  /* From the bar's inner edge to where the fill is measured: the picture covers the bar's start, the face its last 6px. */
+  --gate-lead:calc(var(--gate-icon-w) - var(--gate-bar-start) - 4px); --gate-tail:5px;
+  --gate-red:linear-gradient(#f36a50 50%,#d84136 50%);
+  --journey-boss-metal:url("assets/hud/metal.webp");
+  position:absolute; inset-block-start:4px; inset-inline-start:50%; translate:-50% 0;
+  box-sizing:border-box; width:clamp(280px,78vw,320px); max-width:100%; height:var(--gate-face);
+  display:flex; align-items:center; gap:8px; pointer-events:none; text-align:left;
 }
-.journey-gate-progress {display:grid; gap:3px; align-content:center; flex:auto; min-width:0; margin-inline-end:-3px; padding-block-start:3px; pointer-events:none}
+@media(max-width:350px){
+  .journey-gate {--gate-face:44px; --gate-art:30px; --gate-bar:28px; --gate-icon-w:34px; --gate-icon-h:36px; --gate-bar-start:8px;
+    --gate-name:13px; --gate-count:11px; --gate-word:11px}
+}
+/* The bar: under the stage rules it is the stage sheet's button, 44px high around the bar and ending 8px before the
+   face. It has no face of its own: what is seen is the gauge. In the first journey it is not pressed. */
+.journey-gate-bar {position:relative; flex:1 1 0; min-width:0; height:44px}
+.hunt-map button.journey-gate-bar {
+  display:block; margin:0; padding:0; border:0; border-radius:0; background:none; box-shadow:none; min-height:44px;
+  pointer-events:auto; touch-action:manipulation;
+}
+.hunt-map button.journey-gate-bar:focus-visible {outline:none}
+.journey-gate-bar:focus-visible .journey-gauge {outline:3px solid #ffe594; outline-offset:1px}
+.journey-gate-bar[data-locked] {cursor:default}
+.journey-gate-icon {
+  position:absolute; z-index:1; inset-inline-start:0; inset-block-start:50%; translate:0 -50%;
+  width:var(--gate-icon-w); height:var(--gate-icon-h); object-fit:contain; image-rendering:pixelated;
+  filter:drop-shadow(0 1px 1px #130d09); pointer-events:none;
+}
 .journey-gauge {
-  display:grid; grid-template-columns:repeat(var(--journey-gauge-cells),minmax(0,1fr)); gap:2px; padding:2px 5px 2px 4px;
-  border:1px solid #806044; border-inline-end:0; border-radius:4px 0 0 4px;
+  position:absolute; inset-inline:var(--gate-bar-start) -14px; inset-block-start:50%; translate:0 -50%;
+  box-sizing:border-box; height:var(--gate-bar); border:1px solid #806044; border-radius:4px;
   background:linear-gradient(#231b19aa,#151f26aa),var(--journey-boss-metal) center/90px auto;
-  box-shadow:0 2px 0 #0c141b,inset 0 1px #cba2726b;
+  box-shadow:0 2px 0 #0c141b,inset 0 1px #cba2726b; pointer-events:none;
 }
-.journey-gauge i {height:6px; border:1px solid #584042; border-radius:1px; background:#251d23}
-.journey-gauge i[data-filled=true] {
-  border-color:#a34735; border-top-color:#f68b6f;
-  background:linear-gradient(#f36a50 50%,#d84136 50%); box-shadow:0 0 3px #e94d3f48;
+/* With no boss button the bar ends at the group's own edge. */
+.journey-gate[data-face=none] .journey-gauge {inset-inline-end:0}
+/* The empty well, the frame around it 2px wide. */
+.journey-gauge::before {content:""; position:absolute; inset:2px; border:1px solid #584042; border-radius:2px; background:#251d23}
+.journey-gauge-track {
+  position:absolute; inset:3px var(--gate-tail) 3px var(--gate-lead);
+  display:flex; align-items:center; gap:4px; padding-inline:5px 7px; line-height:1;
 }
-.journey-gate-progress>span {
-  padding-inline:4px 28px; color:#ead7ae; font-size:10px; line-height:1.08; word-break:keep-all;
-  text-shadow:0 1px 2px #10170c,0 0 3px #10170c;
+.journey-gauge-fill,.journey-gauge-leave,.journey-gauge-tick {position:absolute; inset-block:0}
+.journey-gauge-fill {inset-inline-start:0; background:var(--gate-red)}
+/* The fill goes on under the picture, and under the face once it is full, so neither end shows an empty gap. */
+.journey-gauge-fill:not([style*="width:0%"])::before {content:""; position:absolute; inset-block:0; inset-inline-end:100%; width:calc(var(--gate-lead) - 3px); background:var(--gate-red)}
+.journey-gauge[data-full=true] .journey-gauge-fill::after {content:""; position:absolute; inset-block:0; inset-inline-start:100%; width:calc(var(--gate-tail) - 3px); background:var(--gate-red)}
+.journey-gauge[data-full=true] .journey-gauge-fill {box-shadow:inset 0 2px 0 #f68b6f,0 0 3px #e94d3f48}
+.journey-gauge-tick {width:1px; margin-inline-start:-.5px; background:#584042}
+.journey-gauge-name,.journey-gauge-caret,.journey-gauge-count {position:relative; color:#fff1cf; text-shadow:0 1px 0 #2a0f0c,0 0 3px #10170c,0 0 3px #10170c}
+.journey-gauge-name {flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--gate-name); font-weight:800; line-height:1.25}
+.journey-gauge-caret {flex:none; font-style:normal; font-size:calc(var(--gate-name)*.62); color:#ebd6aa}
+.journey-gauge-count {flex:none; margin-inline-start:auto; font-style:normal; font-size:var(--gate-count); font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap}
+/* `보관함 가득`: under the bar, from where its name starts. */
+.journey-gate-note {
+  position:absolute; inset-inline-start:calc(var(--gate-bar-start) + var(--gate-lead) + 6px); inset-block-start:calc(50% + var(--gate-bar)/2 + 5px);
+  margin:0; color:#ffcd69; font-size:11px; font-weight:800; line-height:1.1; white-space:nowrap; text-shadow:0 1px 2px #10170c,0 0 3px #10170c;
 }
 .hunt-map .journey-boss-button {
-  position:relative; z-index:1; display:grid; place-items:center; flex:0 0 44px; box-sizing:border-box;
-  width:44px; height:44px; padding:0; border-radius:50%; border:2px solid #bc8a54;
+  position:relative; z-index:1; display:grid; place-items:center; flex:none; box-sizing:border-box; margin:0;
+  width:var(--gate-face); height:var(--gate-face); min-width:0; min-height:0; padding:0; border-radius:50%; border:2px solid #bc8a54;
   background:radial-gradient(ellipse at 45% 34%,#79583870,#17151bd9 74%),var(--journey-boss-metal) center/76px auto;
-  box-shadow:0 2px 0 #151614,inset 0 0 0 1px #e3ba78,inset 0 0 0 3px #543824;
+  --gate-face-shadow:0 2px 0 #151614,inset 0 0 0 1px #e3ba78,inset 0 0 0 3px #543824; box-shadow:var(--gate-face-shadow);
+  pointer-events:auto; touch-action:manipulation;
 }
 .hunt-map .journey-boss-button img {
-  display:block; width:30px; height:30px; object-fit:contain; image-rendering:pixelated;
+  display:block; width:var(--gate-art); height:var(--gate-art); object-fit:contain; image-rendering:pixelated;
   filter:drop-shadow(0 1px 1px #130d09);
 }
-.hunt-map .journey-boss-button span {
-  position:absolute; right:calc(100% + 4px); bottom:1px; pointer-events:none; white-space:nowrap;
-  color:#ffe0a3; font-size:9px; line-height:1.12; text-shadow:0 1px 2px #171713,0 0 3px #171713;
+/* The word under the face: part of the button, so a press on it is a press of the face. */
+.hunt-map .journey-boss-word {
+  position:absolute; inset-inline-start:50%; inset-block-start:calc(100% + 4px); translate:-50% 0; white-space:nowrap;
+  color:#ffe0a3; font-size:var(--gate-word); font-weight:800; line-height:1.1; text-shadow:0 1px 2px #171713,0 0 3px #171713,0 0 3px #171713;
 }
+.journey-gate[data-tone=auto] .journey-boss-word {color:#ffcf4d}
+.journey-gate[data-tone=fight] .journey-boss-word {color:#f68b6f}
+.journey-gate[data-tone=locked] .journey-boss-word {color:#d9c5a2}
+.journey-gate[data-tone=fight] .journey-boss-button img {filter:brightness(1.14) drop-shadow(0 1px 1px #130d09)}
+/* Locked is the first journey's alone (F1·F2): the button of a stage is never drawn locked, it is always a switch. */
 .hunt-map .journey-boss-button:disabled {
-  opacity:1; border-color:#80684b; box-shadow:0 2px 0 #151614,inset 0 0 0 1px #9a805d,inset 0 0 0 3px #382e2b;
+  opacity:1; border-color:#80684b; --gate-face-shadow:0 2px 0 #151614,inset 0 0 0 1px #9a805d,inset 0 0 0 3px #382e2b;
 }
 .hunt-map .journey-boss-button:disabled img {filter:saturate(.46) brightness(.74)}
-.hunt-map .journey-boss-button:disabled span {color:#d9c5a2}
-.journey-gate[data-ready=true] .journey-boss-button {border-color:#e0b474}
-.journey-gate[data-ready=true] .journey-boss-button img {filter:brightness(1.14) drop-shadow(0 1px 1px #130d09)}
-/* plan-boss.md §7.6.2: a stage already passed has no gauge — the face alone, its word under it. */
-.journey-gate[data-bar=none] {width:44px}
-.journey-gate[data-bar=none] .journey-boss-button span {right:auto; left:50%; bottom:auto; top:calc(100% + 2px); translate:-50% 0}
-/* §7.6.4: the cells a boss not passed gave back empty once, after its result has been shown. The age carries the
-   animation over a redraw (a negative delay); with movement off the cells are simply empty. */
-.journey-gauge i[data-leaving] {animation:gate-leave .6s ease-in var(--gate-leave-age,0ms) both}
-@keyframes gate-leave {
-  0%,30% {border-color:#a34735; border-top-color:#f68b6f; background:linear-gradient(#f36a50 50%,#d84136 50%); box-shadow:0 0 3px #e94d3f48}
-  100% {border-color:#584042; background:#251d23; box-shadow:none}
+.hunt-map .journey-boss-button[aria-disabled=true] {cursor:default}
+/* A full gauge: the gold edge. The auto challenge: a gold halo outside the edge, in the colour and beat of the guide's
+   reward box (journey-reward-glow), and of nothing else on this gate. */
+.journey-gate[data-full] .journey-boss-button {border-color:#e0b474}
+.journey-gate[data-auto] .journey-boss-button {box-shadow:var(--gate-face-shadow),0 0 11px 4px #ffcf4de0}
+@media(prefers-reduced-motion:no-preference){
+  body[data-motion=on] .journey-gate[data-auto] .journey-boss-button {animation:gate-auto-glow 3.3s steps(1,end) infinite}
 }
-@media(prefers-reduced-motion:reduce){.journey-gauge i[data-leaving] {animation:none}}
-.hunt-map:is([data-sheet-mode],[data-level-mode],[data-discovery-mode]) .journey-gate,
+@keyframes gate-auto-glow {
+  0%,62%,100% {box-shadow:var(--gate-face-shadow),0 0 7px 2px #ffcf4dad}
+  20%,50% {box-shadow:var(--gate-face-shadow),0 0 11px 4px #ffcf4de0}
+}
+/* A boss not passed gives a share back: that share empties once, after the result has been shown. The age carries the
+   animation over a redraw (a negative delay); with movement off it is not drawn at all. */
+.journey-gauge-leave {background:var(--gate-red); animation:gate-leave .6s ease-in var(--gate-leave-age,0ms) both}
+@keyframes gate-leave {0%,30% {opacity:1} 100% {opacity:0}}
+@media(prefers-reduced-motion:reduce){.journey-gauge-leave {display:none}}
+/* A stop of the scene (a level choice, a discovery, the character sheet): the bar stays with the stage's name, the
+   face and what hangs under it rest, as the gate did before. The bag's reader covers the whole row. */
+.hunt-map:is([data-sheet-mode],[data-level-mode],[data-discovery-mode]) .journey-gate :is(.journey-boss-button,.journey-gate-bubble,.journey-gate-note),
+/* A stage's result starts 8px under the row, clear of the bar's lower edge. */
+.hunt-map[data-boss-gate] .hm-trophy {padding-top:8px}
+.hunt-map[data-field-bag-open=true]>.hm-gate-row,
 .hunt-map[data-field-bag-open=true]>.journey-guide,.hunt-map:has(.hm-details)>.journey-guide {visibility:hidden}
 
 /* --journey-hand-scale: the hand at twice its first size (user decision 2026-12-08; .88 was the first size). Where the
@@ -290,15 +347,15 @@ body[data-motion=on] .forge-slide>.ff-forge-equipment{animation:ember-gear-idle 
 .journey-notice button:focus-visible {outline:3px solid #fff7c7; outline-offset:-3px}
 
 /* docs/first-journey-craft (plan v1.1 §4.2, design-pre §a): ② the gauge is full but card 2 is not taken. A white bubble
-   under the boss button, its tail up at the button, says why it cannot be pressed yet (user's spec, 2026-12-09). It is
-   inside the gate and moves with it; it is not pressed and takes no press. */
+   under the boss button's word, its tail up at the button, says why it cannot be pressed yet (user's spec, 2026-12-09).
+   It is inside the gate and moves with it; it is not pressed and takes no press. */
 .journey-gate-bubble {
-  position:absolute; inset-block-start:calc(100% + 9px); inset-inline-end:-6px; margin:0; padding:5px 10px;
+  position:absolute; inset-block-start:calc(100% + var(--gate-word) + 15px); inset-inline-end:-6px; margin:0; padding:5px 10px;
   border-radius:12px; background:#fffdf7; box-shadow:0 2px 0 #10170c99,0 0 0 1px #2a1f1426;
   color:#1d1610; font-size:12px; font-weight:800; line-height:1.15; white-space:nowrap; text-shadow:none; pointer-events:none;
 }
 .journey-gate-bubble::before {
-  content:""; position:absolute; inset-block-end:100%; inset-inline-end:22px;
+  content:""; position:absolute; inset-block-end:100%; inset-inline-end:calc(var(--gate-face)/2);
   border:6px solid transparent; border-block-start-width:0; border-block-end-color:#fffdf7;
 }
 /* Card 1's first ember (plan §3.1): the ember sheet's first cell, dark like the other pictures until it can be taken. */

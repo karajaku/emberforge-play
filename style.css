@@ -695,34 +695,6 @@ main {
 #shade[hidden] {
   display: none;
 }
-#toast {
-  position: fixed;
-  z-index: 20;
-  bottom: 22px;
-  left: 50%;
-  transform: translate(-50%, 8px);
-  opacity: 0;
-  transition: 0.2s;
-  pointer-events: none;
-  background: #29362e;
-  border: 1px solid #6c806b;
-  color: #ebf4de;
-  box-shadow: 0 8px 25px #0008;
-  border-radius: 8px;
-  padding: 10px 15px;
-  width: max-content;
-  max-width: 90vw;
-  font-size: 13px;
-  text-align: center;
-}
-#toast.on {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
-#toast.loss {
-  background: #392922;
-  border-color: #967565;
-}
 .tempo {
   position: relative;
   height: 35px;
@@ -980,9 +952,6 @@ input {
   .navitem svg {
     width: 19px;
     height: 19px;
-  }
-  #toast {
-    bottom: calc(70px + env(safe-area-inset-bottom));
   }
   .metrics {
     gap: 5px;

@@ -225,13 +225,16 @@ body[data-motion=off] .hunt-map * {animation:none}
 .hm-discovery-heading h3:focus-visible {outline:2px solid #ffe594;outline-offset:3px}
 .hm-discovery-heading p {min-height:1.2em;font-size:13px;line-height:1.2}
 .hm-discovery-clock {display:flex;align-items:center;gap:7px;min-height:14px;font-size:11px;line-height:14px}
-.hm-discovery-clock progress {
+.hm-discovery-clock progress,.hm-choice progress {
   width:83px;height:7px;margin:0;border:0;border-radius:4px;appearance:none;
   background:#35291c;box-shadow:0 0 0 1px #bba477,0 1px 2px #102216;
 }
-.hm-discovery-clock progress::-webkit-progress-bar {background:#35291c;border-radius:4px}
-.hm-discovery-clock progress::-webkit-progress-value {background:#ffdc89;border-radius:4px}
-.hm-discovery-clock progress::-moz-progress-bar {background:#ffdc89;border-radius:4px}
+.hm-discovery-clock progress::-webkit-progress-bar,.hm-choice progress::-webkit-progress-bar {background:#35291c;border-radius:4px}
+.hm-discovery-clock progress::-webkit-progress-value,.hm-choice progress::-webkit-progress-value {background:#ffdc89;border-radius:4px}
+.hm-discovery-clock progress::-moz-progress-bar,.hm-choice progress::-moz-progress-bar {background:#ffdc89;border-radius:4px}
+/* BA1 (docs/boss-auto/plan.md §6A.3): the defeat guide closes by itself. The time left is the rest's own bar, thin,
+   under the word of `사냥 계속` where the other button has its small line. */
+.hunt-map .hm-choice progress {display:block;width:64px;height:5px;margin:4px auto 0;pointer-events:none}
 .hm-discovery-row {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:min(100%,366px)}
 .hm-discovery-slot {min-width:0;display:grid;align-content:start;justify-items:center}
 .hunt-map button.hm-discovery-pick {
@@ -792,12 +795,8 @@ body[data-motion=on] :is(.hunt-map,.hero-sheet-page) .hm-sheet-pick[data-selecte
 .hero-sheet-page button.hm-primary {min-width:min(142px,46%);min-height:55px;padding:5px 9px;font:inherit;font-size:17px;font-weight:700;color:#fff1ce;cursor:pointer;
   border:4px ridge #ce9f63;border-radius:9px;background:linear-gradient(#694c30,#3e3224);box-shadow:0 3px 0 #182219;border-image:var(--leather) 48 fill / 8px}
 .hero-sheet-page button.hm-primary:focus-visible {outline:3px solid #ffe594;outline-offset:-3px}
-/* BC1 stage rules (plan-boss.md §7 (v2), design-boss-challenge.md 시안 56~58 안 A·안 2): the stage name is the sheet's button,
-   in the same material as the scene's other buttons; the sheet lists every stage reached as cells. */
-.hunt-map .hm-heading .hm-stage-name {display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:0;padding:3px 16px;
-  font:inherit;font-size:clamp(17px,4.6vw,22px);color:#ffe3a1;line-height:1.15;white-space:nowrap}
-.hunt-map .hm-stage-name i {font-style:normal;font-size:.6em;color:#ebd6aa}
-.hunt-map .hm-stage-name[data-locked] {opacity:.62;filter:saturate(.6)}
+/* BC1 stage rules (plan-boss.md §7 (v2), design-boss-challenge.md 시안 56~58 안 A·안 2): the sheet lists every stage reached
+   as cells. It is opened from the gate's bar (first-forest-view.css, BA1). */
 .hm-stage-boss {flex:none;display:flex;align-items:center;justify-content:center;gap:8px;margin:0;font-size:15px;color:#ffe3a1;word-break:keep-all}
 .hm-stage-boss img {width:30px;height:30px;object-fit:contain;image-rendering:pixelated}
 .hm-stage-sheet .hm-auto-detail {justify-items:center;text-align:center}

@@ -239,10 +239,12 @@ function storageAction(action) {
     resumeSaved();
   }, true);
 }
-// A notice moves the screen under it: the bag and the map's gold are placed again on the flask's cell.
-const replaceFieldBag = () => { if (ready && current() === "forest" && typeof HuntingMapView !== "undefined") HuntingMapView.refreshFieldBag(); };
+// The notice is one translucent band over everything else, at 30% of the screen's height (BA1 plan 5.3). It stays on
+// <body>, takes no press and moves nothing: no screen, window or scene makes room for it.
 const toast = el("toast");
 let toastTimer = 0, toastRevision = 0, toastDeadline = 0, toastRemaining = 4500, toastPaused = false;
+// A long notice is given time, not a scroll: 4.5 s, then 0.06 s for each character past 30, 10 s at most.
+const toastDuration = text => Math.min(10000, 4500 + Math.max(0, [...String(text)].length - 30) * 60);
 // A title earned (docs/profile/plan.md §7.2): one line in the notice, no window, the hunt goes on. It waits for a notice
 // already up (a destroyed item's, say) and for an open window (the story a first win opens) and is shown once after them.
 let titleNotice = "", titleUp = false;
@@ -261,9 +263,7 @@ function dismissToast() {
   toast.classList.remove("on");
   el("noticeSlot").hidden = true;
   if (titleUp) { titleUp = false; titleNotice = ""; } // the title's line has been read (or closed)
-  refreshGuide();
-  requestAnimationFrame(() => { fitNoticeRails(); showLessonAlert(); replaceFieldBag(); });
-  document.querySelectorAll(".has-notice").forEach(node => node.classList.remove("has-notice"));
+  requestAnimationFrame(showLessonAlert);
   showTitleNotice();
 }
 // Bound side actions by the measured caption, including wrapped names and summaries.
@@ -290,7 +290,7 @@ function fitNoticeRails() {
   for (const rail of rails) rail.classList.remove('notice-bounded');
   const defaultTop = parseFloat(getComputedStyle(rails[0]).top);
   const origin = stage.getBoundingClientRect();
-  const top = layout.classList.contains('has-notice') ? el('noticeSlot').getBoundingClientRect().bottom + 4 : origin.top + defaultTop;
+  const top = origin.top + defaultTop;
   const height = Math.max(0, caption.getBoundingClientRect().top - 4 - top);
   for (const rail of rails) {
     rail.classList.add('notice-bounded');
@@ -315,7 +315,7 @@ function fitNoticeRails() {
     rail.classList.toggle('can-scroll-up', rail.scrollTop > 1);
     rail.classList.toggle('can-scroll-down', rail.scrollTop + rail.clientHeight < rail.scrollHeight - 1);
   }
-  // The rails move without resizing the screen (a notice opening or closing): the guide's hand follows them.
+  // The rails can move without the screen resizing (a caption that wraps): the guide's hand follows them.
   FirstForestView.placeGuide();
 }
 function revealNoticeRailButton(button) {
@@ -332,35 +332,22 @@ function observeNoticeRails() {
   fitNoticeRails();
 }
 window.addEventListener('resize', fitNoticeRails);
-function placeToast() {
-  const slot = el("noticeSlot");
-  if(EmberScene.visible && toast.classList.contains("on")){
-    EmberScene.host.querySelector(".ember-scene-message")?.append(slot);slot.hidden=false;scheduleToastDismissal();return;
-  }
-  // Keep the live region outside replaced screen/modal markup while rendering.
+// A screen, window or scene drawn again leaves the notice where it is; only the windows that never show one end it.
+function syncToast() {
   if (!toast.classList.contains("on")) return;
-  document.querySelectorAll(".has-notice").forEach(node => node.classList.remove("has-notice"));
-  const inModal = !el("shade").hidden;
-  if (inModal && (modal.startsWith("blade") || modal.startsWith("soul:") ||
+  if (!el("shade").hidden && (modal.startsWith("blade") || modal.startsWith("soul:") ||
       modal.startsWith("outfit:") || modal.startsWith("inventory-") || modal === "storyScene" || ProfileView.owns(modal))) {
     titleUp = false; // a title's line covered by a window is shown again when the window closes
     dismissToast(); return;
   }
-  const host = inModal ? el("modalBody") :
-    document.querySelector("#screen > .forge-layout") || el("screen");
-  host.prepend(slot);
-  host.classList.add("has-notice");
-  slot.hidden = false;
-  requestAnimationFrame(() => { fitNoticeRails(); scheduleToastDismissal(); replaceFieldBag(); });
+  scheduleToastDismissal();
 }
 function scheduleToastDismissal() {
   clearTimeout(toastTimer);
-  const body = el("noticeText"), revision = toastRevision;
-  const overflowing = body.scrollHeight > body.clientHeight + 1;
-  body.setAttribute("aria-label", overflowing ? "알림 내용 · 위아래로 스크롤하여 전체 읽기" : "알림 내용");
   if (!toast.classList.contains("on")) return;
-  const reading = overflowing || toast.matches(":hover, :focus-within");
-  if (reading) {
+  const revision = toastRevision;
+  // The notice takes no pointer, so only keyboard focus inside it (its close button) holds the clock.
+  if (toast.matches(":focus-within")) {
     if (!toastPaused && toastDeadline) toastRemaining = Math.max(0, toastDeadline - performance.now());
     toastPaused = true;
     toastDeadline = 0;
@@ -371,9 +358,7 @@ function scheduleToastDismissal() {
   toastTimer = setTimeout(() => { if (revision === toastRevision) dismissToast(); }, Math.max(0, toastDeadline - performance.now()));
 }
 el("noticeClose").addEventListener("click", dismissToast);
-toast.addEventListener("pointerenter", scheduleToastDismissal);
 toast.addEventListener("focusin", scheduleToastDismissal);
-toast.addEventListener("pointerleave", scheduleToastDismissal);
 toast.addEventListener("focusout", () => requestAnimationFrame(scheduleToastDismissal));
 toast.addEventListener("keydown", event => {
   if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); dismissToast(); }
@@ -395,19 +380,19 @@ function notify(msg, kind = "info", forgeItem = false, title = "") {
     return;
   }
   if (titleUp && msg !== titleNotice) titleUp = false; // another notice takes the line: the title follows it
-  clearTimeout(toastTimer);
-  toastRevision++;
-  toastRemaining = 4500;
-  toastDeadline = performance.now() + toastRemaining;
-  toastPaused = false;
   const titles = { "forge-success": "강화 성공", "forge-hold": "강화 유지",
     "forge-drop": "강화 하락", "forge-destroy": "장비 파괴", "forge-promotion": "검 승급", loss: "주의", win: "획득 · 완료" };
-  el("noticeTitle").textContent = title || titles[kind] || "";
+  clearTimeout(toastTimer);
+  toastRevision++;
+  const heading = title || titles[kind] || "";
+  toastRemaining = toastDuration(heading + msg);
+  toastDeadline = performance.now() + toastRemaining;
+  toastPaused = false;
+  el("noticeTitle").textContent = heading;
   el("noticeMessage").textContent = msg;
   toast.className = "on " + kind + (forgeItem ? " forge-item-notice" : "");
-  el("noticeText").scrollTop = 0;
-  placeToast();
-  refreshGuide();
+  el("noticeSlot").hidden = false;
+  syncToast();
 }
 // `layered`: the sound joins the ones still playing instead of ending them (two strikes of one instant).
 function sound(kind, delay = 0, layered = false) {
@@ -730,13 +715,6 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
       const text = !destroyed ? result.message : result.message.replace(/ · 강화 파괴$/, "") +
         (result.fate === "emptied" ? " · " + ForgeItemView.slotName(result.slot) + " 칸 비움" : "");
       notify(text + (guardDepleted ? " · 장착 가호 소진으로 연속 강화 종료" : shortOfGold ? " · 골드 부족으로 연속 강화 종료" : ""), result.promotion ? "forge-promotion" : forgeOutcome ? "forge-" + forgeOutcome : result.ok ? result.kind : "loss", forgeItemAction, destroyed ? "강화 파괴" : "");
-      // The notice holds two lines. If naming the spare needs a third, the scene's name tag names it instead.
-      const shortTail = destroyed && {equipped:"여벌 착용", granted:"순철 지급", emptied:"칸 비움"}[result.fate];
-      if (shortTail && el("noticeText").scrollHeight > el("noticeText").clientHeight + 1)
-        el("noticeMessage").textContent = text.split(/ → | · /)[0] + " · " + shortTail;
-      // A guard's last charge must not be cut off: the next hit is unprotected.
-      else if (/\(잔여 0개\)/.test(text) && el("noticeText").scrollHeight > el("noticeText").clientHeight + 1)
-        el("noticeMessage").textContent = "가호 소진 · " + text.split(" · ")[0];
     }
     if (result.titles?.length) announceTitles(result.titles);
     if (result.ok && action !== "temperStart") {
@@ -1093,7 +1071,6 @@ function render() {
   const huntButtonFocused = document.activeElement?.matches(".watch-start");
   const mapActionFocus = document.activeElement?.dataset.mapAction;
   const mapDiscoverySlot = document.activeElement?.dataset.discoverySlot;
-  document.body.append(el("noticeSlot"));
   renderScreen(screen, view);
   InventoryView.afterRender(state);
   const towerTray=screen.querySelector(".tower-chest-tray"); if(towerTray) towerTray.scrollLeft=towerTrayScroll;
@@ -1118,7 +1095,7 @@ function render() {
   if (ready && !storageError && Apprentice.ensureSeen(state)) save();
   GameUI.shell();
   observeNoticeRails();
-  placeToast();
+  syncToast();
   showLessonAlert();
   autoStory();
   bindForgeRequests(screen);
@@ -1617,7 +1594,6 @@ function displayModal() {
   else delete titleNode.dataset.rarity;
   if (rarity) titleNode.setAttribute("aria-label", title + " · " + rarity.name);
   else titleNode.removeAttribute("aria-label");
-  document.body.append(el("noticeSlot"));
   swapContent(el("modalBody"), html);
   for (const button of el("modalBody").querySelectorAll("[data-soul-act]"))
     button.soulQuote = soulQuote(state, JSON.parse(button.dataset.soulArg));
@@ -1639,7 +1615,7 @@ function displayModal() {
     const shownAffixModal=modal;
     requestAnimationFrame(()=>{if(modal===shownAffixModal) el("shade").querySelector(".dialog").scrollTop=0;});
   }
-  placeToast();
+  syncToast();
   document.body.style.overflow = "hidden";
   refreshGuide();
   syncMusic();
@@ -1688,7 +1664,7 @@ function closeModal(focus = true) {
   battle = null;
   el("shade").hidden = true;
   if (ready) HuntingMapView.refreshDiscoveryClock();
-  placeToast();
+  syncToast();
   document.body.style.overflow = "";
   refreshGuide();
   syncMusic();

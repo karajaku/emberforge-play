@@ -746,13 +746,6 @@ body[data-motion="on"] .watch-receipt:has(.ember-loot) .watch-receipt-head > * {
 #emberStage.ember-result-destroyed .ember-craft-live .ember-scene-gear {
   animation: ember-destroy 0.55s ease-out both;
 }
-.ember-scene-message {
-  position: absolute;
-  top: 58px;
-  left: 8px;
-  right: 8px;
-  z-index: 20;
-}
 @media (max-height: 650px) {
   #emberStage {
     grid-template-rows: 48px 42px minmax(130px, 1fr) 50px 94px 88px;

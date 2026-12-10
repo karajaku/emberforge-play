@@ -136,41 +136,65 @@ const FirstForestView = (() => {
       '<button type="button" data-act="firstJourneyNotice" data-arg="'+key+'">확인</button></section>';
   }
 
-  // The boss gate: eight cells, the words under them and the boss's face to press. One part for the first journey's
-  // "처치 n/8" and the stage's boss gauge (plan-boss.md §7.6.3). o: {mark, id, cells (null: no bar), status, action,
-  // face, name, label, ready, leaving: {from, age} (the cells a result gave back, drawn while they empty)}.
-  // o.count: the cells of the bar (8 unless given; the first journey's is its gaugeMax). o.state: data-state of the gate.
-  // o.bubble: the white bubble under the button (the first journey's "가이드 2 완료 시 도전 가능"), described by the button.
+  // The boss gate (docs/boss-auto/plan.md §3): one thick bar and the boss's face at its right end, on one axis, with a
+  // word under the face. The bar carries the map's picture, the stage's name and the count over one continuous fill.
+  // One part for the first journey's gauge and the stage's boss gauge. o:
+  //   mark, id            the gate's own attribute and the id of the hidden sentence the button is described by
+  //   title, sheet        the name in the bar; sheet: the bar is the stage sheet's button (▾), sheetLocked: it cannot open
+  //                       now (the ▾ goes, the bar keeps its look), sheetWhy: the hidden reason of the lock
+  //   fill, count, note   fill: {k, need} or null (no fill); count: the words at the bar's right end; note: under the bar
+  //   action, face, name  the boss button (no action: no button — the bar alone, F7·X1)
+  //   label, tone         the word under the face and its colour: idle · auto · fight · locked
+  //   ready, quiet        ready: the press is taken. Not ready: disabled, or with quiet aria-disabled alone (same look)
+  //   full, auto, pressed full: the gold edge of a full gauge; auto: the gold halo of the auto challenge;
+  //                       pressed: aria-pressed when it is a switch (undefined: one press is one fight)
+  //   describe, bubble    the screen reader's sentence; the white bubble under the word (described by the button too)
+  //   leaving: {from, age} the share a boss not passed gave back, drawn while it empties (from: share it was drawn at)
   function gateMarkup(o) {
-    const leaving=o.leaving, bar=o.cells!==null, count=o.count ?? 8;
+    const share=o.fill?Math.max(0,Math.min(1,o.fill.k/o.fill.need)):0, percent=n=>Math.round(n*1e4)/100+"%";
+    const leaving=o.leaving&&o.fill&&o.leaving.from>share?o.leaving:null;
+    // A need of ten or less reads as steps: a 1px line at each (the first journey's three).
+    const ticks=o.fill&&o.fill.need<=10?Array.from({length:o.fill.need-1},(_,i)=>'<i class="journey-gauge-tick" style="left:'+percent((i+1)/o.fill.need)+'"></i>').join(''):'';
+    const opens=!!o.sheet, locked=opens&&!!o.sheetLocked;
+    const gauge='<img class="journey-gate-icon" src="'+art.mapicon+'" alt="">'+
+      '<span class="journey-gauge"'+(o.fill?' data-full="'+(share>=1)+'"':' data-fill="none"')+'><span class="journey-gauge-track">'+
+      (o.fill?'<i class="journey-gauge-fill" data-journey-fill aria-hidden="true" style="width:'+percent(share)+'"></i>':'')+
+      (leaving?'<i class="journey-gauge-leave" data-leaving aria-hidden="true" style="left:'+percent(share)+';width:'+percent(leaving.from-share)+';--gate-leave-age:'+(-Math.round(leaving.age))+'ms"></i>':'')+
+      ticks+'<b class="journey-gauge-name">'+o.title+'</b>'+(opens&&!locked?'<i class="journey-gauge-caret" aria-hidden="true">▾</i>':'')+
+      (o.count?'<em class="journey-gauge-count" aria-hidden="true">'+o.count+'</em>':'')+'</span></span>';
+    const bar=opens?'<button type="button" class="journey-gate-bar" data-map-action="stage-sheet" aria-haspopup="dialog"'+
+        (locked?' aria-disabled="true" aria-describedby="hm-stage-lock" data-locked':'')+'>'+gauge+'</button>'+
+        (locked&&o.sheetWhy?'<span id="hm-stage-lock" hidden>'+o.sheetWhy+'</span>':''):
+      '<div class="journey-gate-bar">'+gauge+'</div>';
     const bubble=o.bubble?'<p class="journey-gate-bubble" id="'+o.id+'-why">'+o.bubble+'</p>':'';
-    return '<div class="journey-gate" '+o.mark+(o.state?' data-state="'+o.state+'"':'')+' data-ready="'+o.ready+'"'+(bar?'':' data-bar="none"')+'>'+
-      (bar?'<div class="journey-gate-progress"><div class="journey-gauge" aria-hidden="true"'+(o.count?' style="--journey-gauge-cells:'+count+'"':'')+'>'+
-        Array.from({length:count},(_,i)=>{
-          const out=!!leaving && i>=o.cells && i<leaving.from;
-          return '<i data-journey-cell data-filled="'+(i<o.cells)+'"'+(out?' data-leaving style="--gate-leave-age:'+(-Math.round(leaving.age))+'ms"':'')+'></i>';
-        }).join('')+
-        '</div><span id="'+o.id+'">'+o.status+'</span></div>':'')+
-      '<button type="button" class="journey-boss-button" data-map-action="'+o.action+'" aria-label="'+o.name+' 도전"'+
-      (bar?' aria-describedby="'+o.id+(bubble?' '+o.id+'-why':'')+'"':'')+(o.ready?'':' disabled')+'><img src="'+o.face+
-      '" alt=""><span>'+o.label+'</span></button>'+bubble+'</div>';
+    const switching=o.pressed!==undefined;
+    const face=o.action?'<button type="button" class="journey-boss-button" data-map-action="'+o.action+'" aria-label="'+o.name+(switching?' 자동 도전':' 도전')+'"'+
+      (switching?' aria-pressed="'+!!o.pressed+'"':'')+' aria-describedby="'+o.id+(bubble?' '+o.id+'-why':'')+'"'+
+      (o.ready?'':o.quiet?' aria-disabled="true"':' disabled')+'><img src="'+o.face+'" alt=""><span class="journey-boss-word" data-boss-word>'+o.label+'</span></button>'+
+      '<span id="'+o.id+'" hidden>'+o.describe+'</span>':'';
+    return '<div class="journey-gate" '+o.mark+(o.state?' data-state="'+o.state+'"':'')+' data-tone="'+(o.tone||'idle')+'" data-ready="'+!!o.ready+'"'+
+      (o.full?' data-full':'')+(o.auto?' data-auto':'')+(face?'':' data-face="none"')+'>'+bar+face+
+      (o.note?'<p class="journey-gate-note" data-gate-note>'+o.note+'</p>':'')+bubble+'</div>';
   }
   // held: the boss's result is still being shown (hunting-map-view.js bossHeld). The rules empty the gauge when the boss
   // is pressed; the gate keeps the full gauge it was pressed on through the fight and its result (plan-boss.md §7.6.2).
+  // The rows of docs/boss-auto/plan.md §3.2 (F1~F7): no auto challenge here, the bar is not pressed, one press is one fight.
   function journeyGate(s, held=false) {
-    const g=Game.firstJourney.guide(s);
-    if(!g || g.gauge===null)return "";
-    const j=s.firstJourney, fighting=s.mapHunt?.run?.firstJourney==="boss" || held;
-    // No gauge once the elder has fallen: nothing there can be pressed (plan §2 rule 4).
-    if(j.wins && !held)return "";
+    const g=Game.firstJourney.guide(s), j=s.firstJourney;
+    const base={mark:"data-journey-gate", id:"journey-gate-status", title:(s.mapHunt?.run?.tier ?? 1)+"단계 · 땅의 이끼숲"};
+    // F7 — once the elder has fallen there is no boss here: the bar alone, with the name (plan §3.2).
+    if(!g || g.gauge===null || j.wins && !held)return gateMarkup({...base,state:"none"});
+    const fighting=s.mapHunt?.run?.firstJourney==="boss" || held;
     // The button's row of the rules' table (docs/first-journey-craft/plan.md §4.2): fighting, charging ①, waiting ②, ready ③.
     // A result still shown (held) reads as the fight it ends, with the full gauge it was pressed on.
-    const row=held?"fighting":g.button, locked=row!=="ready" || fighting;
-    // ② The white bubble says why it cannot be pressed yet (user's spec, 2026-12-09): under the button, its tail up,
+    const row=held?"fighting":fighting?"fighting":g.button, open=row==="ready";
+    const k=fighting?g.gaugeMax:j.gauge;
+    // ② The white bubble says why it cannot be pressed yet (user's spec, 2026-12-09): under the word, its tail up,
     // inside the gate so it moves with it. It is not the guide's cream bubble (that one asks for a press, plan §4.2).
-    return gateMarkup({mark:"data-journey-gate", id:"journey-gate-status", state:row, count:g.gaugeMax, cells:fighting?g.gaugeMax:j.gauge,
-      status:fighting?"고목왕과 전투 중":"처치 "+j.gauge+"/"+g.gaugeMax, bubble:row==="waiting"?"가이드 2 완료 시 도전 가능":"",
-      action:"first-boss", face:art.elder, name:"고목왕", label:fighting?"전투 중":locked?"잠김":"도전", ready:!locked});
+    return gateMarkup({...base, state:row, fill:{k,need:g.gaugeMax}, count:k+"/"+g.gaugeMax,
+      bubble:row==="waiting"?"가이드 2 완료 시 도전 가능":"", action:"first-boss", face:art.elder, name:"고목왕",
+      label:fighting?"도전 중":"보스 도전", tone:fighting?"fight":open?"idle":"locked", ready:open, quiet:fighting, full:open,
+      describe:fighting?"도전 중":"처치 "+k+"/"+g.gaugeMax});
   }
 
   let guideContext=null, guidePanel=null, guideSignature="", guideObserver=null;
@@ -201,26 +225,18 @@ const FirstForestView = (() => {
       guidePanel.style.setProperty("--journey-card-bottom",Math.max(0,root.bottom-safe+8)+"px");
   }
 
+  // The gate stands under the currency row (docs/boss-auto/plan.md §3.1): its place is the style sheet's. What is left
+  // to measure is the result under it: a result's words (the elder's defeat) step down under the gate, its word and its
+  // white bubble where the screen is too short for both (320×568).
   function placeJourneyGate() {
-    const gate=document.querySelector(".hunt-map .journey-gate");
-    if(!gate || getComputedStyle(gate).visibility==="hidden")return;
-    const map=gate.closest(".hunt-map"), row=gate.parentElement.getBoundingClientRect();
-    const half=gate.offsetHeight/2, gap=6;
-    // The white bubble hangs under the gate.
-    const bubble=gate.querySelector(".journey-gate-bubble");
-    const below=bubble?bubble.getBoundingClientRect().bottom-gate.getBoundingClientRect().bottom:0;
-    const viewport=window.visualViewport;
-    const preferred=(viewport?.offsetTop??0)+(viewport?.height??innerHeight)*.30;
-    const center=Math.max(preferred,row.bottom+half+gap);
-    gate.style.setProperty("--journey-gate-y",center-row.top+"px");
-    // A result's words (the elder's defeat) step down under the gate where the screen is too short for both (320×568).
-    const trophy=map.querySelector(".hm-trophy");
-    if(trophy){
-      const words=trophy.querySelector("h3")?.getBoundingClientRect(), old=parseFloat(trophy.style.getPropertyValue("--journey-trophy-shift"))||0;
-      const gateBottom=center+half+below+gap;
-      const shift=words?Math.max(0,gateBottom-(words.top-old)):0;
-      if(shift!==old)trophy.style.setProperty("--journey-trophy-shift",shift+"px");
-    }
+    const gate=document.querySelector(".hunt-map[data-journey-map] .journey-gate");
+    if(!gate)return;
+    const trophy=gate.closest(".hunt-map").querySelector(".hm-trophy");
+    if(!trophy)return;
+    const words=trophy.querySelector("h3")?.getBoundingClientRect(), old=parseFloat(trophy.style.getPropertyValue("--journey-trophy-shift"))||0;
+    const bottom=Math.max(...[gate,...gate.querySelectorAll("*")].map(n=>n.getClientRects().length?n.getBoundingClientRect().bottom:-Infinity));
+    const shift=words?Math.max(0,bottom+6-(words.top-old)):0;
+    if(shift!==old)trophy.style.setProperty("--journey-trophy-shift",shift+"px");
   }
 
   function cueReader(target) {
@@ -243,6 +259,8 @@ const FirstForestView = (() => {
 //   reward the first journey's card that gives now: down onto its reward box, 10px below the box's upper edge, clear
 //          of the amounts under the pictures (reward-button plan §4.5)
   //   slot   a storage cell: up onto the top of the item's picture, the hand over the picture and clear of the name
+  //   boss   the boss button under the currency row: up onto its lower edge, always (the menu stands over it); the hand
+  //          may cover the word under the face, which the cue's own words repeat (docs/boss-auto/design-pre.md §4.5)
   //   else   any other control: down onto its upper edge or up onto its lower edge, whichever covers less
   // Of the ways of a kind, and of the two leans of the hand, the one that covers the least of the controls and
   // words around the target is taken; the first is kept when they cover the same. body: the room the hand takes
@@ -252,6 +270,7 @@ const FirstForestView = (() => {
     press:[{flip:true,from:"top",dy:2}],
     reward:[{flip:true,from:"rewardTop",dy:10}],
     slot:[{flip:false,from:"artTop",dy:0}],
+    boss:[{flip:false,from:"bottom",dy:-2}],
     else:[{flip:true,from:"top",dy:2},{flip:false,from:"bottom",dy:-2}],
     body:{lean:40,back:14,length:48}
   };
@@ -259,7 +278,7 @@ const FirstForestView = (() => {
     return target.closest("#mobileNav")?"tab":
       target.matches("[data-journey-card] button") && target.querySelector("[data-guide-reward]")?"reward":
       target.matches('[data-journey-card] button,.forge-strike,[data-forge-action="forgeItemEnhance"]')?"press":
-      target.closest("#screen .bag-slot")?"slot":"else";
+      target.closest("#screen .bag-slot")?"slot":target.matches(".journey-boss-button")?"boss":"else";
   }
 
   function placeCue() {
@@ -285,7 +304,7 @@ const FirstForestView = (() => {
     const details=modal?
       ".journey-notice h2,.journey-notice img,.journey-notice strong,.journey-notice p,"+
       ".dialog-head,.equipment-art":
-      ".hm-heading,.hm-player,.journey-gate,.journey-gate-progress,[data-journey-card],"+
+      ".hm-heading,.hm-player,.journey-gate,.journey-gate-bar,[data-journey-card],"+
       ".forge-step-stat,.forge-four-odds,.forge-layout .caption,.ff-drill-heading,.ff-drill-loadout,#ff-drill-gold,"+
       ".hm-trophy h3,.hm-trophy>b,.hm-elder-left,.hm-auto-clock,[data-journey-applied]";
     const scene=modal||document.querySelector("main");
