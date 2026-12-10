@@ -57,7 +57,18 @@ const BladeView = (() => {
       '<div class="actions forge-support">' + openBtn("bladeStyles", icon("swords")+"검술") + go("forest", controlArt("hunt")+"숲 사냥", "action") +
       '<button class="round" data-open="' + ForgeItemView.detailKey(quote) + '" aria-label="무기 능력과 강화 조건">' + icon("circle-help") + "</button></div></section></div>";
   }
+  // No chest worn (the first journey's bare chest): the slot stands empty like an outfit slot.
+  function emptyArmor(s) {
+    const spare=Game.forgeItems.list(s).some(entry=>entry.kind==="chest");
+    return '<div class="columns forge-layout blade-layout" data-empty="true"><div class="stage-side">'+switches("armor")+
+      scene("forge","흉갑","","흉갑","",0,null,OutfitView.art("armor"),null)+'</div><section class="panel"><div class="stats">'+
+      line("착용 장비","빈칸")+'<div class="forge-odds journey-odds"><span>'+(spare?"옆으로 넘겨 보관 중인 흉갑을 고르세요.":"숲 사냥에서 흉갑을 얻을 수 있습니다.")+'</span></div></div>'+
+      '<button class="primary" disabled>'+icon("hammer")+'강화 대기</button><div class="actions forge-support">'+
+      go("forest",controlArt("hunt")+"숲 사냥","action")+
+      '<button class="round" data-open="outfit:forge" aria-haspopup="dialog" aria-label="빈 흉갑 · 부위 선택">'+icon("circle-help")+'</button></div></section></div>';
+  }
   function armor(s,quote) {
+    if(!quote)return emptyArmor(s);
     const b=rules(), item=quote.item, stats=b.armorStats(s,item), done=item.level>=20;
 
     // HL1 v5 (HC9b): the chest's enhancement now grows its damage reduction (+2%p a level, capped) more than its rating,
