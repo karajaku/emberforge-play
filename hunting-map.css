@@ -647,6 +647,9 @@ body[data-motion=on] .hm-won-linger {animation:hm-won-linger 2.6s linear both;an
    above the health line is the guide card's place (56 + 8), and 12px more keep the scene, and with it the enemies'
    ground, where it was. The bag and the map's gold are placed beside the flask's cell by placeFieldBag. */
 .ui-game #screen>.hunt-map {margin-bottom:-12px}
+/* The 12px taken back reach past the scrolling screen, which then scrolled by them: the screen does not scroll while the
+   map fills it (main still clips at the menu's top edge, 2026-12-10). */
+.ui-game #screen:has(>.hunt-map) {overflow:visible}
 .hm-base {position:relative;z-index:24;display:flex;align-items:flex-end;justify-content:space-between;padding:76px 0 14px;pointer-events:none}
 .hm-base>* {pointer-events:auto}
 .hm-base .hm-player {flex:0 0 min(42%,170px);align-self:flex-end}
