@@ -9,6 +9,8 @@ body[data-place="growth"],body[data-place="altar"] { --scene-x:50%; --scene-y:10
 body[data-place="mine"] { --scene-x:100%; --scene-y:100%; }
 body::before { position:absolute; inset:0; z-index:-2; background:url('assets/portrait-scenes.png') var(--scene-x) var(--scene-y) / 300% 200% no-repeat; }
 body::after { content:""; position:absolute; inset:0; z-index:-1; pointer-events:none; background:linear-gradient(#26190b30,transparent 25%,transparent 55%,#24140860); }
+/* FL1 A (docs/forge-light-plan.md §5.1): the forge cell lit by its own fire, over the original cell (its fallback). Same stretch as the cell, so the two line up to the pixel. */
+body[data-place="forge"]::before { background:url('assets/forge-light/forge-lit.png') 0 0 / 100% 100% no-repeat, url('assets/portrait-scenes.png') 0% 0% / 300% 200% no-repeat; }
 header { border:0; border-image:none; background:none; box-shadow:none; z-index:10; }
 header .headwrap { height:60px; gap:8px; padding:8px 12px; }
 .brand { width:44px; flex:none; }
@@ -156,7 +158,7 @@ body[data-place="forest"] .primary { background:linear-gradient(#99b978,#5c8c59)
 #mobileNav .navitem.active { background:linear-gradient(#ffe7a1,#f7c25f); color:#684119; box-shadow:inset 0 2px white,0 2px #c59546; }
 #mobileNav .item-art { width:35px; height:35px; }
 body[data-motion="off"] *,body[data-motion="off"] *::before,body[data-motion="off"] *::after { animation:none!important; transition:none!important; }
-body[data-motion="off"] .feedback { display:none; }
+body[data-motion="off"] :is(.feedback, .forge-light, .ff-forge-flash) { display:none; }
 body[data-motion="on"] .scene .location { animation:scene-arrive .3s ease-out; }
 @keyframes scene-arrive { from { opacity:0; margin-top:4px; } to { opacity:1; margin-top:0; } }
 .sigil { display:grid; place-items:center; background:#283e48ed; border:1px solid #d9bf8f; border-radius:12px; color:#e0b76b; }

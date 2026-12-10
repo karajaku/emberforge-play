@@ -43,4 +43,10 @@
 @keyframes forge-drop { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: translateY(45px) scale(1.7,.4); } }
 @keyframes forge-drop-label { 0% { opacity: 0; transform: translateY(-12px); } 15%,65% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(18px); } }
 @keyframes forge-shatter { from { opacity: 1; transform: scale(.6) rotate(0); } to { opacity: 0; transform: scale(3.2) rotate(35deg); } }
-@media (prefers-reduced-motion: reduce) { body:not([data-motion-override="full"]) :is(.feedback, .fp-hammer-clip) { display: none; } }
+/* FL1 B: the forge's light at a strike, under the dark edges, every word and control (z -1, before body::after). */
+.forge-light { position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; background: url('assets/forge-light/forge-glow.png') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; mix-blend-mode: plus-lighter; }
+@supports not (mix-blend-mode: plus-lighter) { .forge-light { mix-blend-mode: screen; } }
+body:not([data-place="forge"][data-page="work"]) .forge-light { display: none; }
+/* C5 (plan §5.2, v1.1): on short screens the damage row sits at 51% of the height, inside the light; the light fades out above it. */
+@media (max-height: 650px) { .forge-light { -webkit-mask-image: linear-gradient(#000 0 45%, transparent 51%); mask-image: linear-gradient(#000 0 45%, transparent 51%); } }
+@media (prefers-reduced-motion: reduce) { body:not([data-motion-override="full"]) :is(.feedback, .fp-hammer-clip, .forge-light, .ff-forge-flash) { display: none; } }

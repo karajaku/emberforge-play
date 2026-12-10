@@ -35,7 +35,10 @@ const BladeView = (() => {
   const journeyArt = item => item.firstForestItem.startsWith("stoneHammer-") ? "stone-hammer" : item.type === "armor" ? "wood-armor" : "wood-sword";
   const artPath = item => item.firstForestItem ? "assets/first-forest/" + journeyArt(item) + ".png" :
     "assets/" + sprite(item) + "-sheet.png";
-  const sceneArt = item => item.firstForestItem ? '<img class="ff-forge-equipment" alt="" src="' + artPath(item) + '">' : "";
+  // FL1 A: in the forge scene the wooden sword is the rim-lit picture (the fire's side lit), back to the plain one if it fails.
+  const sceneArt = item => !item.firstForestItem ? "" : journeyArt(item) === "wood-sword" ?
+    '<img class="ff-forge-equipment" alt="" data-forge-light="wood-sword" src="assets/first-forest/wood-sword-rimlit.png" onerror="this.onerror=null;this.src=\'' + artPath(item) + '\'">' :
+    '<img class="ff-forge-equipment" alt="" src="' + artPath(item) + '">';
   const artwork = item => '<span class="gear-portrait" aria-hidden="true" style="background-image:url(' + artPath(item) + ')' +
     (item.firstForestItem ? ';background-size:contain;background-position:center;background-repeat:no-repeat' : '') + '"></span>';
   function switches(type) {

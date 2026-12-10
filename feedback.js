@@ -45,11 +45,16 @@ const ForgeHammer = (() => {
       .map(p => turn([(p[0] - head[0]) * g.k, (p[1] - head[1]) * g.k], r));
     return [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))];
   }
+  // The equipment picture a strike lands on: the first one shown in the host's scene (FL1 lights the same one).
+  function pictureOf(host) {
+    const scene = host?.closest?.(".scene") || host;
+    if (!scene?.querySelector) return null;
+    return [...scene.querySelectorAll("canvas[data-sprite], .outfit-art, .ff-forge-equipment")].find(visible) || null;
+  }
   // Everything a strike needs from the current forge screen, or null when it shows no equipment picture.
   function geometry(host) {
     const scene = host?.closest?.(".scene") || host;
-    if (!scene?.querySelector) return null;
-    const art = [...scene.querySelectorAll("canvas[data-sprite], .outfit-art, .ff-forge-equipment")].find(visible);
+    const art = pictureOf(host);
     if (!art) return null;
     // The hammer is clipped by the padding box of the picture's holder (the slide, or the scene itself).
     const holder = art.parentElement, hb = holder.getBoundingClientRect(), a = art.getBoundingClientRect();
@@ -194,14 +199,105 @@ const ForgeHammer = (() => {
     keys: track?.keys.map(k => ({t: k.t, x: k.x, y: k.y, r: k.r})), contact: track?.g.contact, hold: track?.g.hold, width: track?.g.width,
     contactT: track?.contactT, holdWindow: track?.holdWindow, turn: track?.g.turn,
     canvas: {grip, face, head, headBox, w: canvasW, h: canvasH}});
-  return {strike, remove, geometry, inspect};
+  return {strike, remove, geometry, pictureOf, inspect};
+})();
+
+// FL1 B (docs/forge-light-plan.md §5.2~§5.4): the forge's own light flares at each judged strike. One light layer over
+// the lit background (below every word, bar and control) and, for the first journey's wooden sword only, the same
+// picture glowing gold for a moment. Both run on the strike's clock (start `at`, delay `strikeMs`), like the hammer.
+const ForgeLight = (() => {
+  const glowSrc = "assets/forge-light/forge-glow.png", flashSrc = "assets/first-forest/wood-sword-flash.png";
+  // [peak, rise, hold, fall] in ms after the contact.
+  const curves = {
+    single: {success: [1, 40, 80, 260], hold: [.6, 40, 40, 220], drop: [.5, 40, 0, 180], destroy: [.5, 30, 0, 170]},
+    repeat: {success: [.7, 40, 40, 220], hold: [.42, 40, 0, 180], drop: [.35, 40, 0, 140]},
+    flash: {success: [1, 40, 80, 260], hold: [.6, 40, 0, 160]},
+    flashRepeat: {success: [.7, 40, 40, 220], hold: [.42, 40, 0, 140]},
+  };
+  let layer = null, glowBroken = false, flashBroken = false, glowReady = false, flashReady = false;
+  let light = null, flash = null, flashAnim = null, last = null;
+  const preload = (src, done, fail) => {
+    if (typeof Image !== "function") return;
+    const img = new Image();
+    img.onload = done;
+    img.onerror = () => { fail(); console.error("[FL1] 대장간 불빛 그림을 불러오지 못했습니다: " + src + " · 이 부분 없이 타격 연출만 보입니다"); };
+    img.src = src;
+  };
+  preload(glowSrc, () => { glowReady = true; }, () => { glowBroken = true; });
+  preload(flashSrc, () => { flashReady = true; }, () => { flashBroken = true; });
+  const pick = outcome => outcome === "hold" || outcome === "drop" || outcome === "destroy" ? outcome : "success";
+  // Keyframes after the delay. With no first keyframe the new light rises from what the layer shows at the contact
+  // (the light before it, still fading, or 0), so two lights never add up (plan §4 ④, PD condition 1; Chrome measured:
+  // tools/qa-forge-light.cjs C4 "암묵적 시작값").
+  const frames = ([peak, rise, hold, fall]) => {
+    const total = rise + hold + fall, keys = [];
+    keys.push({offset: rise / total, opacity: peak, easing: hold ? "linear" : "ease-out"});
+    if (hold) keys.push({offset: (rise + hold) / total, opacity: peak, easing: "ease-out"});
+    keys.push({offset: 1, opacity: 0});
+    return {keys, total};
+  };
+  function run(node, curve, strikeMs, at) {
+    const {keys, total} = frames(curve);
+    const anim = node.animate(keys, {delay: strikeMs, duration: total, fill: "none"});
+    if (at != null) anim.startTime = at;
+    return anim;
+  }
+  function mount() {
+    if (!layer) {
+      layer = document.createElement("div");
+      layer.className = "forge-light";
+      layer.setAttribute("aria-hidden", "true");
+    }
+    if (!layer.isConnected) document.body.append(layer);
+    return layer;
+  }
+  function dropFlash() { flashAnim?.cancel(); flash?.remove(); flash = flashAnim = null; }
+  // The wooden sword the hammer strikes (the same picture: ForgeHammer.pictureOf), never a preview slide.
+  function sword(host) {
+    const art = ForgeHammer.pictureOf(host);
+    return art?.matches('.ff-forge-equipment[data-forge-light="wood-sword"]') && !art.closest(".forge-slide[aria-hidden]") ? art : null;
+  }
+  function strike(host, outcome, repeating, brief, strikeMs, at) {
+    const kind = brief ? "destroy" : pick(outcome);
+    const curve = (repeating && kind !== "destroy" ? curves.repeat : curves.single)[kind];
+    last = {outcome: kind, repeating: !!repeating, peak: curve[0], duration: curve[1] + curve[2] + curve[3], delay: strikeMs, startTime: at};
+    // The light before this one is not cancelled: it ends by itself (fill "none") and shows until this one's contact.
+    if (glowReady && !glowBroken) light = run(mount(), curve, strikeMs, at);
+    dropFlash();
+    const base = flashReady && !flashBroken && (kind === "success" || kind === "hold") ? sword(host) : null;
+    if (!base) return;
+    const copy = base.cloneNode(false);
+    for (const a of ["tabindex", "role", "aria-haspopup", "aria-label", "data-forge-inspect", "data-forge-light", "onerror", "id"]) copy.removeAttribute(a);
+    copy.setAttribute("aria-hidden", "true");
+    copy.className = "ff-forge-flash";
+    copy.src = flashSrc;
+    const cs = getComputedStyle(base);
+    copy.style.boxSizing = cs.boxSizing;
+    copy.style.padding = cs.padding;
+    base.after(copy); // between the sword and the hammer's clip, which ForgeHammer.strike put right after the sword
+    const idle = base.getAnimations().find(a => a.animationName === "ember-gear-idle");
+    const twin = copy.getAnimations().find(a => a.animationName === "ember-gear-idle");
+    if (idle && twin) twin.startTime = idle.startTime;
+    flash = copy;
+    const anim = flashAnim = run(copy, (repeating ? curves.flashRepeat : curves.flash)[kind], strikeMs, at);
+    anim.onfinish = () => { if (flashAnim === anim) dropFlash(); };
+  }
+  // Leaving the strike (Feedback.clear(false)): no light, no gold sword.
+  function cancel() { for (const a of layer?.getAnimations() || []) a.cancel(); light = null; dropFlash(); }
+  // Read-only view for the browser checks (tools/qa-forge-light.cjs).
+  const inspect = () => ({ready: glowReady && !glowBroken, glowBroken, flashBroken, flashReady, ...(last || {}),
+    animStart: light?.startTime ?? null, running: (layer?.getAnimations() || []).length,
+    opacity: layer?.isConnected ? Number(getComputedStyle(layer).opacity) : 0, flash: !!flash?.isConnected,
+    flashCount: document.querySelectorAll(".ff-forge-flash").length,
+    flashOpacity: flash?.isConnected ? Number(getComputedStyle(flash).opacity) : 0, flashStart: flashAnim?.startTime ?? null});
+  return {strike, cancel, inspect};
 })();
 
 const Feedback = (() => {
   const strikeMs = 180, chestMs = 360;
   let node, timer, idle = null;
   // `keepTool`: a new command is about to run; the hammer may still be raised from the last strike and strike again.
-  function clear(keepTool = false) { clearTimeout(timer); node?.remove(); node = null; if (!keepTool) ForgeHammer.remove(); }
+  function clear(keepTool = false) { clearTimeout(timer); node?.remove(); node = null; if (!keepTool) { ForgeHammer.remove(); ForgeLight.cancel(); } }
   // Read-only: an animation is on screen. The idle listener runs only when the
   // animation timer ends by itself; an external clear() or a restart never calls it.
   function busy() { return !!node; }
@@ -241,6 +337,8 @@ const Feedback = (() => {
       // A risky entry or a destroy starts the input hold: the hammer must not look ready to strike again (§9.3).
       const holding = outcome === "destroy" || (typeof ForgeItemView !== "undefined" && ForgeItemView.held?.());
       const contact = host ? ForgeHammer.strike(host, outcome, repeating, !holding, strikeMs, finale, at) : (ForgeHammer.remove(), null);
+      // FL1: after the hammer, so the gold sword goes between the sword and the hammer's clip (the hammer stays on top).
+      ForgeLight.strike(host, outcome, repeating, !!endMs, strikeMs, at);
       if (contact) {
         // Sparks, ring and shards start where the hammer meets the equipment; the label keeps its place.
         node.dataset.origin = "contact";
