@@ -543,6 +543,13 @@ const HuntingMapView = (() => {
   function lootPoint(d,arena){
     const W=arena.clientWidth,H=arena.clientHeight;
     if(d.legacy)return [W*.65,H*.67];
+    // The forest camera can finish panning after the receipt was issued.
+    // Use the defeated unit's projected feet at contact, then keep the flight in HUD space.
+    const cue=d.forestCue;
+    if(cue?.forestPoint){
+      const [x,y,,h]=cue.pose,look=ForestEncounter.focus;
+      return [W*x/100+look.x,Math.min(H-18,H*(1-(y+.06*h)/100)+look.y)];
+    }
     const [x,y,w,h]=d.pose,[ratio]=bodies[d.kind]||bodies.tree;
     const height=Math.min(W*w/100/ratio,H*h/100);
     return [W*x/100,Math.min(H-18,H*(1-y/100-h/200)+height*.44)];
@@ -787,7 +794,8 @@ const HuntingMapView = (() => {
       const at=receipt.legacy?now:Math.max(now,cue?.contact||signals.at(-1)?.contact||now);
       const eventKey=[receipt.mapId,receipt.at??'legacy-'+receiptSerial].join(':');
       const drop={...receipt,pose,at,eventKey,sourceAt:receipt.at,items:receipt.items.filter(item=>item.count>0)};
-      if(arena&&root)prepareDrop(drop,arena,root);
+      if(cue&&arena?.style.getPropertyValue('--mw-look'))drop.forestCue=cue;
+      else if(arena&&root)prepareDrop(drop,arena,root);
       drops.push(drop);
     }
     paintPickups();
@@ -822,6 +830,13 @@ const HuntingMapView = (() => {
     const scene=document.querySelector('.hunt-map');
     if(scene){showHandReaction(scene,null,0);MonsterMotion.reset(scene);}
   }
+  // Use the second boar art slot for the wolf. Reading the original roll is pure:
+  // the saved enemy, its skill, targeting, drops and the random stream stay intact.
+  function forestAppearance(run,e){
+    if(!window.ForestEncounter || HuntDepth.forestUnavailable || !e || e.kind!=='boar' || run.stage!=='field' ||
+        run.firstJourney || e.grade==='boss' || !Game.mapRules.hasFixedFormation(run))return e;
+    return Math.floor(Game.mapRules.randomAt(run.seed,e.id,2)*6)===3 ? {...e,kind:'wolf',name:'불씨 늑대'} : e;
+  }
   function receiveHits(id,hits,beforeRun){
     const map=Game.mapStatus(state);
     // The step that ended a pack of twenty leaves neither a run nor a result: its blows are still drawn, over the next pack.
@@ -847,7 +862,8 @@ const HuntingMapView = (() => {
       do {
         const h=hits[i++], key=[id,h.at,h.side,h.enemyId].join(':');
         if(signals.some(c=>c.key===key))continue;
-        const e=enemies?.find(e=>e.id===h.enemyId);
+        const original=enemies?.find(e=>e.id===h.enemyId);
+        const e=forestAppearance(before,original);
         const index=before?.enemies.findIndex(e=>e.id===h.enemyId) ?? -1;
         const pose=Number.isInteger(h.cell)?encounterPose(h.cell,e?.grade==='boss',approach):slots[Math.max(0,index)] || slots[0];
         const combat=before?.hero.bladeCombat;
@@ -858,8 +874,8 @@ const HuntingMapView = (() => {
         const own=h.side==='player' && !h.secondary;
         const swing=own?Math.min(lungeFor,Math.round(.4*((before||map.run)?.hero.intervalMs || lungeFor/.4))):lungeFor;
         const lead=windup?Math.round(swing*windupFor/lungeFor):0;
-        signals.push({key,hit:h,start:contact-(own?lead:windup),contact,swing,form:own?nextForm():0,lead:own?lead:windup,shown:shownAmount(h,combat),pose,kind:e?.kind,grade:e?.grade,planted:!!approach,bleedOnly,motionEpoch:MonsterMotion.epoch,sounded:false});
-        if(e && h.side==='player'){e.hp=Math.max(0,e.hp-h.damage);lostUnit ||= h.defeated;}
+        signals.push({key,runId:id,row:approach?.row,hit:e!==original?{...h,enemyName:e.name}:h,start:contact-(own?lead:windup),contact,swing,form:own?nextForm():0,lead:own?lead:windup,shown:shownAmount(h,combat),pose,kind:e?.kind,grade:e?.grade,planted:!!approach,bleedOnly,motionEpoch:MonsterMotion.epoch,sounded:false});
+        if(original && h.side==='player'){original.hp=Math.max(0,original.hp-h.damage);lostUnit ||= h.defeated;}
       } while(i<hits.length && hits[i].at===at);
       if(before){
         // A long tick can include several distinct exchanges, healing and reinforcements.
@@ -1073,7 +1089,9 @@ const HuntingMapView = (() => {
     const width=weapon.offsetWidth, height=weapon.offsetHeight;
     const kind=weapon.dataset.kind, form=c.form || 0, stroke=(strokes[kind] || strokes.sword)[form];
     const heavy=c.hit.skill==='heavyStrike' || c.hit.skill==='rupture',miss=c.hit.result==='miss';
-    const [cx,cy]=movingBodyPoint(c,W,H,c.contact),tip=tipOf(weapon.dataset.art);
+    const [x,y]=movingBodyPoint(c,W,H,c.contact),tip=tipOf(weapon.dataset.art);
+    const look=window.ForestEncounter?.aim(c,W,H,movingBodyPoint);
+    const cx=x+(look?.x||0),cy=y+(look?.y||0);
     const gx=weapon.offsetLeft+width*238/384, gy=weapon.offsetTop+height*430/512;
     const bladeX=width*(tip[0]-238)/384,bladeY=height*(tip[1]-430)/512;
     // Keep the wrist low on the right. A close enemy meets the middle of the
@@ -1259,7 +1277,7 @@ const HuntingMapView = (() => {
   function paintHits(){
     clearTimeout(signalTimer);
     const now=performance.now(), scene=document.querySelector('.hunt-map');
-    if(!scene || modal || panel || document.hidden){clearHits();return;}
+    if(!scene || modal || panel || document.hidden){window.ForestEncounter?.hold();clearHits();return;}
     if(frames.length && frames[0].time<=now){
       while(frames.length && frames[0].time<=now)shownRun=frames.shift().run;
       render();return;
@@ -1269,7 +1287,9 @@ const HuntingMapView = (() => {
     if(signalMapId && signalMapId!==(m.run?.id ?? m.last?.id) && signalMapId!==seamFrom){clearHits();return;}
     const incoming=[],outgoing=new Map(),badges=new Map(),effects=[],ghosts=[],reactions=new Map(),boundary=frames.length?[frames[0].time-now]:[];
     const arena=scene.querySelector('.hm-scene'),W=arena?.clientWidth,H=arena?.clientHeight, motion=motionEnabled();
-    if(motion)for(const c of signals)if(c.hit.side==='enemy' && c.motionEpoch===MonsterMotion.epoch){
+    window.ForestEncounter?.prepare(scene,signals,stamp,motion,MonsterMotion.epoch,
+      ()=>allowed()&&!fieldBagOpen&&!sheet,bodyPoint,movingBodyPoint);
+    if(motion)for(const c of signals)if(c.kind!=='wolf' && c.hit.side==='enemy' && c.motionEpoch===MonsterMotion.epoch){
       const key=W+':'+H+':'+signals.filter(other=>other.hit.side==='enemy' && MonsterMotion.mode(other.hit.skill)==='melee' && Math.abs(other.contact-c.contact)<150).map(other=>other.key).join('|');
       if(c.closeSize!==key){c.close=planMonster(c,W,H);c.closeSize=key;}
     }
@@ -1305,7 +1325,7 @@ const HuntingMapView = (() => {
       }
       if(moving && age<(enemy?lungeFor:c.swing||lungeFor)){
         if(enemy){
-          if(unit && !unit.hasAttribute('data-monster-hidden')){
+          if(c.kind!=='wolf' && unit && !unit.hasAttribute('data-monster-hidden')){
             const actor=unit.querySelector('.hm-action-pose');
             actor.classList.add('hm-lunge');
             MonsterMotion.attack(actor,c.kind,{key:c.key,at:h.at,age,contact:windupFor/lungeFor,boss:c.grade==='boss',miss:h.result==='miss',move:h.skill,close:c.close});
@@ -1333,7 +1353,7 @@ const HuntingMapView = (() => {
           }
         }
       }
-      if(enemy && unit)badges.set(unit.dataset.unit,skill);
+      if(c.kind!=='wolf' && enemy && unit)badges.set(unit.dataset.unit,skill);
       if(impactAge<0){
         if(moving && !h.secondary){
           effects.push(strikeTrail(c,scene.querySelector('.hm-weapon'),impactAge,W,H,point));
@@ -1346,7 +1366,7 @@ const HuntingMapView = (() => {
         if(prefs.sound && !h.secondary)GameSound.play(h.result==='blocked'?'block':'slash',0,true);
       }
       if(moving && h.damage && enemy)restartPhase(scene.querySelector('.hm-player'),'hm-foe-hit',c,impactAge);
-      if(moving && !enemy && unit && !h.defeated){
+      if(c.kind!=='wolf' && moving && !enemy && unit && !h.defeated){
         const name=monsterReaction(c),duration=MonsterMotion.duration[name];
         if(name && impactAge<duration){
           const prior=reactions.get(unit);
@@ -1399,6 +1419,7 @@ const HuntingMapView = (() => {
       const key=signals.filter(c=>motion && c.motionEpoch===MonsterMotion.epoch && c.hit.side==='player' && c.hit.defeated && now>=c.contact && now<c.contact+MonsterMotion.duration.death).map(c=>c.key).join('|');
       if(remains.dataset.monsterContent!==key){remains.innerHTML=ghosts.join('');remains.dataset.monsterContent=key;}
     }
+    window.ForestEncounter?.sync(scene,signals);
     showHandReaction(scene,ownSwing?null:hand,now);
     scene.querySelectorAll('.hm-attacker-cue').forEach(el=>{el.textContent=badges.get(el.closest('[data-unit]').dataset.unit)||'';});
     let changedText=false;
@@ -1431,6 +1452,7 @@ const HuntingMapView = (() => {
     if(boundary.length)signalTimer=setTimeout(paintHits,Math.max(1,Math.ceil(Math.min(...boundary))));
   }
   function pause(keepHits=false) {
+    window.ForestEncounter?.hold();
     clearTimeout(approachTimer);
     HuntDepth.finish();
     playing=false;liveId='';generation++;
@@ -1632,7 +1654,7 @@ const HuntingMapView = (() => {
   // Visible head and centre of each approved image (mirrored), measured inside its
   // square canvas or native boss image. Bars and contacts follow the ink, not the cell.
   const bodies={boar:[1,.40,.53,.68],golem:[1,.10,.48,.53],tree:[1,.08,.47,.55],
-    moth:[1,.16,.48,.55],wolf:[1,.30,.55,.65],goblin:[1,.12,.47,.55],
+    moth:[1,.16,.48,.55],wolf:[1,.03,.50,.50],goblin:[1,.12,.47,.55],
     tusk:[1.5,0,.50,.54],elder:[285/280,0,.50,.56],alpha:[300/239,0,.49,.54],wyrm:[282/280,0,.49,.55]};
   const gradeMarks={magic:'◆',rare:'✦',unique:'✧',boss:'♛'};
   function bodyPoint(pose,kind,W,H){
@@ -1641,6 +1663,7 @@ const HuntingMapView = (() => {
     return [W*x/100+width*(cx-.5),H*(1-y/100-h/200)+height*(cy-.5)];
   }
   function creature(e,elapsed){
+    if(e.kind==='wolf' && window.ForestEncounter)return ForestEncounter.creature(e,elapsed,html,gradeMarks);
     const kind=bodies[e.kind]?e.kind:'tree', [ratio,head]=bodies[kind];
     const sheet=kind==='boar' || kind==='golem',boss=['alpha','elder','wyrm','tusk'].includes(kind);
     const src=sheet?'assets/'+kind+'-sheet.png':'assets/hunt/'+(boss?'boss-':'')+kind+'.webp';
@@ -1697,6 +1720,13 @@ const HuntingMapView = (() => {
     const approach=scene?.hasAttribute('data-approach-row') ? {
       distance, row:Number(scene.dataset.approachRow), spacing:Number(scene.dataset.approachSpacing),
     } : null;
+    if(HuntDepth.useForest(!!(window.ForestEncounter && approach),()=>{
+      if(!document.querySelector('.hunt-map'))return;
+      if(HuntDepth.forestUnavailable){render();return;}
+      syncSceneDepth();
+      paintHits();
+    }))return;
+    window.ForestEncounter?.hold();
     // Keep the last fall and its ground contact visible before changing the viewpoint.
     const hitContact=distance!==null && active && motionEnabled() && id===signalMapId && distance>HuntDepth.position
       ? signals.findLast(c=>c.hit.defeated)?.contact : null;
@@ -1713,11 +1743,12 @@ const HuntingMapView = (() => {
     const targetId=Game.mapRules.formation(r).targetId;
     const scene=document.querySelector('.hm-scene');
     oldBoxes=scene && !approach?new Map([...scene.querySelectorAll('[data-unit]')].map(el=>[el.dataset.unit,el.getBoundingClientRect()])):new Map();
-    const mobs=r.enemies.map((e,i)=>{
+    const mobs=r.enemies.map((enemy,i)=>{
+      const e=forestAppearance(r,enemy);
       const [x,y,w,h]=formed?encounterPose(e.cell,e.grade==='boss',approach):slots[i];
       const advance=formed||e.front?0:Math.min(6,Math.max(0,(e.readyAt-r.elapsed)/650));
       const depth=formed?12-Math.floor(e.cell/3)*3:12-i;
-      const cell=formed?' data-cell="'+e.cell+'" data-boss="'+(e.grade==='boss')+'" data-primary="'+(e.id===targetId)+'"':'';
+      const cell=formed?' data-ready-at="'+e.readyAt+'" data-elapsed="'+r.elapsed+'" data-cell="'+e.cell+'" data-boss="'+(e.grade==='boss')+'" data-primary="'+(e.id===targetId)+'"':'';
       return '<div class="hm-mob" data-unit="'+html(e.id)+'" data-kind="'+html(e.kind)+'" data-grade="'+e.grade+'" data-fallen="'+(!e.hp)+'"'+cell+' data-front="'+(!!e.front)+'" style="--x:'+x+'%;--y:'+(y+advance)+'%;--w:'+(w-advance)+'%;--h:'+(h-advance)+'%;z-index:'+depth+'">'+creature(e,r.elapsed)+'</div>';
     }).join('');
     // The run keeps the weapon picture it began with: a destroy at the forge moves its reference to the weapon

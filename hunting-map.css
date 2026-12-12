@@ -36,6 +36,10 @@ body.ui-game:has(.hunt-map) .hm-depth {display:block}
 .hm-road-canvas {width:100%;height:100%;display:block;image-rendering:pixelated}
 .hm-depth-ground:not(.hm-road-projected) .hm-road-canvas {display:none}
 .hm-depth-props {isolation:isolate}
+.hm-forest-canvas {display:none}
+.hm-depth[data-forest=ready] .hm-forest-canvas {display:block;image-rendering:auto;will-change:translate}
+.hm-depth[data-forest=ready] > .hm-depth-far {inset:0;transform:none;background:#163839}
+.hm-depth[data-forest=ready] > :is(.hm-depth-ground,.hm-depth-props) {display:none}
 .hm-depth-prop {
   position:absolute;
   top:0;

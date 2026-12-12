@@ -1,0 +1,61 @@
+/* 모험 숲의 실제 진형과 HUD는 서로 다른 좌표계에서 그린다. */
+.mw-pixels {
+  --mw-walk:url("assets/hunt/forest/walk.png");
+  --mw-actions:url("assets/hunt/forest/actions.png");
+  background:var(--mw-walk) no-repeat 40% 0 / 600% 100%;
+  image-rendering:pixelated;
+  transform:none;
+  filter:drop-shadow(0 2px 1px #29180688);
+}
+.hm-mob[data-kind=wolf][data-fallen=true] .mw-pixels {visibility:hidden}
+.hm-mob:is([data-grade=magic],[data-grade=rare]) .mw-wolf .hm-react-pose {
+  filter:drop-shadow(1px 0 0 var(--edge)) drop-shadow(-1px 0 0 var(--edge)) drop-shadow(0 -1px 0 var(--edge));
+}
+.hm-monster-ghost:has(.mw-pixels) .hm-death-pose {animation:none}
+.hm-scene[style*="--mw-look"] > :is(.hm-pack,.hm-monster-remains,.hm-outgoing) {translate:var(--mw-look)}
+.hm-scene[style*="--mw-look"] > .hm-monster-remains {overflow:visible}
+.hm-scene[style*="--mw-look"] > .hm-pack {clip-path:none}
+.hm-scene[style*="--mw-look"] .hm-attacker-cue {display:none}
+.hm-scene[style*="--mw-look"] .hm-mob {
+  mask-repeat:no-repeat;
+  mask-clip:no-clip;
+}
+.hm-mob[data-primary=true][data-forest-travel]:not([data-forest-travel="1.000"])::after {display:none}
+/* 적이 나를 때린 표시는 고정하고, 내가 낸 공격 효과만 표적에 맞춘다. */
+.hm-scene[style*="--mw-look"] .hm-fx > :is([data-fx-from=player],[data-fx-core],[data-fx-travel=player]) {
+  translate:calc(-50% + var(--mw-x)) calc(-50% + var(--mw-y));
+}
+body[data-motion=on] .hm-scene[style*="--mw-look"] .hm-pack[data-recoil] {--jolt:-3px;animation-name:mw-hit-view}
+/* 이 숲의 첫 처치에서 전리품 그림자와 금화 필터를 새로 계산하는 지연을 줄인다. */
+.hunt-map:has(.hm-scene[style*="--mw-look"]) .hunt-loot-shadow {background:#0b17148c}
+.hunt-map:has(.hm-scene[style*="--mw-look"]) .hunt-loot-piece[data-drop-item=gold] {filter:none}
+/* 처치 게이지의 위아래 두 색은 원래 높이 그대로 단색 면과 안쪽 그림자로 나눈다. */
+.hunt-map:has(.hm-scene[style*="--mw-look"]) .journey-gate {
+  --gate-red:#d84136;
+  --mw-gauge-top:inset 0 calc((var(--gate-bar) - 8px)/2) 0 #f36a50;
+}
+.hunt-map:has(.hm-scene[style*="--mw-look"]) :is(.journey-gauge-fill,.journey-gauge-leave),
+.hunt-map:has(.hm-scene[style*="--mw-look"]) .journey-gauge-fill::before,
+.hunt-map:has(.hm-scene[style*="--mw-look"]) .journey-gauge-fill::after {box-shadow:var(--mw-gauge-top)}
+.hunt-map:has(.hm-scene[style*="--mw-look"]) .journey-gauge[data-full=true] .journey-gauge-fill {
+  box-shadow:inset 0 2px 0 #f68b6f,var(--mw-gauge-top),0 0 3px #e94d3f48;
+}
+
+@keyframes mw-hit-view {
+  0%,100% { transform:none }
+  18%,32% { transform:translateY(var(--jolt)) }
+  60% { transform:translateY(1px) }
+}
+.hm-scene[style*="--mw-look"] > .hm-foreground > .hm-weapon {
+  --weapon-size:min(84cqw,92cqh,370px);
+  --rest:11deg;
+  right:calc(-.39 * var(--weapon-size));
+  bottom:calc(-.32 * var(--weapon-size));
+}
+/* 보행 변위만 손잡이 중심에 더한다. 호흡·공격이 쓰는 transform은 그대로 둔다. */
+@media (prefers-reduced-motion:no-preference) {
+  body[data-motion=on] .hm-foreground[style*="--mw-hand-x"] > .hm-weapon:not(.hm-swing):not([data-reaction]) {
+    translate:var(--mw-hand-x) var(--mw-hand-y);
+    rotate:var(--mw-hand-turn);
+  }
+}

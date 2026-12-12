@@ -39,11 +39,47 @@ const HuntDepth = (() => {
     element.style.setProperty('--depth-y', pixels(y));
   }
 
+  // A forest uses one persistent canvas across combat redraws. Keep the original
+  // landscape available for older encounters and devices without WebGL.
+  let drawForest, requested=false, forest=false, unavailable=false;
+  function useForest(enabled, refresh) {
+    if (enabled && !requested && window.PathScene) {
+      requested=true;
+      const fallback=()=>{
+        unavailable=true;
+        drawForest=null;
+        far.querySelector('.hm-forest-canvas')?.remove();
+        useForest(false);
+        refresh();
+      };
+      PathScene.mount(far,fallback).then(draw=>{
+        if(!draw)return fallback();
+        drawForest=draw;
+        refresh();
+      },fallback);
+    }
+    const next=!!(enabled && drawForest);
+    if (next!==forest) {
+      cancelAnimationFrame(frame);
+      frame=0;project=null;route=null;
+      forest=next;
+      if (forest) {
+        scenery.dataset.forest='ready';
+        paint(0);
+      } else delete scenery.dataset.forest;
+    }
+    return forest;
+  }
+
   function paint(distance, step = 0) {
     position = distance;
     bob = step;
     scenery.dataset.huntPosition = distance.toFixed(2);
     const width = scenery.clientWidth, height = scenery.clientHeight;
+    if (forest) {
+      drawForest(distance,width,height);
+      return;
+    }
     layer(far, fixed ? 1.02 + distance * .0105 : 1.018 + distance * .0021, distance * .06 + step * .18);
     if (fixed) HuntRoad.paint(ground, distance);
     else layer(ground, 1.024 + distance * .0048, distance * .18 + step);
@@ -95,6 +131,13 @@ const HuntDepth = (() => {
   }
 
   function sync(id, kills, active, defer, formation) {
+    if (forest && formation?.march) {
+      scenery.toggleAttribute('data-walking',active);
+      destination=formation.distance;
+      if (route!==id || position!==destination) paint(destination);
+      route=id;
+      return;
+    }
     project = formation?.project ?? null;
     fixed = Number.isFinite(formation?.distance);
     ground.classList.toggle('hm-road-projected', fixed);
@@ -122,5 +165,5 @@ const HuntDepth = (() => {
     if (route !== null && !frame) paint(position);
   }).observe(scenery);
 
-  return { sync, finish, get position() { return position; } };
+  return { sync, finish, useForest, get forestUnavailable() { return unavailable; }, get position() { return position; } };
 })();
