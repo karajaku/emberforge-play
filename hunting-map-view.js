@@ -1663,7 +1663,8 @@ const HuntingMapView = (() => {
     return [W*x/100+width*(cx-.5),H*(1-y/100-h/200)+height*(cy-.5)];
   }
   function creature(e,elapsed){
-    if(e.kind==='wolf' && window.ForestEncounter)return ForestEncounter.creature(e,elapsed,html,gradeMarks);
+    const mark=gradeMarks[e.grade]?'<i class="hm-grade-mark" role="img" aria-label="'+grades[e.grade]+'">'+gradeMarks[e.grade]+'</i>':'';
+    if(e.kind==='wolf' && window.ForestEncounter)return ForestEncounter.creature(e,elapsed,html,mark);
     const kind=bodies[e.kind]?e.kind:'tree', [ratio,head]=bodies[kind];
     const sheet=kind==='boar' || kind==='golem',boss=['alpha','elder','wyrm','tusk'].includes(kind);
     const src=sheet?'assets/'+kind+'-sheet.png':'assets/hunt/'+(boss?'boss-':'')+kind+'.webp';
@@ -1671,7 +1672,7 @@ const HuntingMapView = (() => {
     const phase=Math.round((playing?performance.now():elapsed)+e.id*397);
     return '<div class="hm-body" style="--body-ratio:'+ratio+';--head:'+head*100+'%;--idle-phase:-'+phase+'ms">'+
       '<div class="hm-action-pose" data-monster-role="attack"><div class="hm-react-pose" data-monster-role="reaction"><div class="hm-idle-pose"><div class="hm-pixels'+(sheet?' hm-sheet':'')+'"><img alt="" draggable="false" src="'+src+'"></div></div></div></div>'+
-      (gradeMarks[e.grade]?'<i class="hm-grade-mark" aria-label="'+grades[e.grade]+'">'+gradeMarks[e.grade]+'</i>':'')+
+      mark+
       (health?'<span class="hm-mob-hp" role="meter" aria-label="'+html(e.name)+' 체력" aria-valuemin="0" aria-valuemax="'+e.maxHp+'" aria-valuenow="'+e.hp+'"><i style="width:'+100*e.hp/e.maxHp+'%"></i></span>':'')+
       '<small class="hm-attacker-cue"></small></div>';
   }

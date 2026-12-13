@@ -17,12 +17,12 @@ window.ForestEncounter=(()=>{
     return {frame:walkEnds.findIndex(end=>phase<end),
       weight:pass<280?(phase<400?1:-1)*Math.sin(Math.PI*pass/280)**2:0};
   }
-  function creature(e,elapsed,html,gradeMarks) {
+  function creature(e,elapsed,html,mark) {
     const hp=e.hp>0 && e.hp<e.maxHp?
       '<span class="hm-mob-hp" role="meter" aria-label="'+html(e.name)+' 체력" aria-valuemin="0" aria-valuemax="'+e.maxHp+'" aria-valuenow="'+e.hp+'"><i style="width:'+100*e.hp/e.maxHp+'%"></i></span>':'';
     return '<div class="hm-body mw-wolf" style="--body-ratio:1;--head:2%">'+
       '<div class="hm-action-pose"><div class="hm-react-pose"><div class="hm-pixels mw-pixels" aria-hidden="true"></div></div></div>'+
-      (gradeMarks[e.grade]?'<i class="hm-grade-mark" aria-hidden="true">'+gradeMarks[e.grade]+'</i>':'')+hp+'</div>';
+      mark+hp+'</div>';
   }
 
   function display(unit,pixels,name,frame,inset='0') {
@@ -68,9 +68,14 @@ window.ForestEncounter=(()=>{
     return {w:scene.width,h:scene.height,forestHeight:forest.height,forestWidth:forest.width,
       top,left:forest.left-scene.left,ground:top+stop*forest.height,flank:wide ? .97 : small ? .925 : .9};
   }
+  // 일반 몬스터는 한 마리만 남아도 같은 자리에서 같은 배율을 쓴다.
+  function frameWidth(box,lane,boss=false,aspect=1){
+    const size=boss ? .66 : lane ? .365 : .425;
+    return Math.min(box.w*size,box.h*(boss ? .76 : .48)*aspect);
+  }
   // 길을 따라 걷다가 마지막 두 걸음에만 앞쪽 줄기 사이의 빈 곳으로 퍼진다.
   function clearing(box,path,lane,depth,z,ratio,center,side,pair) {
-    const wing=Math.min(box.w*.365,box.h*.48);
+    const wing=frameWidth(box,1);
     const front=path.depth((box.ground-box.top)/ratio);
     const flank=front/box.flank;
     let left=.32*wing,right=box.forestWidth-left;
@@ -107,8 +112,7 @@ window.ForestEncounter=(()=>{
 
   function project(box,path,v,depth,weight){
     const lane=v.cell%3-1,ratio=box.forestWidth/path.width;
-    const size=v.boss ? .66 : v.single ? .5 : v.kind==='wolf' ? (lane ? .365 : .425) : (lane ? .29 : .315);
-    const w=Math.round(Math.min(box.w*size,box.h*(v.boss ? .76 : .48)*v.aspect)*depth);
+    const w=Math.round(frameWidth(box,lane,v.boss,v.aspect)*depth);
     const h=w/v.aspect;
     const height=path.horizon*ratio;
     const z=path.depth((height+(box.ground-box.top-height)*(lane?box.flank:1)*depth)/ratio);
@@ -192,7 +196,7 @@ window.ForestEncounter=(()=>{
       const first=clamp((elapsed-end+duration)/duration);
       const start=camera.run===run&&elapsed<end?elapsed:end-duration;
       Object.assign(camera,{group:key,run,row,end,duration,previous,start,phase:active&&motion&&elapsed<end?0:first,
-        solo:view.length===1,pair:nearest.length===2&&nearest.every(v=>v.cell%3!==2)});
+        pair:nearest.length===2&&nearest.every(v=>v.cell%3!==2)});
     }
     const closing=signals.some(c=>c.hit.defeated&&now<c.contact+MonsterMotion.duration.death);
     const target=motion?clamp((elapsed-camera.start)/Math.max(1,camera.end-camera.start)):1;
@@ -214,7 +218,6 @@ window.ForestEncounter=(()=>{
       const row=Math.max(0,v.row),rear=1/(1+.8*row);
       const from=camera.previous?1/(1+.8*(row+1)):.28*rear;
       const depth=from+(rear-from)*smooth(phase);
-      v.single=camera.solo;
       v.pair=camera.pair&&row===0;
       v.lunging=signals.some(c=>c.runId===run&&c.hit.side==='enemy'&&String(c.hit.enemyId)===v.id&&
         c.start<=now&&now<c.contact+165);
