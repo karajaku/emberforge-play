@@ -888,7 +888,7 @@ const HuntingMapView = (() => {
         const interval=bare || (wood && run.lesson)?Game.firstJourney.lessonStats(run.lesson).beat:run?.hero.intervalMs;
         const swing=own?Math.min(lungeFor,Math.round(.4*(interval || lungeFor/.4))):lungeFor;
         const lead=windup?Math.round(swing*windupFor/lungeFor):0;
-        signals.push({key,bare,wood,runId:id,row:approach?.row,hit:e!==original?{...h,enemyName:e.name}:h,start:contact-(own?lead:windup),contact,swing,form:own?nextForm():0,lead:own?lead:windup,shown:shownAmount(h,combat),pose,kind:e?.kind,grade:e?.grade,planted:!!approach,bleedOnly,motionEpoch:MonsterMotion.epoch,sounded:false});
+        signals.push({key,bare,wood,runId:id,row:approach?.row,hit:e!==original?{...h,enemyName:e.name}:h,start:contact-(own?lead:windup),contact,swing,form:own&&!wood?nextForm():undefined,lead:own?lead:windup,shown:shownAmount(h,combat),pose,kind:e?.kind,grade:e?.grade,planted:!!approach,bleedOnly,motionEpoch:MonsterMotion.epoch,sounded:false});
         if(original && h.side==='player'){original.hp=Math.max(0,original.hp-h.damage);lostUnit ||= h.defeated;}
       } while(i<hits.length && hits[i].at===at);
       if(before){
@@ -1173,21 +1173,29 @@ const HuntingMapView = (() => {
     weapon.style.setProperty('--hm-yield',pose(blockX+W*.075-Math.cos(tipped)*span-gripX,
       blockY+W*.063-Math.sin(tipped)*span-gripY,angle-15));
   }
-  // WS1: use the same pivot in the world for all four separately drawn faces.
-  // Each entry is [tip x, tip y, grip x, grip y] within a 90 by 160 cell.
-  const woodCells=[[11,2,71,140],[12,2,69.5,140],[10.5,2,72.5,140],[11.5,2,69.5,140]];
-  let woodSheet;
+  // WS2: the blade and its trail share the same source frame, origin and clock.
+  // [tip x, tip y, grip x, grip y] measured before positioning in the forest.
+  const woodSize=192,woodCells=[[89,12,99,155],[141,22,61,146],[20,58,146,136],[21,56,146,136],[47,26,130,148]];
+  const woodArcBase=[null,[113,42],[26,77],[25,77],null];
+  const woodPoses=['draw','advance','contact','pass','return'];
+  const woodRestAngle=Math.atan2(2-140,11-71)*180/Math.PI;
+  const woodRestLength=1.8*Math.hypot(11-71,2-140)/384;
+  let woodSheet,woodTrail;
   function woodArt(){
     if(!woodSheet && motionEnabled()){
       woodSheet=new Image();
-      woodSheet.src='assets/first-forest/wood-sword-ws1.png';
+      woodTrail=new Image();
+      woodSheet.src='assets/first-forest/wood-sword-ws2.png';
+      woodTrail.src='assets/first-forest/wood-trail-ws2.png';
     }
-    return '<img alt="" src="'+BladeView.firstArt('wood-sword')+'"><i class="hm-wood-cell"></i>';
+    return '<img alt="" src="'+BladeView.firstArt('wood-sword')+'"><i class="hm-wood-cell"><i class="hm-wood-trail"></i><i class="hm-wood-face"></i></i>';
   }
   function showWood(scene,stroke){
     const weapon=scene.querySelector('.hm-weapon[data-art="wood-sword"]');
     if(!weapon)return;
-    if(!stroke || woodSheet?.naturalWidth!==360 || woodSheet.naturalHeight!==160){
+    if(!stroke || !woodSheet?.complete || !woodTrail?.complete ||
+        woodSheet.naturalWidth!==woodSize*woodCells.length || woodSheet.naturalHeight!==woodSize ||
+        woodTrail.naturalWidth!==woodSheet.naturalWidth || woodTrail.naturalHeight!==woodSize){
       if(weapon.hasAttribute('data-wood-pose')){
         weapon.classList.remove('hm-swing');
         weapon.style.removeProperty('transform');
@@ -1195,7 +1203,10 @@ const HuntingMapView = (() => {
       }
       return;
     }
-    const {cue,age,point,boundary}=stroke,form=cue.form;
+    const {cue,age,point,boundary}=stroke;
+    // A boss challenge can discard a pending field cue before it ever draws.
+    // Only a visible swing consumes a direction in the non-repeating sequence.
+    const form=cue.form??=nextForm();
     const area=weapon.offsetParent,W=area.clientWidth,H=area.clientHeight;
     const w=weapon.offsetWidth,h=weapon.offsetHeight;
     const gx=weapon.offsetLeft+w*238/384,gy=weapon.offsetTop+h*430/512;
@@ -1203,16 +1214,15 @@ const HuntingMapView = (() => {
     const cx=point[0]+(look?.x||0),cy=point[1]+(look?.y||0);
     const miss=cue.hit.result==='miss',heavy=cue.hit.skill==='heavyStrike'||cue.hit.skill==='rupture';
     const {draw,pass}=strokes.sword[form];
-    const lead=cue.lead,passAt=Math.round(cue.swing*.65),hold=Math.min(16,(passAt-lead)*.7);
-    const frame=age<lead?1:age<passAt?2:3;
+    const lead=cue.lead,passAt=Math.round(cue.swing*.65),drawAt=Math.round(cue.swing*.25);
+    // A short hit (e.g. 25ms after the speed lesson) keeps its bright contact
+    // for the full window. Do not squeeze a second pose into a single refresh.
+    const arcEnd=passAt-lead>=42?lead+Math.round((passAt-lead)*.62):passAt;
+    const frame=age<drawAt?0:age<lead?1:age<arcEnd?2:age<passAt?3:4;
     const [tx,ty,hx,hy]=woodCells[frame];
     const angle=Math.atan2(ty-hy,tx-hx)*180/Math.PI;
-    const shaft=w*1.8/384*Math.hypot(hx-tx,hy-ty);
-    const [ax,ay,bx,by]=woodCells[0];
-    const restAngle=Math.atan2(ay-by,ax-bx)*180/Math.PI;
-    const restLength=w*1.8/384*Math.hypot(bx-ax,by-ay);
+    const restAngle=woodRestAngle,restLength=w*woodRestLength;
     const rest=[gx,gy,restAngle+parseFloat(getComputedStyle(weapon).getPropertyValue('--rest')),restLength];
-    const drawAt=cue.swing*.25;
     const ready=[gx+w*Math.min(.045,draw[0]*(heavy?1.4:1)),gy+h*Math.min(.014,draw[1]*(heavy?1.4:1)),
       restAngle+draw[2]*(heavy?1.25:1),restLength*draw[3]];
     const wristX=Math.max(.68*W,Math.min(.93*W,cx+.22*W));
@@ -1224,26 +1234,39 @@ const HuntingMapView = (() => {
     const mix=(from,to,t)=>from.map((v,i)=>v+(to[i]-v)*t);
     const [x,y,turn,len]=age<drawAt?mix(rest,ready,(age/drawAt)**2):
       age<lead?mix(ready,hit,(age-drawAt)/(lead-drawAt)):
-      age<passAt?mix(hit,through,(Math.max(0,age-lead-hold)/(passAt-lead-hold))**2):
-      mix(rest,through,((cue.swing-age)/(cue.swing-passAt))**2);
+      age<arcEnd?hit:
+      age<passAt?mix(hit,through,((age-arcEnd)/(passAt-arcEnd))**2):
+      mix(rest,arcEnd===passAt?hit:through,((cue.swing-age)/(cue.swing-passAt))**2);
     const cell=weapon.querySelector('.hm-wood-cell');
-    if(weapon.dataset.woodPose!==['','draw','contact','return'][frame]){
-      cell.style.backgroundPosition=((frame/3)*100)+'% 0';
-      cell.style.transformOrigin=(hx/90*100)+'% '+(hy/160*100)+'%';
-      cell.style.transform='translate('+(-hx/90*100)+'%,'+(-hy/160*100)+'%)';
-      weapon.dataset.woodPose=['','draw','contact','return'][frame];
+    if(weapon.dataset.woodPose!==woodPoses[frame]){
+      const side=woodRestLength*woodSize/Math.hypot(hx-tx,hy-ty);
+      cell.style.width=(side*100)+'%';
+      cell.style.backgroundPosition=frame*100/(woodCells.length-1)+'% 0';
+      cell.style.transformOrigin=(hx/woodSize*100)+'% '+(hy/woodSize*100)+'%';
+      cell.style.transform='translate('+(-hx/woodSize*100)+'%,'+(-hy/woodSize*100)+'%) rotate('+(restAngle-angle)+'deg)';
+      // The source arc is behind a left-to-right stroke. Reflect it about the
+      // blade axis for the other two paths; the grain and contact stay put.
+      let arc=form===1?'none':'rotate('+angle+'deg) scaleY(-1) rotate('+(-angle)+'deg)';
+      if(form===2 && woodArcBase[frame]){
+        // Pivot the overhead tail around its first opaque cluster, keeping it
+        // attached to the blade even as its direction turns toward the canopy.
+        const [u,v]=woodArcBase[frame],dx=(u-hx)*100/woodSize,dy=(v-hy)*100/woodSize;
+        arc+=' translate('+dx+'%,'+dy+'%) rotate(58deg) translate('+(-dx)+'%,'+(-dy)+'%)';
+      }
+      cell.querySelector('.hm-wood-trail').style.transform=arc;
+      weapon.dataset.woodPose=woodPoses[frame];
     }
     // The guard/hurt motion may take over the grip during recovery. Keep the
     // return face visible until the end of this stroke, even at a 307ms beat.
-    const reacting=frame===3 && !!weapon.dataset.reaction;
+    const reacting=frame===4 && !!weapon.dataset.reaction;
     weapon.classList.toggle('hm-swing',!reacting);
     weapon.dataset.mapMotion=cue.key;
     weapon.dataset.swingForm=form;
     weapon.dataset.swingStyle=miss?'miss':heavy?'heavy':'basic';
     weapon.style.setProperty('--hm-swing-ms',cue.swing+'ms');
     if(reacting)weapon.style.removeProperty('transform');
-    else weapon.style.transform='translate('+(x-gx)+'px,'+(y-gy)+'px) rotate('+(turn-angle)+'deg) scale('+(len/shaft)+')';
-    boundary.push(Math.min(16,(age<drawAt?drawAt:age<lead?lead:age<passAt?passAt:cue.swing)-age));
+    else weapon.style.transform='translate('+(x-gx)+'px,'+(y-gy)+'px) rotate('+(turn-restAngle)+'deg) scale('+(len/restLength)+')';
+    boundary.push(Math.min(16,[drawAt,lead,arcEnd,passAt,cue.swing][frame]-age));
   }
   // BH2: the complete four-cell strip must be available before hiding BH1.
   let punchSheet;
@@ -1541,7 +1564,9 @@ const HuntingMapView = (() => {
       if(c.kind!=='wolf' && !stillFor(c.kind) && enemy && unit)badges.set(unit.dataset.unit,skill);
       if(impactAge<0){
         if(moving && !h.secondary){
-          if(c.hit.side!=="player" || !scene.querySelector(".hm-bare-hand"))
+          // WS2 carries its own white arc. The fist and the wooden sword both
+          // follow their resolved targets without a second generic travel line.
+          if(!c.wood && (enemy || !scene.querySelector(".hm-bare-hand")))
             effects.push(strikeTrail(c,scene.querySelector('.hm-weapon'),impactAge,W,H,point));
           boundary.push(17);
         }
@@ -1577,7 +1602,7 @@ const HuntingMapView = (() => {
         effects.push(h.result==='blocked'?ward(c,pose,x,y,impactAge,moving,W):receivedImpact(c,W,H,impactAge,moving,pose));
         boundary.push(moving?Math.min(24,life-impactAge):life-impactAge);
       }else if(!pose && moving && !enemy && impactAge<300 && h.result!=='miss' && h.damage){
-        const kind=scene.querySelector('.hm-weapon')?.dataset.kind;
+        const weapon=scene.querySelector('.hm-weapon'),kind=weapon?.dataset.kind;
         const row=kind==='mace'||scene.querySelector('.hm-bare-hand')?4:kind==='axe'?1:0, frame=Math.min(7,2+Math.floor(impactAge/47));
         // 사슴 피격 시 잔광과 불꽃은 튕기는 어깨(128칸 정면에서 화면 오른쪽)에 남긴다.
         // 검의 접촉점과 전투 시계, 중앙을 향한 카메라, 판정문은 원래 좌표를 쓴다.
@@ -1585,7 +1610,10 @@ const HuntingMapView = (() => {
         const unitPx=shoulder?Math.min(c.pose[2]*W,c.pose[3]*H)/12800:0;
         const x=point[0]+15*unitPx,y=point[1]-19*unitPx;
         const attrs='data-fx-from="player" data-fx-unit="'+html(h.enemyId)+'" data-fx-kind="'+html(kind || '')+'" data-fx-small="'+!!h.secondary+'"';
-        effects.push(effect(x,y,row,frame,attrs,kind==='dagger'?-22:kind==='sword'?24:0));
+        // Keep the impact spark and damage number. Secondary damage never
+        // starts another arc on the wooden sword.
+        if(!c.wood && !(h.secondary && weapon?.dataset.art==='wood-sword'))
+          effects.push(effect(x,y,row,frame,attrs,kind==='dagger'?-22:kind==='sword'?24:0));
         if(!h.secondary && impactAge<205)effects.push(effect(x,y,4,Math.min(7,2+Math.floor(impactAge/36)), 'data-fx-core="'+(critical?'critical':'player')+'"'));
         boundary.push(Math.min(24,300-impactAge));
       }
