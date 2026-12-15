@@ -1218,7 +1218,14 @@ const HuntingMapView = (() => {
     // A short hit (e.g. 25ms after the speed lesson) keeps its bright contact
     // for the full window. Do not squeeze a second pose into a single refresh.
     const arcEnd=passAt-lead>=42?lead+Math.round((passAt-lead)*.62):passAt;
-    const frame=age<drawAt?0:age<lead?1:age<arcEnd?2:age<passAt?3:4;
+    // A late paint can jump straight from advance to recovery. Hold the missed
+    // contact for one refresh within this cue, even if another timer repaints
+    // immediately. Never extend the swing or replay a contact already shown.
+    if(age>=lead && cue.woodContactEnd===undefined){
+      cue.woodContactEnd=age<arcEnd || miss?arcEnd:Math.min(cue.swing,Math.max(passAt,age+16));
+    }
+    const contactEnd=cue.woodContactEnd??arcEnd;
+    const frame=age<drawAt?0:age<lead?1:age<contactEnd?2:age<passAt?3:4;
     const [tx,ty,hx,hy]=woodCells[frame];
     const angle=Math.atan2(ty-hy,tx-hx)*180/Math.PI;
     const restAngle=woodRestAngle,restLength=w*woodRestLength;
@@ -1234,7 +1241,7 @@ const HuntingMapView = (() => {
     const mix=(from,to,t)=>from.map((v,i)=>v+(to[i]-v)*t);
     const [x,y,turn,len]=age<drawAt?mix(rest,ready,(age/drawAt)**2):
       age<lead?mix(ready,hit,(age-drawAt)/(lead-drawAt)):
-      age<arcEnd?hit:
+      age<contactEnd?hit:
       age<passAt?mix(hit,through,((age-arcEnd)/(passAt-arcEnd))**2):
       mix(rest,arcEnd===passAt?hit:through,((cue.swing-age)/(cue.swing-passAt))**2);
     const cell=weapon.querySelector('.hm-wood-cell');
@@ -1266,7 +1273,7 @@ const HuntingMapView = (() => {
     weapon.style.setProperty('--hm-swing-ms',cue.swing+'ms');
     if(reacting)weapon.style.removeProperty('transform');
     else weapon.style.transform='translate('+(x-gx)+'px,'+(y-gy)+'px) rotate('+(turn-restAngle)+'deg) scale('+(len/restLength)+')';
-    boundary.push(Math.min(16,[drawAt,lead,arcEnd,passAt,cue.swing][frame]-age));
+    boundary.push(Math.min(16,[drawAt,lead,contactEnd,passAt,cue.swing][frame]-age));
   }
   // BH2: the complete four-cell strip must be available before hiding BH1.
   let punchSheet;
