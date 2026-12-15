@@ -385,6 +385,13 @@ body[data-growth-step="6"] .hunt-map[data-field-bag-open=true] .hm-trophy,
 
 /* The player's own right hand leaves the stage at the right edge, independently
    of the sword's pivot and the number of creatures in the field. */
+.hm-punch {display:none}
+.hm-punch[data-pose] {
+  display:block; position:absolute; left:0; top:0; aspect-ratio:1;
+  background:url("assets/first-forest/bare-punch.png") no-repeat 0 0/400% 100%;
+  pointer-events:none; image-rendering:pixelated;
+}
+.hm-punch[data-pose] + .hm-bare-hand {visibility:hidden}
 .hm-foreground > .hm-bare-hand {
   --fist-size:min(41vw,170px);
   position:absolute; width:var(--fist-size); height:auto;

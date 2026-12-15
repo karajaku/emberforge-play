@@ -830,7 +830,7 @@ const HuntingMapView = (() => {
     signals.length=0;signalMapId=null;clearTimeout(signalTimer);
     document.querySelectorAll('[data-map-signals],.hm-attacker-cue,.hm-fx').forEach(el=>{el.replaceChildren();delete el.dataset.content;});
     const scene=document.querySelector('.hunt-map');
-    if(scene){showHandReaction(scene,null,0);MonsterMotion.reset(scene);}
+    if(scene){showHandReaction(scene,null,0);showPunch(scene,null);MonsterMotion.reset(scene);}
   }
   // Use the second boar art slot for the wolf. Reading the original roll is pure:
   // the saved enemy, its skill, targeting, drops and the random stream stay intact.
@@ -882,9 +882,11 @@ const HuntingMapView = (() => {
         // PB1 §7.1: the own swing lasts 40% of the own interval (never longer than before) and meets the
         // enemy at the same 45% of its length, so a fast weapon leaves room for the reaction to a blow.
         const own=h.side==='player' && !h.secondary;
-        const swing=own?Math.min(lungeFor,Math.round(.4*((before||map.run)?.hero.intervalMs || lungeFor/.4))):lungeFor;
+        const run=before||map.run, bare=own && run?.lesson==='bare';
+        const interval=bare?Game.firstJourney.lessonStats('bare').beat:run?.hero.intervalMs;
+        const swing=own?Math.min(lungeFor,Math.round(.4*(interval || lungeFor/.4))):lungeFor;
         const lead=windup?Math.round(swing*windupFor/lungeFor):0;
-        signals.push({key,runId:id,row:approach?.row,hit:e!==original?{...h,enemyName:e.name}:h,start:contact-(own?lead:windup),contact,swing,form:own?nextForm():0,lead:own?lead:windup,shown:shownAmount(h,combat),pose,kind:e?.kind,grade:e?.grade,planted:!!approach,bleedOnly,motionEpoch:MonsterMotion.epoch,sounded:false});
+        signals.push({key,bare,runId:id,row:approach?.row,hit:e!==original?{...h,enemyName:e.name}:h,start:contact-(own?lead:windup),contact,swing,form:own?nextForm():0,lead:own?lead:windup,shown:shownAmount(h,combat),pose,kind:e?.kind,grade:e?.grade,planted:!!approach,bleedOnly,motionEpoch:MonsterMotion.epoch,sounded:false});
         if(original && h.side==='player'){original.hp=Math.max(0,original.hp-h.damage);lostUnit ||= h.defeated;}
       } while(i<hits.length && hits[i].at===at);
       if(before){
@@ -1169,6 +1171,62 @@ const HuntingMapView = (() => {
     weapon.style.setProperty('--hm-yield',pose(blockX+W*.075-Math.cos(tipped)*span-gripX,
       blockY+W*.063-Math.sin(tipped)*span-gripY,angle-15));
   }
+  // BH2: the complete four-cell strip must be available before hiding BH1.
+  let punchSheet;
+  function bareHand(){
+    if(!punchSheet && motionEnabled()){
+      punchSheet=new Image();
+      punchSheet.src='assets/first-forest/bare-punch.png';
+    }
+    return '<span class="hm-punch"></span><img class="hm-bare-hand" alt="" src="assets/first-forest/bare-hand.png">';
+  }
+  // Leading knuckle in the four 128px cells (art/player/bare-hand/bh2).
+  const punchPoses=[['draw',11,13],['advance',10,12],['contact',9,11],['return',10,12]];
+  function showPunch(scene,punch){
+    const layer=scene.querySelector('.hm-punch');
+    if(!layer)return;
+    if(!punch || punchSheet?.naturalWidth!==512 || punchSheet.naturalHeight!==128){
+      if(layer.hasAttribute('data-pose')){
+        delete layer.dataset.pose;
+        delete layer.dataset.punchKey;
+      }
+      return;
+    }
+    const {cue,age,point,boundary}=punch;
+    const idle=layer.nextElementSibling,px=idle.offsetWidth/64;
+    const restX=idle.offsetLeft+7*px,restY=idle.offsetTop+15*px;
+    const pullX=restX+6*px,pullY=restY+2*px;
+    const arena=layer.parentElement;
+    const look=window.ForestEncounter?.aim(cue,arena.clientWidth,arena.clientHeight,movingBodyPoint);
+    const offset=5*px+2;
+    const targetX=point[0]+(look?.x||0)+offset,targetY=point[1]+(look?.y||0)+offset;
+    const lead=cue.lead,through=lead+55;
+    const pose=age<55?0:age<lead?1:age<through?2:3;
+    const [name,kx,ky]=punchPoses[pose];
+    let x=targetX,y=targetY;
+    if(pose===0){
+      const t=age/55;
+      x=restX+(pullX-restX)*t;y=restY+(pullY-restY)*t;
+    }else if(pose===1){
+      const t=(age-55)/(lead-55);
+      x=pullX+(targetX-pullX)*t;y=pullY+(targetY-pullY)*t;
+    }else if(pose===3){
+      const t=((cue.swing-age)/(cue.swing-through))**2;
+      x=restX+(targetX-restX)*t;y=restY+(targetY-restY)*t;
+    }
+    // On short screens the arm enters at a shallower angle, above the incoming hit number.
+    const lift=Math.max(0,Math.min(1,(2.1-innerHeight/innerWidth)*3));
+    const angle=pose===0?-12:pose===2?-6-21*lift:-7-19*lift;
+    const size=idle.offsetWidth*2;
+    layer.style.width=size+'px';
+    layer.style.backgroundPosition=(-pose*size)+'px 0';
+    layer.style.transformOrigin=(kx*px)+'px '+(ky*px)+'px';
+    layer.style.transform='translate('+Math.round(x-kx*px)+'px,'+Math.round(y-ky*px)+'px) rotate('+angle+'deg)';
+    layer.dataset.punchKey=cue.key;
+    layer.dataset.pose=name;
+    const end=[55,lead,through,cue.swing][pose];
+    boundary.push(Math.min(16,end-age));
+  }
   function showHandReaction(scene,pick,now){
     const weapon=scene.querySelector('.hm-weapon'),pack=scene.querySelector('.hm-pack');
     if(!weapon)return;
@@ -1341,7 +1399,7 @@ const HuntingMapView = (() => {
       const key=W+':'+H+':'+signals.filter(other=>other.hit.side==='enemy' && MonsterMotion.mode(other.hit.skill)==='melee' && Math.abs(other.contact-c.contact)<150).map(other=>other.key).join('|');
       if(c.closeSize!==key){c.close=planMonster(c,W,H);c.closeSize=key;}
     }
-    let hand=null,ownSwing=false;
+    let hand=null,punch=null,ownSwing=false;
     for(const c of signals){
       const age=now-c.start, impactAge=now-c.contact;
       if(age<0){boundary.push(-age);continue;}
@@ -1349,6 +1407,7 @@ const HuntingMapView = (() => {
       const moving=motion && c.motionEpoch===MonsterMotion.epoch;
       const packed=window.ForestActorPacks?.ready(c.kind);
       const skill=DiceCombat.enemySkills[h.skill]?.name || '공격';
+      if(moving && c.bare && c.lead>0 && age<c.swing)punch={cue:c,age,point,boundary};
       if(moving && !enemy && h.defeated){
         if(impactAge<0)monsterGhost(c,unit,impactAge);
         else{
@@ -1481,6 +1540,7 @@ const HuntingMapView = (() => {
     const packDelay=window.ForestActorPacks?.draw(scene,signals,now,motion,MonsterMotion.epoch,paintHits);
     if(packDelay)boundary.push(packDelay);
     showHandReaction(scene,ownSwing?null:hand,now);
+    if(punchSheet)showPunch(scene,punch);
     scene.querySelectorAll('.hm-attacker-cue').forEach(el=>{el.textContent=badges.get(el.closest('[data-unit]').dataset.unit)||'';});
     let changedText=false;
     for(const [selector,rows] of [['[data-map-signals="player"]',incoming],['[data-map-signals="enemy"]',[...outgoing.values()].map(o=>o.html)],['.hm-fx',effects]]){
@@ -1830,7 +1890,7 @@ const HuntingMapView = (() => {
     const art=heroArt.art;
     const hand=' class="hm-weapon" style="--hm-breath-delay:-'+Math.round(performance.now())+'ms'+
       (mirrors[art]==null?'':';--hm-mirror:'+mirrorTransform(art))+'" data-art="'+html(art)+'" data-kind="'+html(r.hero.kind)+'"';
-    const weapon=r.lesson==="bare"?'<img class="hm-bare-hand" alt="" src="assets/first-forest/bare-hand.png">':
+    const weapon=r.lesson==="bare"?bareHand():
       original.firstJourneyEmpty?'':art==="wood-sword"||art==="stone-hammer"?'<span'+hand+'><img alt="" src="assets/first-forest/'+art+'.png"></span>':
       '<img'+hand+' alt="" src="'+HuntFP.art(art)+'">';
     return '<div class="hm-pack"'+(formed?' data-formation="'+r.version+'"':'')+'>'+mobs+'</div>'+
