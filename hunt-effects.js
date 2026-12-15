@@ -10,11 +10,47 @@ const HuntEffects=(()=>{
   const animations=new Set(),nodes=new Set();
   let queue=[],pumpTimer=null,serial=0,pumps=0,frame=0,waiting=[],flights=[],home=null,trace=null;
   let hand=null,foeFlight=null,lastShake=-1e9,lastHurt=-1e9,fpTrace=null;
+  let goblinPicture=null,goblinFrame=0,goblinPlayback=0;
   const now=()=>performance.now();
   const arenaNode=()=>document.querySelector('#screen .watch-arena[data-strikes]');
   const actorOf=(arena,side)=>arena.querySelector('.watch-fighter.'+side+' .watch-actor');
   const meterOf=(arena,side)=>arena.querySelector('.hp-meter[data-side="'+side+'"]');
   const resultOf=(arena,side)=>arena.querySelector('.watch-impact-number[data-impact-target="'+side+'"]');
+
+  function stopGoblin(){
+    cancelAnimationFrame(goblinFrame);
+    goblinPlayback++;
+  }
+
+  function playGoblin(arena,clip,time,movedPicture=null){
+    const picture=actorOf(arena,'enemy')?.querySelector('[data-pack-picture="goblin"]');
+    if(!picture)return false;
+    const packs=window.ForestActorPacks;
+    const ready=packs.ready('goblin');
+    if(clip!=='idle'&&!ready){
+      // An encounter already leaving keeps the original picture through its last motion.
+      if(clip==='death'||clip==='escape')stopGoblin();
+      return false;
+    }
+    stopGoblin();
+    goblinPicture=picture;
+    const sprite=movedPicture||picture;
+    const playback=goblinPlayback,length=packs.duration('goblin',clip);
+    const draw=()=>{
+      if(playback!==goblinPlayback||goblinPicture!==picture||!sprite.isConnected)return;
+      const elapsed=Math.max(0,now()-time);
+      const motion=motionEnabled()&&(arena.dataset.fpState==='fight'||clip==='death'||clip==='escape');
+      const shown=motion?(clip==='hurt'&&elapsed>=length?'idle':clip):'rest';
+      const age=shown!==clip&&shown==='idle'?elapsed-length:elapsed;
+      packs.pose(sprite,'goblin',shown,age);
+      sprite.hidden=false;
+      if(sprite===picture)picture.previousElementSibling.style.visibility='hidden';
+      if(motion&&(shown==='idle'||elapsed<length))goblinFrame=requestAnimationFrame(draw);
+    };
+    if(ready)draw();
+    else packs.whenReady('goblin',draw);
+    return true;
+  }
 
   // One timer runs every cue that is due, in the order given: two contacts for the same instant land in the same task.
   function settle(){if(queue.length)return;const list=waiting;waiting=[];for(const done of list)done();}
@@ -38,6 +74,7 @@ const HuntEffects=(()=>{
   function cancel(){
     const busy=queue.length>0;
     clearTimeout(pumpTimer);pumpTimer=null;queue=[];
+    stopGoblin();goblinPicture=null;
     for(const animation of animations)animation.cancel();animations.clear();
     for(const node of nodes)node.remove();nodes.clear();
     flights=[];hand=null;foeFlight=null;
@@ -80,7 +117,11 @@ const HuntEffects=(()=>{
     el.style.setProperty('--impact-x',x+'px');
     el.style.setProperty('--impact-y',y+'px');
   }
-  function layout(){HuntFP.layout(arenaNode());measure();for(const side of sides)place(side);}
+  function layout(){
+    const arena=arenaNode();
+    HuntFP.layout(arena);measure();for(const side of sides)place(side);
+    if(arena&&goblinPicture!==actorOf(arena,'enemy')?.querySelector('[data-pack-picture="goblin"]'))playGoblin(arena,'idle',now());
+  }
   // A result: the heading before a number (치명 · 막힘 · 출혈 · 방어) or a word alone, and its accessible name.
   // It is a named image, not a live region: results are not read out as they arrive (M9).
   function show(side,result,options={}){
@@ -296,6 +337,7 @@ const HuntEffects=(()=>{
     if(cue.special&&!held)shake(arena);
   }
   function monsterReact(arena,cue,name){
+    if(['hurt','critical-hurt','guard-damage'].includes(name)&&playGoblin(arena,'hurt',cue.at))return;
     const node=actorOf(arena,'enemy')?.querySelector('.fp-monster-reaction');
     const kind=arena.querySelector('.watch-fighter.enemy')?.dataset.fpKind || 'boar';
     const animation=MonsterMotion.reaction(node,name,{key:'forest-hit-'+cue.event.seq+'-'+cue.at,at:cue.event.at,
@@ -306,7 +348,9 @@ const HuntEffects=(()=>{
     const actor=actorOf(arena,'enemy'),picture=actor?.querySelector('img,canvas');
     if(!actor || !picture || actor.dataset.monsterHidden)return;
     const rect=picture.getBoundingClientRect(),box=arena.getBoundingClientRect();
-    const ghost=document.createElement('div'),art=picture.cloneNode(true);
+    const pack=actor.querySelector('[data-pack-picture="goblin"]');
+    const packed=pack&&window.ForestActorPacks.ready('goblin');
+    const ghost=document.createElement('div'),art=(packed?pack:picture).cloneNode(!packed);
     ghost.dataset.monsterGhost='forest-'+time;ghost.dataset.monsterUnit='forest-enemy';ghost.dataset.monsterAt=eventAt;
     ghost.dataset.monsterRole='reaction';ghost.setAttribute('aria-hidden','true');
     ghost.style.cssText='left:'+(rect.left-box.left)+'px;top:'+(rect.top-box.top)+'px;width:'+rect.width+'px;height:'+rect.height+'px;transform-origin:50% 94%';
@@ -316,7 +360,11 @@ const HuntEffects=(()=>{
     for(const attr of ['data-sprite','data-frame','data-monster-key'])art.removeAttribute(attr);
     ghost.append(art);temp(ghost,arena.querySelector('.fp-monster-attack-clip')||arena,MonsterMotion.duration.death);
     const kind=arena.querySelector('.watch-fighter.enemy')?.dataset.fpKind || 'boar';
-    MonsterMotion.reaction(ghost,'death',{key:'forest-death-'+time,at:eventAt,kind,boss:arena.fpRest?.boss});
+    if(packed)playGoblin(arena,'death',time,art);
+    else{
+      if(pack)stopGoblin();
+      MonsterMotion.reaction(ghost,'death',{key:'forest-death-'+time,at:eventAt,kind,boss:arena.fpRest?.boss});
+    }
     actor.dataset.monsterHidden='true';
     actor.getAnimations().forEach(animation=>animation.cancel());
     actor.querySelector('.fp-monster-reaction')?.getAnimations().forEach(animation=>animation.cancel());
@@ -353,9 +401,11 @@ const HuntEffects=(()=>{
       apply?.();
       trace?.push({actor:'escape',real:now(),task:pumps,frame});
       const actor=actorOf(arena,'enemy');
+      const visualMs=motionEnabled()&&playGoblin(arena,'escape',time)
+        ? window.ForestActorPacks.duration('goblin','escape') : 430*SCALE;
       actor.style.transformOrigin='50% 100%';
-      animate(actor,[{opacity:1,transform:'none'},{opacity:0,transform:'translateY(-12%) scale(.5)'}],{duration:430*SCALE,fill:'forwards'});
-      later(()=>{if(actor.isConnected){actor.dataset.defeated='true';arena.setAttribute('data-fp-down','');}},430*SCALE);
+      animate(actor,[{opacity:1,transform:'none'},{opacity:0,transform:'translateY(-12%) scale(.5)'}],{duration:visualMs,fill:'forwards'});
+      later(()=>{if(actor.isConnected){actor.dataset.defeated='true';arena.setAttribute('data-fp-down','');}},visualMs);
     });
   }
   // A new elite steps in when the next encounter is drawn.

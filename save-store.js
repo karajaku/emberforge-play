@@ -146,6 +146,8 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    // 52: MUD-R1's sealed field roster or the defeat screen's new enemy. Old builds see a future save.
+    if (state?.mapHunt?.version === game.mapRules.rosterVersion) return 52;
     // 51: the first craft's cards (docs/first-craft-cards/plan.md §7) — an FJ02 or FJ03 line on a sword. Earlier builds read
     // those keys as unknown lines; the mark makes them refuse the save as future. Once the map opens the line becomes an
     // ordinary one and the save is 50 again (the format follows the content).
@@ -456,6 +458,7 @@ const SaveStore = (() => {
         if (!Number.isSafeInteger(r.drops) || r.drops < 1) throw fault("corrupt");
         if (r.drops > dropTables.latest()) throw fault("future");
       }
+      if (Number.isSafeInteger(r?.rosterRevision) && r.rosterRevision > 1) throw fault("future");
       if (!game.mapRules.validRun(r) || r.version !== m.version || !["combat","event","level"].includes(r.phase) || data.hunt ||
           (r.itemLevelRules !== undefined && (r.itemLevelRules !== 1 || data.itemLevelVersion !== 1)) ||
           entry?.id !== r.id || entry.rank !== r.tier || r.tier > m.highest + 1)
@@ -525,6 +528,10 @@ const SaveStore = (() => {
         Object.keys(l.foe).length !== 2 || typeof l.foe.kind !== "string" || !fieldGrades.includes(l.foe.grade) || l.previousBest !== null ||
         !Number.isSafeInteger(l.tier) || l.tier < 1 || l.tier > m.highest + 1 ||
         ["bossLeft","first","spoils","rally","firstJourney","supplyGold","chestGold"].some(k => l[k] !== undefined))) throw fault("corrupt");
+    const mudDefeat = l?.foe?.kind==="mud-person";
+    if (mudDefeat && (m.run!==null || l.stage!=="field" || l.foe.grade!=="normal" ||
+        game.mapRules.stageRosterRevision(l.tier)!==1)) throw fault("corrupt");
+    if (!m.run && (m.version===game.mapRules.rosterVersion)!==mudDefeat) throw fault("corrupt");
     if (l?.stage !== undefined && l.stage !== "field" && (l.stage !== "boss" || l.kills !== 0 || l.bossWins !== Number(l.won) || (l.won && (l.retreated || l.tier > m.highest)) ||
         !Number.isSafeInteger(l.bossLeft) || l.bossLeft < 0 || l.bossLeft > 100 || (l.bossLeft === 0) !== l.won ||
         (l.first !== undefined && l.first !== 1) || l.rally !== undefined || l.firstJourney !== undefined || l.previousBest !== null ||

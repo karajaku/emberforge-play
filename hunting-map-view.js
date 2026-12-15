@@ -835,7 +835,10 @@ const HuntingMapView = (() => {
   function forestAppearance(run,e){
     if(!window.ForestEncounter || HuntDepth.forestUnavailable || !e || e.kind!=='boar' || run.stage!=='field' ||
         run.firstJourney || e.grade==='boss' || !Game.mapRules.hasFixedFormation(run))return e;
-    return Math.floor(Game.mapRules.randomAt(run.seed,e.id,2)*6)===3 ? {...e,kind:'wolf',name:'불씨 늑대'} : e;
+    if(Math.floor(Game.mapRules.randomAt(run.seed,e.id,2)*6)===3)return {...e,kind:'wolf',name:'불씨 늑대'};
+    if(window.ForestActorPacks?.available('mole') && Game.mapRules.randomAt(run.seed,e.id,47)<1/3)
+      return {...e,kind:'mole',name:'옥발 두더지'};
+    return e;
   }
   function receiveHits(id,hits,beforeRun){
     const map=Game.mapStatus(state);
@@ -1032,6 +1035,10 @@ const HuntingMapView = (() => {
     }
     if(!c.ghost || age<0 || age>=MonsterMotion.duration.death)return '';
     const [x,y,w,h]=c.pose;
+    if(window.ForestActorPacks?.ready(c.kind))
+      return '<div class="hm-mob hm-monster-ghost" data-monster-ghost="'+html(c.key)+'" data-monster-unit="'+html(c.hit.enemyId)+'" data-monster-at="'+c.hit.at+'" aria-hidden="true" style="--x:'+x+'%;--y:'+y+'%;--w:'+w+'%;--h:'+h+'%">'+
+        '<div class="hm-body" style="--body-ratio:'+c.ghost.ratio+'">'+ForestActorPacks.pictureMarkup(c.kind)+'</div></div>';
+    if(c.kind==='mud-person')return '';
     const pixels=c.ghost.picture,flight=monsterFlight(c,c.contact);
     if(age>=0 && c.ghost.transform===undefined)c.ghost.transform=flight?MonsterMotion.transformAt(flight.close,c.contact-flight.start):'none';
     return '<div class="hm-mob hm-monster-ghost" data-monster-ghost="'+html(c.key)+'" data-monster-unit="'+html(c.hit.enemyId)+'" data-monster-at="'+c.hit.at+'" data-monster-family="'+MonsterMotion.family(c.kind)+'" aria-hidden="true" style="--x:'+x+'%;--y:'+y+'%;--w:'+w+'%;--h:'+h+'%;--monster-age:-'+Math.floor(age)+'ms">'+
@@ -1290,6 +1297,7 @@ const HuntingMapView = (() => {
     window.ForestEncounter?.prepare(scene,signals,stamp,motion,MonsterMotion.epoch,
       ()=>allowed()&&!fieldBagOpen&&!sheet,bodyPoint,movingBodyPoint);
     if(motion)for(const c of signals)if(c.kind!=='wolf' && c.hit.side==='enemy' && c.motionEpoch===MonsterMotion.epoch){
+      if(c.kind==='mud-person' || window.ForestActorPacks?.ready(c.kind)){delete c.close;continue;}
       const key=W+':'+H+':'+signals.filter(other=>other.hit.side==='enemy' && MonsterMotion.mode(other.hit.skill)==='melee' && Math.abs(other.contact-c.contact)<150).map(other=>other.key).join('|');
       if(c.closeSize!==key){c.close=planMonster(c,W,H);c.closeSize=key;}
     }
@@ -1299,6 +1307,7 @@ const HuntingMapView = (() => {
       if(age<0){boundary.push(-age);continue;}
       const h=c.hit,enemy=h.side==='enemy',point=movingBodyPoint(c,W,H,enemy?now:c.contact),unit=scene.querySelector('[data-unit="'+CSS.escape(String(h.enemyId))+'"]');
       const moving=motion && c.motionEpoch===MonsterMotion.epoch;
+      const packed=window.ForestActorPacks?.ready(c.kind);
       const skill=DiceCombat.enemySkills[h.skill]?.name || '공격';
       if(moving && !enemy && h.defeated){
         if(impactAge<0)monsterGhost(c,unit,impactAge);
@@ -1326,6 +1335,7 @@ const HuntingMapView = (() => {
       if(moving && age<(enemy?lungeFor:c.swing||lungeFor)){
         if(enemy){
           if(c.kind!=='wolf' && unit && !unit.hasAttribute('data-monster-hidden')){
+            if(!packed && c.kind!=='mud-person'){
             const actor=unit.querySelector('.hm-action-pose');
             actor.classList.add('hm-lunge');
             MonsterMotion.attack(actor,c.kind,{key:c.key,at:h.at,age,contact:windupFor/lungeFor,boss:c.grade==='boss',miss:h.result==='miss',move:h.skill,close:c.close});
@@ -1336,6 +1346,7 @@ const HuntingMapView = (() => {
                 {transform:'translateX(-62.5%)',offset:.25},{transform:'translateX(-75%)',offset:.5},
                 {transform:'translateX(-87.5%)',offset:.75},{transform:'translateX(-87.5%)',offset:1}],{duration:lungeFor,easing:'steps(1,end)',fill:'none'});
               animation.currentTime=age;sprite.dataset.monsterKey=c.key;
+            }
             }
             boundary.push(Math.min(24,lungeFor-age));
           }
@@ -1353,7 +1364,7 @@ const HuntingMapView = (() => {
           }
         }
       }
-      if(c.kind!=='wolf' && enemy && unit)badges.set(unit.dataset.unit,skill);
+      if(c.kind!=='wolf' && c.kind!=='mud-person' && enemy && unit)badges.set(unit.dataset.unit,skill);
       if(impactAge<0){
         if(moving && !h.secondary){
           effects.push(strikeTrail(c,scene.querySelector('.hm-weapon'),impactAge,W,H,point));
@@ -1367,7 +1378,7 @@ const HuntingMapView = (() => {
       }
       if(moving && h.damage && enemy)restartPhase(scene.querySelector('.hm-player'),'hm-foe-hit',c,impactAge);
       if(c.kind!=='wolf' && moving && !enemy && unit && !h.defeated){
-        const name=monsterReaction(c),duration=MonsterMotion.duration[name];
+        const name=packed || c.kind==='mud-person'?null:monsterReaction(c),duration=MonsterMotion.duration[name];
         if(name && impactAge<duration){
           const prior=reactions.get(unit);
           if(!prior || c.contact>prior.c.contact || (c.contact===prior.c.contact &&
@@ -1420,6 +1431,8 @@ const HuntingMapView = (() => {
       if(remains.dataset.monsterContent!==key){remains.innerHTML=ghosts.join('');remains.dataset.monsterContent=key;}
     }
     window.ForestEncounter?.sync(scene,signals);
+    const packDelay=window.ForestActorPacks?.draw(scene,signals,now,motion,MonsterMotion.epoch,paintHits);
+    if(packDelay)boundary.push(packDelay);
     showHandReaction(scene,ownSwing?null:hand,now);
     scene.querySelectorAll('.hm-attacker-cue').forEach(el=>{el.textContent=badges.get(el.closest('[data-unit]').dataset.unit)||'';});
     let changedText=false;
@@ -1651,10 +1664,11 @@ const HuntingMapView = (() => {
       ways+(leaving?'<p data-auto-leave>지금 지도와 완주 보상을 포기합니다 · 주운 전리품은 보관</p>':'')+
       '<div class="hm-row hm-auto-go">'+(leaving?btn('auto-move','포기하고 이동')+btn('close','계속 도전',true):btn('close','닫기')+(rally?'<span></span>':btn('auto-move','이동',true)))+'</div></section>';
   }
+  const mudPersonStill='assets/monsters/moss-v1/mud-person-rest.png';
   // Visible head and centre of each approved image (mirrored), measured inside its
   // square canvas or native boss image. Bars and contacts follow the ink, not the cell.
   const bodies={boar:[1,.40,.53,.68],golem:[1,.10,.48,.53],tree:[1,.08,.47,.55],
-    moth:[1,.16,.48,.55],wolf:[1,.03,.50,.50],goblin:[1,.12,.47,.55],
+    moth:[1,.16,.48,.55],wolf:[1,.03,.50,.50],goblin:[1,.12,.47,.55],mole:[1,.37,.50,.68],'mud-person':[1,.15,.50,.59],
     tusk:[1.5,0,.50,.54],elder:[285/280,0,.50,.56],alpha:[300/239,0,.49,.54],wyrm:[282/280,0,.49,.55]};
   const gradeMarks={magic:'◆',rare:'✦',unique:'✧',boss:'♛'};
   function bodyPoint(pose,kind,W,H){
@@ -1666,8 +1680,8 @@ const HuntingMapView = (() => {
     const mark=gradeMarks[e.grade]?'<i class="hm-grade-mark" role="img" aria-label="'+grades[e.grade]+'">'+gradeMarks[e.grade]+'</i>':'';
     if(e.kind==='wolf' && window.ForestEncounter)return ForestEncounter.creature(e,elapsed,html,mark);
     const kind=bodies[e.kind]?e.kind:'tree', [ratio,head]=bodies[kind];
-    const sheet=kind==='boar' || kind==='golem',boss=['alpha','elder','wyrm','tusk'].includes(kind);
-    const src=sheet?'assets/'+kind+'-sheet.png':'assets/hunt/'+(boss?'boss-':'')+kind+'.webp';
+    const sheet=kind==='boar' || kind==='golem' || kind==='mole',boss=['alpha','elder','wyrm','tusk'].includes(kind);
+    const src=kind==='mud-person'?mudPersonStill:sheet?'assets/'+(kind==='mole'?'boar':kind)+'-sheet.png':'assets/hunt/'+(boss?'boss-':'')+kind+'.webp';
     const health=e.hp>0 && e.hp<e.maxHp;
     const phase=Math.round((playing?performance.now():elapsed)+e.id*397);
     return '<div class="hm-body" style="--body-ratio:'+ratio+';--head:'+head*100+'%;--idle-phase:-'+phase+'ms">'+
@@ -2086,7 +2100,7 @@ const HuntingMapView = (() => {
     // The face is the fight's own picture (creature): a boss's portrait, a regular enemy's still (its sheet's first frame).
     const own=bodies[kind]?kind:'tree',sheetFace=!boss && (own==='boar' || own==='golem');
     const face=boss?'<img src="assets/hunt/boss-'+kind+'.webp" alt="">':sheetFace?'<span class="hm-sheet hm-defeat-face"><img src="assets/'+own+'-sheet.png" alt=""></span>':
-      '<img src="assets/hunt/'+own+'.webp" alt="">';
+      '<img src="'+(own==='mud-person'?mudPersonStill:'assets/hunt/'+own+'.webp')+'" alt="">';
     const line=boss?'골드·장비 그대로'+(g?.standing?' · 보스 게이지 '+g.kills+'/'+g.need+'부터':''):'잃은 것 없음 · 주운 골드·장비 그대로';
     const grow=growthButton(s);
     return '<div class="hm-stage hm-trophy hm-elder-trophy" data-defeat-guide="'+(boss?'boss':'field')+'"><h3>'+(boss?'보스를 넘지 못함':l.tier+'단계에서 쓰러짐')+'</h3>'+

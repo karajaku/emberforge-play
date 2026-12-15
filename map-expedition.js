@@ -167,10 +167,12 @@ const MapExpedition = (() => {
     // v3.11 §5.8.4: the boss of a stage not passed yet opens with a full gauge. Not a damaged save — not open yet.
     const full = first ? gaugeOf(map, deps.rules) : null;
     if (full && full.kills < full.need) return fail("보스 도전 게이지를 먼저 채우세요.");
+    const rosterRevision = boss ? undefined : deps.rules.stageRosterRevision(stage);
     const run = deps.rules.create(stage, deps.snapshot(s, {armorRule:2, heroLevel:heroLevel.BASE}), Math.floor(random()*4294967296) >>> 0, id,
-      deps.rules.stageVersion, {level:h.level, xp:h.xp, counts:{...h.counts}},
+      rosterRevision === undefined ? deps.rules.stageVersion : deps.rules.rosterVersion,
+      {level:h.level, xp:h.xp, counts:{...h.counts}},
       // GD1 R2: the map seals the latest drop revision at entry; every drop roll and save check of it reads that one.
-      {stage:boss ? "boss" : "field", ...(first ? {first:1} : {}), drops:dropTables.latest()});
+      {stage:boss ? "boss" : "field", ...(first ? {first:1} : {}), drops:dropTables.latest(), rosterRevision});
     // The first-ember guarantee stays (plan §5.2): a stage 1 pack of a save that never held an ember.
     const aw = s.affixWallet, guarantee = !boss && stage === 1 &&
       (!aw || (aw.counts.every(n => !n) && !aw.claimed.length && !aw.revision && !aw.pending && aw.fit === undefined));
@@ -216,6 +218,7 @@ const MapExpedition = (() => {
     if (!run && arg.id != null) return fail("현재 사냥 상태를 다시 확인하세요.");
     if (stage === stageOf(map)) return fail("이미 서 있는 스테이지입니다.");
     map.run = null;
+    if (map.version === deps.rules.rosterVersion) map.version = deps.rules.stageVersion;
     map.stage = stage;
     map.last = null;
     s.mapHunt = map;
@@ -268,10 +271,13 @@ const MapExpedition = (() => {
     const retreat = act === "mapRetreat", won = next.phase === "won" && !retreat;
     if (!retreat && !won && next.phase !== "lost") { map.run = next; return {ok:true, message:"", mapPickups:pickups, mapDrops, ...signals, ...filled}; }
     map.run = null;
+    if (map.version === deps.rules.rosterVersion) map.version = deps.rules.stageVersion;
     // DF1 (plan-defeat.md §5.3; revision 8, field.hold 0): a regular pack lost. Nothing owned goes down (each kill was paid when
     // it fell); the result names the last blow's enemy and how much of it was left (the boss's bossLeft formula).
     if (field && next.phase === "lost" && !retreat) {
       const h = next.lastHit, foe = next.enemies.find(e => e.id === h?.enemyId);
+      // Keep the version fence while the result still shows the new species.
+      if (foe?.kind === "mud-person") map.version = deps.rules.rosterVersion;
       map.last = {id:next.id, tier:next.tier, stage:"field", won:false, retreated:false, elapsed:next.elapsed, kills:next.kills, bossWins:0, gold:0, gear:[],
         previousBest:null, foe:{kind:foe?.kind ?? "", grade:foe?.grade ?? "normal"},
         foeLeft:foe ? Math.max(1, Math.min(100, Math.ceil(100 * foe.hp / foe.maxHp))) : 100};

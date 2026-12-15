@@ -46,7 +46,9 @@ const HuntingMap = (() => {
   // boss alone, entered by the player's press. Kills pay at once (gold × γ, experience e(t), scaled gear odds), a level-up
   // never stops the clock, and the numbers are sealed from balance revision 6 on. A first boss win (run.first) pays once.
   const stageVersion = 13;
-  const lastVersion = stageVersion;
+  // MUD-R1 keeps the stage rules and balance; version 14 fences the new field roster from older decoders.
+  const rosterVersion = 14;
+  const lastVersion = rosterVersion;
   const stageKinds = Object.freeze(["tusk","alpha","wyrm","elder"]);
   const stageBossKind = tier => stageKinds[(tier-1)%stageKinds.length];
   const isField = run => run.stage==="field", isStageBoss = run => run.stage==="boss";
@@ -309,13 +311,32 @@ const HuntingMap = (() => {
   const unitHero = (snapshot,revision) => heroUnits.bind(snapshot,unitsOf(revision));
   const hasThreat = run => run.version >= threatVersion;
   const earlyDamageWeight = run => run.version < earlyDamageVersion ? 0 : Math.max(0,(9-run.tier)/8);
+  const stageRosterRevision = tier => int(tier,6,9) ? 1 : undefined;
+  const validRoster = (revision, tier, version, stage, firstJourney) => version===rosterVersion
+    ? revision===1 && stageRosterRevision(tier)===revision && stage==="field" && firstJourney===undefined
+    : revision===undefined;
+
+  // MUD-P1: use the first boar draw, preserving the wolf slot and the mole's share.
+  // Derive the one substitution from the pack's seed and sealed drop table at both spawn and decode.
+  function mudPersonId(run) {
+    if (run.rosterRevision!==1 || !validRoster(run.rosterRevision,run.tier,run.version,run.stage,run.firstJourney)) return 0;
+    const table = drops.forRun(run);
+    const eligible = id => Math.floor(randomAt(run.seed,id,2)*packs.length)===0 &&
+      gradeFor(randomAt(run.seed,id,1),table)==="normal" && randomAt(run.seed,id,47)>=1/3;
+    for (let id=6;id<=14;id++) if (eligible(id)) return id;
+    for (let id=1;id<=5;id++) if (eligible(id)) return id;
+    for (let id=15;id<=20;id++) if (eligible(id)) return id;
+    return 0;
+  }
+
   function monster(run,sequence,bossIndex=-1,gradeOverride) {
     const boss=bossIndex>=0, id=boss ? 61+bossIndex : sequence;
     const roll=salt=>randomAt(run.seed,id,salt);
     const staged=run.version>=stageVersion, stageBoss=staged && boss && isStageBoss(run) && !run.firstJourney;
-    const kind=stageBoss?stageBossKind(run.tier):boss?bosses[bossIndex][0]:run.firstJourney==="field"?"boar":packs[Math.floor(roll(2)*packs.length)];
-    const def=trail.enemy(1,kind);
     const grade=boss?"boss":gradeOverride || gradeFor(roll(1),drops.forRun(run)), g=grades.indexOf(grade);
+    const kind=stageBoss?stageBossKind(run.tier):boss?bosses[bossIndex][0]:run.firstJourney==="field"?"boar":
+      grade==="normal" && id===mudPersonId(run)?"mud-person":packs[Math.floor(roll(2)*packs.length)];
+    const def=trail.enemy(1,kind);
     const base=boss?[445,540,670][bossIndex]:52 * (run.version>=2?1.20:1);
     const factor=boss?1:gradeHp[g];
     // Version 10: the sealed formula gives the stage's regular and boss health; grade and effects multiply it.
@@ -499,6 +520,8 @@ const HuntingMap = (() => {
     if (options?.drops!==undefined && (!staged || options.firstJourney!==undefined || !int(options.drops,1,drops.latest())))
       throw TypeError("Invalid drop revision input");
     const firstJourney=options?.firstJourney, journeyBoss=firstJourney==="boss";
+    const rosterRevision = options?.rosterRevision;
+    if (!validRoster(rosterRevision,tier,version,stage,firstJourney)) throw TypeError("Invalid stage roster revision");
     // A first-journey boss map needs its fitted numbers (fitJourneyBoss); no other map takes them.
     if (journeyBoss !== validJourneyBoss(options?.journeyBoss)) throw TypeError("Invalid first journey boss input");
     const rally=options?.rally===1, bossSet=rally || journeyBoss ? "rally" : options?.bossSet;
@@ -532,6 +555,7 @@ const HuntingMap = (() => {
     if (staged) { run.stage=stage; if (options.first===1) run.first=1; }
     // Before the first enemy is made: every roll of this map, its grades included, reads the sealed revision.
     if (options?.drops!==undefined) run.drops=options.drops;
+    if (rosterRevision!==undefined) run.rosterRevision=rosterRevision;
     if (rally || journeyBoss || (staged && stage==="boss")) {
       // The full map's third boss itself (id 63): its gold share, its gear roll and its numbers match the full map.
       if (rally) run.rally=1;
@@ -998,6 +1022,7 @@ const HuntingMap = (() => {
     // GD1 R2·R3: the sealed drop revision — an integer the game knows, on a version 13 map that is not the first journey's only
     // (a newer revision than the game knows is a future save, save-store.js). A map without the mark reads revision 1.
     if (r.drops!==undefined && (!staged || r.firstJourney!==undefined || !int(r.drops,1,drops.latest()))) return false;
+    if (!validRoster(r.rosterRevision,r.tier,r.version,r.stage,r.firstJourney)) return false;
     const rally = r.rally!==undefined, solo = rally || r.firstJourney==="boss" || stageBoss;
     if (r.firstJourney!==undefined && (!["field","boss"].includes(r.firstJourney) || (r.version!==pointsVersion && !staged) ||
         r.tier!==1 || rally || r.loot.length || (r.firstJourney==="field" && (r.bossWins!==0 || r.kills>20)))) return false;
@@ -1131,7 +1156,7 @@ const HuntingMap = (() => {
     return r.loot.length===cursor;
   }
   return {rearmField,surge,skillPowers,bossAttackWeight,stageBossBeatMs:enemyBeat({version:stageVersion})*4200,enemyTurn:battle,currentVersion,discoveryVersion,discoveryRewardVersion,fixedFormationVersion,earlyDamageVersion,threatVersion,threatRules,unitVersion,
-    levelVersion,pointsVersion,stageVersion,stageAdmissible,stageGauge,stageBossKind,stageKinds,lastVersion,rallyRevision,gradRevision,enterDraftRevision,levelOf,pickLevel,foodHeld,revisionFor,useEquations,allowDraftBalance,unitAdmissible,approachMs,entryDelay,unitHero,gradeHp,gradeProfiles,threatAt,strikeFor,heal,hasFixedFormation,holdFormation,approach,create,fitJourneyBoss,journeyBossBlows,preview,step,choose,validRun,rollGear,formation,weaponArea,rearmFirstField,
+    levelVersion,pointsVersion,stageVersion,rosterVersion,stageAdmissible,stageGauge,stageBossKind,stageKinds,stageRosterRevision,lastVersion,rallyRevision,gradRevision,enterDraftRevision,levelOf,pickLevel,foodHeld,revisionFor,useEquations,allowDraftBalance,unitAdmissible,approachMs,entryDelay,unitHero,gradeHp,gradeProfiles,threatAt,strikeFor,heal,hasFixedFormation,holdFormation,approach,create,fitJourneyBoss,journeyBossBlows,preview,step,choose,validRun,rollGear,formation,weaponArea,rearmFirstField,
     discovery,discoveryTable,discoveryRewardTable,discoveryTiers,discoveryTiersAt,rewardProfiles,goldReferenceProfiles,
     gradeFor,stageBossGear,randomAt,stageOdds};
 })();

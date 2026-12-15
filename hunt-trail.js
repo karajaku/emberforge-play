@@ -4,6 +4,7 @@ const HuntTrail = (() => {
   const monsters = typeof module !== "undefined" ? require("./hunt-monsters.js") : HuntMonsters;
   const enemies = {
     boar:     { name: "이끼등 멧돼지", sprite: "boar", skill: "charge", first: 2, interval: 3, power: 3 },
+    "mud-person": { name: "진흙인간", sprite: "mud-person", skill: "charge", first: 2, interval: 3, power: 3 },
     wolf:     { name: "불갈기 늑대", sprite: "wolf", skill: "fang", first: 2, interval: 2, power: 2 },
     moth:     { name: "달가루 나방", sprite: "moth", skill: "dust", first: 1, interval: 3, power: 2 },
     golem:    { name: "결정 골렘", sprite: "golem", skill: "crush", first: 3, interval: 4, power: 3 },

@@ -1,0 +1,44 @@
+/* A decoded pack occupies the original actor's width and foot line. */
+.hm-body[data-forest-pack] > .hm-action-pose {
+  visibility: hidden;
+}
+
+.hm-body > .forest-pack-picture {
+  inset: auto 0 0;
+  width: 100%;
+  aspect-ratio: 1;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.hm-mob:is([data-monster-hidden=true], [data-fallen=true]) .forest-pack-picture {
+  visibility: hidden;
+}
+
+.hm-mob:is([data-grade=magic], [data-grade=rare]) .forest-pack-picture {
+  filter: drop-shadow(1px 0 0 var(--edge)) drop-shadow(-1px 0 0 var(--edge))
+    drop-shadow(0 -1px 0 var(--edge)) drop-shadow(1px 3px 1px #17281f99);
+}
+
+.forest-pack-legacy {
+  aspect-ratio: 1;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.forest-pack-legacy[hidden] {
+  display: none;
+}
+
+/* FP1 mirrors pictures, including the pack background, once at the picture node. */
+.watch-ground .watch-arena[data-fp] :is(.fp-monster-reaction, [data-monster-ghost]) > .forest-pack-legacy {
+  position: absolute;
+  inset: auto 0 0;
+  scale: -1 1;
+}
+
+.watch-ground .watch-arena[data-fp][data-fp-state=defeat] .fp-monster-reaction > .forest-pack-legacy {
+  filter: brightness(.4) saturate(.7);
+}

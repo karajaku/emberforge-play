@@ -1,0 +1,156 @@
+"use strict";
+
+window.ForestActorPacks = (() => {
+  const packs = ForestActorPackData;
+  const images = new Map();
+  const sum = times => times.reduce((total, ms) => total + ms, 0);
+  const duration = (kind, action) => sum(packs[kind]?.clips[action]?.ms || []);
+  const url = kind => "assets/monsters/moss-v1/" + kind + ".png";
+  const available = kind => !window.MoleTiming && Object.hasOwn(packs, kind);
+  const holdContact = 55;
+
+  function ready(kind) {
+    if (!available(kind)) return false;
+    if (!images.has(kind)) {
+      const image = new Image();
+      images.set(kind, image);
+      image.src = url(kind);
+    }
+    const image = images.get(kind);
+    return image.complete && image.naturalWidth > 0;
+  }
+
+  function whenReady(kind, repaint) {
+    if (!available(kind) || ready(kind)) return;
+    const image = images.get(kind);
+    if (!image.complete) image.addEventListener("load", repaint, {once:true});
+  }
+
+  function pose(node, kind, action, elapsed = 0) {
+    const pack = packs[kind];
+    const clip = pack.clips[action];
+    if (!clip) return 0;
+    const loop = action === "idle" || action === "walk";
+    let age = Math.max(0, elapsed);
+    if (loop) age %= duration(kind, action);
+    let index = 0;
+    while (index < clip.ms.length - 1 && age >= clip.ms[index]) age -= clip.ms[index++];
+    if (node.dataset.packPicture !== kind || node.dataset.actorPose !== action || Number(node.dataset.actorFrame) !== index) {
+      node.dataset.packPicture = kind;
+      node.dataset.actorPose = action;
+      node.dataset.actorFrame = index;
+      node.style.backgroundImage = "url(" + url(kind) + ")";
+      node.style.backgroundSize = pack.columns * 100 + "% " + pack.rows * 100 + "%";
+      node.style.backgroundPosition = (100 * index / (pack.columns - 1)) + "% " + (100 * clip.row / (pack.rows - 1)) + "%";
+    }
+    return Math.max(0, clip.ms[index] - age);
+  }
+
+  function pictureMarkup(kind) {
+    return '<div class="hm-pixels forest-pack-picture" data-pack-picture="' + kind + '" aria-hidden="true"></div>';
+  }
+
+  function mount(unit, kind) {
+    const body = unit.querySelector(".hm-body");
+    if (!body) return null;
+    let node = body.querySelector(".forest-pack-picture");
+    if (!node) {
+      body.insertAdjacentHTML("beforeend", pictureMarkup(kind));
+      node = body.lastElementChild;
+      body.dataset.forestPack = kind;
+    }
+    return node;
+  }
+
+  function attackClip(kind, cue) {
+    const pack = packs[kind];
+    return pack.clips.technique && cue.hit.skill === pack.skill ? "technique" : "attack";
+  }
+
+  function physical(cue) {
+    const hit = cue.hit;
+    if (hit.side !== "player" || hit.defeated) return false;
+    const verdict = MonsterMotion.verdict({result:hit.result,damage:hit.damage,critical:hit.critical,bleedOnly:cue.bleedOnly});
+    return verdict === "hurt" || verdict === "critical-hurt" || verdict === "guard-damage";
+  }
+
+  function mapFrame(node, unit, kind, cues, now, motion, active) {
+    delete node.dataset.actorEvent;
+    if (!motion) {
+      pose(node, kind, "rest");
+      return Infinity;
+    }
+    const hurtDuration = duration(kind, "hurt");
+    const attack = cues.findLast(cue => {
+      if (cue.hit.side !== "enemy" || now < cue.start) return false;
+      const name = attackClip(kind, cue);
+      return now < cue.contact + duration(kind, name) - packs[kind].clips[name].contact;
+    });
+    let action, age, event, next = Infinity;
+    const reaction = cues.findLast(cue => cue.contact <= now && now < cue.contact + hurtDuration + holdContact && physical(cue));
+    if (reaction) {
+      const simultaneous = cues.findLast(cue => cue.hit.side === "enemy" &&
+        cue.contact <= reaction.contact && reaction.contact < cue.contact + holdContact);
+      const started = simultaneous ? simultaneous.contact + holdContact : reaction.contact;
+      const atAttackContact = attack && now >= attack.contact && now < attack.contact + holdContact;
+      if (now >= started && now < started + hurtDuration && !atAttackContact) {
+        action = "hurt";
+        age = now - started;
+        event = reaction;
+      } else if (started > now) next = started - now;
+    }
+    if (!event && attack) {
+      action = attackClip(kind, attack);
+      age = now - attack.contact + packs[kind].clips[action].contact;
+      event = attack;
+    }
+    if (event) node.dataset.actorEvent = event.key;
+    if (!action) {
+      const cycle = Number(unit.dataset.forestGait);
+      const walking = active && (kind === "wolf" || kind === "mud-person") && Number.isFinite(cycle);
+      action = walking ? "walk" : "idle";
+      age = walking ? cycle * duration(kind, action) : active ? now + Number(unit.dataset.cell || 0) * 197 : 0;
+      if (walking) next = Math.min(next, 24);
+    }
+    const delay = pose(node, kind, action, age);
+    return delay > 0 && (event || active) ? Math.min(delay, next) : next;
+  }
+
+  function draw(scene, signals, now, motion, epoch, repaint) {
+    if (window.MoleTiming) return 0;
+    const active = scene.dataset.playing === "true";
+    const current = new Map();
+    const ghosts = new Map();
+    for (const cue of signals) {
+      if (cue.motionEpoch !== epoch || !available(cue.kind)) continue;
+      if (cue.hit.defeated && cue.hit.side === "player") ghosts.set(cue.key, cue);
+      if (cue.runId !== scene.dataset.pathRun) continue;
+      const id = String(cue.hit.enemyId);
+      const events = current.get(id) || [];
+      events.push(cue);
+      current.set(id, events);
+    }
+    let next = Infinity;
+    for (const unit of scene.querySelectorAll(".hm-mob[data-unit]")) {
+      const kind = unit.dataset.kind;
+      if (!available(kind) || unit.dataset.fallen === "true" || unit.dataset.monsterHidden) continue;
+      if (!ready(kind)) {
+        whenReady(kind, repaint);
+        continue;
+      }
+      const node = mount(unit, kind);
+      if (node) next = Math.min(next, mapFrame(node, unit, kind, current.get(unit.dataset.unit) || [], now, motion, active));
+    }
+    for (const ghost of scene.querySelectorAll(".hm-monster-ghost[data-monster-ghost]")) {
+      const cue = ghosts.get(ghost.dataset.monsterGhost);
+      const node = ghost.querySelector(".forest-pack-picture");
+      if (!cue || !node) continue;
+      node.dataset.actorEvent = cue.key;
+      const delay = pose(node, cue.kind, "death", now - cue.contact);
+      if (delay > 0) next = Math.min(next, delay);
+    }
+    return Number.isFinite(next) ? next : 0;
+  }
+
+  return {available, ready, whenReady, pose, duration, pictureMarkup, draw};
+})();

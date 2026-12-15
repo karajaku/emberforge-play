@@ -7,14 +7,14 @@ window.ForestEncounter=(()=>{
   const focus={x:0,y:0,id:null,contact:null};
   const camera={distance:0,group:null};
   let live=null,pan=null,raf=0,observer=null;
-  const feet={boar:9/144,golem:7/144,wolf:1/64,goblin:5/256,tree:5/256,moth:5/256};
+  const feet={boar:9/144,golem:7/144,wolf:1/64,goblin:5/256,tree:5/256,moth:5/256,'mud-person':8/128};
   const walkEnds=[110,280,400,510,680,800];
   function stride(cell,t,duration){
     if(t>=1)return {frame:2,weight:0};
     const start=[280,0,510][cell%3],end=duration>540?1090:690;
     const phase=(start+(end-start)*(1-(1-t)**1.3))%800;
     const pass=phase%400;
-    return {frame:walkEnds.findIndex(end=>phase<end),
+    return {frame:walkEnds.findIndex(end=>phase<end),cycle:phase/800,
       weight:pass<280?(phase<400?1:-1)*Math.sin(Math.PI*pass/280)**2:0};
   }
   function creature(e,elapsed,html,mark) {
@@ -223,6 +223,9 @@ window.ForestEncounter=(()=>{
         c.start<=now&&now<c.contact+165);
       v.gait=v.kind==='wolf'?stride(v.cell,phase,camera.duration):null;
       v.unit.dataset.forestTravel=phase.toFixed(3);
+      if(v.gait && phase<1)v.unit.dataset.forestGait=v.gait.cycle;
+      else if(v.kind==='mud-person' && moving)v.unit.dataset.forestGait=phase;
+      else delete v.unit.dataset.forestGait;
       project(state.box,path,v,depth,v.gait?.weight||0);
     }
     for(const c of signals){

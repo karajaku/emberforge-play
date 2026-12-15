@@ -226,6 +226,7 @@ const HuntFP = (() => {
       hint.style.left = hint.style.bottom = ''; delete hint.dataset.at; delete hint.dataset.compact;
       const small = hb.querySelector('small');
       if (small && !hb.getAttribute('aria-label')) hb.setAttribute('aria-label', small.textContent + ' · ' + hb.lastChild.textContent);
+      const c = document.querySelector('#apprentice:not([hidden]) .lesson-locate')?.getBoundingClientRect();
       if (c?.width) {
         const room = a.right - c.right - 6 - 4;
         if (hb.offsetWidth > room) hint.dataset.compact = '';
