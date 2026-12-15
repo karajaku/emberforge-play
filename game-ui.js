@@ -63,7 +63,8 @@ const GameUI = (() => {
     let tools=document.querySelector('.ui-utilities');
     if(!tools) {
       tools=document.createElement('details');tools.className='ui-utilities';
-      tools.innerHTML='<summary>'+icon('menu')+'<span>메뉴</span></summary><div class="ui-utility-content">'+openBtn('settings',icon('settings')+'설정','ghost')+'</div>';
+      const testEntry = testMenuAvailable() ? openBtn('testMenu',icon('flame')+'테스트','ghost') : '';
+      tools.innerHTML='<summary>'+icon('menu')+'<span>메뉴</span></summary><div class="ui-utility-content">'+openBtn('settings',icon('settings')+'설정','ghost')+testEntry+'</div>';
       document.querySelector('header .headwrap').append(tools);
     }
     const content=tools.querySelector('.ui-utility-content');

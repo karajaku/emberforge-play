@@ -431,8 +431,9 @@ function bindOutfitQuotes(container) {
     button.outfitQuote = outfitQuote(state, button.dataset.act, button.dataset.arg);
 }
 const emberTestMode = new URLSearchParams(location.search).get("test") === "embers";
+function testMenuAvailable() { return isOfficialPlay() || isLocalPlay(); }
 function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedSoul, expectedOutfit) {
-  if (action === "testGrantEmbers" && !emberTestMode) return;
+  if (action === "testGrantEmbers" && !emberTestMode && (modal !== "testMenu" || !testMenuAvailable())) return;
   const emberLegacyId=EmberScene.visible && (["craftStart","craftMove","craftFinish","craftInherit"].includes(action) || action?.startsWith("final")) ? EmberScene.selectedId : "";
   const forgeItemAction = action?.startsWith("forgeItem");
   const forgeVersion = forgeItemAction && ForgeItemView.version;
@@ -670,6 +671,9 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
         if (result.ok && ["affixUse","affixReroll","affixChoose"].includes(action)) EmberScene.focus();
         if (action === "guard" && (modal === "forgeGuards" || modal === "guards")) {
           el("modalBody").querySelector('[data-act="guard"][data-arg="' + arg + '"]')?.focus({preventScroll:true});
+        }
+        if (action === "testGrantEmbers" && modal === "testMenu") {
+          el("modalBody").querySelector('[data-act="testGrantEmbers"]')?.focus({preventScroll:true});
         }
       } else closeModal(inventoryAction);
     }
@@ -1351,6 +1355,12 @@ function modalDataContent() {
           (gear === "weapon" ? swordOddsTable(g.level) : ""),
       ];
     }
+    case "testMenu":
+      return [
+        "테스트",
+        desc("현재 저장에 불씨 10종을 각각 10개 추가합니다.") +
+          btn("testGrantEmbers", "불씨 10개씩 지급"),
+      ];
     case "settings":
       return [
         "환경 설정",
@@ -1648,6 +1658,7 @@ function syncJourneyNotice() {
 
 function showModal(key, trigger = document.activeElement) {
   if (!ready || storageError || (modal === "firstJourneyNotice" && key !== modal)) return;
+  if (key === "testMenu" && !testMenuAvailable()) return;
   key=EmberScene.route(state,key);
   ForgeItemView.cancelSwipe();
   HuntLootView.open(state,key,modal);

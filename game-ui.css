@@ -266,7 +266,7 @@ body.ui-game { --text:#f4ead4;--muted:#c1b69e;--gold:#e4be79;--mint:#91d9b6; }
 .ui-utilities summary::-webkit-details-marker { display:none; }
 .ui-utilities summary svg { width:24px;height:24px; }
 .ui-utility-content { position:absolute;right:0;top:51px;width:220px;max-width:calc(100vw - 20px);max-height:calc(100dvh - 80px - env(safe-area-inset-top,0px));overflow-y:auto;padding:12px;background:#202b2b;border:1px solid #a88b59;border-radius:12px;box-shadow:0 8px 24px #0009; }
-.ui-game .ui-utility-content > :is([data-open="settings"],[data-menu-lead]) { width:100%;margin-bottom:8px; }
+.ui-game .ui-utility-content > :is([data-open="settings"],[data-open="testMenu"],[data-menu-lead]) { width:100%;margin-bottom:8px; }
 .ui-game .ui-utility-content button { min-width:44px;min-height:44px;font-size:13px;justify-content:flex-start; }
 .ui-game .ui-utility-content .title-actions { display:grid;gap:8px;justify-content:stretch; }
 .ui-game .ui-utility-content .title-actions button { font-size:13px;justify-content:flex-start; }
