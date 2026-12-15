@@ -33,11 +33,12 @@ const BladeView = (() => {
   const hitMark=(s,item,place)=>'<span class="gear-pace">'+hitLine(s,item,place)+'</span>';
   // The first journey's own pictures: the stone-headed hammer, and the wooden pair for every other marked item.
   const journeyArt = item => item.firstForestItem.startsWith("stoneHammer-") ? "stone-hammer" : item.type === "armor" ? "wood-armor" : "wood-sword";
-  const artPath = item => item.firstForestItem ? "assets/first-forest/" + journeyArt(item) + ".png" :
+  const firstArt = name => "assets/first-forest/" + name + ".png" + (name === "wood-sword" ? "?v=ws1" : "");
+  const artPath = item => item.firstForestItem ? firstArt(journeyArt(item)) :
     "assets/" + sprite(item) + "-sheet.png";
   // FL1 A: in the forge scene the wooden sword is the rim-lit picture (the fire's side lit), back to the plain one if it fails.
   const sceneArt = item => !item.firstForestItem ? "" : journeyArt(item) === "wood-sword" ?
-    '<img class="ff-forge-equipment" alt="" data-forge-light="wood-sword" src="assets/first-forest/wood-sword-rimlit.png" onerror="this.onerror=null;this.src=\'' + artPath(item) + '\'">' :
+    '<img class="ff-forge-equipment" alt="" data-forge-light="wood-sword" src="assets/first-forest/wood-sword-rimlit.png?v=ws1" onerror="this.onerror=null;this.src=\'' + artPath(item) + '\'">' :
     '<img class="ff-forge-equipment" alt="" src="' + artPath(item) + '">';
   const artwork = item => '<span class="gear-portrait" aria-hidden="true" style="background-image:url(' + artPath(item) + ')' +
     (item.firstForestItem ? ';background-size:contain;background-position:center;background-repeat:no-repeat' : '') + '"></span>';
@@ -248,5 +249,5 @@ const BladeView = (() => {
       btn("bladeSalvage","각인석으로 분해",target.id,"action",target.id===item.id)];
     return [label(target),itemDetail(s,target),b.itemRarity(target)];
   }
-  return {forge, armor, switches, modal, sprite, artwork, artPath, sceneArt, damageRange, hitLine, hitMark, itemDetail, armorDetail, label, processes, soulActions};
+  return {forge, armor, switches, modal, sprite, artwork, artPath, firstArt, sceneArt, damageRange, hitLine, hitMark, itemDetail, armorDetail, label, processes, soulActions};
 })();

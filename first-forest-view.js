@@ -6,7 +6,7 @@ const FirstForestView = (() => {
     elder:"assets/hunt/boss-elder.webp", coin:base+"coin.png",
     swordIcon:base+"sword-icon.png", guardSymbol:base+"guard-symbol.png",
     anvil:base+"anvil.png", mapicon:base+"mapicon.png",
-    woodSword:base+"wood-sword.png", woodArmor:base+"wood-armor.png",
+    woodSword:base+"wood-sword.png?v=ws1", woodArmor:base+"wood-armor.png",
     stoneHammer:base+"stone-hammer.png", healthSymbol:base+"health-symbol.png",
     woodMaterial:"assets/hud/wood.webp", hammer:"assets/hammer.png",
   };

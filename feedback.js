@@ -206,7 +206,7 @@ const ForgeHammer = (() => {
 // the lit background (below every word, bar and control) and, for the first journey's wooden sword only, the same
 // picture glowing gold for a moment. Both run on the strike's clock (start `at`, delay `strikeMs`), like the hammer.
 const ForgeLight = (() => {
-  const glowSrc = "assets/forge-light/forge-glow.png", flashSrc = "assets/first-forest/wood-sword-flash.png";
+  const glowSrc = "assets/forge-light/forge-glow.png", flashSrc = "assets/first-forest/wood-sword-flash.png?v=ws1";
   // [peak, rise, hold, fall] in ms after the contact.
   const curves = {
     single: {success: [1, 40, 80, 260], hold: [.6, 40, 40, 220], drop: [.5, 40, 0, 180], destroy: [.5, 30, 0, 170]},

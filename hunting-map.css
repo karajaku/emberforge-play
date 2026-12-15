@@ -390,7 +390,17 @@ body[data-motion=on] .hunt-map[data-playing=true] :is([data-kind=tree],[data-kin
   transform:rotate(var(--rest)) var(--hm-mirror,);transform-origin:61.98% 83.98%;object-fit:fill;
 }
 .hm-weapon[data-art="wood-sword"] > img {
-  position:absolute;left:25.9%;top:32.66%;width:42.19%;height:56.25%;image-rendering:pixelated;
+  position:absolute;left:28.70%;top:34.77%;width:42.1875%;height:56.25%;image-rendering:pixelated;
+}
+.hunt-map .hm-scene > .hm-foreground > .hm-weapon[data-art="wood-sword"] {
+  right:calc(-.277 * var(--weapon-size));bottom:calc(-.27 * var(--weapon-size));
+}
+.hm-wood-cell {display:none}
+.hm-weapon[data-wood-pose] {animation:none}
+.hm-weapon[data-wood-pose] > img {visibility:hidden}
+.hm-weapon[data-wood-pose] > .hm-wood-cell {
+  display:block;position:absolute;left:61.98%;top:83.98%;width:42.1875%;height:56.25%;
+  background:url("assets/first-forest/wood-sword-ws1.png") no-repeat 0 0/400% 100%;image-rendering:pixelated;
 }
 .hm-weapon[data-art="stone-hammer"] > img {
   position:absolute;left:20.5%;top:14%;width:66.3%;height:53.5%;image-rendering:pixelated;
