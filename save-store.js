@@ -146,6 +146,7 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.firstJourney?.growth!==undefined) return 53;
     // 52: MUD-R1's sealed field roster or the defeat screen's new enemy. Old builds see a future save.
     if (state?.mapHunt?.version === game.mapRules.rosterVersion) return 52;
     // 51: the first craft's cards (docs/first-craft-cards/plan.md §7) — an FJ02 or FJ03 line on a sword. Earlier builds read
@@ -479,6 +480,8 @@ const SaveStore = (() => {
       if (r.bossSet === "grad" && !graduate) throw fault("corrupt");
       if (r.balance >= game.mapRules.gradRevision && r.tier === 1 && r.delivery?.version === 3 && r.delivery.guarantee === 1 &&
           (r.bossSet === "grad") !== graduate) throw fault("corrupt");
+      if (!!r.bankPoints!==game.firstJourney.growing(data) ||
+          (r.lesson!==undefined && (!journey || r.lesson!==game.firstJourney.lesson(data)))) throw fault("corrupt");
       if (journey && (!game.firstJourney.fieldOpen(data) || (r.firstJourney==="boss" && !game.firstJourney.active(data)) || entry.source!=="journey" ||
           r.delivery?.version!==1 || r.delivery.budget!==100 || r.delivery.paid!==r.kills*5 ||
           (r.firstJourney==="boss" && !game.firstJourney.bossRunAllowed(data.firstJourney)))) throw fault("corrupt");

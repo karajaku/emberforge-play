@@ -49,6 +49,14 @@ const Game = (() => {
   // One switch with the stage rules, so the published path keeps its food until the rules are published.
   const foodRetired = () => mapRules.stageAdmissible();
   const mapFoodAvailable = s => explore.foodPossible(s.hunting?.exploration,s.hunting?.free,hunting.cap);
+  function huntBag(s, legacy = false) {
+    const bag=bagReceipts.read(s,legacy), run=s.mapHunt?.run;
+    if (!legacy && run?.firstJourney==="field" && firstJourney.growing(s) && run.kills===s.firstJourney.kills) {
+      const item=firstJourney.growthGearReceipt(s,blades);
+      if (item) bag.items.push(item);
+    }
+    return bag;
+  }
   function huntGoldTally(s, legacy = false) {
     if (legacy) {
       if (s.hunt || bagReceipts.retreat(s)) return {amount:0,partial:false};
@@ -463,7 +471,7 @@ const Game = (() => {
   }
   function resetProgress(s, t = Date.now(), { keepFood = false, startFirstJourney = false } = {}) {
     const wallet = settleHunting(s, t);
-    const next = startFirstJourney ? firstJourney.join(null, {freshJourney, blades}, t) :
+    const next = startFirstJourney ? firstJourney.startGrowth({freshJourney, blades}, t) :
       s.journeyEconomy ? freshJourney(t) : fresh(t);
     next.hunting = { ...wallet, lastStart: wallet.lastStart && { ...wallet.lastStart } };
     // The exploration food ledger survives resets so a new run cannot re-earn its allowance.
@@ -1497,6 +1505,8 @@ const Game = (() => {
       s.attackSpeed = { version: 1 };
   }
   function perform(s, ...rest) {
+    if (!firstJourney.growthAllowed(s,rest[0],rest[1]))
+      return {ok:false,message:"첫 여정의 안내를 먼저 완료하세요."};
     const activeField = s.mapHunt?.run?.firstJourney==="field" && s.mapHunt.run.stage===undefined ? s.mapHunt.run : null;
     const before = activeField && [activeField.hero.bladeId,activeField.hero.armorId];
     // BC1 §5.3: a version 13 pack is rebuilt whenever the gear a command left differs from the sealed one (not a list of commands).
@@ -1505,6 +1515,7 @@ const Game = (() => {
     // this command reached is announced (result.titles) — not one an older save already met, and none during the first journey.
     const titlesBefore = s.profile ? profileRules.met(s, firstJourney.graduated(s)) : null;
     const result = performAction(s, ...rest);
+    if (result.ok && firstJourney.growing(s)) firstJourney.growthChanged(s,rest[0]);
     if (result.ok && titlesBefore && s.profile) {
       const got = profileRules.collect(s, firstJourney.graduated(s)).filter(id => !titlesBefore.includes(id));
       if (got.length && !firstJourney.active(s)) result.titles = got.map(id => profileRules.titleOf(id).name);
@@ -1554,6 +1565,16 @@ const Game = (() => {
       return result.ok ? success(result.message, result.kind) : fail(result.message);
     }
     if (act === "firstJourneyOpen") {
+      // Stage admission and settlement share one commit, including failure.
+      if (firstJourney.growing(s)) {
+        const draft=structuredClone(s);
+        const opened=firstJourney.openWorld(draft,arg);
+        if (!opened.ok) return fail(opened.message);
+        const entered=performAction(draft,"mapStart",{stageRules:1,tier:1,serial:draft.hunting.serial+1},t,random);
+        if (!entered.ok || draft.mapHunt?.run?.stage!=="field") return fail(entered.message || "1단계 진입을 확인하세요.");
+        Object.assign(s,draft);
+        return success(opened.message,opened.kind);
+      }
       const result = firstJourney.openWorld(s, arg);
       return result.ok ? success(result.message, result.kind) : fail(result.message);
     }
@@ -1572,7 +1593,7 @@ const Game = (() => {
     }
     if (expeditions.actions.includes(act)) {
       const result = expeditions.perform(s, act, arg, t, random, {
-        rules:mapRules, rewards:mapRewards, snapshot:mapSnapshot, routeTask,
+        rules:mapRules, rewards:mapRewards, snapshot:mapSnapshot, routeTask, blades,
         grantEmbers:af.grant, bladePrizeGold, forestYield, foodCap:hunting.cap,
         goldMultiplier:time=>live.forestMultiplier(time)*live.current.balance.journeyForestGold/1400,
         exploration: explore, foodAvailable: () => false, ensureWallet:af.wallet,
@@ -3081,7 +3102,7 @@ const Game = (() => {
   const api = {
     firstJourney,
     profileRules, entryHero, profilePower,
-    monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, mapBalance, mapFoodAvailable, huntGoldTally, huntBag:bagReceipts.read,
+    monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, mapBalance, mapFoodAvailable, huntGoldTally, huntBag,
     foodRetired, validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status, mapStage:s=>expeditions.stageOf(expeditions.status(s)),
     mapSpoilsMax:tier=>mapRewards.spoilsMax(tier, mapBalance.definitions.find(d => d.key === "boss.firstShare").range[1]),
     mapGauge:s=>expeditions.gauge(s,mapRules), mapResult:s=>expeditions.result(s,mapRules),

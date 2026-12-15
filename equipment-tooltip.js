@@ -60,10 +60,18 @@ const EquipmentTooltip = (() => {
     const meta = [kind,ItemDisplay.metadata(item,{detail:true})].filter(Boolean).join(" · ");
     // ID1 (docs/item-detail-trim.md): the sheet keeps only the board's rows — no art, map attack, weapon trait,
     // situation notes or folded details. The corrupted warning stays (it changes what the player may do).
+    const lesson=Game.firstJourney.growing(s) && Game.firstJourney.lesson(s) && item.firstForestItem;
+    const statsInForest=()=>{
+      const read=Game.firstJourney.lessonStats;
+      const now=read(Game.firstJourney.lesson(s));
+      const weapon=type==="blade", prop=weapon?"hit":"taken";
+      const value=comparison.equipped?now[prop]:now[prop]+" → "+read(weapon?"sword":"armor")[prop];
+      return paragraph(weapon?"한 대 피해":"일반 적에게 받는 피해",value);
+    };
     const warning = item.corrupted ? '<p class="equipment-warning">잠김 · 타락 · 불씨 사용 불가 · 재련·승급 가능</p>' : "";
     return '<article class="equipment-tooltip" data-type="' + type + '" data-item-id="' + escapeHtml(item.id || item.recordId || type) + '">' +
       '<div class="equipment-meta">' + escapeHtml(meta) + '</div>' +
-      section(stats(comparison,type,s,item),"equipment-stats","장비 수치") +
+      section(lesson?statsInForest():stats(comparison,type,s,item),"equipment-stats","장비 수치") +
       section(effects(item),"equipment-effects","장비 특성") +
       section(affixes(item),"equipment-affixes","접두·접미 옵션") +
       '<footer class="equipment-summary">' + GearCompareView.score(comparison) + '<span class="equipment-status">' + escapeHtml(options.status || (comparison.equipped ? "착용 중" : "미착용")) + '</span></footer>' + sameLevel(s,item,type) + warning +

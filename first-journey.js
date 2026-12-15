@@ -19,6 +19,7 @@ const FirstJourney = (() => {
   const titles = ["이끼숲 도착", "일반 적 처치", "보스에 도전", "검 세공하기", "보스 처치"];
   // The boss gauge (plan §4.1): the one place its size is written. Rules, save checks, screens and tools read this.
   const gaugeMax = 3;
+  const growthGauge = 5;
   // Saves made before the first-ember journey (claimed 5 or more, never migrated) may keep a gauge up to their old size.
   const legacyGauge = 8;
   // The first journey's boss (plan §6.2, recommendation ①, measured in docs/first-journey-craft/balance-measure.md §6):
@@ -77,7 +78,11 @@ const FirstJourney = (() => {
   const worldClosed = s => fieldOpen(s);
   const canJoin = s => !!s?.firstForest;
 
-  function join(s, game, now = Date.now()) {
+  // Only the new-player entry opts in. Older saves, including firstForest imports,
+  // keep the journey whose rewards they have already received.
+  const startGrowth = (game, now) => join(null, game, now, true);
+  const growing = s => s?.firstJourney?.growth === 1 && fieldOpen(s);
+  function join(s, game, now = Date.now(), growth = false) {
     const f = s?.firstForest;
     const next = game.freshJourney(now);
     next.gold = s?.gold ?? 0;
@@ -107,12 +112,16 @@ const FirstJourney = (() => {
       rack.items = rack.items.filter(i=>!i.firstJourneyEmpty);
       rack.armors = rack.armors.filter(i=>!i.firstJourneyEmpty);
     }
-    if (claimed < 5) migrate(next, game.blades);
+    if (growth) {
+      delete next.firstJourney.armorMaterial;
+      Object.assign(next.firstJourney,{growth:1,ember:0,notices:[]});
+    } else if (claimed < 5) migrate(next, game.blades);
     return next;
   }
 
   // A save of cards 1~5 from before the first-ember journey (no ember mark). Read once, on load (plan §9.2).
-  const needsMigration = s => s?.firstJourney?.version === 2 && s.firstJourney.claimed < 5 && s.firstJourney.ember === undefined;
+  const needsMigration = s => s?.firstJourney?.version === 2 && s.firstJourney.growth === undefined &&
+    s.firstJourney.claimed < 5 && s.firstJourney.ember === undefined;
   // Old cards: 1 bare-handed arrival · 2 three kills (wooden sword) · 3 wear it · 4 the first boss (wooden armour) · 5 enhance
   // the armour. Old 0 and 1 stay; 2~4 become 2 (3 and 5 complete themselves from runs and wins). The sword is worn, the
   // wooden armour goes and the empty armour slot is worn again. No reward is paid back (user, 2026-12-09).
@@ -148,6 +157,110 @@ const FirstJourney = (() => {
     return item;
   }
 
+  // Growth uses claimed 0..4 for empty / dropped / equipped / dropped / equipped.
+  // The boss and craft use wins and ember. After the practice reward, the
+  // original three drills can share the same counters and settlement rules.
+  function growthStep(j) {
+    if (j.claimed >= 5) return j.claimed + 3;
+    if (!j.wins) return j.claimed + 1;
+    return j.ember === 1 ? 6 : 7;
+  }
+  function validGrowth(j) {
+    if (j.growth !== 1 || j.version !== 2 || j.resumeBoss !== undefined ||
+        j.armorMaterial !== undefined || typeof j.autoField !== "boolean" ||
+        j.runs > 1 || (j.claimed < 4 && j.runs) || (j.claimed >= 5) !== (j.forest !== undefined) ||
+        (j.wins ? ![1,2].includes(j.ember) : j.ember !== 0) ||
+        (j.claimed >= 5 && j.ember !== 2)) return false;
+    const step = growthStep(j);
+    const gate = step===3 ? j.kills : (step===4 || (step===5 && !j.runs)) ? growthGauge : 0;
+    return j.gauge===gate && (step===1 ? j.kills<3 : step===2 ? j.kills>=3 :
+      step===3 ? j.kills<growthGauge : step<=6 ? j.kills>=growthGauge : step===7 || j.kills>=3);
+  }
+  const lessonBoss = Object.freeze({hp:120,attack:4,skill:1,interval:1000,crafted:0});
+  const lessonStats = key => ({
+    hit:key==="bare"?6:key==="FJ01"?20:10,
+    beat:key==="FJ02"?Math.round(690/2.25):690,
+    taken:key==="bare"||key==="sword"?4:key==="FJ03"?1:2,
+  });
+  function lesson(s) {
+    if (!growing(s) || !active(s)) return undefined;
+    const j=s.firstJourney;
+    if (j.claimed<2) return "bare";
+    if (j.claimed<4) return "sword";
+    if (j.ember!==2) return "armor";
+    return s.bladeForge.items.find(i=>i.firstForestItem===craft.item)?.mods.find(craftLine)?.key;
+  }
+  function growthGuide(s) {
+    const j=s.firstJourney, step=growthStep(j);
+    if (step>=8) {
+      const g=fieldGuide(s);
+      return {...g,step,arg:g.step,growth:true,gaugeMax:growthGauge,
+        ...(step===11 ? {title:"1단계로 출발",label:"출발"} : {})};
+    }
+    const [title,max,route] = [
+      ["몬스터 3마리 사냥",3],["나무검 장착",1,"bag/gear"],
+      ["몬스터 "+growthGauge+"마리 사냥",growthGauge],["나무갑옷 장착",1,"bag/gear"],
+      ["고목왕 처치",1],["나무검 불씨 세공",1,"ember"],["세공 후 3마리 사냥",3],
+    ][step-1];
+    const count=max>1 ? Math.min(j.kills,max) : 0;
+    return {step,arg:step,growth:true,title,count,max,route:route||"",
+      label:route==="ember"?"대장간에서 세공":route?"보관함에서 장착":"",
+      reward:step===7?70:0,claimable:step===7&&count===max,ember:0,
+      gauge:step>=3&&step<=5?j.gauge:null,gaugeMax:growthGauge,button:buttonState(s),canBoss:canBoss(s)};
+  }
+  function growthDrop(s,before,blades) {
+    const j=s.firstJourney, weapon=j.claimed===0;
+    if (!weapon && j.claimed!==2) return null;
+    const need=weapon?3:growthGauge;
+    if (before>=need || j.kills<need) return null;
+    addGear(s,blades,weapon?"weapon":"armor");
+    j.claimed++;
+    return {index:need-before-1,item:growthGearReceipt(s,blades)};
+  }
+  // The fixed drop belongs to the first pack after the counter reset only.
+  // Equipping closes that pack. Never infer a new drop from the next pack.
+  function growthGearReceipt(s,blades) {
+    const j=s.firstJourney, weapon=j.claimed===1;
+    if (!weapon && j.claimed!==3) return null;
+    const items=weapon?s.bladeForge.items:s.bladeForge.armors;
+    const item=items.find(i=>i.firstForestItem===(weapon?craft.item:"woodArmor-1"));
+    return {type:weapon?"weapon":"armor",itemId:item.id,name:blades.name(item),
+      rarity:"normal",count:1,icon:weapon?"wood-sword":"wood-armor"};
+  }
+  function growthAllowed(s,act,arg) {
+    if (!growing(s)) return true;
+    const step=growthStep(s.firstJourney);
+    switch (act) {
+      case "artisanChoose": return s.artisanCache?.status==="pending"; // A pre-reset choice gates entry.
+      case "mapStart": case "mapStep": case "mapFirstBoss": case "firstJourneyNotice": return true;
+      case "bladeEquip": case "bladeArmorEquip": case "forgeItemEquip": {
+        if (step!==2 && step!==4) return false;
+        if ((act==="bladeEquip" && step!==2) || (act==="bladeArmorEquip" && step!==4)) return false;
+        const items=step===2?s.bladeForge.items:s.bladeForge.armors;
+        const id=act==="forgeItemEquip"?arg?.id:arg;
+        return items.some(it=>it.id===id && it.firstForestItem===(step===2?craft.item:"woodArmor-1"));
+      }
+      case "affixUse": return step===6 && arg?.n===1 && arg.fit===undefined;
+      case "firstJourneyGuide": return step===7;
+      case "firstJourneyTrain": case "firstJourneyClaim": return step>=8 && step<=10;
+      case "firstJourneyOpen": return step===11;
+      default: return false;
+    }
+  }
+  // Changing the loadout starts a fresh encounter, never a partial kill on the old clock.
+  function growthChanged(s,act) {
+    const j=s.firstJourney;
+    if (["forgeItemEquip","bladeEquip","bladeArmorEquip"].includes(act)) {
+      j.claimed++;
+      const rack=s.bladeForge, weapon=j.claimed===2;
+      const key=weapon?"items":"armors";
+      rack[key]=rack[key].filter(i=>!i.firstJourneyEmpty);
+      if (weapon) j.kills=0;
+    } else if (act==="affixUse") j.kills=0;
+    else if (act!=="firstJourneyGuide") return;
+    if (s.mapHunt?.run?.firstJourney==="field") s.mapHunt.run=null;
+  }
+
   function valid(j) {
     const drill = (value, from) => value === undefined ? j.claimed <= from :
       Number.isSafeInteger(value) && value >= 1 && value <= max && j.claimed >= from && (j.claimed === from || value === max);
@@ -157,6 +270,7 @@ const FirstJourney = (() => {
         (j.forest !== undefined && (![1,2].includes(j.forest) || j.version !== 2 || j.claimed < 5 || (j.forest === 2 && j.claimed !== last))) ||
         !natural(j.kills) || !natural(j.runs) || ![0,1].includes(j.wins) || j.runs < j.wins || (j.claimed >= 5 && !j.wins)) return false;
     if (!validNotices(j)) return false;
+    if (j.growth!==undefined) return validGrowth(j);
     // A save from before the first-ember journey that had already taken card 5: the old armour material, spent.
     if (j.ember === undefined) {
       if (j.claimed < 5 || j.armorMaterial !== 0 || j.resumeBoss !== undefined) return false;
@@ -178,6 +292,7 @@ const FirstJourney = (() => {
   // route "ember": card 4 points to the forge's ember bench (the screen leads there; plan §3.1 row 4).
   // ember: what the card gives besides gold (card 1, one first ember). button: buttonState(s), the boss button's row.
   function guide(s) {
+    if (growing(s)) return growthGuide(s);
     if (!active(s)) return fieldOpen(s) ? fieldGuide(s) : null;
     const j = s.firstJourney, step = j.claimed + 1;
     const [count, max] = [
@@ -209,12 +324,13 @@ const FirstJourney = (() => {
     const j = s?.firstJourney;
     if (!active(s) || j.wins === 1) return "hidden";
     if (s.mapHunt?.run?.firstJourney === "boss") return "fighting";
+    if (growing(s)) return j.claimed<2?"hidden":j.gauge<growthGauge?"charging":j.claimed===4?"ready":"waiting";
     if (j.gauge < gaugeMax) return "charging";
     return j.claimed < 2 ? "waiting" : "ready";
   }
   const canBoss = s => buttonState(s) === "ready";
   // A boss fight in progress was started from row ③: the save check asks the same of a stored boss map (plan §4.3).
-  const bossRunAllowed = j => [2,3,4].includes(j?.claimed) && j.wins === 0 && j.gauge === 0;
+  const bossRunAllowed = j => (j?.growth ? j.claimed===4 && j.runs===1 : [2,3,4].includes(j?.claimed)) && j.wins === 0 && j.gauge === 0;
   // The defeat result of the first journey's boss (plan §10.3): "craft" while the first ember is held (the 검 세공 button),
   // "applied" when the sword was crafted during that fight (a line, no button), null otherwise.
   function defeatAction(s) {
@@ -254,6 +370,12 @@ const FirstJourney = (() => {
     if (!g?.claimable || g.kind || String(arg)!==String(g.step)) return {message:"현재 가이드 조건을 확인하세요."};
     if (!natural(s.gold + g.reward)) return {message:"골드 보유 한도를 확인하세요."};
     const j = s.firstJourney;
+    if (g.growth) {
+      j.claimed=5;
+      j.forest=1;
+      s.gold+=g.reward;
+      return {ok:true,message:"공격 수련 개방 · "+g.reward+"G 획득",kind:"loot"};
+    }
     // Card 2 counts from its own start (user, 2026-12-09): from here kills holds the kills since card 1 was taken,
     // and card 2's progress is the only place that reads it.
     if (g.step === 1) {
@@ -275,7 +397,7 @@ const FirstJourney = (() => {
     return {ok:true,message:g.step+"번 완료 · "+(g.step===1?"첫불씨":g.reward+"G"),kind:"loot"};
   }
   // Marked gear stays until card 10 (plan §4.8): salvage, sale, rebirth, ember work and a destroying enhancement refuse it.
-  const requiredItem = (s,item) => !!s?.firstJourney && s.firstJourney.claimed < 10 && !!item?.firstForestItem;
+  const requiredItem = (s,item) => !!s?.firstJourney && (s.firstJourney.growth?growing(s):s.firstJourney.claimed<10) && !!item?.firstForestItem;
   const protectedReason = "첫 여정에 필요한 장비입니다.";
   // pd-approval.md condition 1, its fallback fixed in advance: the crafted wood sword must win the fitted elder ≥95% at
   // every enhancement the journey reaches. the A-2 measurement of 2026-12-09 (docs/first-journey-craft) passed +0…+5 and missed
@@ -287,10 +409,11 @@ const FirstJourney = (() => {
 
   function validRack(s) {
     const {items,armors}=s.bladeForge??{};
-    if (!Array.isArray(items) || !Array.isArray(armors)) return !active(s);
+    if (!Array.isArray(items) || !Array.isArray(armors)) return !active(s) && !growing(s);
     const claimed=s.firstJourney.claimed, count = mark => [...items,...armors].filter(i=>i?.firstForestItem===mark).length;
     // Card 8's hammer: none before it, exactly one while it is protected.
-    if (spares.some(mark => claimed < last ? count(mark) : count(mark) !== 1)) return false;
+    const released=s.firstJourney.growth && graduated(s);
+    if (spares.some(mark => claimed < last ? count(mark) : released ? count(mark)>1 : count(mark)!==1)) return false;
     // The spare sword and armour card 8 gave before plan v1.4: none before it, at most one each after.
     if (["woodSword-2", "woodArmor-2"].some(mark => claimed < last ? count(mark) : count(mark) > 1)) return false;
     // The first-ember line (plan §5.3): on the wooden sword only (AffixCraft.validLines), never on a save from before the
@@ -298,6 +421,19 @@ const FirstJourney = (() => {
     // adventure map is open (PD condition 4: it became an ordinary line there). Any of the three cards counts as that line.
     const j = s.firstJourney, lines = [...items,...armors].filter(i=>i?.mods?.some(craftLine)).length;
     if (lines > (j.ember === 2 && j.forest !== 2 ? 1 : 0)) return false;
+    if (growing(s)) {
+      const rack=s.bladeForge, run=s.mapHunt?.run;
+      const slot=(list,id,mark,from)=>{
+        const equipped=list.find(i=>i.id===id);
+        return count(mark)===Number(claimed>=from) &&
+          (claimed>from ? equipped?.firstForestItem===mark : equipped?.firstJourneyEmpty===true);
+      };
+      return slot(items,rack.equipped,craft.item,1) && slot(armors,rack.armorEquipped,"woodArmor-1",3) &&
+        lines===Number(j.ember===2) && (j.runs>j.wins)===(run?.firstJourney==="boss") &&
+        (!run || (!!run.firstJourney && run.bankPoints===1 && run.lesson===lesson(s) &&
+          !!run.practice===(j.ember===2 && claimed===4 && j.kills===run.kills) &&
+          run.hero?.bladeId===rack.equipped && run.hero?.armorId===rack.armorEquipped));
+    }
     if (!active(s)) return count("woodSword-1") <= 1 && count("woodArmor-1") <= 1;
     // Cards 1~5: the wooden sword from the start, no wooden armour (plan §8.1).
     return j.ember !== undefined && count("woodSword-1") === 1 && count("woodArmor-1") === 0;
@@ -327,7 +463,7 @@ const FirstJourney = (() => {
     }
     j.claimed = step;
     s.gold += reward;
-    return { ok: true, message: step + "번 완료 · " + (step === last ? "돌머리망치 획득" : reward + "G 획득"), kind: "loot" };
+    return { ok: true, message: (j.growth?step+2:step) + "번 완료 · " + (step === last ? "돌머리망치 획득" : reward + "G 획득"), kind: "loot" };
   }
 
   // The card after card 8 (plan §2 rule 6): one save closes the moss forest and opens the food maps.
@@ -348,8 +484,8 @@ const FirstJourney = (() => {
       const index = item?.mods?.findIndex(craftLine) ?? -1;
       if (index >= 0) { item.mods[index] = {...settled[item.mods[index].key]}; settledLines++; }
     }
-    queueNotice(j, "worldOpen", ...(settledLines ? ["craftSettled"] : []));
-    return { ok: true, message: "모험 지도 개방", kind: "info" };
+    queueNotice(j, ...(j.growth?[]:["worldOpen"]), ...(settledLines ? ["craftSettled"] : []));
+    return { ok: true, message: j.growth?"1단계 사냥 시작":"모험 지도 개방", kind: "info" };
   }
 
   // The drill scene's numbers, in the units the map fights in (plan §4.5): the hero a map would bind right now.
@@ -370,6 +506,14 @@ const FirstJourney = (() => {
   // display: UnitDisplay (its heroWeapon and weaponOf, the forge's numbers). Returns {line, main, sub}, each {label, before, after}.
   function cardNumbers(s, key, game, display) {
     if (!craft.cards.includes(key)) throw Error("Unknown first craft card: " + key);
+    if (growing(s)) {
+      const a=lessonStats("armor"), b=lessonStats(key);
+      const pair=(label,prop,format=String)=>({label,before:format(a[prop]),after:format(b[prop])});
+      const damage=pair("한 대","hit"), speed=pair("공격 간격","beat",v=>v/1000+"초");
+      const guard=pair("일반 적 피해","taken");
+      return {line:({FJ01:"+10",FJ02:"+125%",FJ03:"−50%"})[key],
+        main:key==="FJ01"?damage:key==="FJ02"?speed:guard,sub:key==="FJ01"?speed:damage};
+    }
     const rules = game.mapRules, opts = {armorRule:2, heroLevel:game.heroLevel.BASE}, version = rules.pointsVersion;
     const level = s.heroLevel ?? game.heroLevel.fresh(), plain = withoutCraft(s), card = withCard(s, key);
     const fit = rules.fitJourneyBoss(game.mapSnapshot(plain, opts), level, version, bossFit, true);
@@ -403,7 +547,7 @@ const FirstJourney = (() => {
       next = mapValues(after, game)[key];
     }
     return {
-      step: Math.min(last, j.claimed + 1), drill: key, title: key ? drillNames[key] : null, steps, values,
+      step: Math.min(last, j.claimed + 1)+(j.growth?2:0), drill: key, title: key ? drillNames[key] : null, steps, values,
       now: key ? values[key] : null, next,
       count, max, cost, reward: key ? drillRewards[j.claimed - 5] : 0, claimed: !key, gold: s.gold,
       canTrain: !!key && count < max && s.gold >= cost,
@@ -416,6 +560,7 @@ const FirstJourney = (() => {
   }
 
   return {active,graduated,fieldOpen,worldClosed,last,drills,effect,spares,stepsOf,trained,canJoin,join,valid,validRack,guide,canBoss,claim,notice,queueNotice,confirmNotice,requiredItem,protectedReason,act,openWorld,training,mapValues,
+    startGrowth,growing,growthGauge,growthDrop,growthGearReceipt,growthAllowed,growthChanged,lesson,lessonStats,lessonBoss,
     gaugeMax,bossFit,craft,settled,swordCap,swordCapReason,enhanceCap,buttonState,bossRunAllowed,defeatAction,craftDeferred,withoutCraft,crafted,craftLine,withCard,settledCard,cardNumbers,needsMigration,migrate,rewards,titles};
 })();
 if (typeof module !== "undefined") module.exports = FirstJourney;

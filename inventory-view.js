@@ -250,7 +250,8 @@ const InventoryView = (() => {
     return '<div class="bag-grid">' + items.map(item => tile(item)).join("") + '</div>';
   }
   function wornGear(s,items) {
-    const slots = [{key:"weapon",name:"무기"}, ...Game.outfit.slots];
+    const slots = [{key:"weapon",name:"무기"}, ...Game.outfit.slots]
+      .filter(slot=>!Game.firstJourney.growing(s) || slot.key==="weapon" || (slot.key==="chest" && Game.firstJourney.guide(s).step>=4));
     const cells = slots.map(slot => {
       const item = items.find(entry => entry.wornSlot === slot.key);
       const part = {shoulder:"어깨", legs:"다리"}[slot.key] || slot.name;
@@ -259,9 +260,9 @@ const InventoryView = (() => {
       const label = [slot.name, item ? item.rarity.name + " " + item.name + " " + item.equipmentMeta + " " + item.mark : "빈칸", item?.affix, item?.comparison && GearCompareView.accessible(item.comparison)].filter(Boolean).join(" · ");
       return '<button class="bag-slot bag-worn-slot" data-slot="' + slot.key + '" data-empty="' + !item +
         '" data-open="' + escapeHtml(open) + '"' + GearGradeView.attribute(item?.rarity) +
-        (item ? ' data-item-id="' + escapeHtml(item.id) + '"' : '') + ' aria-haspopup="dialog" aria-label="' + escapeHtml(label) + '">' +
+        (item ? ' data-item-id="' + escapeHtml(item.id) + '"' : Game.firstJourney.growing(s)?' disabled':'') + ' aria-haspopup="dialog" aria-label="' + escapeHtml(label) + '">' +
         '<span class="bag-worn-part">' + part + '</span><span class="bag-slot-art" aria-hidden="true">' +
-        (item ? item.art : OutfitView.art(slot.kind)) + '</span>' +
+        (item ? item.art : Game.firstJourney.growing(s) ? "" : OutfitView.art(slot.kind)) + '</span>' +
         baseMark(item) +
         '<b class="bag-slot-name">' + (item?.gearItem ? ItemDisplay.name(item.gearItem,{label:name}) : escapeHtml(name || "빈칸")) + '</b>' +
         (item?.affix ? '<small class="bag-slot-affix">' + escapeHtml(item.affix) + '</small>' : '') +
@@ -395,7 +396,7 @@ const InventoryView = (() => {
 
   function afterRender(s) {
     let footer = document.querySelector("[data-bag-cleanup-footer]");
-    const bag = current() === "bag" && ["all","gear"].includes(phonePage("bag"));
+    const bag = !Game.firstJourney.growing(s) && current() === "bag" && ["all","gear"].includes(phonePage("bag"));
     if (!footer && !bag) return;
     if (!footer) {
       footer = document.createElement("div");

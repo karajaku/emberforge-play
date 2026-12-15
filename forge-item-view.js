@@ -37,7 +37,7 @@ const ForgeItemView = (() => {
   }
   function view(s) {
     const all = Game.forgeItems.list(s);
-    visible = all.filter(matches);
+    visible = Game.firstJourney.growing(s) ? all.filter(item=>item.wornSlot==="weapon") : all.filter(matches);
     if (emptySlot) {
       const filled = all.find(it => it.wornSlot === emptySlot);
       if (filled) selectSlot(s, emptySlot);

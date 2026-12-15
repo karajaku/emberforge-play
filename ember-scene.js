@@ -73,6 +73,7 @@ const EmberScene = (() => {
   function emberButtons(s, id, selected, homeTray) {
     return (homeTray ? fitButton(s, id, selected) : "") + Game.affixes.currency.map((name, i) => {
       const n = i + 1;
+      if (Game.firstJourney.growing(s) && n!==1) return "";
       // The first journey's ember counts as one ember 1 (plan §5.1): the rules' own sum.
       const owned = Game.affixHeld(s, n);
       const count = fmt(owned);
@@ -635,7 +636,7 @@ const EmberScene = (() => {
       '">' +
       tray +
       '</div><footer class="ember-scene-footer">' +
-      footer +
+      (journeyResult && Game.firstJourney.growing(s) ? button('data-close data-growth-confirm',"<b>확인</b>","ember-main-action") : footer) +
       "</footer>" +
       (detail && !risk
         ? '<div class="ember-game-overlay"><section class="ember-game-detail" aria-label="세공 상세">' +
@@ -713,6 +714,8 @@ const EmberScene = (() => {
     )?.focus({ preventScroll: true });
   }
   function home(s, layout) {
+    // Only the first ember fits this sword during the guided craft.
+    if (Game.firstJourney.growing(s)) homeN = s.firstJourney.ember===1 ? 1 : 0;
     const q = archiveBlade
       ? gear === "weapon"
         ? Game.affixList(s).find((x) => x.id === "j:" + s.weapon.recordId)

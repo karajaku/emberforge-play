@@ -239,6 +239,7 @@ body[data-motion=on] .forge-slide>:is(.ff-forge-equipment,.ff-forge-flash){anima
 .hunt-map:is([data-sheet-mode],[data-level-mode],[data-discovery-mode]) .journey-gate :is(.journey-boss-button,.journey-gate-bubble,.journey-gate-note),
 /* A stage's result starts 8px under the row, clear of the bar's lower edge. */
 .hunt-map[data-boss-gate] .hm-trophy {padding-top:8px}
+body[data-growth-step="6"] .hunt-map[data-field-bag-open=true] .hm-trophy,
 .hunt-map[data-field-bag-open=true]>.hm-gate-row,
 .hunt-map[data-field-bag-open=true]>.journey-guide,.hunt-map:has(.hm-details)>.journey-guide {visibility:hidden}
 
@@ -381,3 +382,31 @@ body[data-motion=on] .forge-slide>:is(.ff-forge-equipment,.ff-forge-flash){anima
 /* The wooden sword's cap before the elder falls (pd-approval.md condition 1): the reason where the odds stood. */
 .forge-cap {display:block; color:#ffd58a; font-size:12px; line-height:1.25; word-break:keep-all; text-align:center}
 .hunt-map[data-journey-map] .hm-trophy {translate:0 var(--journey-trophy-shift,0px)}
+
+/* The player's own right hand leaves the stage at the right edge, independently
+   of the sword's pivot and the number of creatures in the field. */
+.hm-foreground > .hm-bare-hand {
+  --fist-size:min(41vw,170px);
+  position:absolute; width:var(--fist-size); height:auto;
+  right:calc(-.29 * var(--fist-size) - 13px); bottom:-34px;
+  pointer-events:none; image-rendering:pixelated;
+}
+body[data-growth-step] #mobileNav .navitem:disabled {opacity:.38;filter:grayscale(.8)}
+body[data-growth-step] #profileChip:disabled {opacity:1;filter:none}
+body[data-growth-step] .bag-loadout-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+body[data-growth-step] .hm-lv {cursor:default}
+
+.ui-game #screen>.hunt-map:has(.hm-bare-hand) {overflow-clip-margin:24px}
+.hm-foreground:has(.hm-bare-hand) {clip-path:none}
+body[data-growth-step] .forge-layout :is(.forge-readout,.forge-item-pager) {visibility:hidden}
+body[data-growth-step] .forge-layout [data-reveal="off"] {visibility:hidden!important}
+body[data-growth-step] .forge-layout .forge-actions > .ember-home-start {
+  grid-column:1/-1; grid-row:1; width:min(54%,172px); justify-self:center;
+}
+body[data-growth-step] .forge-layout .forge-actions > :not(.ember-home-start),
+body[data-growth-step] .ff-drill-notebook,
+body[data-growth-step] #emberStage[data-ember-journey] .ember-scene-tools,
+body[data-growth-step] #emberStage[data-ember-journey] .ember-scene-footer > button:not([data-close]) {display:none!important}
+body[data-growth-step] #emberStage[data-ember-journey-cards] .ember-option-card .ember-card-scope {font-size:clamp(10px,3vw,12px)}
+body[data-growth-step] #emberStage[data-ember-journey] .ember-scene-footer > button[data-close] {grid-column:1/-1;justify-self:center;min-width:140px}
+body[data-growth-step] .forge-layout .ember-home-tray {justify-content:center}

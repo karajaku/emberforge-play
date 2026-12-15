@@ -100,6 +100,7 @@ const HuntingMapView = (() => {
     const key=item.icon||item.type;
     if(item.type==='gold')return atlas(0,1,'hunt-loot-coin');
     if(item.type==='ember')return EmberView.art(item.n,26);
+    if(key==='wood-sword'||key==='wood-armor')return '<img src="assets/first-forest/'+key+'.png" alt="" aria-hidden="true">';
     if(item.icon==='food')return '<img src="assets/hunt-food.png" alt="" aria-hidden="true">';
     if(item.type==='outfit'&&outfitKinds.has(item.kind))return OutfitView.art(item.kind);
     if(item.type==='gear'&&outfitKinds.has(key))return OutfitView.art(key);
@@ -344,6 +345,7 @@ const HuntingMapView = (() => {
   // What a press on this row does (RL2 §R2-4): the detail of the owned item, or a short note.
   function railTarget(item){
     if(!['weapon','armor','outfit'].includes(item.type))return {kind:'info'};
+    if(Game.firstJourney.growing(state))return {kind:'info'};
     if(!item.itemId)return {kind:'unrecorded'};
     const entry=RecentLoot.owned(Game.forgeItems.list(state),item);
     return entry?{kind:'detail',key:ForgeItemView.detailKey(entry)}:{kind:'gone'};
@@ -893,7 +895,7 @@ const HuntingMapView = (() => {
         const settled=ending && map.run?map.run:Game.mapRules.step(before,at-before.elapsed);
         receiptPlayer={id,hp:settled.hp,maxHp:settled.maxHp};
         if(windup || lostUnit){
-          const frozen={...before,elapsed:at,hp:settled.hp,kills:settled.kills,bossWins:settled.bossWins,enemies,
+          const frozen={...before,elapsed:at,hp:settled.hp,maxHp:settled.maxHp,kills:settled.kills,bossWins:settled.bossWins,enemies,
             ...(settled.potion?{potion:settled.potion}:{})};
           frames.push({time:contact,run:frozen});
           const hold=windup?160:300;
@@ -1405,7 +1407,8 @@ const HuntingMapView = (() => {
       if(c.kind!=='wolf' && !stillFor(c.kind) && enemy && unit)badges.set(unit.dataset.unit,skill);
       if(impactAge<0){
         if(moving && !h.secondary){
-          effects.push(strikeTrail(c,scene.querySelector('.hm-weapon'),impactAge,W,H,point));
+          if(c.hit.side!=="player" || !scene.querySelector(".hm-bare-hand"))
+            effects.push(strikeTrail(c,scene.querySelector('.hm-weapon'),impactAge,W,H,point));
           boundary.push(17);
         }
         boundary.push(-impactAge);continue;
@@ -1441,7 +1444,7 @@ const HuntingMapView = (() => {
         boundary.push(moving?Math.min(24,life-impactAge):life-impactAge);
       }else if(!pose && moving && !enemy && impactAge<300 && h.result!=='miss' && h.damage){
         const kind=scene.querySelector('.hm-weapon')?.dataset.kind;
-        const row=kind==='mace'?4:kind==='axe'?1:0, frame=Math.min(7,2+Math.floor(impactAge/47));
+        const row=kind==='mace'||scene.querySelector('.hm-bare-hand')?4:kind==='axe'?1:0, frame=Math.min(7,2+Math.floor(impactAge/47));
         // 사슴 피격 시 잔광과 불꽃은 튕기는 어깨(128칸 정면에서 화면 오른쪽)에 남긴다.
         // 검의 접촉점과 전투 시계, 중앙을 향한 카메라, 판정문은 원래 좌표를 쓴다.
         const shoulder=c.kind==='hollow-stag' && packed && ['hurt','critical-hurt','guard-damage'].includes(monsterReaction(c));
@@ -1827,7 +1830,8 @@ const HuntingMapView = (() => {
     const art=heroArt.art;
     const hand=' class="hm-weapon" style="--hm-breath-delay:-'+Math.round(performance.now())+'ms'+
       (mirrors[art]==null?'':';--hm-mirror:'+mirrorTransform(art))+'" data-art="'+html(art)+'" data-kind="'+html(r.hero.kind)+'"';
-    const weapon=original.firstJourneyEmpty?'':art==="wood-sword"||art==="stone-hammer"?'<span'+hand+'><img alt="" src="assets/first-forest/'+art+'.png"></span>':
+    const weapon=r.lesson==="bare"?'<img class="hm-bare-hand" alt="" src="assets/first-forest/bare-hand.png">':
+      original.firstJourneyEmpty?'':art==="wood-sword"||art==="stone-hammer"?'<span'+hand+'><img alt="" src="assets/first-forest/'+art+'.png"></span>':
       '<img'+hand+' alt="" src="'+HuntFP.art(art)+'">';
     return '<div class="hm-pack"'+(formed?' data-formation="'+r.version+'"':'')+'>'+mobs+'</div>'+
       '<div class="hm-foreground" aria-hidden="true">'+weapon+'</div><div class="hm-fx" aria-hidden="true"></div><div class="hm-outgoing'+(formed?' hm-cell-hits':'')+'" data-map-signals="enemy"></div>';
@@ -1903,6 +1907,7 @@ const HuntingMapView = (() => {
     autoMemo=AutoHunt.record(autoMemo,last);
     autoBefore=null;autoHold=null;dropAutoWait();
     if(autoMoving)return;   // the sheet's 이동 enters at once
+    if(last.firstJourney==="boss" && last.won && Game.firstJourney.growing(state))return;
     // DF1 (plan-defeat.md §5.5, §6): under the stage rules a pack lost or a boss not passed stands as the defeat guide
     // (no rest, no change of the way of hunting), and a stage boss won has no rest: the next pack follows its show.
     if(stagedRules(state) && (last.stage==='boss' || last.stage==='field'))return;
@@ -2170,6 +2175,8 @@ const HuntingMapView = (() => {
   }
   function receipt(last,m) {
     if(!last)return '';
+    if(last.firstJourney==="boss" && last.won && Game.firstJourney.growing(state))
+      return '<div class="hm-stage hm-trophy"><h3>고목왕 처치</h3><b>첫불씨 1개 획득</b></div>';
     if(elderLost(last))return '<div class="hm-stage hm-trophy hm-elder-trophy"><h3>고목왕에게 패배</h3><b>'+time(last.elapsed)+'</b>'+
       elderLeft(last)+levelReceipt(last.level)+autoLines(m,last)+'</div>';
     // BC1 (plan-boss.md §7): a stage boss won says so and where the hunt goes next; no clock, no map ticket. The rest's own
@@ -2557,7 +2564,7 @@ const HuntingMapView = (() => {
     const player=r||(receiptPlayer?.id===m.last?.id?receiptPlayer:null);
     // BC1 (plan-boss.md §7): the flask's cell stands only in a stage boss fight; a stage's pack has no flask to drink.
     const stagedNow=!fieldOpen && stagedRules(s);
-    const potion=threatRun(r) && !(stagedNow && r.version>=Game.mapRules.stageVersion && r.stage!=='boss');
+    const potion=threatRun(r) && !Game.firstJourney.growing(s) && !(stagedNow && r.version>=Game.mapRules.stageVersion && r.stage!=='boss');
     // HL2: the health line reads the fill in progress (the rules' health less what is still to rise).
     const now=performance.now(),hpShown=player?shownHp(player,now):0;
     paintedPlayer=player;
@@ -2566,7 +2573,7 @@ const HuntingMapView = (() => {
     const heroLv=heroLevelNow(s,r);
     // LP1 §6.3: Lv is the sheet's button (+n while points are left); it waits while a stop stands (§6.1).
     const points=heroPoints(s,r);
-    const lv=heroButton(heroLv.level,points,picking||sheeting);
+    const lv=Game.firstJourney.growing(s)?'<span class="hm-lv">Lv.'+heroLv.level+'</span>':heroButton(heroLv.level,points,picking||sheeting);
     // §7.6.3: under the stage rules the heading keeps the stage's name, a boss not passed (one line) and a full storage.
     const staged=!fieldOpen && stagedRules(s) && (!r || r.version>=Game.mapRules.stageVersion);
     // The way of hunting is always read on the heading (PD condition 1), and a full storage beside it (condition 7).
@@ -2575,7 +2582,7 @@ const HuntingMapView = (() => {
     const full=m.last?.overflow?.length?' · 보관함 가득':'';
     // The bottom group (plan §4), stacked up from the bottom menu: the experience bar across the screen, the health line
     // on the left, the bag (placed by placeFieldBag) and the flask's cell on the right. The guide card stands over the health line.
-    const line=player?'<div class="hm-player"'+(crisis?' data-crisis="true"':'')+(filling?' data-level-fill style="--hm-fill-age:'+(-Math.round(now-levelRise.start-fillFrom))+'ms"':'')+'>'+lv+' · <span class="hm-hp-word">내 체력 </span><span class="hm-hp-num">'+Math.ceil(hpShown)+' / '+Math.ceil(player.maxHp)+'</span>'+meter(hpShown,player.maxHp)+'<small>'+(r?ownSkill(r):defeat && defeatStands(s,m)?'사냥 멈춤':'전리품 획득')+'</small></div>':
+    const line=player?'<div class="hm-player"'+(crisis?' data-crisis="true"':'')+(filling?' data-level-fill style="--hm-fill-age:'+(-Math.round(now-levelRise.start-fillFrom))+'ms"':'')+'>'+lv+' · <span class="hm-hp-word">내 체력 </span><span class="hm-hp-num">'+Math.ceil(hpShown)+' / '+Math.ceil(player.maxHp)+'</span>'+meter(hpShown,player.maxHp)+'<small>'+(r?r.lesson?"":ownSkill(r):defeat && defeatStands(s,m)?'사냥 멈춤':'전리품 획득')+'</small></div>':
       '<div class="hm-player" data-idle>'+lv+'<small>'+(autoHold?'사냥 보류':defeat && defeatStands(s,m)?'사냥 멈춤':'다음 사냥 준비')+'</small></div>';
     // BA1 (docs/boss-auto/plan.md §3): the first journey's forest and a stage's screen have no title line. The gate under
     // the currency row names the stage, counts to the boss and carries the stage sheet's button. X1 (the stage rules

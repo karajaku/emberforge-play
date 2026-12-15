@@ -52,11 +52,13 @@ const MapExpedition = (() => {
     const opts={armorRule:2,heroLevel:heroLevel.BASE}, hero=deps.snapshot(s,opts);
     // docs/first-journey-craft/plan.md §6.2: the boss is fitted to the same hero without the first-ember line, every number of
     // it (docs/first-craft-cards/plan.md §5.1; the button and a boss carried over from the old forest alike, PD §15-5).
-    const journeyBoss=mode==="boss" ? deps.rules.fitJourneyBoss(deps.snapshot(journey.withoutCraft(s),opts),
+    const lesson=journey.lesson(s);
+    const journeyBoss=mode==="boss" ? lesson ? journey.lessonBoss : deps.rules.fitJourneyBoss(deps.snapshot(journey.withoutCraft(s),opts),
       level,deps.rules.pointsVersion,journey.bossFit,journey.crafted(s)) : undefined;
     const run=deps.rules.create(1,hero,pending?.seed??(Math.floor(random()*4294967296)>>>0),id,
       deps.rules.pointsVersion,{level:level.level,xp:level.xp,counts:level.counts},
-      {firstJourney:mode,bossSet:"rally",...(journeyBoss?{journeyBoss}:{})});
+      {firstJourney:mode,bossSet:"rally",lesson,bankPoints:journey.growing(s),
+       practice:journey.craft.cards.includes(lesson) && j.kills===0,...(journeyBoss?{journeyBoss}:{})});
     if (pending) {
       run.hp=Math.max(1,Math.round(run.maxHp*pending.hero));
       run.enemies[0].hp=Math.max(1,Math.round(run.enemies[0].maxHp*pending.enemy));
@@ -94,7 +96,11 @@ const MapExpedition = (() => {
       j.kills+=kills;
       // The boss gauge fills on every kill of the moss forest until the elder falls, whatever the card (plan §4.1;
       // user, 2026-12-09: "미리 채울 수도 있다").
-      if (journey.active(s) && !j.wins) j.gauge=Math.min(journey.gaugeMax,j.gauge+kills);
+      if (journey.growing(s)) {
+        if (j.claimed===2) j.gauge=Math.min(journey.growthGauge,j.gauge+kills);
+        const drop=journey.growthDrop(s,j.kills-kills,deps.blades);
+        if (drop) drops[drop.index].items.push(drop.item);
+      } else if (journey.active(s) && !j.wins) j.gauge=Math.min(journey.gaugeMax,j.gauge+kills);
       next.delivery={...run.delivery,paid:next.kills*5};
     }
     syncLevel(s,next,deps.rules);
@@ -109,11 +115,17 @@ const MapExpedition = (() => {
     if (retreat || field && lost) j.autoField=false;
     if (!field && won && !j.wins) {
       j.wins=1;
-      journey.queueNotice(j,"bossWon");
+      if (journey.growing(s)) {
+        j.ember=1;
+        const hit=next.hits.find(h=>h.side==="player" && h.defeated);
+        drops.push({mapId:next.id,enemyId:hit.enemyId,at:hit.at,cell:hit.cell,kind:hit.enemyKind,grade:hit.enemyGrade,
+          items:[{...deps.rewards.ember(1),name:"첫불씨"}]});
+      } else journey.queueNotice(j,"bossWon");
     }
     // A lost boss fight keeps how much of the elder was left (plan §10.1): the result draws `고목왕 체력 n%` from it.
     const elder=!field && lost && !retreat ? next.enemies.find(e=>e.grade==="boss") : null;
     map.last={id:next.id,tier:1,firstJourney:next.firstJourney,won,retreated:retreat,elapsed:next.elapsed,
+      ...(!field && won && journey.growing(s) ? {bagItems:drops.flatMap(d=>d.items)} : {}),
       kills:next.kills,bossWins:next.bossWins,previousBest:null,gold:next.delivery.paid,gear:[],
       pathDistance:deps.rules.approach(next).distance,...(elder?{boss:{hp:elder.hp,maxHp:elder.maxHp}}:{})};
     return {...result,kind:won?"win":"loss",

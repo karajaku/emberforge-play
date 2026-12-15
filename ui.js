@@ -20,7 +20,7 @@ function startsInFirstJourney() {
 function newPlayerState() {
   if (!startsInFirstJourney()) return Game.freshJourney();
   history.replaceState(null, "", "#world");
-  return Game.firstJourney.join(null, Game);
+  return Game.firstJourney.startGrowth(Game);
 }
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const motionEnabled = () => prefs.motion && (prefs.motionOverride || !reducedMotion.matches);
@@ -767,7 +767,20 @@ function renderHuntMode() {
     if (focusedMode) document.querySelector('[data-hunt-mode="' + focusedMode + '"]')?.focus({ preventScroll: true });
   }
 }
+// Growth lessons open a destination only when the player can use its first action.
+// Hash changes, restored tabs and in-game links all go through this same mapping.
+function lessonRoute(id, step) {
+  if (!step) return id;
+  if (step>=2 && (id==="bag" || id==="bag/gear")) return "bag/gear";
+  if (step>=8 && id==="forge/training") return id;
+  if (step>=6 && id==="forge") return step>=8 ? "forge/training" : "forge";
+  return "world";
+}
+function growthLesson() {
+  return Game.firstJourney.growing(state) ? Game.firstJourney.guide(state).step : 0;
+}
 function nav(id) {
+  id = lessonRoute(id, growthLesson());
   if (state?.affixWallet?.pending || modal === "firstJourneyNotice") return;
   InventoryView.closeCleanup();
   cancelForgePress();
@@ -797,7 +810,7 @@ function forgeScrollRow(s) {
       (s.scrollOn ? '장착 해제' : '장착') + '" aria-pressed="' + !!s.scrollOn + '"' + (s.scrolls ? '' : ' disabled') + '>' +
       (s.scrollOn ? '장착 해제' : '장착') + '</button>', "shop/scroll-forge-10");
 }
-function renderMobileNav(parent) {
+function renderMobileNav(parent, step) {
   const menu = el("mobileNav");
   if (!menu.firstElementChild) {
     menu.innerHTML = navItems.map(([, label, art]) =>
@@ -810,7 +823,8 @@ function renderMobileNav(parent) {
     const button = menu.children[index];
     const active = parent === key;
     const route = key === "shop" ? ShopView.tabTarget() : key;
-    const alert = key === "shop" && daily ? "상점 · 오늘의 보급품 받을 수 있음" :
+    button.disabled = !!step && key !== "world" && lessonRoute(key,step) === "world";
+    const alert = step ? null : key === "shop" && daily ? "상점 · 오늘의 보급품 받을 수 있음" :
       key === "growth" && points ? "성장 · 능력 포인트 " + points : null;
     button.classList.toggle("active", active);
     if (active) button.setAttribute("aria-current", "page");
@@ -969,7 +983,7 @@ function renderScreen(screen, view) {
     map.querySelector(":scope > .journey-guide");
   const reward = card && card.querySelector("button[data-act=firstJourneyGuide],button[data-act=firstJourneyClaim],button[data-act=firstJourneyOpen]");
   const nextReward = reward && Game.firstJourney.guide(state);
-  if ((nextReward?.claimable || nextReward?.kind === "open") && reward.dataset.arg === String(nextReward.step)) {
+  if ((nextReward?.claimable || nextReward?.kind === "open") && reward.dataset.arg === String(nextReward.arg ?? nextReward.step)) {
     const template = document.createElement("template");
     template.innerHTML = view;
     const next = template.content.firstChild;
@@ -1005,6 +1019,11 @@ function render() {
   const towerRulesOpen=!!document.querySelector(".tower-rules[open]");
   // ST1: the board page left the adventure tab; its old address opens the shop (plan §8).
   if (location.hash === "#world/board") history.replaceState(history.state, "", "#shop");
+  const step = growthLesson();
+  const destination = lessonRoute(location.hash.slice(1), step);
+  if (step && destination !== location.hash.slice(1)) history.replaceState(history.state, "", "#"+destination);
+  if (step) document.body.dataset.growthStep = step;
+  else delete document.body.dataset.growthStep;
   InventoryView.beforeRender();
   ForgeItemView.cancelSwipe();
   HuntEffects.cancel();
@@ -1016,10 +1035,11 @@ function render() {
   document.body.dataset.place = id;
   document.body.dataset.page = phonePage(id);
   phonePageNav(id);
-  if (InventoryView.cleanupActive) el("pageNav").hidden = true;
-  renderMobileNav(parent);
+  if (step || InventoryView.cleanupActive) el("pageNav").hidden = true;
+  renderMobileNav(parent,step);
   drawGold();
   ProfileView.sync(state, mapStepRedraw);
+  el("profileChip").disabled = !!step;
   const wallet = Game.huntingStatus(state);
   el("huntTickets").textContent = brief(wallet.free + wallet.purchased);
   const titles = {
@@ -1030,7 +1050,7 @@ function render() {
     growth: ["성장 기록", "PROGRESSION"],
   };
   const [title, en] = titles[id] || zones[id];
-  el("title").innerHTML =
+  el("title").innerHTML = step ? "" :
     '<div class="titlebar"><div><div class="eyebrow">' +
     en +
     "</div><h1>" +
@@ -1361,9 +1381,9 @@ function modalDataContent() {
             icon("archive"),
           ) +
           row("게임 버전", UpdateNotice.version(), "") +
-          '<div class="settings-links">' + openBtn("daily", icon("gift") + "오늘의 출석 보상") +
+          (growthLesson() ? "" : '<div class="settings-links">' + openBtn("daily", icon("gift") + "오늘의 출석 보상") +
           openBtn("lessons", icon("hammer") + "대장장이 수업 · 튜토리얼") +
-          openBtn("help", icon("book-open") + "플레이 안내") + "</div>" +
+          openBtn("help", icon("book-open") + "플레이 안내") + "</div>") +
           row("게임 진행", "새 게임으로 돌아갑니다.", openBtn("confirmNewGame", "처음부터 시작", "action danger")),
       ];
     case "confirmNewGame": {

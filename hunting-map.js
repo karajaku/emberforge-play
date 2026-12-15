@@ -9,6 +9,7 @@ const HuntingMap = (() => {
   const heroUnits = node ? require("./hero-units.js") : HeroUnits;
   const trail = node ? require("./hunt-trail.js") : HuntTrail;
   const heroLevel = node ? require("./hero-level.js") : HeroLevel;
+  const journey = node ? require("./first-journey.js") : FirstJourney;
   const drops = node ? require("./drop-tables.js") : DropTables;
   const grades = ["normal","magic","rare","unique","boss"];
   const rarities = ["normal","magic","rare","unique"];
@@ -333,7 +334,7 @@ const HuntingMap = (() => {
     const boss=bossIndex>=0, id=boss ? 61+bossIndex : sequence;
     const roll=salt=>randomAt(run.seed,id,salt);
     const staged=run.version>=stageVersion, stageBoss=staged && boss && isStageBoss(run) && !run.firstJourney;
-    const grade=boss?"boss":gradeOverride || gradeFor(roll(1),drops.forRun(run)), g=grades.indexOf(grade);
+    const grade=boss?"boss":run.lesson?"normal":gradeOverride || gradeFor(roll(1),drops.forRun(run)), g=grades.indexOf(grade);
     const kind=stageBoss?stageBossKind(run.tier):boss?bosses[bossIndex][0]:run.firstJourney==="field"?"boar":
       grade==="normal" && id===mudPersonId(run)?"mud-person":packs[Math.floor(roll(2)*packs.length)];
     const def=trail.enemy(1,kind);
@@ -348,12 +349,12 @@ const HuntingMap = (() => {
       : base*depth(run.tier)*(run.pressure?.hp ?? 1);
     // The first journey's boss carries its own fitted numbers, sealed at entry (docs/first-journey-craft/plan.md §6.2).
     const fitted=boss ? run.journeyBoss : undefined;
-    const maxHp=fitted ? fitted.hp : Math.max(1,Math.round(sized*factor*fx(run,"vitality")*
+    const maxHp=fitted ? fitted.hp : run.lesson ? 30 : Math.max(1,Math.round(sized*factor*fx(run,"vitality")*
       (g?fx(run,"elite"):1)*(boss?fx(run,"champion"):1)));
     const strikePower = run.version >= 3 ? 0.88 : 1;
     const earlyStrikeScale=1+(boss ? .10 : 1.5)*earlyDamageWeight(run);
     // OB1-B §8.2: the stage 1 third boss's own multiplier (revision 4 on, its sealed set) scales its basic hit and, through it, its skill.
-    const attack=fitted ? fitted.attack : hasThreat(run) ? (boss?run.threat.boss:run.threat.normal)*(1+g*.08)*fx(run,"might")*(bossIndex===2?run.threat.finalBossHit ?? 1:1)*(stageBoss?run.threat.stageBossHit:1)*(staged&&!boss&&isField(run)?run.threat.fieldHit ?? 1:1)
+    const attack=fitted ? fitted.attack : run.lesson ? journey.lessonStats(run.lesson).taken : hasThreat(run) ? (boss?run.threat.boss:run.threat.normal)*(1+g*.08)*fx(run,"might")*(bossIndex===2?run.threat.finalBossHit ?? 1:1)*(stageBoss?run.threat.stageBossHit:1)*(staged&&!boss&&isField(run)?run.threat.fieldHit ?? 1:1)
       : strikePower*(boss?2.45:1.15)*depth(run.tier)*(1+g*.08)*(run.pressure?.attack ?? 1)*fx(run,"might")*earlyStrikeScale;
     return {id,kind,grade,level:run.tier,element:kind==="moth"?"바람":"땅",name:boss&&!stageBoss?bosses[bossIndex][1]:def.name,
       hp:maxHp,maxHp,attack,front:false,readyAt:run.elapsed+entryDelay.base+Math.floor(roll(3)*entryDelay.spread),
@@ -372,7 +373,7 @@ const HuntingMap = (() => {
     const fixed = hasFixedFormation(run);
     if (run.enemies.length > (fixed ? 0 : 2)) return;
     const next=run.kills+run.enemies.length+1;
-    const size=2+Math.floor(randomAt(run.seed,next,5)*(packCap(run)-1));
+    const size=run.bankPoints ? 1 : 2+Math.floor(randomAt(run.seed,next,5)*(packCap(run)-1));
     for (let id=next;id<=threshold && run.enemies.length<size;id++) {
       const enemy = monster(run,id);
       if (fixed) enemy.cell = order[run.enemies.length];
@@ -414,6 +415,7 @@ const HuntingMap = (() => {
 
   // Each seeded encounter has one station per occupied row, plus the sector's boss.
   function approach(run) {
+    if (run.bankPoints) return {distance:run.firstJourney==="boss"?20:run.kills,spacing:1,row:0};
     const enemy = run.enemies[0];
     if (run.heldFormation) {
       const {anchor,spacing} = run.heldFormation, near = enemy ? row(enemy.cell) : 0;
@@ -465,7 +467,30 @@ const HuntingMap = (() => {
     return {regular:grades.slice(0,4).map(g=>goldProfile(run,monster(run,1,-1,g))),
       bosses:[0,1,2].map(i=>goldProfile(run,monster(run,0,i)))};
   }
+  // At 5G and 10 XP per kill, keep idle income under stage 1. Only the
+  // approach stretches: the three practice kills and attack clocks stay intact.
+  const idleEncounterMs=2600;
   function advanceFront(run, previousDistance) {
+    if (run.lesson) {
+      const e=run.enemies[0];
+      e.front=true;
+      e.cell=order[0];
+      const {hit,beat}=journey.lessonStats(run.lesson);
+      const practicing=run.practice && run.kills<3;
+      const wait=!practicing && journey.craft.cards.includes(run.lesson)
+        ? Math.max(500,idleEncounterMs-Math.ceil(e.hp/hit)*beat) : 500;
+      e.readyAt=run.elapsed+(run.journeyBoss?0:wait);
+      e.nextAttack=e.readyAt+(run.journeyBoss?.interval ?? 500);
+      run.nextPlayerAt=e.readyAt+beat;
+      return;
+    }
+    if (run.bankPoints) {
+      const e=run.enemies[0];
+      e.front=true;
+      e.readyAt=Math.max(e.readyAt,run.elapsed+idleEncounterMs);
+      e.nextAttack=firstAttackAt(run,e);
+      return;
+    }
     if (hasFixedFormation(run)) {
       if (run.enemies[0].grade === "boss") run.enemies[0].cell = order[0];
       const held = run.heldFormation;
@@ -551,6 +576,14 @@ const HuntingMap = (() => {
     if (leveled) Object.assign(run,{heroBase:bound,lifeParts:{...lifeParts},levelStart:start,picks:[]});
     if (version >= pointsVersion) run.levelAck = start.level;
     if (firstJourney) run.firstJourney=firstJourney;
+    if (firstJourney && options.bankPoints) run.bankPoints=1;
+    if (options?.practice) run.practice=1;
+    if (options?.lesson!==undefined) {
+      if (!firstJourney || version!==pointsVersion || !["bare","sword","armor",...journey.craft.cards].includes(options.lesson) ||
+          (journeyBoss && options.lesson!=="armor")) throw TypeError("Invalid journey lesson");
+      run.lesson=options.lesson;
+      run.potion.charges=0;
+    }
     if (journeyBoss) run.journeyBoss={...options.journeyBoss};
     if (staged) { run.stage=stage; if (options.first===1) run.first=1; }
     // Before the first enemy is made: every roll of this map, its grades included, reads the sealed revision.
@@ -702,6 +735,21 @@ const HuntingMap = (() => {
     const run=copy(origin);
     return drink(run,"potion") ? run : origin;
   }
+  // The first encounters are deterministic. Use the same map clock, hit records,
+  // kill settlement, level accounting and save checks as regular combat.
+  function lessonStrike(run,e,player) {
+    const {hit,beat}=journey.lessonStats(run.lesson);
+    if (!player) return {
+      patch:{hp:run.hp-e.attack,enemyAt:run.elapsed+(run.journeyBoss?.interval ?? 60000),enemySkillState:{cooldown:0}},
+      event:{move:"attack",taken:e.attack,rolled:e.attack,critical:false,check:{outcome:"hit"}}
+    };
+    const damage=Math.min(hit,e.hp), defeated=damage===e.hp;
+    return {
+      patch:{hp:!run.journeyBoss && defeated ? run.maxHp : run.hp,enemyHp:e.hp-damage,
+        playerAt:run.elapsed+beat,lastAttackAt:run.elapsed,lastMove:"strike",firstHit:false},
+      event:{move:"strike",damage,rolled:hit,critical:false,defeated,check:{outcome:"hit"}}
+    };
+  }
   function strike(run,e,player) {
     let h=battle(run,e);
     const r=()=>rng(run);
@@ -721,7 +769,8 @@ const HuntingMap = (() => {
     // Version 10: the wither effect scales every heal inside the fight (own heals carry the fraction, a guard heal
     // rounds on its expected value). Taking a rounded-up share afterwards erased the one-point heals of the new units.
     if(hasUnits(run)) h.mapMend=fx(run,"wither");
-    const {patch,event,secondaryDamage}=player?combat.playerAttack(h,run.elapsed,r,combat.defaults):combat.enemyAttack(h,run.elapsed,r);
+    const {patch,event,secondaryDamage}=run.lesson?lessonStrike(run,e,player):
+      player?combat.playerAttack(h,run.elapsed,r,combat.defaults):combat.enemyAttack(h,run.elapsed,r);
     for (const key of ["skillReady","momentum","counter","fortified","lastMove","lastAttackAt",...(hasUnits(run)?["healCarry","counterCharges"]:[])]) if(key in patch) run[key]=patch[key];
     run.hp=Math.max(0,Math.min(run.maxHp,patch.hp-(!has(run,"wither")?0:hasUnits(run)?0:Math.ceil((event.healed||0)*.18))));
     const hit={at:run.elapsed,side:player?"player":"enemy",enemyId:e.id,damage:player?event.damage:event.taken,
@@ -744,7 +793,7 @@ const HuntingMap = (() => {
     run.nextPlayerAt=run.elapsed+Math.round((patch.playerAt-run.elapsed)*fx(run,"fatigue"));
     for(const key of ["wounds","ruptured","firstHit","usedAffixSkill"]) if(key in patch) e[key]=patch[key];
     e.hp=patch.enemyHp;
-    if(hasThreat(run) && e.grade==="boss" && e.hp>0 && e.hp*2<e.maxHp && !run.potion.half.includes(e.id)){
+    if(!run.lesson && hasThreat(run) && e.grade==="boss" && e.hp>0 && e.hp*2<e.maxHp && !run.potion.half.includes(e.id)){
       run.potion={...run.potion,half:[...run.potion.half,e.id]};
       addCharge(run);
     }
@@ -815,7 +864,7 @@ const HuntingMap = (() => {
       // The clock stops on the kill; a discovery from the same kill waits behind the pick (run.event stays).
       // Version 12 (LP1): only levels gained above the last answered stop stop the clock, never points left from before.
       // Version 13: a level-up never stops the clock (a pack left alone must go on killing); the points wait to be spent.
-      if(run.version>=stageVersion) run.levelAck=lv.level;
+      if(run.version>=stageVersion || (run.firstJourney && run.bankPoints)) run.levelAck=lv.level;
       else if(lv.stop>0 && ["combat","event"].includes(run.phase)) run.phase="level";
     }
   }
@@ -1023,6 +1072,11 @@ const HuntingMap = (() => {
     // (a newer revision than the game knows is a future save, save-store.js). A map without the mark reads revision 1.
     if (r.drops!==undefined && (!staged || r.firstJourney!==undefined || !int(r.drops,1,drops.latest()))) return false;
     if (!validRoster(r.rosterRevision,r.tier,r.version,r.stage,r.firstJourney)) return false;
+    if (r.bankPoints!==undefined && (r.bankPoints!==1 || !r.firstJourney || r.version!==pointsVersion || r.enemies.length>1)) return false;
+    if (r.practice!==undefined && (r.practice!==1 || !journey.craft.cards.includes(r.lesson))) return false;
+    if (r.lesson!==undefined && (!r.bankPoints || !["bare","sword","armor",...journey.craft.cards].includes(r.lesson) ||
+        (r.firstJourney==="boss" && (r.lesson!=="armor" || JSON.stringify(r.journeyBoss)!==JSON.stringify(journey.lessonBoss))) ||
+        r.enemies.length>1 || r.potion?.charges!==0)) return false;
     const rally = r.rally!==undefined, solo = rally || r.firstJourney==="boss" || stageBoss;
     if (r.firstJourney!==undefined && (!["field","boss"].includes(r.firstJourney) || (r.version!==pointsVersion && !staged) ||
         r.tier!==1 || rally || r.loot.length || (r.firstJourney==="field" && (r.bossWins!==0 || r.kills>20)))) return false;
@@ -1090,6 +1144,13 @@ const HuntingMap = (() => {
            !["firstHit","ruptured","usedAffixSkill"].every(k=>typeof e[k]==="boolean")) return false;
         const expected=monster(r,63,2);
         if(["name","grade","kind","attack","maxHp","skill","element"].some(k=>e[k]!==expected[k]))return false;
+        if (r.lesson) {
+          const {interval,attack,hp}=journey.lessonBoss, {hit,beat}=journey.lessonStats(r.lesson);
+          const dealt=Math.floor(r.elapsed/beat), taken=Math.floor(r.elapsed/interval);
+          if (e.readyAt!==0 || e.nextAttack!==(taken+1)*interval || r.nextPlayerAt!==(dealt+1)*beat ||
+              e.hp!==hp-dealt*hit || r.hp!==r.maxHp-taken*attack || r.maxHp<=attack*Math.floor(Math.ceil(hp/hit)*beat/interval))
+            return false;
+        }
       }
       if (r.firstJourney==="boss") return r.loot.length===0;
       // The stage boss rolls its gear on a first win only.
@@ -1100,7 +1161,8 @@ const HuntingMap = (() => {
     const isBoss=r.kills===(r.bossWins+1)*20;
     const near = nearestRow(r);
     let first = r.bossWins*20+1;
-    if (nativeFixed && !isBoss && r.enemies.length) {
+    if (r.bankPoints) first=r.kills+1;
+    else if (nativeFixed && !isBoss && r.enemies.length) {
       const limit = (r.bossWins+1)*20;
       let size = waveSize(r.seed,first,limit,packCap(r));
       while (first+size-1 <= r.kills) {

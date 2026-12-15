@@ -131,7 +131,7 @@ const FirstForestView = (() => {
     const notice = noticeViews[key];
     if (!notice) return "";
     if (key !== shownNotice) {shownNotice = key; noticeShownAt = performance.now();}
-    if (key === "stoneHammer" && !hammerGuide) {hammerGuide = true; hammerLeft = false;}
+    if (key === "stoneHammer" && !hammerGuide && !Game.firstJourney.growing(settledState())) {hammerGuide = true; hammerLeft = false;}
     return '<section class="journey-notice" data-journey-notice="'+key+'" aria-labelledby="journey-notice-title">'+
       '<h2 id="journey-notice-title">'+notice.title+'</h2><img src="'+art[notice.image]+'" alt="">'+
       (notice.amount?'<strong>'+escapeHtml(typeof notice.amount==="function"?notice.amount():notice.amount)+'</strong>':'')+(notice.hint?'<p>'+escapeHtml(typeof notice.hint==="function"?notice.hint():notice.hint)+'</p>':'')+
@@ -194,7 +194,7 @@ const FirstForestView = (() => {
     // ② The white bubble says why it cannot be pressed yet (user's spec, 2026-12-09): under the word, its tail up,
     // inside the gate so it moves with it. It is not the guide's cream bubble (that one asks for a press, plan §4.2).
     return gateMarkup({...base, state:row, fill:{k,need:g.gaugeMax}, count:k+"/"+g.gaugeMax,
-      bubble:row==="waiting"?"가이드 2 완료 시 도전 가능":"", action:"first-boss", face:art.elder, name:"고목왕",
+      bubble:row==="waiting"?(g.growth?"나무갑옷 장착 후 도전":"가이드 2 완료 시 도전 가능"):"", action:"first-boss", face:art.elder, name:"고목왕",
       label:fighting?"도전 중":"보스 도전", tone:fighting?"fight":open?"idle":"locked", ready:open, quiet:fighting, full:open,
       describe:fighting?"도전 중":"처치 "+k+"/"+g.gaugeMax});
   }
@@ -285,7 +285,7 @@ const FirstForestView = (() => {
       target.matches("[data-journey-card] button") && target.querySelector("[data-guide-reward]")?"reward":
       target.matches('[data-journey-card] button,.forge-strike,[data-forge-action="forgeItemEnhance"]')?"press":
       target.closest("#screen .bag-slot")?"slot":target.matches(".journey-boss-button")?"boss":
-      target.matches("[data-ember-journey-choose]")?"choose":"else";
+      target.matches("[data-ember-journey-choose],[data-growth-confirm]")?"choose":"else";
   }
 
   function placeCue() {
@@ -295,8 +295,9 @@ const FirstForestView = (() => {
     const card=guideTarget.matches("[data-journey-card] button");
     const reward=card && guideTarget.querySelector("[data-guide-reward]")?.getBoundingClientRect();
     const word=reward || card && guideTarget.querySelector("strong")?.getBoundingClientRect();
-    const chooseWord=guideTarget.matches("[data-ember-journey-choose]") && guideTarget.querySelector("b")?.getBoundingClientRect();
-    const point=chooseWord?chooseWord.right+12:word?word.left+word.width/2:box.left+box.width/2;
+    const chooseWord=guideTarget.matches("[data-ember-journey-choose],[data-growth-confirm]") && guideTarget.querySelector("b")?.getBoundingClientRect();
+    const equip=guideContext?.g?.growth && guideTarget.matches('[data-act="bladeEquip"],[data-act="bladeArmorEquip"]');
+    const point=chooseWord?chooseWord.right+12:word?word.left+word.width/2:box.left+box.width*(equip ? .82 : .5);
     const phone=document.querySelector("#mobileNav")?.getBoundingClientRect();
     const viewport=window.visualViewport;
     const viewLeft=viewport?.offsetLeft??0, viewTop=viewport?.offsetTop??0;
@@ -454,7 +455,7 @@ const FirstForestView = (() => {
     }
     if(!guideCue.isConnected)document.body.append(guideCue);
     guideCue.toggleAttribute("data-quiet",quiet);
-    guideCue.toggleAttribute("data-silent",voice==="silent" || !!target.closest("#mobileNav"));
+    guideCue.toggleAttribute("data-silent",voice==="silent" || !!target.closest("#mobileNav") || !!guideContext?.g?.growth);
     guideCue.toggleAttribute("data-reward",voice==="reward");
     const bubble=guideCue.querySelector(".journey-cue-text");
     if(bubble.textContent!==hint)bubble.textContent=hint;
@@ -595,11 +596,15 @@ const FirstForestView = (() => {
     // `세공`, the first stop, then back. It stands in the forge and the ember scene whenever the first ember is held after
     // card 2, so the defeat's `검 세공` (plan §10.3, card 3 maybe not taken yet) meets the same hand.
     const emberScene=typeof EmberScene!=="undefined" && EmberScene.visible;
+    if(g.growth && g.step===7 && emberScene){
+      cue(find("#emberStage [data-growth-confirm]"),"확인");
+      return;
+    }
     if(s.firstJourney?.ember===1 && s.firstJourney.claimed>=2 && (id==="forge" && !modalOpen || emberScene)){
       craftCue(s,id,emberScene);
       return;
     }
-    const sword=g.step===3;
+    const sword=g.step===(g.growth?2:3);
     const rack=s.bladeForge;
     const item=g.route==="bag/gear" && (sword?rack.items:rack.armors).find(it=>it.firstForestItem===(sword?"woodSword-1":"woodArmor-1"));
     if(modalOpen){
@@ -610,7 +615,7 @@ const FirstForestView = (() => {
     }
     // Rewards are taken on the forest's card, and the last card opens there: elsewhere the hand leads back.
     if(g.kind==="open"){
-      if(forest)cue(null);else home("모험에서 지도를 여세요");
+      if(forest)cue(g.growth?guidePanel?.querySelector("button"):null,g.label);else home(g.growth?"모험에서 1단계로 출발하세요":"모험에서 지도를 여세요");
       return;
     }
     if(g.claimable){
@@ -635,6 +640,7 @@ const FirstForestView = (() => {
       if(forest || id!=="forge")lead("forge","대장간을 여세요");
       return;
     }
+    if(g.growth && g.step===5 && !forest){home("모험에서 보스에게 도전하세요");return;}
     if(g.canBoss && forest){
       cue(find("[data-journey-gate] [data-map-action=first-boss]"),"보스 도전");
       return;
@@ -743,8 +749,9 @@ const FirstForestView = (() => {
       // The last card opens the adventure map from the forest only: its one place, in the thumb's half of the screen.
       const opening=g.kind==="open", pressable=g.claimable || opening;
       // The progress alone: what a card gives stands in its reward box (reward-button plan §4.1).
-      const progress=opening?"모험 지도":
+      const progress=opening?(g.growth?"":"모험 지도"):
         g.kind==="drill"?g.count+"/"+g.max+(g.claimable?"":" · "+(poor?"골드 "+drilling.cost+"G 필요":g.label)):
+        g.growth?(fighting?"고목왕 전투 중":g.label || (g.step===5?"보스 도전":g.count+"/"+g.max)):
         g.step===2?"일반 적 "+g.count+"/"+g.max:
         fighting?"고목왕 전투 중":
         // Cards 3~5 (design-pre §d): the gauge until the button can be pressed, then the try; the craft; the win.
@@ -760,10 +767,12 @@ const FirstForestView = (() => {
         const copy='<span class="journey-guide-copy"><b>'+escapeHtml(heading)+'</b>'+
           (progress?'<small>'+escapeHtml(progress)+'</small>':'')+'</span>';
         // The last card opens the map: its picture and its word stay. Cards 1~8 lead with what they give.
-        const lines=opening?'<img src="'+art.mapicon+'" alt="">'+copy:rewardBox(rewards,ready)+copy;
-        guidePanel.innerHTML=pressable?'<button type="button" data-act="'+(opening?"firstJourneyOpen":g.kind==="drill"?"firstJourneyClaim":"firstJourneyGuide")+'" data-arg="'+g.step+'"'+
+        const item=g.growth && ["","woodSword","woodSword","woodArmor","woodArmor","elder"][g.step];
+        const mark=item?'<img src="'+art[item]+'" alt="">':g.growth&&g.step===6?EmberView.art(1,28):"";
+        const lines=opening?'<img src="'+art.mapicon+'" alt="">'+copy:(rewards.length?rewardBox(rewards,ready):mark)+copy;
+        guidePanel.innerHTML=pressable?'<button type="button" data-act="'+(opening?"firstJourneyOpen":g.kind==="drill"?"firstJourneyClaim":"firstJourneyGuide")+'" data-arg="'+(g.arg??g.step)+'"'+
           (opening?'':' aria-label="'+escapeHtml(GuideRewards.label(heading,progress,rewards))+'"')+'>'+
-          lines+(opening?'<strong>열기</strong>':'')+'</button>':'<span class="journey-guide-progress">'+lines+'</span>';
+          lines+(opening?'<strong>'+(g.growth?'출발':'열기')+'</strong>':'')+'</button>':'<span class="journey-guide-progress">'+lines+'</span>';
         guideSignature=signature;
       }
       if(guidePanel.parentElement!==hunt)hunt.append(guidePanel);

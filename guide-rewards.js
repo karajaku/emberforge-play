@@ -21,7 +21,7 @@ const GuideRewards = (() => {
     const gear = new Map();
     // Card 1 gives the first ember (docs/first-journey-craft/plan.md §3.1); the count is the rules' (guide().ember).
     if (g.ember > 0) gear.set("ember", g.ember);
-    if (g.step === rules.last) for (const mark of rules.spares) gear.set(gearOf(mark), (gear.get(gearOf(mark)) || 0) + 1);
+    if ((g.arg ?? g.step) === rules.last) for (const mark of rules.spares) gear.set(gearOf(mark), (gear.get(gearOf(mark)) || 0) + 1);
     const items = [...gear].map(([kind, amount]) => ({ kind, amount }));
     if (g.reward > 0) items.push({ kind: "gold", amount: g.reward });
     return items;

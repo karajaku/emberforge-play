@@ -182,6 +182,15 @@ const GameUI = (() => {
     if (!r.guards) hide(layout.querySelector('.forge-guard-button'));
     if (!r.filters) for (const node of layout.querySelectorAll('.forge-slot-switch :is([data-open="outfit:forge"],[data-open="forgeItem:filter"])'))
       hide(node);
+    if (Game.firstJourney.growing(state)) {
+      // During the first craft the bench only offers the fitted sword and its single ember.
+      for (const node of layout.querySelectorAll('button:not(.ember-home-start):not([data-home-ember="1"])')) hide(node);
+      if (state.firstJourney.ember!==1) {
+        hide(layout.querySelector('.ember-home'));
+        hide(emberCell);
+      }
+      return;
+    }
     if (!actions) return;
     if (styleCell) {
       // Through the first chapter the two early-game cells stay hidden in place (an ember pick shows its own cell).

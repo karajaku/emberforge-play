@@ -96,6 +96,8 @@ const BladeView = (() => {
   }
   function itemDetail(s, item) {
     const b = rules(), on = b.current(s).id === item.id;
+    if (Game.firstJourney.growing(s))
+      return info(s,item,on?"":actionRow(btn("bladeEquip","장착",item.id,"primary")),{status:on?"착용 중":"미착용"});
     const g=Game.endgame.info(s), deployed=g.deployed.includes(item.id);
     const field = item.level >= 13 ?
       (deployed ? btn("bladeRecall","배치 회수",item.id) : !on ? btn("bladeDeploy","사냥터 배치",item.id,"action",g.deployed.length >= (g.unlocked.land?2:1) || item.id===s.hunt?.bladeId || !!item.soulChoice) : "") : "";
@@ -159,6 +161,8 @@ const BladeView = (() => {
   const actionRow = buttons => '<div class="equipment-action-row">' + buttons + '</div>';
   function armorDetail(s, item) {
     const b=rules(), current=b.currentArmor(s), equipped=item.id===current.id;
+    if (Game.firstJourney.growing(s)) return EquipmentTooltip.render(s,item,"chest",{
+      status:equipped?"착용 중":"미착용", actions:equipped?"":actionRow(btn("bladeArmorEquip","장착",item.id,"primary"))});
     const mapBound = item.id===s.mapHunt?.run?.hero?.armorId;
     const guideBound = Game.firstJourney.requiredItem(s,item);
     const why = guideBound ? "첫 여정" : mapBound || item.id===s.hunt?.armorId ? "사냥 중" : item.soulChoice ? "옵션 선택 중" : "";
