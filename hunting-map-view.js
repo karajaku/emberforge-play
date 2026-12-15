@@ -836,8 +836,13 @@ const HuntingMapView = (() => {
     if(!window.ForestEncounter || HuntDepth.forestUnavailable || !e || e.kind!=='boar' || run.stage!=='field' ||
         run.firstJourney || e.grade==='boss' || !Game.mapRules.hasFixedFormation(run))return e;
     if(Math.floor(Game.mapRules.randomAt(run.seed,e.id,2)*6)===3)return {...e,kind:'wolf',name:'불씨 늑대'};
-    if(window.ForestActorPacks?.available('mole') && Game.mapRules.randomAt(run.seed,e.id,47)<1/3)
+    const coat=Game.mapRules.randomAt(run.seed,e.id,47);
+    if(window.ForestActorPacks?.available('mole') && coat<1/3)
       return {...e,kind:'mole',name:'옥발 두더지'};
+    // HS1: the second third of the remaining ordinary boars, for both the formation and its cues.
+    if(run.rosterRevision===1 && run.tier>=6 && run.tier<=9 && e.grade==='normal' &&
+        coat>=1/3 && coat<2/3 && window.ForestActorPacks?.available('hollow-stag'))
+      return {...e,kind:'hollow-stag',name:'속빈 사슴'};
     return e;
   }
   function receiveHits(id,hits,beforeRun){
@@ -1038,7 +1043,7 @@ const HuntingMapView = (() => {
     if(window.ForestActorPacks?.ready(c.kind))
       return '<div class="hm-mob hm-monster-ghost" data-monster-ghost="'+html(c.key)+'" data-monster-unit="'+html(c.hit.enemyId)+'" data-monster-at="'+c.hit.at+'" aria-hidden="true" style="--x:'+x+'%;--y:'+y+'%;--w:'+w+'%;--h:'+h+'%">'+
         '<div class="hm-body" style="--body-ratio:'+c.ghost.ratio+'">'+ForestActorPacks.pictureMarkup(c.kind)+'</div></div>';
-    if(c.kind==='mud-person')return '';
+    if(stillFor(c.kind))return '';
     const pixels=c.ghost.picture,flight=monsterFlight(c,c.contact);
     if(age>=0 && c.ghost.transform===undefined)c.ghost.transform=flight?MonsterMotion.transformAt(flight.close,c.contact-flight.start):'none';
     return '<div class="hm-mob hm-monster-ghost" data-monster-ghost="'+html(c.key)+'" data-monster-unit="'+html(c.hit.enemyId)+'" data-monster-at="'+c.hit.at+'" data-monster-family="'+MonsterMotion.family(c.kind)+'" aria-hidden="true" style="--x:'+x+'%;--y:'+y+'%;--w:'+w+'%;--h:'+h+'%;--monster-age:-'+Math.floor(age)+'ms">'+
@@ -1276,6 +1281,39 @@ const HuntingMapView = (() => {
       if(x-half<safe)number.style.left=(safe+half)+'px';
     }
   }
+  // 속빈 사슴은 가슴 한가운데가 공격 기관이다. 타격과 효과의 원점은 그대로 두고
+  // 판정문만 흉곽 양옆에 놓는다. 동시 타격이면 앞줄 몸통 안에서 한 줄 낮춘다.
+  function besideStagChest(host,scene){
+    if(!host.querySelector('[data-stag-chest]'))return;
+    const box=host.getBoundingClientRect(),bounds=scene.getBoundingClientRect();
+    const left=bounds.left-box.left+railEdge+3,right=bounds.right-box.left-3;
+    // hm-damage-rise의 최대 확대율 1.16을 포함한다.
+    const labels=Array.from(host.children,el=>({
+      el,x:parseFloat(el.style.left),y:parseFloat(el.style.top),half:el.offsetWidth*.58+2,h:el.offsetHeight
+    }));
+    for(const tag of labels){
+      if(!tag.el.hasAttribute('data-stag-chest'))continue;
+      const span=Number(tag.el.dataset.stagChest);
+      // 몸 중앙의 밝은 추를 남기고, 숫자가 이웃 적의 중심까지 멀어지지 않게 한다.
+      const gap=span*.04+tag.half;
+      const candidates=[];
+      for(const direction of [-1,1]){
+        const x=tag.x+direction*gap;
+        if(x-tag.half<left||x+tag.half>right)continue;
+        const neighbors=labels.filter(other=>tag!==other&&Math.abs(x-other.x)<tag.half+other.half);
+        const down=Math.max(0,...neighbors.filter(other=>other.y-tag.y<tag.h*.45+other.h*.77+3)
+          .map(other=>other.y-tag.y+tag.h*.77+other.h*.45+3));
+        candidates.push({x,down});
+      }
+      if(!candidates.length)continue;
+      const best=candidates.sort((a,b)=>Math.min(a.down,span*.16)-Math.min(b.down,span*.16))[0];
+      // 아래 줄의 숫자는 어깨 바깥이 아닌 옆구리 선에 붙인다.
+      tag.x=best.down?tag.x+Math.sign(best.x-tag.x)*tag.half:best.x;
+      tag.y+=Math.min(best.down,span*.16);
+      tag.el.style.left=tag.x+'px';
+      tag.el.style.top=tag.y+'px';
+    }
+  }
   function hitText(label){
     const pieces=/^(.*?) (−?\d+)$/.exec(label);
     if(!pieces)return html(label);
@@ -1297,7 +1335,7 @@ const HuntingMapView = (() => {
     window.ForestEncounter?.prepare(scene,signals,stamp,motion,MonsterMotion.epoch,
       ()=>allowed()&&!fieldBagOpen&&!sheet,bodyPoint,movingBodyPoint);
     if(motion)for(const c of signals)if(c.kind!=='wolf' && c.hit.side==='enemy' && c.motionEpoch===MonsterMotion.epoch){
-      if(c.kind==='mud-person' || window.ForestActorPacks?.ready(c.kind)){delete c.close;continue;}
+      if(stillFor(c.kind) || window.ForestActorPacks?.ready(c.kind)){delete c.close;continue;}
       const key=W+':'+H+':'+signals.filter(other=>other.hit.side==='enemy' && MonsterMotion.mode(other.hit.skill)==='melee' && Math.abs(other.contact-c.contact)<150).map(other=>other.key).join('|');
       if(c.closeSize!==key){c.close=planMonster(c,W,H);c.closeSize=key;}
     }
@@ -1335,7 +1373,7 @@ const HuntingMapView = (() => {
       if(moving && age<(enemy?lungeFor:c.swing||lungeFor)){
         if(enemy){
           if(c.kind!=='wolf' && unit && !unit.hasAttribute('data-monster-hidden')){
-            if(!packed && c.kind!=='mud-person'){
+            if(!packed && !stillFor(c.kind)){
             const actor=unit.querySelector('.hm-action-pose');
             actor.classList.add('hm-lunge');
             MonsterMotion.attack(actor,c.kind,{key:c.key,at:h.at,age,contact:windupFor/lungeFor,boss:c.grade==='boss',miss:h.result==='miss',move:h.skill,close:c.close});
@@ -1364,7 +1402,7 @@ const HuntingMapView = (() => {
           }
         }
       }
-      if(c.kind!=='wolf' && c.kind!=='mud-person' && enemy && unit)badges.set(unit.dataset.unit,skill);
+      if(c.kind!=='wolf' && !stillFor(c.kind) && enemy && unit)badges.set(unit.dataset.unit,skill);
       if(impactAge<0){
         if(moving && !h.secondary){
           effects.push(strikeTrail(c,scene.querySelector('.hm-weapon'),impactAge,W,H,point));
@@ -1378,7 +1416,7 @@ const HuntingMapView = (() => {
       }
       if(moving && h.damage && enemy)restartPhase(scene.querySelector('.hm-player'),'hm-foe-hit',c,impactAge);
       if(c.kind!=='wolf' && moving && !enemy && unit && !h.defeated){
-        const name=packed || c.kind==='mud-person'?null:monsterReaction(c),duration=MonsterMotion.duration[name];
+        const name=packed || stillFor(c.kind)?null:monsterReaction(c),duration=MonsterMotion.duration[name];
         if(name && impactAge<duration){
           const prior=reactions.get(unit);
           if(!prior || c.contact>prior.c.contact || (c.contact===prior.c.contact &&
@@ -1391,9 +1429,10 @@ const HuntingMapView = (() => {
         incoming.push('<span data-attack-from="'+html(h.enemyId)+'" data-hit-at="'+h.at+'"><b data-critical="'+critical+'">'+hitText(label)+'</b></span>');
       }else if(scene.querySelector('.hm-pack')){
         const pos='left:'+point[0]+'px;top:'+point[1]+'px';
+        const chest=c.kind==='hollow-stag'?' data-stag-chest="'+Math.round(c.pose[2]*W/100)+'"':'';
         // PB1 §7.1: one number above one enemy, the newest; at 690 ms an older number would still be up.
         const prior=outgoing.get(h.enemyId);
-        if(!prior || prior.contact<=c.contact)outgoing.set(h.enemyId,{contact:c.contact,html:'<b data-hit-at="'+h.at+'"'+(Number.isInteger(h.cell)?' data-hit-cell="'+h.cell+'"':'')+' data-hit-unit="'+html(h.enemyId)+'" data-secondary="'+!!h.secondary+'" data-critical="'+critical+'" style="'+pos+'" aria-label="'+html(h.enemyName+' '+label)+'">'+hitText(label)+(h.defeated?'<small>격파</small>':'')+'</b>'});
+        if(!prior || prior.contact<=c.contact)outgoing.set(h.enemyId,{contact:c.contact,html:'<b data-hit-at="'+h.at+'"'+(Number.isInteger(h.cell)?' data-hit-cell="'+h.cell+'"':'')+' data-hit-unit="'+html(h.enemyId)+'" data-secondary="'+!!h.secondary+'" data-critical="'+critical+'"'+chest+' style="'+pos+'" aria-label="'+html(h.enemyName+' '+label)+'">'+hitText(label)+(h.defeated?'<small>격파</small>':'')+'</b>'});
       }
       const life=motion?(enemy && h.result==='blocked'?235:markerFor):stillMarkerFor;
       if(pose && impactAge<life && scene.querySelector('.hm-pack')){
@@ -1403,9 +1442,14 @@ const HuntingMapView = (() => {
       }else if(!pose && moving && !enemy && impactAge<300 && h.result!=='miss' && h.damage){
         const kind=scene.querySelector('.hm-weapon')?.dataset.kind;
         const row=kind==='mace'?4:kind==='axe'?1:0, frame=Math.min(7,2+Math.floor(impactAge/47));
+        // 사슴 피격 시 잔광과 불꽃은 튕기는 어깨(128칸 정면에서 화면 오른쪽)에 남긴다.
+        // 검의 접촉점과 전투 시계, 중앙을 향한 카메라, 판정문은 원래 좌표를 쓴다.
+        const shoulder=c.kind==='hollow-stag' && packed && ['hurt','critical-hurt','guard-damage'].includes(monsterReaction(c));
+        const unitPx=shoulder?Math.min(c.pose[2]*W,c.pose[3]*H)/12800:0;
+        const x=point[0]+15*unitPx,y=point[1]-19*unitPx;
         const attrs='data-fx-from="player" data-fx-unit="'+html(h.enemyId)+'" data-fx-kind="'+html(kind || '')+'" data-fx-small="'+!!h.secondary+'"';
-        effects.push(effect(point[0],point[1],row,frame,attrs,kind==='dagger'?-22:kind==='sword'?24:0));
-        if(!h.secondary && impactAge<205)effects.push(effect(point[0],point[1],4,Math.min(7,2+Math.floor(impactAge/36)), 'data-fx-core="'+(critical?'critical':'player')+'"'));
+        effects.push(effect(x,y,row,frame,attrs,kind==='dagger'?-22:kind==='sword'?24:0));
+        if(!h.secondary && impactAge<205)effects.push(effect(x,y,4,Math.min(7,2+Math.floor(impactAge/36)), 'data-fx-core="'+(critical?'critical':'player')+'"'));
         boundary.push(Math.min(24,300-impactAge));
       }
       boundary.push(visibleFor-impactAge);
@@ -1443,7 +1487,10 @@ const HuntingMapView = (() => {
         if(host.dataset.content!==markup){
           host.innerHTML=markup;host.dataset.content=markup;
           changedText||=host.matches('[data-map-signals]');
-          if(railEdge&&host.matches('[data-map-signals="enemy"]'))keepBesideRail(host,scene);
+          if(host.matches('[data-map-signals="enemy"]')){
+            if(railEdge)keepBesideRail(host,scene);
+            besideStagChest(host,scene);
+          }
           if(motion && host.matches('[data-map-signals]')){
             for(const tag of host.querySelectorAll('[data-hit-at]')){
               const cue=signals.find(c=>c.hit.at===Number(tag.dataset.hitAt));
@@ -1665,10 +1712,12 @@ const HuntingMapView = (() => {
       '<div class="hm-row hm-auto-go">'+(leaving?btn('auto-move','포기하고 이동')+btn('close','계속 도전',true):btn('close','닫기')+(rally?'<span></span>':btn('auto-move','이동',true)))+'</div></section>';
   }
   const mudPersonStill='assets/monsters/moss-v1/mud-person-rest.png';
+  const stillFor=kind=>kind==='mud-person'?mudPersonStill:kind==='hollow-stag'?'assets/monsters/moss-v1/hollow-stag-rest.png':null;
   // Visible head and centre of each approved image (mirrored), measured inside its
   // square canvas or native boss image. Bars and contacts follow the ink, not the cell.
   const bodies={boar:[1,.40,.53,.68],golem:[1,.10,.48,.53],tree:[1,.08,.47,.55],
     moth:[1,.16,.48,.55],wolf:[1,.03,.50,.50],goblin:[1,.12,.47,.55],mole:[1,.37,.50,.68],'mud-person':[1,.15,.50,.59],
+    'hollow-stag':[1,21/128,.50,.58],
     tusk:[1.5,0,.50,.54],elder:[285/280,0,.50,.56],alpha:[300/239,0,.49,.54],wyrm:[282/280,0,.49,.55]};
   const gradeMarks={magic:'◆',rare:'✦',unique:'✧',boss:'♛'};
   function bodyPoint(pose,kind,W,H){
@@ -1681,11 +1730,11 @@ const HuntingMapView = (() => {
     if(e.kind==='wolf' && window.ForestEncounter)return ForestEncounter.creature(e,elapsed,html,mark);
     const kind=bodies[e.kind]?e.kind:'tree', [ratio,head]=bodies[kind];
     const sheet=kind==='boar' || kind==='golem' || kind==='mole',boss=['alpha','elder','wyrm','tusk'].includes(kind);
-    const src=kind==='mud-person'?mudPersonStill:sheet?'assets/'+(kind==='mole'?'boar':kind)+'-sheet.png':'assets/hunt/'+(boss?'boss-':'')+kind+'.webp';
+    const src=stillFor(kind) || (sheet?'assets/'+(kind==='mole'?'boar':kind)+'-sheet.png':'assets/hunt/'+(boss?'boss-':'')+kind+'.webp');
     const health=e.hp>0 && e.hp<e.maxHp;
     const phase=Math.round((playing?performance.now():elapsed)+e.id*397);
     return '<div class="hm-body" style="--body-ratio:'+ratio+';--head:'+head*100+'%;--idle-phase:-'+phase+'ms">'+
-      '<div class="hm-action-pose" data-monster-role="attack"><div class="hm-react-pose" data-monster-role="reaction"><div class="hm-idle-pose"><div class="hm-pixels'+(sheet?' hm-sheet':'')+'"><img alt="" draggable="false" src="'+src+'"></div></div></div></div>'+
+      '<div class="hm-action-pose" data-monster-role="attack"><div class="hm-react-pose" data-monster-role="reaction"><div class="hm-idle-pose"'+(kind==='hollow-stag'?' style="animation:none"':'')+'><div class="hm-pixels'+(sheet?' hm-sheet':'')+'"><img alt="" draggable="false" src="'+src+'"></div></div></div></div>'+
       mark+
       (health?'<span class="hm-mob-hp" role="meter" aria-label="'+html(e.name)+' 체력" aria-valuemin="0" aria-valuemax="'+e.maxHp+'" aria-valuenow="'+e.hp+'"><i style="width:'+100*e.hp/e.maxHp+'%"></i></span>':'')+
       '<small class="hm-attacker-cue"></small></div>';

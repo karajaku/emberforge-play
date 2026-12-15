@@ -7,7 +7,7 @@ window.ForestEncounter=(()=>{
   const focus={x:0,y:0,id:null,contact:null};
   const camera={distance:0,group:null};
   let live=null,pan=null,raf=0,observer=null;
-  const feet={boar:9/144,golem:7/144,wolf:1/64,goblin:5/256,tree:5/256,moth:5/256,'mud-person':8/128};
+  const feet={boar:9/144,golem:7/144,wolf:1/64,goblin:5/256,tree:5/256,moth:5/256,'mud-person':8/128,'hollow-stag':8/128};
   const walkEnds=[110,280,400,510,680,800];
   function stride(cell,t,duration){
     if(t>=1)return {frame:2,weight:0};
@@ -112,7 +112,10 @@ window.ForestEncounter=(()=>{
 
   function project(box,path,v,depth,weight){
     const lane=v.cell%3-1,ratio=box.forestWidth/path.width;
-    const w=Math.round(frameWidth(box,lane,v.boss,v.aspect)*depth);
+    // 정면 원화의 99칸을 중앙 도착 시 116px로 맞추고 양옆은 기존 깊이 비율을 따른다.
+    const width=v.kind==='hollow-stag'?Math.min(116*128/99,box.w*.52,box.h*.55)*(lane ? .365/.425 : 1):
+      frameWidth(box,lane,v.boss,v.aspect);
+    const w=Math.round(width*depth);
     const h=w/v.aspect;
     const height=path.horizon*ratio;
     const z=path.depth((height+(box.ground-box.top-height)*(lane?box.flank:1)*depth)/ratio);
@@ -224,7 +227,7 @@ window.ForestEncounter=(()=>{
       v.gait=v.kind==='wolf'?stride(v.cell,phase,camera.duration):null;
       v.unit.dataset.forestTravel=phase.toFixed(3);
       if(v.gait && phase<1)v.unit.dataset.forestGait=v.gait.cycle;
-      else if(v.kind==='mud-person' && moving)v.unit.dataset.forestGait=phase;
+      else if((v.kind==='mud-person'||v.kind==='hollow-stag') && moving)v.unit.dataset.forestGait=phase;
       else delete v.unit.dataset.forestGait;
       project(state.box,path,v,depth,v.gait?.weight||0);
     }

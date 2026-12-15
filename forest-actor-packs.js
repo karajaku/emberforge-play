@@ -107,7 +107,7 @@ window.ForestActorPacks = (() => {
     if (event) node.dataset.actorEvent = event.key;
     if (!action) {
       const cycle = Number(unit.dataset.forestGait);
-      const walking = active && (kind === "wolf" || kind === "mud-person") && Number.isFinite(cycle);
+      const walking = active && packs[kind].clips.walk && Number.isFinite(cycle);
       action = walking ? "walk" : "idle";
       age = walking ? cycle * duration(kind, action) : active ? now + Number(unit.dataset.cell || 0) * 197 : 0;
       if (walking) next = Math.min(next, 24);
