@@ -227,7 +227,11 @@ window.ForestEncounter=(()=>{
       v.gait=v.kind==='wolf'?stride(v.cell,phase,camera.duration):null;
       v.unit.dataset.forestTravel=phase.toFixed(3);
       if(v.gait && phase<1)v.unit.dataset.forestGait=v.gait.cycle;
-      else if((v.kind==='mud-person'||v.kind==='hollow-stag') && moving)v.unit.dataset.forestGait=phase;
+      else if(moving && v.kind==='boar' && ForestActorPackData.boar.asset){
+        const walkMs=ForestActorPacks.duration(v.kind,'walk');
+        const cycles=Math.max(1,Math.round((camera.end-camera.start)/walkMs));
+        v.unit.dataset.forestGait=phase*cycles;
+      }else if((v.kind==='mud-person'||v.kind==='hollow-stag') && moving)v.unit.dataset.forestGait=phase;
       else delete v.unit.dataset.forestGait;
       project(state.box,path,v,depth,v.gait?.weight||0);
     }

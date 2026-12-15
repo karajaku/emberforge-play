@@ -5,7 +5,7 @@ window.ForestActorPacks = (() => {
   const images = new Map();
   const sum = times => times.reduce((total, ms) => total + ms, 0);
   const duration = (kind, action) => sum(packs[kind]?.clips[action]?.ms || []);
-  const url = kind => "assets/monsters/moss-v1/" + kind + ".png";
+  const url = kind => "assets/monsters/moss-v1/" + (packs[kind].asset || kind + ".png");
   const available = kind => !window.MoleTiming && Object.hasOwn(packs, kind);
   const holdContact = 55;
 
@@ -39,6 +39,7 @@ window.ForestActorPacks = (() => {
       node.dataset.packPicture = kind;
       node.dataset.actorPose = action;
       node.dataset.actorFrame = index;
+      if (clip.heads) node.parentElement.style.setProperty("--head", (clip.heads[index] * 100) + "%");
       node.style.backgroundImage = "url(" + url(kind) + ")";
       node.style.backgroundSize = pack.columns * 100 + "% " + pack.rows * 100 + "%";
       node.style.backgroundPosition = (100 * index / (pack.columns - 1)) + "% " + (100 * clip.row / (pack.rows - 1)) + "%";
@@ -58,6 +59,7 @@ window.ForestActorPacks = (() => {
       body.insertAdjacentHTML("beforeend", pictureMarkup(kind));
       node = body.lastElementChild;
       body.dataset.forestPack = kind;
+      if (packs[kind].head !== undefined) body.style.setProperty("--head", (packs[kind].head * 100) + "%");
     }
     return node;
   }
