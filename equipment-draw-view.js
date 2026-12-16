@@ -73,7 +73,10 @@ const EquipmentDrawView = (() => {
       refused.count+"회 · "+refused.message : refused.message);
     const due=Game.diamond.claimable(s).length, left=Game.diamond.remaining(s);
     const supply=[stock.diamondOwned && (left.count?"남은 가이드 보상 "+left.count+"개 · 다이아 "+fmt(left.diamond):"남은 가이드 보상 없음"),
-      due && "받을 보상 "+due+(stock.diamondOwned?"":" · 모험의 가이드 카드에서 수령")].filter(Boolean).join(" · ");
+      due && "받을 보상 "+due+(stock.diamondOwned?"":" · 모험의 가이드 카드에서 수령"),
+      // Without a ticket: where the next one comes from (equipment-draw.js reward).
+      !stock.tickets && (stock.supplyOpen?"다음 뽑기권까지 "+fmt(stock.remaining)+"처치 · 새 스테이지 사냥에서":
+        "뽑기권은 "+stock.supplyStage+"단계부터 새 스테이지 사냥에서 나옵니다")].filter(Boolean).join(" · ");
     return '<div class="gear-draw-foot"><p role="status" class="gear-draw-notice">'+escapeHtml(reason)+'</p>'+
       '<p class="gear-draw-supply">'+escapeHtml(supply)+'</p><div class="gear-draw-pays">'+quotes.map(quote=>{
         const {currency,amount}=quote.cost, held=currency==="ticket"?stock.tickets:stock.diamonds;
@@ -277,7 +280,7 @@ const EquipmentDrawView = (() => {
         if (action!=="keep" && entry) compare(entry);
         else {
           closeModal(false);
-          // The storage's entry follows what is left (it goes with the last ticket of a save without diamonds).
+          // The storage's entry shows the tickets that are left (it stays without one).
           render();
           refreshGuide();
           document.querySelector('[data-open="equipmentDraw"]')?.focus();

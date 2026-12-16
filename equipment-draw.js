@@ -46,6 +46,7 @@ const EquipmentDraw = (() => {
       diamonds:gems.balance, diamondOwned:gems.owned, diamondOpen:gems.open, openStage:gems.openStage,
       price:gems.price, counts:gems.counts,
       remaining:kills < first ? first - kills : interval - ((kills - first) % interval),
+      supplyStage:minStage, supplyOpen:frontier(s) >= minStage,
       maxBase:balance.dropBase(Math.min(60, frontier(s))),
       types, weaponKinds:[...blades.weaponKinds], outfitKinds, elements, modes,
     };
