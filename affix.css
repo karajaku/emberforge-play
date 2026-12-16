@@ -1429,3 +1429,12 @@ body:has(#emberStage[data-ember-cards]:not([hidden])) #mobileNav { visibility: h
 #emberStage[data-ember-essence] .ember-scene-footer {
   grid-template-columns:minmax(60px,.6fr) minmax(112px,1fr);padding:0 4px 10px;
 }
+
+/* 검술 버튼을 세우지 않게 된 뒤(2026-12-16) 아래 줄 첫 칸이 비었다. 사용자가 시안에서 고른 안 B: 불씨 선택을 그 칸까지 넓히고
+   강화·숲 사냥의 자리는 그대로 둔다(docs/forge-empty-slot/mockups). 착용 버튼이 첫 칸에 서는 화면에는 숨긴 검술 버튼이 없어 해당 없음. */
+.ui-game .forge-bench-home .forge-actions > [data-open="bladeStyles"][data-reveal="off"] {
+  display: none;
+}
+.ui-game .forge-bench-home .forge-actions:has(> [data-open="bladeStyles"][data-reveal="off"]) > .ember-home-start {
+  grid-column: 1 / span 2;
+}
