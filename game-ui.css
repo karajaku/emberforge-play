@@ -378,6 +378,10 @@ body.ui-game { grid-template-rows:auto minmax(0,1fr) auto auto; }
   .ui-game .progression-stage:has(+ .soul-growth) { min-height:64px; flex-basis:64px!important; }
 }
 .ui-game .dialog { --text:#443021;--muted:#735d49;--gold:#805011;--mint:#187652; color:var(--text); }
+@media (max-height:740px) {
+  /* Keep the test controls below the notice centered at 30% of the viewport. */
+  #shade[data-modal="testMenu"] { padding-block-start:max(env(safe-area-inset-top), calc(30dvh + 30px)); }
+}
 @media(max-height:760px) {
  .ui-game header .headwrap { height:54px; }
  .ui-game .ui-forge-rail { top:80px;gap:8px; }

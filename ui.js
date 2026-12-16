@@ -432,6 +432,10 @@ function bindOutfitQuotes(container) {
 }
 const emberTestMode = new URLSearchParams(location.search).get("test") === "embers";
 function testMenuAvailable() { return isOfficialPlay() || isLocalPlay(); }
+let testAttackReduced = false;
+function testAttackAvailable() {
+  return testMenuAvailable() && !location.pathname.startsWith("/mole-game/");
+}
 function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedSoul, expectedOutfit) {
   if (action === "testGrantEmbers" && !emberTestMode && (modal !== "testMenu" || !testMenuAvailable())) return;
   const emberLegacyId=EmberScene.visible && (["craftStart","craftMove","craftFinish","craftInherit"].includes(action) || action?.startsWith("final")) ? EmberScene.selectedId : "";
@@ -576,6 +580,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     const goneSlide = action === "forgeItemEnhance" ? ForgeItemView.slide() : null;
     const priorOffer = state.affixWallet?.pending;
     const affixDisplayLabel=action==="affixUse" ? Game.affixList(state).find(x=>x.id===arg.id)?.label : "";
+    if (action === "mapStep" && testAttackReduced) arg = { ...arg, testAttackReduced: true };
     const result = Game.perform(state, action, arg, undefined, undefined, pressedAt);
     if(action==="affixUse" && result.ok){result.displayLabel=affixDisplayLabel;dismissToast();}
     if(action === "openTowerBatch") {
@@ -1359,7 +1364,14 @@ function modalDataContent() {
       return [
         "테스트",
         desc("현재 저장에 불씨 10종을 각각 10개 추가합니다.") +
-          btn("testGrantEmbers", "불씨 10개씩 지급"),
+          btn("testGrantEmbers", "불씨 10개씩 지급") +
+          (testAttackAvailable() ? row(
+            "숲 사냥 공격력",
+            (testAttackReduced ? "현재 10%" : "현재 100%") +
+              "<br>스테이지 사냥·보스에 적용<br>새로고침하면 100%로 복구",
+            '<button type="button" class="action" data-test-attack>' +
+              (testAttackReduced ? "100%로 복구" : "10%로 전환") + '</button>',
+          ) : ""),
       ];
     case "settings":
       return [
@@ -1879,6 +1891,13 @@ document.addEventListener("click", (e) => {
   const d = b.dataset;
   if (d.storage) return storageAction(d.storage);
   if (storageError || !ready) return;
+  if ("testAttack" in d) {
+    if (modal !== "testMenu" || !testAttackAvailable()) return;
+    testAttackReduced = !testAttackReduced;
+    displayModal();
+    el("modalBody").querySelector("[data-test-attack]")?.focus({ preventScroll: true });
+    return;
+  }
   if (d.bagCleanup && current() === "bag") return InventoryView.cleanupAction(state,d.bagCleanup,d.cleanupId);
   if ("duel" in d) {
     b.disabled = true;

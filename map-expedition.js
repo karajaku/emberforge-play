@@ -514,7 +514,8 @@ const MapExpedition = (() => {
       s.gold+=gold;
     } else {
       if (arg.elapsed !== run.elapsed || !positive(arg.ms) || arg.ms > 1000) return fail("지도 시간이 갱신되었습니다.");
-      next = deps.rules.step(run,arg.ms);
+      const reducedAttack = arg.testAttackReduced === true && !run.firstJourney && run.version >= deps.rules.stageVersion;
+      next = deps.rules.step(run,arg.ms,reducedAttack);
       if (next === run) return fail(run.phase === "level" ? "능력을 고른 뒤 사냥을 이어가세요." : "발견을 마친 뒤 사냥을 이어가세요.");
     }
     if (run.firstJourney) return journeyStep(s,act,map,run,next,deps);

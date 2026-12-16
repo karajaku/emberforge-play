@@ -164,6 +164,16 @@ const AttackSpeedCombat = (() => {
     if(st.style==="heavy" && (h.momentum??1)>=2 && ready("heavyStrike")) return "heavyStrike";
     return null;
   }
+  // Test damage uses the already rolled values, before applying each target's remaining HP cap.
+  function scalePlayerDamage(hit, bleed, enemyHp, percent) {
+    if (percent === 100) return { hit, bleed };
+    const scale = amount => percent === 0 || amount <= 0 ? 0 : Math.max(1, Math.round(amount * percent / 100));
+    const uncappedDamage = scale(hit.uncappedDamage);
+    const damage = Math.min(enemyHp, uncappedDamage);
+    const elemental = hit.damage > 0 ? hit.elemental * damage / hit.damage : 0;
+    return { hit: { uncappedDamage, damage, elemental }, bleed: scale(bleed) };
+  }
+
   // The first half of the shipped d20 turn, in the same order and with the same random draws.
   function playerAttack(h, at, rng, rules, elemental = elementalOf(h)) {
     const st = h.bladeCombat, mods = st.mods, ascended = st.ascension === st.style;
@@ -273,14 +283,17 @@ const AttackSpeedCombat = (() => {
         : {...elemental,flatPhysical:elemental.flatPhysical+extra};
     }
     const hit = af.directHit(raw,blocked*scale,landed,directProfile,h.enemyHp);
+    const { hit: appliedHit, bleed: appliedBleed } = h.testAttackReduced
+      ? scalePlayerDamage(hit, bleed, h.enemyHp, 10)
+      : { hit, bleed };
     // Every target of a map area strike shares the direct hit before its own HP cap.
-    const sharesHit = area?.limit > 1 && !skill && hit.uncappedDamage > 0;
-    const damage = Math.min(h.enemyHp, hit.damage + bleed);
+    const sharesHit = area?.limit > 1 && !skill && appliedHit.uncappedDamage > 0;
+    const damage = Math.min(h.enemyHp, appliedHit.damage + appliedBleed);
     const defeated = damage >= h.enemyHp;
-    let recovery = af.hitRecovery(h,hit,landed), healCarry = h.healCarry;
+    let recovery = af.hitRecovery(h,appliedHit,landed), healCarry = h.healCarry;
     if (unit) {
       // A fixed heal on hit shrinks below one point in the new units; the fraction carries to the next hit.
-      const flat = st.affix?.live && landed && hit.damage > 0 ? st.affix.live.SN10 || 0 : 0;
+      const flat = st.affix?.live && landed && appliedHit.damage > 0 ? st.affix.live.SN10 || 0 : 0;
       // A map may scale the own heals (the wither effect); the scaled fraction carries like the rest.
       const owed = (recovery - flat + flat * unit.health * unit.time) * (h.mapMend ?? 1) + (healCarry || 0);
       recovery = Math.floor(owed);
@@ -296,9 +309,9 @@ const AttackSpeedCombat = (() => {
     const nextInterval = scheduledInterval(h, h.hp + healed);
     const fortified = !!h.fortified || (skill === "counter" && (!!mods.fortify || (ascended && st.style === "counter")));
     return {
-      ...(sharesHit ? {secondaryDamage:hit.uncappedDamage} : {}),
-      event: { actor: "player", at, move: skill || "strike", check, damage, bleed, partial, critical, taken: 0, healed,
-        guarded: false, defeated: defeated ? "enemy" : null, ...(unit ? { rolled: hit.uncappedDamage + bleed } : {}) },
+      ...(sharesHit ? {secondaryDamage:appliedHit.uncappedDamage} : {}),
+      event: { actor: "player", at, move: skill || "strike", check, damage, bleed: appliedBleed, partial, critical, taken: 0, healed,
+        guarded: false, defeated: defeated ? "enemy" : null, ...(unit ? { rolled: appliedHit.uncappedDamage + appliedBleed } : {}) },
       patch: { enemyHp: h.enemyHp - damage, hp: h.hp + healed, wounds, ruptured, momentum, counter,
         ...(unit ? { healCarry, counterCharges } : {}),
         ...(st.affix?.unique.includes("helm") || st.affix?.live?.PN103 ? {usedAffixSkill:!!(h.usedAffixSkill || skill)}:{}),
@@ -464,7 +477,7 @@ const AttackSpeedCombat = (() => {
   function amplifies(skill, h) { return (skill === "fang" && h.hp <= h.maxHp / 2) || (skill === "breath" && h.lastMove === "heavyStrike"); }
 
   return { id, diceVersion, baseInterval, kinds, enemyInterval, hasteCap, minInterval, encounterLimit, goblinEscape, amplifies,
-    cooldown, attackCheck, roundUnit, rootBind, defaults, timing, mapTiming, journeyInterval, normalHit, bound, begin, rebind, hasNext, advance, upcoming, fireAt, step, playerAttack, enemyAttack, nextSkill,
+    cooldown, attackCheck, roundUnit, rootBind, defaults, timing, mapTiming, journeyInterval, normalHit, bound, begin, rebind, hasNext, advance, upcoming, fireAt, step, playerAttack, enemyAttack, nextSkill, scalePlayerDamage,
     powerVersion, samples, estimate };
 })();
 if (typeof module !== "undefined") module.exports = AttackSpeedCombat;

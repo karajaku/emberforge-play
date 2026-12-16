@@ -750,7 +750,7 @@ const HuntingMap = (() => {
       event:{move:"strike",damage,rolled:hit,critical:false,defeated,check:{outcome:"hit"}}
     };
   }
-  function strike(run,e,player) {
+  function strike(run,e,player,testAttackReduced) {
     let h=battle(run,e);
     const r=()=>rng(run);
     const shape=player && run.version>=2 ? formation(run) : null;
@@ -769,6 +769,7 @@ const HuntingMap = (() => {
     // Version 10: the wither effect scales every heal inside the fight (own heals carry the fraction, a guard heal
     // rounds on its expected value). Taking a rounded-up share afterwards erased the one-point heals of the new units.
     if(hasUnits(run)) h.mapMend=fx(run,"wither");
+    if (player && testAttackReduced) h.testAttackReduced = true;
     const {patch,event,secondaryDamage}=run.lesson?lessonStrike(run,e,player):
       player?combat.playerAttack(h,run.elapsed,r,combat.defaults):combat.enemyAttack(h,run.elapsed,r);
     for (const key of ["skillReady","momentum","counter","fortified","lastMove","lastAttackAt",...(hasUnits(run)?["healCarry","counterCharges"]:[])]) if(key in patch) run[key]=patch[key];
@@ -874,7 +875,7 @@ const HuntingMap = (() => {
       skillReady:{...origin.skillReady},enemies:origin.enemies.map(e=>({...e})),loot:[...origin.loot],hits:[],
       ...(hasThreat(origin)?{potion:{...origin.potion,half:[...origin.potion.half]},heals:[]}:{})};
   }
-  function step(origin,ms) {
+  function step(origin,ms,testAttackReduced = false) {
     if (!int(ms,0,1000)) throw RangeError("Invalid map clock step");
     if (!["combat","event"].includes(origin.phase) || !ms) return origin;
     if (origin.version >= discoveryVersion && origin.phase === "event") return origin;
@@ -889,7 +890,7 @@ const HuntingMap = (() => {
       const next=Math.min(ownAt,incoming.nextAttack);
       if(next>end) break;
       run.elapsed=next;
-      strike(run,ownAt<=incoming.nextAttack?target:incoming,ownAt<=incoming.nextAttack);
+      strike(run,ownAt<=incoming.nextAttack?target:incoming,ownAt<=incoming.nextAttack,testAttackReduced);
     }
     if(run.phase==="combat"||(run.phase==="event" && run.version<discoveryVersion)) run.elapsed=end;
     return run;
