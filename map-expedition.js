@@ -180,11 +180,13 @@ const MapExpedition = (() => {
     const full = first ? gaugeOf(map, deps.rules) : null;
     if (full && full.kills < full.need) return fail("보스 도전 게이지를 먼저 채우세요.");
     const rosterRevision = boss ? undefined : deps.rules.stageRosterRevision(stage);
+    const loadoutSkill = deps.skillLoadout?.snapshot(s);
     const run = deps.rules.create(stage, deps.snapshot(s, {armorRule:2, heroLevel:heroLevel.BASE}), Math.floor(random()*4294967296) >>> 0, id,
       rosterRevision === undefined ? deps.rules.stageVersion : deps.rules.rosterVersion,
       {level:h.level, xp:h.xp, counts:{...h.counts}},
       // GD1 R2: the map seals the latest drop revision at entry; every drop roll and save check of it reads that one.
-      {stage:boss ? "boss" : "field", ...(first ? {first:1} : {}), drops:dropTables.latest(), rosterRevision});
+      {stage:boss ? "boss" : "field", ...(first ? {first:1} : {}), drops:dropTables.latest(), rosterRevision, ...(loadoutSkill ? {loadoutSkill} : {})});
+    if (!boss && deps.skillLoadout?.sourceAt(stage)) run.skillSupply = 1;
     // The first-ember guarantee stays (plan §5.2): a stage 1 pack of a save that never held an ember.
     const aw = s.affixWallet, guarantee = !boss && stage === 1 &&
       (!aw || (aw.counts.every(n => !n) && !aw.claimed.length && !aw.revision && !aw.pending && aw.fit === undefined));
@@ -268,9 +270,12 @@ const MapExpedition = (() => {
         // The material dice read the map's sealed drop revision (map-rewards.js, run.drops).
         items.push(...deps.rewards.fieldDrops(s, next, random, {ensureWallet:deps.ensureWallet}));
         items.push(...deps.rewards.entryGear(s, next, random, deps.ensureWallet));
+        const learned = deps.skillLoadout?.reward(s, run);
+        if (learned) items.push(learned);
       }
       mapDrops.push({mapId:next.id, enemyId:h.enemyId, at:h.at, cell:h.cell, kind:h.enemyKind, grade:h.enemyGrade, items});
     }
+    if (act === "mapStep") deps.skillLoadout?.recordHits(s, run, next.hits);
     // v3.11 §5.8.1: the kills this command paid fill the gauge, when the pack is of the stage not passed yet.
     let filled = null;
     if (field && deaths.length && next.tier === map.highest + 1) {

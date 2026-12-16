@@ -547,6 +547,9 @@ const HuntingMap = (() => {
     // GD1 R2: a stage map (version 13, not the first journey's) seals the drop revision it entered with; no other map does.
     if (options?.drops!==undefined && (!staged || options.firstJourney!==undefined || !int(options.drops,1,drops.latest())))
       throw TypeError("Invalid drop revision input");
+    const loadout = options?.loadoutSkill;
+    if (loadout!==undefined && (!staged || options.firstJourney!==undefined || !combat.validLoadoutSkill(loadout)))
+      throw TypeError("Invalid map loadout skill");
     const firstJourney=options?.firstJourney, journeyBoss=firstJourney==="boss";
     const rosterRevision = options?.rosterRevision;
     if (!validRoster(rosterRevision,tier,version,stage,firstJourney)) throw TypeError("Invalid stage roster revision");
@@ -589,6 +592,10 @@ const HuntingMap = (() => {
     }
     if (journeyBoss) run.journeyBoss={...options.journeyBoss};
     if (staged) { run.stage=stage; if (options.first===1) run.first=1; }
+    if (loadout) {
+      run.loadoutSkill = {...loadout};
+      run.loadoutSkillState = {energy:combat.loadoutTiming.capacity, readyAt:0, at:0};
+    }
     // Before the first enemy is made: every roll of this map, its grades included, reads the sealed revision.
     if (options?.drops!==undefined) run.drops=options.drops;
     if (rosterRevision!==undefined) run.rosterRevision=rosterRevision;
@@ -692,6 +699,24 @@ const HuntingMap = (() => {
     run.rng=(Math.imul(1664525,run.rng)+1013904223)>>>0;
     return run.rng/4294967296;
   }
+  function loadoutSkillStatus(run, at=run?.elapsed) {
+    if (!run?.loadoutSkill) return null;
+    const {energy, readyAt, at:previous} = run.loadoutSkillState, st = run.hero.bladeCombat;
+    const pace = st.units.time, timing = combat.loadoutTiming;
+    return {...run.loadoutSkill,
+      energy:Math.min(timing.capacity, energy + Math.max(0, at - previous) / pace * timing.recoveryPerSecond / 1000),
+      cost:timing.cost * (st.hitScale ?? 1), remainingMs:Math.ceil(Math.max(0, readyAt - at) / pace)};
+  }
+
+  function castLoadoutSkill(run, target, shape) {
+    const current = loadoutSkillStatus(run);
+    if (!current || current.remainingMs || current.energy < current.cost) return null;
+    const eligible = current.id === "sweep" ? shape.targets.length >= 2 : target.hp <= target.maxHp * 0.3;
+    if (!eligible) return null;
+    run.loadoutSkillState = {energy:current.energy - current.cost, at:run.elapsed,
+      readyAt:run.elapsed + Math.round(combat.loadoutTiming.cooldown * run.hero.bladeCombat.units.time)};
+    return run.loadoutSkill;
+  }
   function battle(run,e) {
     const def=trail.enemy(1,e.kind);
     return {rank:run.tier,territoryRank:1,enemyKind:e.kind,enemyHp:e.hp,enemyMax:e.maxHp,enemyAttack:e.attack,
@@ -757,8 +782,9 @@ const HuntingMap = (() => {
     let h=battle(run,e);
     const r=()=>rng(run);
     const shape=player && run.version>=2 ? formation(run) : null;
+    const loadout = player && run.loadoutSkill ? castLoadoutSkill(run,e,shape) : null;
     if(shape){
-      if(shape.targetId!==e.id && !combat.nextSkill(h,run.elapsed)){
+      if(shape.targetId!==e.id && !loadout && !combat.nextSkill(h,run.elapsed)){
         e=run.enemies.find(unit=>unit.id===shape.targetId);
         h=battle(run,e);
         h.mapBasicOnly=true;
@@ -769,6 +795,7 @@ const HuntingMap = (() => {
       // Version 10: the wither effect scales the own heals inside the fight, where the fraction carries to the next
       // hit. Taking a rounded-up share afterwards erased every one-point heal of the new units (PB1, found in gate A).
     }
+    if (loadout) h.mapLoadoutSkill = loadout;
     // Version 10: the wither effect scales every heal inside the fight (own heals carry the fraction, a guard heal
     // rounds on its expected value). Taking a rounded-up share afterwards erased the one-point heals of the new units.
     if(hasUnits(run)) h.mapMend=fx(run,"wither");
@@ -779,10 +806,11 @@ const HuntingMap = (() => {
     run.hp=Math.max(0,Math.min(run.maxHp,patch.hp-(!has(run,"wither")?0:hasUnits(run)?0:Math.ceil((event.healed||0)*.18))));
     const hit={at:run.elapsed,side:player?"player":"enemy",enemyId:e.id,damage:player?event.damage:event.taken,
       critical:event.critical,skill:event.move,enemyName:e.name,defeated:!!event.defeated,result:event.check.outcome,
+      ...(loadout?{skillId:loadout.id,skillRank:loadout.rank,skillDamage:event.skillDamage}:{}),
       ...(hasUnits(run)?{rolled:event.rolled}:{}),
       // BC1 §7 (map version 13): a landed skill that came × 1.5 by its kind's condition says so (`맹공`).
       ...(run.version>=stageVersion&&!player&&event.amplified&&event.taken>0?{surge:true}:{}),
-      ...(run.version>=2||hasFixedFormation(run)?{cell:e.cell,centerCell:shape && event.move==="strike"?shape.centerCell:e.cell,secondary:false}:{})};
+      ...(run.version>=2||hasFixedFormation(run)?{cell:e.cell,centerCell:shape && (event.move==="strike"||event.move==="sweep")?shape.centerCell:e.cell,secondary:false}:{})};
     run.hits.push(hit);run.lastHit=hit;
     if (!player) {
       e.lastAttackAt=run.elapsed;e.nextAttack=patch.enemyAt;e.skillIn=patch.enemySkillState.cooldown+1;e.attacks++;
@@ -809,6 +837,7 @@ const HuntingMap = (() => {
         enemy.hp-=damage;
         // Version 10 records each target's own rolled damage (the shared swing without the primary's bleeding).
         const secondary={...hit,enemyId:id,enemyName:enemy.name,cell:enemy.cell,secondary:true,damage,defeated:!enemy.hp,
+          ...(loadout?{skillDamage:damage}:{}),
           ...(hasUnits(run)?{rolled:secondaryDamage}:{})};
         run.hits.push(secondary);run.lastHit=secondary;
         if(!enemy.hp) dead.push(enemy);
@@ -1037,6 +1066,14 @@ const HuntingMap = (() => {
         !r.loot.every(l=>obj(l)&&types.includes(l.type)&&rarities.includes(l.rarity))||
         !Array.isArray(r.enemies)||r.enemies.length>8||!Array.isArray(r.hits)||r.hits.length>20) return false;
     const st=r.hero.bladeCombat, kit=r.hero.fieldKit;
+    if (r.loadoutSkill!==undefined) {
+      const state=r.loadoutSkillState, timing=combat.loadoutTiming;
+      if (r.version<stageVersion || r.firstJourney!==undefined || !combat.validLoadoutSkill(r.loadoutSkill) ||
+          !obj(state) || Object.keys(state).length!==3 || !Number.isFinite(state.energy) ||
+          state.energy<0 || state.energy>timing.capacity || !int(state.at,0,r.elapsed) ||
+          (state.at===0 ? state.readyAt!==0 || state.energy!==timing.capacity :
+            state.readyAt!==state.at+Math.round(timing.cooldown*st.units?.time))) return false;
+    } else if (r.loadoutSkillState!==undefined) return false;
     // A version 10 hero carries exactly the rules' mark; older heroes carry none, so their combat stays unchanged.
     if (hasUnits(r) ? JSON.stringify(st.units)!==JSON.stringify(unitMark(r.hero.kind,unitsOf(r.balance))) || st.spread!==st.units.spread
         : st.units!==undefined || st.spread!==undefined) return false;
@@ -1055,9 +1092,12 @@ const HuntingMap = (() => {
     const hitOK=h=>obj(h)&&int(h.at,0,r.elapsed)&&["player","enemy"].includes(h.side)&&int(h.enemyId,1,63)&&
       int(h.damage,0)&&typeof h.critical==="boolean"&&typeof h.skill==="string"&&typeof h.enemyName==="string"&&
       typeof h.defeated==="boolean"&&["hit","critical","blocked","miss"].includes(h.result) &&
+      (h.skillId!==undefined || h.skillRank!==undefined || h.skillDamage!==undefined || Object.hasOwn(combat.loadoutSkills,h.skill) ?
+        h.side==="player" && h.skillId===h.skill && h.skillId===r.loadoutSkill?.id && h.skillRank===r.loadoutSkill.rank &&
+        int(h.skillDamage,0,h.damage) : true) &&
       (hasUnits(r) ? int(h.rolled,0) : h.rolled===undefined) &&
       (r.version===1 || (int(h.cell,0,8)&&int(h.centerCell,0,8)&&typeof h.secondary==="boolean"&&
-        (!h.secondary || (h.side==="player"&&h.skill==="strike"&&sharedResult(h)))));
+        (!h.secondary || (h.side==="player"&&["strike","sweep"].includes(h.skill)&&sharedResult(h)))));
     if (!(r.lastHit===null||hitOK(r.lastHit)) || !r.hits.every(hitOK)) return false;
     // A level-up stop keeps the phase it interrupted: the fight (enemies stand) or a discovery (run.event).
     const fighting = r.phase==="level" ? r.event===null : ["combat","lost"].includes(r.phase);
@@ -1222,6 +1262,7 @@ const HuntingMap = (() => {
     return r.loot.length===cursor;
   }
   return {rearmField,surge,skillPowers,bossAttackWeight,stageBossBeatMs:enemyBeat({version:stageVersion})*4200,enemyTurn:battle,currentVersion,discoveryVersion,discoveryRewardVersion,fixedFormationVersion,earlyDamageVersion,threatVersion,threatRules,unitVersion,
+    loadoutSkills:combat.loadoutSkills, validLoadoutSkill:combat.validLoadoutSkill, loadoutSkillStatus,
     levelVersion,pointsVersion,stageVersion,rosterVersion,stageAdmissible,stageGauge,stageBossKind,stageKinds,stageRosterRevision,lastVersion,rallyRevision,gradRevision,enterDraftRevision,levelOf,pickLevel,foodHeld,revisionFor,useEquations,allowDraftBalance,unitAdmissible,approachMs,entryDelay,unitHero,gradeHp,gradeProfiles,threatAt,strikeFor,heal,hasFixedFormation,holdFormation,approach,create,fitJourneyBoss,journeyBossBlows,preview,step,choose,validRun,rollGear,formation,weaponArea,rearmFirstField,
     discovery,discoveryTable,discoveryRewardTable,discoveryTiers,discoveryTiersAt,rewardProfiles,goldReferenceProfiles,
     gradeFor,stageBossGear,randomAt,stageOdds};

@@ -52,6 +52,7 @@ let huntStart = -1000,
   lastFocus = null;
 let bagGearPendingResult = null;
 let baseCopyReceipt = null, baseCopyPending = null, baseCopySending = false;
+let skillLegacyReturn = false;
 const allRoutes = ["forge", "world", "bag", "shop", "growth", ...Object.keys(zones)];
 const current = () => {
   const [id, page] = location.hash.slice(1).split("/");
@@ -81,6 +82,7 @@ for (const id of [
 }
 function save(mode = "normal") {
   state = store.commit(state, mode);
+  SkillLoadoutView.saved();
   if (baseCopyPending) {
     baseCopyReceipt = baseCopyPending;
     baseCopyPending = null;
@@ -1670,6 +1672,16 @@ function displayModal() {
   if (state?.affixWallet?.pending) modal = "affix:cards";
   HuntingMapView.railDetail(modal); // RL2: a detail replaced by any other modal ends the hunt's exemption
   if (ready) HuntingMapView.refreshDiscoveryClock();
+  if (modal === "skillLoadout") {
+    EmberScene.hide();
+    el("shade").hidden = true;
+    SkillLoadoutView.display(state);
+    document.body.style.overflow = "hidden";
+    refreshGuide();
+    syncMusic();
+    return;
+  }
+  SkillLoadoutView.hide();
   if (EmberScene.isRoute(modal)) {
     el("shade").hidden=true;
     EmberScene.display(state,modal);
@@ -1743,8 +1755,11 @@ function showModal(key, trigger = document.activeElement) {
     act("temperStart");
     return;
   }
+  if (key === "skillLoadout") SkillLoadoutView.enter(trigger?.dataset.skillFocus,
+    trigger?.closest('[data-journey-card]')?.dataset.goal === "main.skill.merge");
   modal = key;
   displayModal();
+  if (SkillLoadoutView.visible) { SkillLoadoutView.focus(); return; }
   if(EmberScene.visible) {EmberScene.focus();return;}
   if (ProfileView.owns(modal)) return ProfileView.focus(modal);
   if (key === "forgeItem:filter") el("shade").scrollTop = 0;
@@ -1764,6 +1779,8 @@ function closeModal(focus = true) {
     return;
   }
   EmberScene.hide();
+  SkillLoadoutView.hide();
+  skillLegacyReturn = false;
   ForgeItemView.invalidate();
   const provisionDialog = modal === "huntWallet" || modal === "daily";
   baseCopyReceipt = null;
@@ -1809,8 +1826,19 @@ function openNextGear(id, trigger) {
   guidedGearDialog = {id, key};
   showModal(key, trigger);
 }
+function openSkillLegacy(trigger) {
+  skillLegacyReturn = true;
+  showModal("bladeStyles", trigger);
+}
 function dismissModal() {
   if (modal === "firstJourneyNotice") return;
+  if (modal === "bladeStyles" && skillLegacyReturn) {
+    skillLegacyReturn = false;
+    modal = "skillLoadout";
+    displayModal();
+    SkillLoadoutView.focus("legacy");
+    return;
+  }
   const postponed = guidedGearDialog?.key === modal ? guidedGearDialog.id : "";
   guidedGearDialog = null;
   if(EmberScene.closeDetail())return;
@@ -1859,7 +1887,7 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
   }
   if (e.key === "Tab" && modal && (!EmberScene.visible || modal === "affix:cards" || EmberScene.host.querySelector(".ember-game-detail"))) {
-    const focusScope = EmberScene.visible
+    const focusScope = SkillLoadoutView.visible ? SkillLoadoutView.host : EmberScene.visible
       ? EmberScene.host.querySelector(".ember-game-detail") || EmberScene.host
       : el("shade");
     const items = [...focusScope.querySelectorAll("button:not(:disabled),input:not(:disabled),select:not(:disabled),summary,a[href]")].filter(
@@ -2097,6 +2125,7 @@ document.addEventListener("click", (e) => {
   }
   if (d.open === "towerRun") { towerScreen = "climb"; closeModal(false); render(); return; }
   if (d.open) return showModal(d.open, b);
+  if (d.skillView) return SkillLoadoutView.press(b);
   if ("close" in d) return dismissModal();
   if (d.baseCopyToken) return exchangeBaseCopy(b);
   if (d.soulAct) {

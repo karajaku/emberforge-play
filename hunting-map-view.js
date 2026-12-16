@@ -56,7 +56,7 @@ const HuntingMapView = (() => {
   const outfitKinds=new Set(['helm','shoulder','armor','legs','gloves','neck','ring','cloak']);
   const materialCells={ore:[3,0],fiber:[0,3],shards:[3,0],seal:[1,1],seals:[1,1],ascensionSeal:[3,3],proof:[3,3],spirit:[2,1],smith:[0,2],god:[3,3],charm:[2,1],'base-copy':[1,1]};
   const lootGrades={normal:'일반',common:'보통',magic:'매직',rare:'희귀',unique:'유니크',exotic:'최희귀'};
-  const important=item=>['gear','weapon','armor','outfit','ember'].includes(item.type);
+  const important=item=>['gear','weapon','armor','outfit','ember','skill'].includes(item.type);
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   // Rarity belongs to the committed item, never to the enemy or its materials.
   const emberLights=['#ffac43','#7ee7e2','#ffd269','#ff9d72','#ffe68d','#cf9fff','#b5f1ff','#d6c9ff','#ffdc8b','#ff90cf'];
@@ -88,6 +88,7 @@ const HuntingMapView = (() => {
   function pickupLabel(item, compact=false){
     if(item.type==='gold')return '+'+fmt(item.count)+' G';
     if(item.icon==='base-copy')return item.name+' '+fmt(item.count)+'장';
+    if(item.type==='skill')return item.name+' '+fmt(item.count)+'개';
     const gear=gearPickup(item);
     const rarity=(gear?gearRarity[item.rarity]:lootGrades[item.rarity]) || item.rarity || '';
     const name=!compact&&rarity&&!item.name.startsWith(rarity+' · ')?rarity+' · '+item.name:item.name;
@@ -101,6 +102,7 @@ const HuntingMapView = (() => {
     const key=item.icon||item.type;
     if(item.type==='gold')return atlas(0,1,'hunt-loot-coin');
     if(item.type==='ember')return EmberView.art(item.n,26);
+    if(item.type==='skill')return '<img src="assets/first-forest/sword-icon.png" alt="" aria-hidden="true">';
     if(key==='wood-sword'||key==='wood-armor')return '<img src="'+BladeView.firstArt(key)+'" alt="" aria-hidden="true">';
     if(item.icon==='food')return '<img src="assets/hunt-food.png" alt="" aria-hidden="true">';
     if(item.type==='outfit'&&outfitKinds.has(item.kind))return OutfitView.art(item.kind);
@@ -1485,6 +1487,21 @@ const HuntingMapView = (() => {
       tag.el.style.top=tag.y+'px';
     }
   }
+  function separateSweepHits(host){
+    const extra=Array.from(host.querySelectorAll('[data-hit-skill="sweep"][data-secondary=true]'));
+    if(!extra.length)return;
+    const others=Array.from(host.children).filter(node=>!extra.includes(node));
+    const box=node=>({x:parseFloat(node.style.left),y:parseFloat(node.style.top),w:node.offsetWidth*.58,h:node.offsetHeight*.58});
+    const placed=others.map(box);
+    for(const node of extra){
+      const tag=box(node), step=tag.h*2+4;
+      const separated=[0,step,-step,2*step,-2*step].map(offset=>tag.y+offset).find(y=>
+        y-tag.h>=0 && y+tag.h<=host.clientHeight && !placed.some(other=>
+          Math.abs(other.x-tag.x)<other.w+tag.w+3 && Math.abs(other.y-y)<other.h+tag.h+3));
+      if(separated!==undefined){tag.y=separated;node.style.top=separated+'px';}
+      placed.push(tag);
+    }
+  }
   function hitText(label){
     const pieces=/^(.*?) (−?\d+)$/.exec(label);
     if(!pieces)return html(label);
@@ -1600,7 +1617,8 @@ const HuntingMapView = (() => {
           boundary.push(Math.min(24,duration-impactAge));
         }
       }
-      const label=resultLabel(h,c.shown),critical=h.critical || h.result==='critical';
+      const skillName=Game.skillLoadout.skills[h.skillId]?.name;
+      const label=resultLabel(h,skillName?h.skillDamage:c.shown),critical=h.critical || h.result==='critical';
       if(enemy){
         incoming.push('<span data-attack-from="'+html(h.enemyId)+'" data-hit-at="'+h.at+'"><b data-critical="'+critical+'">'+hitText(label)+'</b></span>');
       }else if(scene.querySelector('.hm-pack')){
@@ -1608,7 +1626,10 @@ const HuntingMapView = (() => {
         const chest=c.kind==='hollow-stag'?' data-stag-chest="'+Math.round(c.pose[2]*W/100)+'"':'';
         // PB1 §7.1: one number above one enemy, the newest; at 690 ms an older number would still be up.
         const prior=outgoing.get(h.enemyId);
-        if(!prior || prior.contact<=c.contact)outgoing.set(h.enemyId,{contact:c.contact,html:'<b data-hit-at="'+h.at+'"'+(Number.isInteger(h.cell)?' data-hit-cell="'+h.cell+'"':'')+' data-hit-unit="'+html(h.enemyId)+'" data-secondary="'+!!h.secondary+'" data-critical="'+critical+'"'+chest+' style="'+pos+'" aria-label="'+html(h.enemyName+' '+label)+'">'+hitText(label)+(h.defeated?'<small>격파</small>':'')+'</b>'});
+        const hitLabel=skillName && !h.secondary?skillName+' · '+label:label;
+        const face=skillName && !h.damage?'<em>'+html(hitLabel)+'</em>':hitText(hitLabel);
+        if(!prior || prior.contact<=c.contact)outgoing.set(h.enemyId,{contact:c.contact,html:'<b data-hit-at="'+h.at+'"'+(Number.isInteger(h.cell)?' data-hit-cell="'+h.cell+'"':'')+' data-hit-unit="'+html(h.enemyId)+'" data-secondary="'+!!h.secondary+'" data-critical="'+critical+'"'+chest+
+          (skillName?' data-hit-skill="'+html(h.skillId)+'"':'')+' style="'+pos+'" aria-label="'+html(h.enemyName+' '+(skillName && h.secondary?skillName+' · ':'')+hitLabel)+'">'+face+(h.defeated?'<small>격파</small>':'')+'</b>'});
       }
       const life=motion?(enemy && h.result==='blocked'?235:markerFor):stillMarkerFor;
       if(pose && impactAge<life && scene.querySelector('.hm-pack')){
@@ -1671,6 +1692,7 @@ const HuntingMapView = (() => {
           if(host.matches('[data-map-signals="enemy"]')){
             if(railEdge)keepBesideRail(host,scene);
             besideStagChest(host,scene);
+            separateSweepHits(host);
           }
           if(motion && host.matches('[data-map-signals]')){
             for(const tag of host.querySelectorAll('[data-hit-at]')){
@@ -2026,6 +2048,18 @@ const HuntingMapView = (() => {
   // The own skill's wait (PB1 §7.1): version 10 counts own attacks.
   // Same rule as AttackSpeedCombat.nextSkill ("nearer": up to half an interval early) and the momentum it needs.
   function ownSkill(r){
+    const loadout=Game.mapRules.loadoutSkillStatus(r);
+    if(loadout){
+      const name=Game.skillLoadout.skills[loadout.id].name;
+      if(loadout.energy<loadout.cost)return html(name)+' · 마나 부족';
+      const shape=Game.mapRules.formation(r);
+      const target=r.enemies.find(e=>e.id===shape.targetId);
+      const eligible=loadout.id==='sweep'?shape.targets.length>=2:target && target.hp<=target.maxHp*.3;
+      if(!eligible)return html(name)+' · 조건 대기';
+      const spacing=Math.max(1,Math.round(r.hero.intervalMs*mapEffect(r,'fatigue')));
+      const wait=Math.max(0,r.loadoutSkillState.readyAt-Math.max(r.elapsed,r.nextPlayerAt));
+      return html(name)+' · '+(Math.ceil(wait/spacing)+1)+'번 뒤';
+    }
     const st=r.hero.bladeCombat,style=r.hero.skill;
     if(!unitRun(r))
       return html(({heavy:'일격',counter:'반격',wound:'파열'})[style]||'공격')+' · '+Math.max(0,Math.ceil(((r.skillReady[style==='counter'?'counter':'heavyStrike']||r.nextPlayerAt)-r.elapsed)/1000))+'초 뒤';

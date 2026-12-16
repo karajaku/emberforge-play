@@ -40,6 +40,7 @@ const Game = (() => {
   const equipmentBalance = typeof module !== "undefined" ? require("./equipment-balance.js") : EquipmentBalance;
   const monsterGold = typeof module !== "undefined" ? require("./monster-gold-equations.js") : MonsterGoldEquations;
   const mapRewards = typeof module !== "undefined" ? require("./map-rewards.js") : MapRewards;
+  const skillLoadout = typeof module !== "undefined" ? require("./skill-loadout.js") : SkillLoadout;
   const bagReceipts = typeof module !== "undefined" ? require("./hunt-bag.js") : HuntBag;
   const expeditions = typeof module !== "undefined" ? require("./map-expedition.js") : MapExpedition;
   // No caller in web/ since map entries stopped using food (tutorial-guide plan §3.4): the map rules are always told
@@ -1710,9 +1711,10 @@ const Game = (() => {
       wallet.revision++;
       return success("불씨 10종을 각각 10개 받았습니다.");
     }
+    if (skillLoadout.actions.includes(act)) return skillLoadout.act(s, act, arg);
     if (expeditions.actions.includes(act)) {
       const result = expeditions.perform(s, act, arg, t, random, {
-        rules:mapRules, rewards:mapRewards, snapshot:mapSnapshot, routeTask, blades,
+        rules:mapRules, rewards:mapRewards, skillLoadout, snapshot:mapSnapshot, routeTask, blades,
         grantEmbers:af.grant, bladePrizeGold, forestYield, foodCap:hunting.cap,
         goldMultiplier:time=>live.forestMultiplier(time)*live.current.balance.journeyForestGold/1400,
         exploration: explore, foodAvailable: () => false, ensureWallet:af.wallet,
@@ -3248,7 +3250,7 @@ const Game = (() => {
   const api = {
     firstJourney, fieldGrowth, baseCopySupply: mapRewards.baseCopySupply,
     profileRules, entryHero, profilePower,
-    monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, mapBalance, mapFoodAvailable, huntGoldTally, huntBag,
+    monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, skillLoadout, mapBalance, mapFoodAvailable, huntGoldTally, huntBag,
     foodRetired, validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status, mapStage:s=>expeditions.stageOf(expeditions.status(s)),
     mapSpoilsMax:tier=>mapRewards.spoilsMax(tier, mapBalance.definitions.find(d => d.key === "boss.firstShare").range[1]),
     mapGauge:s=>expeditions.gauge(s,mapRules), mapResult:s=>expeditions.result(s,mapRules),

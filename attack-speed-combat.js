@@ -16,6 +16,13 @@ const AttackSpeedCombat = (() => {
   const encounterLimit = 80000, goblinEscape = 4000;
   // One shipped turn is 2,000 ms: heavy strike 3 turns (2 on the suffix proc, +1 ascended), counter 2 turns.
   const cooldown = Object.freeze({ heavyStrike: 6000, heavyStrikeShort: 4000, ascended: 2000, counter: 4000 });
+  const loadoutSkills = Object.freeze({
+    sweep: Object.freeze({name:"연속베기", power:0.75, strikes:2}),
+    execute: Object.freeze({name:"마무리", power:2.5, strikes:1}),
+  });
+  const loadoutTiming = Object.freeze({capacity:48, recoveryPerSecond:1.9, cost:4, cooldown:4000});
+  const validLoadoutSkill = skill => skill !== null && typeof skill === "object" && !Array.isArray(skill) &&
+    Object.keys(skill).length === 2 && Object.hasOwn(loadoutSkills, skill.id) && [1, 2].includes(skill.rank);
   const rootBind = Object.freeze({ delay: 2000, min: 3000, max: 7000 });
   // The rules of design revision 3. skillHitScale "strike": a skill scales only the ordinary strike it takes the
   // place of. beatCorrection "nearer": a skill may come up to half a beat early (§6.4).
@@ -181,7 +188,11 @@ const AttackSpeedCombat = (() => {
     const roll = face20(rng);
     const ready = { ...h.skillReady };
     let wounds = h.wounds || 0, momentum = h.momentum ?? 1, counter = !!h.counter, ruptured = !!h.ruptured;
-    const skill = h.mapBasicOnly ? null : nextSkill(h,at,rules);
+    const equipped = h.mapLoadoutSkill;
+    const cast = equipped && loadoutSkills[equipped.id];
+    const skill = cast ? equipped.id : h.mapBasicOnly ? null : nextSkill(h,at,rules);
+    const woundStyle = st.style === "wound";
+    const rankFactor = equipped?.rank === 2 ? 1.10 : 1;
     let raw;
     const hitScale = st.hitScale ?? 1;
     // The hunt keeps wound marks as an integer. A mark weighs `woundGain` layers (the dagger's 0.75) and a
@@ -202,7 +213,10 @@ const AttackSpeedCombat = (() => {
     const woundChance = (mods.wounds || 0) + (st.deepWounds || 0);
     const extraWound = () => woundChance > 0 && rng() * 100 < woundChance;
     let counterCharges = h.counterCharges;
-    if (skill === "counter") {
+    if (cast) {
+      raw = st.attack * (1 + Math.min(120, st.affix?.live?.PN12 || 0) / 100) *
+        cast.power * cast.strikes * rankFactor;
+    } else if (skill === "counter") {
       raw = st.counter;
       // Charges: a block banks two or three ripostes, spent one per attack with no cooldown.
       if (unit?.counter === "charges") {
@@ -227,7 +241,7 @@ const AttackSpeedCombat = (() => {
     if (skill === "heavyStrike") momentum = st.affix?.unique.includes("neck")?1:0;
     // Bleeding is settled for the time since the previous own attack; wounds are those before this attack.
     const elapsed = h.lastAttackAt == null ? h.interval : at - h.lastAttackAt;
-    const bleedRaw = st.style === "wound" ? layers(h.wounds || 0) * (st.affix?.bleedPower ?? st.rupture) * 0.14 * (elapsed / (baseInterval * pace)) : 0;
+    const bleedRaw = woundStyle ? layers(h.wounds || 0) * (st.affix?.bleedPower ?? st.rupture) * 0.14 * (elapsed / (baseInterval * pace)) : 0;
     const bleed = bleedRaw > 0 ? (unit ? roundUnit(bleedRaw, rng) : Math.round(bleedRaw)) : 0;
     const pierces = skill === "rupture" || (ascended && skill === "heavyStrike");
     const check = attackCheck(roll, dice.face(rng), 2, pierces ? 2 : 0);
@@ -239,7 +253,7 @@ const AttackSpeedCombat = (() => {
       if (skill === "rupture") {
         ruptured = true;
         wounds = ascended ? 1 : 0; // an ascended rupture leaves one mark
-      } else if (st.style === "wound") wounds = Math.min(ruptureAt + 1, wounds + 1 + Number(extraWound()));
+      } else if (woundStyle) wounds = Math.min(ruptureAt + 1, wounds + 1 + Number(extraWound()));
       if (skill !== "heavyStrike") {
         const chance=skill && st.affix ? st.affix.baseMomentum : (mods.momentum||0);
         momentum=Math.min(2,momentum+1+Number(chance>0 && rng()*100<chance));
@@ -258,20 +272,24 @@ const AttackSpeedCombat = (() => {
       }
       if (check.outcome === "hit") critical = rng() * 100 < af.critChance(h,skill);
     }
-    raw *= af.attackFactor(h,skill);
+    // First-skill bonuses share a cap with the skill's own weapon options. These skills have no legacy rupture option.
+    const sharedAffix = cast && st.affix?.live?.PN103 && !h.usedAffixSkill
+      ? {...st.affix, applied:{...st.affix.applied, P5:0}} : null;
+    raw *= af.attackFactor(sharedAffix ? {...h, bladeCombat:{...st, affix:sharedAffix}} : h, skill);
     if (critical) {
       raw *= af.critMultiplier(h);
-      if (landed && !skill && st.style==="wound" && st.affix?.live?.SN106 && rng()*100<Math.min(100,st.affix.live.SN106))
+      if (landed && !skill && woundStyle && st.affix?.live?.SN106 && rng()*100<Math.min(100,st.affix.live.SN106))
         wounds = Math.min(ruptureAt+1,wounds+1);
       check.outcome = "critical";
     }
     const blocked = partial ? (st.blockedDamagePercent ?? 25) / 100 : 1;
     // "strike": a skill adds the same amount over an ordinary strike for every kind (§6.2).
     const mode = rules.skillHitScale;
-    const scale = !skill || mode === true || hitScale === 1 ? hitScale :
+    const scale = !skill || cast || mode === true || hitScale === 1 ? hitScale :
       mode === "strike" && skillBase > 0 ? (skillBase - st.strike + st.strike * hitScale) / skillBase : 1;
     if (unit && typeof elemental === "object")
-      elemental = {...elemental, flatPhysical: elemental.flatPhysical * unit.damage, flatElement: elemental.flatElement * unit.damage};
+      elemental = {...elemental, flatPhysical: elemental.flatPhysical * unit.damage * rankFactor,
+        flatElement: elemental.flatElement * unit.damage * rankFactor};
     let directProfile=elemental;
     const area = h.mapWeaponArea;
     if (area && !skill && landed && area.singlePercent !== 100) {
@@ -287,7 +305,7 @@ const AttackSpeedCombat = (() => {
       ? scalePlayerDamage(hit, bleed, h.enemyHp, 10)
       : { hit, bleed };
     // Every target of a map area strike shares the direct hit before its own HP cap.
-    const sharesHit = area?.limit > 1 && !skill && appliedHit.uncappedDamage > 0;
+    const sharesHit = (skill === "sweep" || (area?.limit > 1 && !skill)) && appliedHit.uncappedDamage > 0;
     const damage = Math.min(h.enemyHp, appliedHit.damage + appliedBleed);
     const defeated = damage >= h.enemyHp;
     let recovery = af.hitRecovery(h,appliedHit,landed), healCarry = h.healCarry;
@@ -311,7 +329,8 @@ const AttackSpeedCombat = (() => {
     return {
       ...(sharesHit ? {secondaryDamage:appliedHit.uncappedDamage} : {}),
       event: { actor: "player", at, move: skill || "strike", check, damage, bleed: appliedBleed, partial, critical, taken: 0, healed,
-        guarded: false, defeated: defeated ? "enemy" : null, ...(unit ? { rolled: appliedHit.uncappedDamage + appliedBleed } : {}) },
+        guarded: false, defeated: defeated ? "enemy" : null, ...(cast ? {skillDamage:appliedHit.damage} : {}),
+        ...(unit ? { rolled: appliedHit.uncappedDamage + appliedBleed } : {}) },
       patch: { enemyHp: h.enemyHp - damage, hp: h.hp + healed, wounds, ruptured, momentum, counter,
         ...(unit ? { healCarry, counterCharges } : {}),
         ...(st.affix?.unique.includes("helm") || st.affix?.live?.PN103 ? {usedAffixSkill:!!(h.usedAffixSkill || skill)}:{}),
@@ -477,6 +496,7 @@ const AttackSpeedCombat = (() => {
   function amplifies(skill, h) { return (skill === "fang" && h.hp <= h.maxHp / 2) || (skill === "breath" && h.lastMove === "heavyStrike"); }
 
   return { id, diceVersion, baseInterval, kinds, enemyInterval, hasteCap, minInterval, encounterLimit, goblinEscape, amplifies,
+    loadoutSkills, loadoutTiming, validLoadoutSkill,
     cooldown, attackCheck, roundUnit, rootBind, defaults, timing, mapTiming, journeyInterval, normalHit, bound, begin, rebind, hasNext, advance, upcoming, fireAt, step, playerAttack, enemyAttack, nextSkill, scalePlayerDamage,
     powerVersion, samples, estimate };
 })();

@@ -1,0 +1,37 @@
+.bag-gear-heading {display:flex;align-items:center;justify-content:space-between;gap:6px}
+.bag-gear-heading .action {min-width:48px;min-height:44px;margin:0 0 5px;padding:2px 9px}
+.skill-station {position:fixed;inset:58px 0 calc(54px + var(--nav-home-room,0px));z-index:21;display:flex;flex-direction:column;
+  overflow:auto;padding:8px 13px 10px;background:linear-gradient(#141e17a1,#181a1254 28%,#131d1685 60%,#181a14f0),
+  url("assets/hud/armory.webp") center/cover;color:#fff1c8;text-shadow:0 2px 2px #13130e;font:700 13px/1.2 system-ui}
+.skill-station[hidden] {display:none}
+body:has(.skill-station:not([hidden])) .journey-cue {visibility:hidden}
+.skill-station .action,.skill-station .primary {min-width:44px;min-height:44px;margin:0;padding:5px 9px;font-size:14px;line-height:1.2}
+.skill-station-head {display:flex;align-items:center;gap:4px}
+.skill-station-head h2 {font-size:16px;margin:0 auto 0 0;color:#ffe4a6}
+.skill-hero {flex:1;display:grid;align-content:center;justify-items:center;gap:6px;min-height:100px;text-align:center}
+.skill-hero>p {margin:0;text-shadow:0 0 8px #13130e,0 2px 2px #13130e}
+.skill-emblem {box-sizing:border-box;width:clamp(67px,22vw,94px);aspect-ratio:1;position:relative;display:grid;place-items:center;
+  border:2px solid transparent;border-image:url("assets/hud/level-pick-on.webp") 48 fill / 12px;filter:drop-shadow(0 3px 1px #10140d)}
+.skill-emblem[data-skill-symbol=empty] {border-image-source:url("assets/hud/level-pick.webp")}
+.skill-station img {object-fit:contain;image-rendering:pixelated;filter:drop-shadow(1px 2px 1px #0e140c)}
+.skill-emblem img {width:70%;height:70%}
+.skill-emblem[data-skill-symbol=sweep] img:first-child,.skill-select[data-skill-id=sweep]>img:first-child {transform:scaleX(-1) translateX(18%)}
+.skill-emblem[data-skill-symbol=sweep] img:nth-child(2),.skill-select[data-skill-id=sweep]>img:nth-child(2) {position:absolute;transform:translateX(17%)}
+.skill-hero>strong {font-size:18px;text-shadow:0 1px #18140d,0 1px 5px #18140d}
+.skill-choices,.skill-acts {display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.skill-station .skill-select {box-sizing:border-box;position:relative;display:flex;align-items:center;gap:3px;text-align:left;min-height:55px;
+  padding:1px 5px 1px 3px;color:#fff1cb;border:2px solid transparent;border-image:url("assets/hud/level-pick.webp") 48 fill / 9px;background:none}
+.skill-station .skill-select[aria-pressed=true] {border-image-source:url("assets/hud/level-pick-on.webp")}
+.skill-select img {width:33px;height:33px}
+.skill-select img:nth-child(2) {left:1px}
+.skill-select span,.skill-select small {display:block;color:#fff0c1;line-height:1.15;font-weight:700;font-size:11px}
+.skill-select b {font-size:13px}
+.skill-select .skill-choice-state {color:#ffe3a2}
+.skill-quote {margin:6px 0 1px;padding:4px 2px;min-height:33px;text-align:center;color:#fff1ce}
+.skill-quote p,.skill-feedback {margin:0 0 2px;font-size:12px}
+.skill-feedback {min-height:14px;text-align:center;color:#ffe3a2}
+.skill-twin {display:flex;align-items:center;gap:12px}
+.skill-twin .skill-emblem:last-child {width:54px;border-image-source:url("assets/hud/level-pick.webp")}
+.skill-acts>:only-child,.skill-acts>[data-skill-view=defer] {grid-column:1/-1}
+.skill-station [disabled] {opacity:.6}
+.skill-station :focus-visible {outline:2px solid #ffe398;outline-offset:1px}

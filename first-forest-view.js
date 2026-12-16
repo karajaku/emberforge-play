@@ -518,7 +518,7 @@ const FirstForestView = (() => {
         return;
       }
       if(lesson.hand==="card")point(guidePanel.querySelector("button"),
-        lesson.press==="main-bag"?"보관함을 여세요":mainCraft?"대장간을 여세요":"능력표를 여세요");
+        lesson.press==="main-bag"?"보관함을 여세요":mainCraft?"대장간을 여세요":lesson.press==="main-skill"?lesson.bold:"능력표를 여세요");
       else if(lesson.hand==="boss")point(pick('[data-map-action="stage-boss"]'),"보스 도전");
       else if(lesson.hand==="tab")point(tab(lesson.place),lesson.place==="bag"?"보관함을 여세요":"대장간을 여세요");
       else cue(null);
@@ -564,6 +564,8 @@ const FirstForestView = (() => {
     if(lesson.press==="main-craft")
       return '<button type="button" data-guide-open="craft" data-forge-item="'+escapeHtml(lesson.tip.item)+
         '" data-ember-preselect="'+lesson.tip.n+'">'+lines+'<strong>열기</strong></button>';
+    if(lesson.press==="main-skill")
+      return '<button type="button" data-open="skillLoadout" data-skill-focus="'+escapeHtml(lesson.tip.id)+'">'+lines+'<strong>열기</strong></button>';
     if(lesson.press==="main-other-compare")
       return '<button type="button" data-other-gear="'+escapeHtml(lesson.tip.id)+'" data-guide-open="other-gear">'+lines+'<strong>열기</strong></button>';
     if(lesson.press==="main-growth"){

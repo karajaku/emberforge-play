@@ -409,6 +409,31 @@ const Apprentice = (() => {
     }
     return null;
   }
+  function skillCard(s, ctx) {
+    const field = map(s).run;
+    if (!ctx.forest || !ctx.otherGearClear || field?.stage !== "field" || field.phase !== "combat" ||
+        s.affixWallet?.pending || G().mapGauge(s)?.open) return null;
+    const {entries, equipped} = G().skillLoadout.view(s);
+    const owned = entries.filter(skill => skill.rank);
+    if (!owned.length) return null;
+    const usable = owned.filter(skill => skill.id !== "sweep" || field.hero.kind !== "dagger");
+    if (!owned.some(skill => skill.hit)) {
+      const skill = usable.find(skill => skill.id === equipped) ?? usable[0];
+      if (!skill) return null;
+      const testing = skill.id === equipped;
+      const bold = testing ? "사냥에서 기술 발동 확인" : "사냥 기술 장착하기";
+      return {id:"main.skill.equip", bold, fact:skill.name, voice:bold + " · " + skill.name, mark:"map",
+        place:"forest", ...(testing ? {} : {press:"main-skill", hand:"card"}), tip:{id:skill.id}};
+    }
+    if (owned.some(skill => skill.hit === 2)) return null;
+    const skill = usable.find(skill => skill.rank === 2) ?? usable.find(skill => skill.copies > 0 && !skill.deferred);
+    if (!skill) return null;
+    const testing = skill.rank === 2 && skill.id === equipped;
+    const bold = testing ? "합성한 기술 써 보기" : skill.rank === 2 ? "합성한 기술 장착하기" : "같은 기술 합성하기";
+    const fact = skill.name + (skill.rank === 2 ? " · 2단계" : " · 여분 " + skill.copies + "개");
+    return {id:"main.skill.merge", bold, fact, voice:bold + " · " + fact, mark:"map",
+      place:"forest", ...(testing ? {} : {press:"main-skill", hand:"card"}), tip:{id:skill.id}};
+  }
   function card(s, ctx = {}, now = Date.now()) {
     if (ctx.auto === false) return null;
     const entry = mainEntryCard(s);
@@ -427,6 +452,8 @@ const Apprentice = (() => {
     }
     const growth = entry ?? mainCraftCard(s, ctx) ?? mainFieldCard(s, "gear");
     if (growth) return growth;
+    const skill = skillCard(s, ctx);
+    if (skill) return skill;
     const t = target(s, now, ctx);
     if (s.mainEntry && t?.id === "q.craft") return null;
     // Nothing to do by hand: the old hunt screen, a map that enters by itself, income (its card waits for a screen check).

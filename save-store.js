@@ -146,6 +146,8 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.skillLoadout !== undefined || state?.mapHunt?.run?.skillSupply !== undefined ||
+        state?.mapHunt?.run?.loadoutSkill !== undefined) return 60;
 
     if (state?.baseCopies !== undefined) return 59;
     if (state?.mainEntry?.nextGear !== undefined) return 58;
@@ -635,6 +637,14 @@ const SaveStore = (() => {
           (mainCraft.waitFor !== undefined && (mainCraft.second !== true || mainCraft.rare || mainCraft.rareWorn ||
             !game.affixes.kinds.includes(mainCraft.waitFor)))) throw fault("corrupt");
     }
+    if (data.skillLoadout?.version > 1) throw fault("future");
+    if (data.skillLoadout !== undefined && !game.skillLoadout.valid(data.skillLoadout)) throw fault("corrupt");
+    const skillRun = data.mapHunt?.run;
+    if (skillRun?.skillSupply !== undefined && (skillRun.skillSupply !== 1 || !game.skillLoadout.sourceAt(skillRun.tier) ||
+        skillRun.stage !== "field")) throw fault("corrupt");
+    const sealed = skillRun?.loadoutSkill;
+    if (sealed !== undefined && (!game.mapRules.validLoadoutSkill(sealed) ||
+        (data.skillLoadout?.[sealed.id]?.rank ?? 0) < sealed.rank)) throw fault("corrupt");
     const baseCopies = data?.baseCopies;
     if (baseCopies?.version > 1) throw fault("future");
     if (baseCopies !== undefined &&
