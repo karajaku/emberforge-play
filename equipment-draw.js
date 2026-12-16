@@ -6,6 +6,7 @@ const EquipmentDraw = (() => {
   const outfit = node ? require("./regional-gear.js") : RegionalGear;
   const balance = node ? require("./equipment-balance.js") : EquipmentBalance;
   const affixes = node ? require("./affix-craft.js") : AffixCraft;
+  const diamond = node ? require("./diamond.js") : Diamond;
   const types = Object.freeze(["weapon", "armor", "outfit"]);
   const outfitKinds = Object.freeze([...new Set(outfit.slots.map(slot => slot.kind))].filter(kind => kind !== "armor"));
   const elements = Object.freeze(Object.keys(outfit.elements));
@@ -38,9 +39,12 @@ const EquipmentDraw = (() => {
   }
 
   function status(s) {
-    const kills = progress(s)?.kills ?? 0;
+    const kills = progress(s)?.kills ?? 0, gems = diamond.status(s);
     return {
       tickets:available(s),
+      // Diamonds pay for a draw the tickets cannot cover (docs/diamond-draw/plan.md §5.3).
+      diamonds:gems.balance, diamondOwned:gems.owned, diamondOpen:gems.open, openStage:gems.openStage,
+      price:gems.price, counts:gems.counts,
       remaining:kills < first ? first - kills : interval - ((kills - first) % interval),
       maxBase:balance.dropBase(Math.min(60, frontier(s))),
       types, weaponKinds:[...blades.weaponKinds], outfitKinds, elements, modes,
@@ -65,22 +69,32 @@ const EquipmentDraw = (() => {
     return {owner:forge, list:"items", sequence:"serial", prefix:"b", capacity:blades.rackCapacity};
   }
 
-  function quote(s, input) {
-    const {maxBase,tickets} = status(s), selection = normalSelection(input,maxBase);
-    const bases = [], refuse = message => ({ok:false,message,token:null,tickets,bases,selection});
-    if (!selection || !s.bladeForge) return refuse("뽑을 장비 종류와 열린 베이스를 확인하세요.");
+  // One button pays with one currency: tickets when they cover the whole count, else diamonds for all of it.
+  function quote(s, input, count = 1) {
+    const stock = status(s), {maxBase,tickets} = stock, selection = normalSelection(input,maxBase);
+    const byTicket = tickets >= count || !stock.diamondOwned;
+    const cost = byTicket ? {currency:"ticket", amount:count} : {currency:"diamond", amount:count * stock.price};
+    const bases = [];
+    let free = 0;
+    const refuse = message => ({ok:false,message,token:null,tickets,bases,selection,count,cost,free});
+    if (!selection || !s.bladeForge || !stock.counts.includes(count)) return refuse("뽑을 장비 종류와 열린 베이스를 확인하세요.");
     const target = selection.base, neighbors = [target - 1, target + 1].filter(base => base > 0 && base <= maxBase);
     bases.push({base:target, probability:neighbors.length ? 80 : 100});
     for (const base of neighbors) bases.push({base, probability:20 / neighbors.length});
     if (s.affixWallet?.pending) return refuse("대장간에서 새길 카드를 먼저 선택하세요.");
-    if (!tickets) return refuse("장비 뽑기권이 없습니다.");
     const {owner,list,sequence,capacity,initialSerial = 0} = rack(s,selection.type);
-    if ((owner?.[list]?.length ?? 0) >= capacity) return refuse("해당 장비 보관함이 가득 찼습니다.");
+    free = Math.max(0, capacity - (owner?.[list]?.length ?? 0));
+    if (byTicket && tickets < count) return refuse(tickets ? "장비 뽑기권이 " + (count - tickets) + "장 모자랍니다." : "장비 뽑기권이 없습니다.");
+    if (!byTicket && !stock.diamondOpen) return refuse("다이아 뽑기는 " + stock.openStage + "단계부터 열립니다.");
+    if (!byTicket && stock.diamonds < cost.amount) return refuse("다이아가 " + (cost.amount - stock.diamonds) + " 모자랍니다.");
+    if (free < count) return refuse(count === 1 ? "해당 장비 보관함이 가득 찼습니다." :
+      "보관함 빈칸 " + free + " · " + count + "회는 " + count + "칸이 필요합니다");
     const serial = owner?.[sequence] ?? initialSerial;
-    if (!Number.isSafeInteger(serial + 1)) return refuse("장비 번호의 한도에 도달했습니다.");
-    const token = JSON.stringify([s._save?.generation ?? s.hunting.id, progress(s).spent, tickets,
-      frontier(s), serial, selection]);
-    return {ok:true,message:"",token,tickets,bases,selection};
+    if (!Number.isSafeInteger(serial + count)) return refuse("장비 번호의 한도에 도달했습니다.");
+    const gems = s.diamond;
+    const token = JSON.stringify([s._save?.generation ?? s.hunting.id, progress(s)?.spent ?? 0, tickets,
+      frontier(s), serial, selection, count, cost, gems ? [gems.earned, gems.spent, gems.draws] : null]);
+    return {ok:true,message:"",token,tickets,bases,selection,count,cost,free};
   }
 
   function defaultSelection(s, requireAvailable = false) {
@@ -104,30 +118,43 @@ const EquipmentDraw = (() => {
   }
 
   function perform(s, arg) {
-    const offer = quote(s, arg?.selection);
+    const count = arg?.count ?? 1, offer = quote(s, arg?.selection, count);
     if (!offer.ok || offer.token !== arg?.token)
       return {ok:false,message:offer.message || "장비 뽑기 견적이 바뀌었습니다. 종류와 베이스를 다시 확인하세요."};
     const {type,weaponKind,kind,element,mode} = offer.selection;
-    const wallet = progress(s), rng = random(wallet.seed, wallet.spent + 1);
-    let roll = rng() * 100;
-    const base = offer.bases.find(candidate => (roll -= candidate.probability) < 0).base;
-    const rarity = rng() < 0.8 ? "normal" : "magic";
-    const itemLevel = Math.min(frontier(s), base === lastBase ? frontier(s) : base * balance.tuning.stagesPerBase);
+    // Tickets and diamonds keep separate streams: a diamond draw never moves the ticket seed or its order.
+    const wallet = progress(s), paid = offer.cost.currency, gems = s.diamond;
+    const [seed, order] = paid === "ticket" ? [wallet.seed, wallet.spent] : [gems.seed, gems.draws];
     const target = rack(s, type);
-    const serial = (target.owner?.[target.sequence] ?? target.initialSerial ?? 0) + 1;
-    const itemId = target.prefix + serial;
-    const item = {id:itemId,base,rank:Math.min(itemLevel,60),itemLevel,level:0,grade:0,mods:[],affixVersion:1};
-    if (type === "outfit") Object.assign(item,{kind,element,mode});
-    else Object.assign(item,{lootVersion:1},type === "armor" ? {type:"armor"} : {weaponKind});
-    if (rarity === "magic") affixes.add(item, rng);
-    const label = type === "outfit" ? outfit.name(item) : blades.name(item);
+    const first = (target.owner?.[target.sequence] ?? target.initialSerial ?? 0) + 1;
+    // All or nothing: every result is made before anything in the save changes.
+    const made = [];
+    for (let n = 0; n < count; n++) {
+      const rng = random(seed, order + 1 + n);
+      let roll = rng() * 100;
+      const base = offer.bases.find(candidate => (roll -= candidate.probability) < 0).base;
+      const rarity = rng() < 0.8 ? "normal" : "magic";
+      const itemLevel = Math.min(frontier(s), base === lastBase ? frontier(s) : base * balance.tuning.stagesPerBase);
+      const itemId = target.prefix + (first + n);
+      const item = {id:itemId,base,rank:Math.min(itemLevel,60),itemLevel,level:0,grade:0,mods:[],affixVersion:1};
+      if (type === "outfit") Object.assign(item,{kind,element,mode});
+      else Object.assign(item,{lootVersion:1},type === "armor" ? {type:"armor"} : {weaponKind});
+      if (rarity === "magic") affixes.add(item, rng);
+      made.push({item, draw:{type,base,rarity,itemId,paid}});
+    }
     const owner = type === "outfit" ? outfit.state(s) : target.owner;
     const items = type === "armor" ? blades.armors(s) : owner[target.list];
-    items.push(item);
-    owner[target.sequence] = serial;
-    wallet.spent++;
-    if (!wallet.reviewed) wallet.guideId=itemId;
-    return {ok:true,message:label + " 획득",itemId,draw:{type,base,rarity,itemId}};
+    for (const {item} of made) items.push(item);
+    owner[target.sequence] = first + count - 1;
+    if (paid === "ticket") wallet.spent += count;
+    else diamond.charge(s, offer.cost.amount, count);
+    const {item, draw} = made[0], itemId = item.id;
+    // The draw guide follows a single ticket draw only (plan §5.7).
+    if (paid === "ticket" && count === 1 && !wallet.reviewed) wallet.guideId=itemId;
+    const label = type === "outfit" ? outfit.name(item) : blades.name(item);
+    const {paid:_, ...single} = draw;
+    return {ok:true,message:count === 1 ? label + " 획득" : "장비 " + count + "개 획득",itemId,draw:single,
+      draws:made.map(one => one.draw),cost:offer.cost};
   }
 
   function guide(s) {

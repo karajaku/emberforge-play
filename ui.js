@@ -1041,7 +1041,18 @@ function renderScreen(screen, view) {
 
 let mapStepRedraw = false;
 // Header gold: under 360px a million or more takes the chip's short form (docs/profile/plan.md §8.1).
-const drawGold = () => { el("gold").textContent = ProfileView.gold(state.gold, document.documentElement.clientWidth, brief); };
+// Diamonds stand beside it from the first claim on (a save with the diamond ledger), even at 0 (docs/diamond-draw/plan.md §9.1).
+// A save without the ledger has neither the word nor the picture in the header.
+const drawGold = () => {
+  el("gold").textContent = ProfileView.gold(state.gold, document.documentElement.clientWidth, brief);
+  const gems = Game.diamond.status(state), slot = el("diamondWallet");
+  if (slot.hidden === gems.owned) {
+    slot.hidden = !gems.owned;
+    slot.title = gems.owned ? "보유 다이아" : "";
+    slot.innerHTML = gems.owned ? '<img src="assets/draw/diamond-20.png" width="20" height="20" alt="다이아"><b></b>' : "";
+  }
+  if (gems.owned) slot.lastChild.textContent = ProfileView.gold(gems.balance, document.documentElement.clientWidth, brief);
+};
 function render() {
   if (!state) return;
   const towerTrayScroll=document.querySelector(".tower-chest-tray")?.scrollLeft || 0;
@@ -1839,6 +1850,7 @@ function closeModal(focus = true) {
   EmberScene.hide();
   SkillLoadoutView.hide();
   EquipmentDrawView.hide();
+  EquipmentDrawView.forget();
   GearAwakeningView.hide();
   SkillDrawView.hide();
   skillLegacyReturn = false;
@@ -1895,6 +1907,7 @@ function dismissModal() {
   if (modal === "firstJourneyNotice") return;
   if (GearAwakeningView.visible) return GearAwakeningView.back();
   if (SkillDrawView.visible) return SkillDrawView.back();
+  if (EquipmentDrawView.visible && EquipmentDrawView.back()) return; // 확률 closes back to the choice
   if (modal === "bladeStyles" && skillLegacyReturn) {
     skillLegacyReturn = false;
     modal = "skillLoadout";
@@ -1911,7 +1924,17 @@ function dismissModal() {
   else if (modal === "storyScene") storyInput("close");
   else if (ProfileView.sub(modal)) ProfileView.back(); // a name, title or picture window closes back to the sheet
   else {
-    closeModal();
+    // A comparison opened from a draw result closes back to that result (equipment-draw-view.js compare).
+    const drawn = EquipmentDrawView.returning(modal);
+    closeModal(!drawn);
+    if (drawn) {
+      EquipmentDrawView.restore(drawn);
+      lastFocus = drawn.origin;
+      modal = "equipmentDraw";
+      displayModal();
+      EquipmentDrawView.focus("inspect", "", "", drawn.id);
+      return;
+    }
     if (postponed) void deferNextGear(postponed);
     autoStory(); // the closed dialog was the only blocker; check once
   }

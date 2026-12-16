@@ -146,6 +146,8 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    // 66: diamonds and the main guide's reward ledger (docs/diamond-draw/plan.md §8).
+    if (state?.diamond !== undefined || state?.guideRewards !== undefined) return 66;
     if (state?.skillDraw !== undefined) return 65;
     const elementalItems = state?.bladeForge?.outfit?.items;
     if (Array.isArray(elementalItems) && elementalItems.length > game.outfit.legacyCapacity) return 64;
@@ -649,6 +651,8 @@ const SaveStore = (() => {
           (mainCraft.waitFor !== undefined && (mainCraft.second !== true || mainCraft.rare || mainCraft.rareWorn ||
             !game.affixes.kinds.includes(mainCraft.waitFor)))) throw fault("corrupt");
     }
+    const diamondCheck = game.diamond.check(data);
+    if (diamondCheck !== "ok") throw fault(diamondCheck);
     if (data.equipmentDraw?.version > 1) throw fault("future");
     if (data.equipmentDraw !== undefined && !game.equipmentDraw.valid(data.equipmentDraw)) throw fault("corrupt");
     const drawRun = data.mapHunt?.run;

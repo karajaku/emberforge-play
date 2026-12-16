@@ -47,6 +47,7 @@ const Game = (() => {
   const skillLoadout = typeof module !== "undefined" ? require("./skill-loadout.js") : SkillLoadout;
   const skillDraw = typeof module !== "undefined" ? require("./skill-draw.js") : SkillDraw;
   const equipmentDraw = typeof module !== "undefined" ? require("./equipment-draw.js") : EquipmentDraw;
+  const diamond = typeof module !== "undefined" ? require("./diamond.js") : Diamond;
   const bagReceipts = typeof module !== "undefined" ? require("./hunt-bag.js") : HuntBag;
   const expeditions = typeof module !== "undefined" ? require("./map-expedition.js") : MapExpedition;
   // No caller in web/ since map entries stopped using food (tutorial-guide plan §3.4): the map rules are always told
@@ -1731,6 +1732,12 @@ const Game = (() => {
       return result;
     }
     if (act === "equipmentDrawReview") return equipmentDraw.review(s,arg?.id);
+    if (act === "guideRewardClaim") {
+      // A finished main guide pays once (docs/diamond-draw/plan.md §5.2). No window opens and no world random is used.
+      const result = diamond.claim(s, typeof arg === "string" ? arg : arg?.id);
+      if (result.ok) success(result.message);
+      return result;
+    }
     if (act === "equipmentDraw") {
       const result = equipmentDraw.perform(s, arg);
       if (result.ok) {
@@ -3286,7 +3293,7 @@ const Game = (() => {
     return 1 - Math.abs((elapsed % 1800) / 900 - 1);
   }
   const api = {
-    firstJourney, fieldGrowth, baseCopySupply: mapRewards.baseCopySupply, equipmentDraw, awakening,
+    firstJourney, fieldGrowth, baseCopySupply: mapRewards.baseCopySupply, equipmentDraw, diamond, awakening,
     profileRules, entryHero, profilePower,
     monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, skillLoadout, skillDraw, essence, mapBalance, mapFoodAvailable, huntGoldTally, huntBag,
     foodRetired, validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status, mapStage:s=>expeditions.stageOf(expeditions.status(s)),

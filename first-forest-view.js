@@ -9,6 +9,8 @@ const FirstForestView = (() => {
     woodSword:base+"wood-sword.png?v=ws1", woodArmor:base+"wood-armor.png",
     stoneHammer:base+"stone-hammer.png", healthSymbol:base+"health-symbol.png",
     woodMaterial:"assets/hud/wood.webp", hammer:"assets/hammer.png",
+    // The guide reward's mark (Codex-generated, art/diamond.aseprite; docs/diamond-draw/assets.md).
+    diamond:"assets/draw/diamond-96.png",
   };
   function trainingArt(item,kind) {
     const artPath=escapeHtml(item.art);
@@ -486,7 +488,8 @@ const FirstForestView = (() => {
       return hit && node.contains(hit);
     })||null;
   }
-  const lessonHints = {"main-bag":"보관함을 여세요","main-craft":"대장간을 여세요",sheet:"능력표를 여세요"};
+  const lessonHints = {"main-bag":"보관함을 여세요","main-craft":"대장간을 여세요",sheet:"능력표를 여세요",
+    "main-claim":"가이드 완료 보상을 받으세요"};
   // The hand of a chapter goal: its control when it is on this screen, else the bottom tab that leads there. The
   // words are left to screen readers: the control carries its own name.
   function lessonTarget(s,id,modalOpen,resting) {
@@ -559,9 +562,12 @@ const FirstForestView = (() => {
   function lessonLines(lesson) {
     const sheet=document.querySelector("#screen [data-hero-sheet]");
     const pressable=lesson.press==="sheet" && !!sheet && sheet.getAttribute("aria-disabled")!=="true";
-    const mark='<img src="'+art[lesson.mark==="map"?"mapicon":"coin"]+'" alt="">';
+    const mark='<img src="'+art[lesson.mark==="map"?"mapicon":lesson.mark==="diamond"?"diamond":"coin"]+'" alt="">';
     const lines=mark+'<span class="journey-guide-copy"><b>'+escapeHtml(lesson.bold)+'</b>'+
       (lesson.fact?'<small class="journey-guide-fact">'+escapeHtml(lesson.fact)+'</small>':'')+'</span>';
+    // A finished guide's reward (plan §9.3-2): the pressed card, its word 수령; the claim itself opens no window.
+    if(lesson.press==="main-claim")
+      return '<button type="button" data-act="guideRewardClaim" data-arg="'+escapeHtml(lesson.tip.id)+'">'+lines+'<strong>수령</strong></button>';
     if(lesson.press==="main-bag")
       return '<button type="button" data-go="bag/gear" data-guide-open="bag">'+lines+'<strong>보관함</strong></button>';
     if(lesson.press==="main-craft")

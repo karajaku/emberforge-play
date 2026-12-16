@@ -480,6 +480,14 @@ const Apprentice = (() => {
     }
     if (entry && entry.id !== "main.gauge") return entry;
     if (s.mainEntry && map(s).run?.stage === "boss") return null;
+    // A finished guide's diamonds wait on the card before the next task (docs/diamond-draw/plan.md §5.2):
+    // one claim at a time, in the table's order, never during a boss fight or while a craft card waits.
+    const due = ctx.forest && !s.affixWallet?.pending && map(s).run?.stage !== "boss" && G().diamond.claimable(s)[0];
+    if (due) {
+      const bold = due.name + " 완료", fact = "다이아 ×" + due.diamond;
+      return {id:"main.reward.claim", bold, fact, voice:bold + " · 다이아 " + due.diamond + " 받기", mark:"diamond",
+        place:"forest", hand:"card", press:"main-claim", tip:{id:due.id, diamond:due.diamond}};
+    }
     const skillDraw = skillDrawCard(s, ctx);
     if (skillDraw) return skillCard(s, ctx) ?? skillDraw;
     if (ctx.forest && ctx.otherGearClear) {

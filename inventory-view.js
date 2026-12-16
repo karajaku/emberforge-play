@@ -218,12 +218,12 @@ const InventoryView = (() => {
     if (item?.gearItem) return '<small class="bag-base">' + ItemDisplay.meta(item.gearItem) + '</small>';
     return item?.equipmentMeta ? '<small class="bag-base">' + item.equipmentMeta + '</small>' : "";
   }
-  function tile(item, selection) {
+  function tile(item, selection, press) {
     const label = [item.rarity?.name, item.name, item.equipmentMeta, item.mark, item.status, item.affix, item.compareLabel,
       item.comparison && GearCompareView.accessible(item.comparison), GearCompareView.sameLevelText(item.sameLevel), selection?.blocked,
       selection?.inspect && selection.picked && "분해 대상으로 선택됨"].filter(Boolean).join(" ");
     const open = item.open || "inventory-" + item.key;
-    const control = !selection ? ' data-open="' + escapeHtml(open) + '" aria-haspopup="dialog"' :
+    const control = press ? press : !selection ? ' data-open="' + escapeHtml(open) + '" aria-haspopup="dialog"' :
       selection.inspect ? ' data-open="bagCompare:' + escapeHtml(item.key) + '" aria-haspopup="dialog"' :
         ' data-bag-cleanup="toggle" aria-pressed="' + selection.picked + '"' +
         (selection.blocked ? ' disabled' : '');
@@ -256,6 +256,12 @@ const InventoryView = (() => {
         mod ? AffixView.summary(mod,entry.gearItem) : "옵션 없음";
     }
   }
+  // The ten-draw result (equipment-draw-view.js): the storage's own cell for each drawn piece, pressed for its comparison.
+  function drawTiles(s, ids) {
+    const gear = entries(s).filter(item => item.gearItem && !item.legacy);
+    return ids.map(id => gear.find(item => item.gearItem.id === id)).filter(Boolean).map((item, order) =>
+      tile(item, null, ' data-draw-act="inspect" data-draw-id="' + escapeHtml(item.gearItem.id) + '" style="--draw-order:' + order + '" aria-haspopup="dialog"'));
+  }
   function grid(items) {
     return '<div class="bag-grid">' + items.map(item => tile(item)).join("") + '</div>';
   }
@@ -280,7 +286,8 @@ const InventoryView = (() => {
         (item ? '<small class="bag-worn-level">' + item.mark + '</small>' : '') + '</button>';
     });
     const stock = Game.equipmentDraw?.status(s), guide = Game.equipmentDraw?.guide?.(s);
-    const draw = stock?.tickets || guide?.id && !guide.done
+    // The entry stands for a ticket, for a save that has the diamond ledger, or for a result not looked at yet (plan §5.6).
+    const draw = stock?.tickets || stock?.diamondOwned || guide?.id && !guide.done
       ? openBtn("equipmentDraw","장비 뽑기"+(stock.tickets?" · "+fmt(stock.tickets):""),"action") : "";
     const skill=s.skillLoadout?openBtn('skillLoadout','기술','action'):'';
     return '<section class="bag-loadout" aria-labelledby="bag-worn-title"><div class="bag-gear-heading"><h2 id="bag-worn-title">착용 장비 <small>방어력 ' + fmt(Game.blades.armorStats(s).armorRating) + '</small></h2>'+skill+draw+'</div>' +
@@ -529,7 +536,7 @@ const InventoryView = (() => {
   }
 
   const ownsCleanupRequest = request => !!cleanup?.sending && cleanup.request === request;
-  return {view,menu,cleanupDetail,beforeRender,afterRender,cleanupAction,closeCleanup,backCleanup,finishCleanup,ownsCleanupRequest,
+  return {view,menu,drawTiles,cleanupDetail,beforeRender,afterRender,cleanupAction,closeCleanup,backCleanup,finishCleanup,ownsCleanupRequest,
     get cleanupActive(){return !!cleanup;}, get cleanupReviewing(){return !!cleanup?.request;},
     get cleanupSending(){return !!cleanup?.sending;}};
 })();
