@@ -39,7 +39,7 @@ window.ForestActorPacks = (() => {
       node.dataset.packPicture = kind;
       node.dataset.actorPose = action;
       node.dataset.actorFrame = index;
-      if (clip.heads) node.parentElement.style.setProperty("--head", (clip.heads[index] * 100) + "%");
+      if (clip.heads) node.closest(".hm-body").style.setProperty("--head", (clip.heads[index] * 100) + "%");
       node.style.backgroundImage = "url(" + url(kind) + ")";
       node.style.backgroundSize = pack.columns * 100 + "% " + pack.rows * 100 + "%";
       node.style.backgroundPosition = (100 * index / (pack.columns - 1)) + "% " + (100 * clip.row / (pack.rows - 1)) + "%";
@@ -54,10 +54,11 @@ window.ForestActorPacks = (() => {
   function mount(unit, kind) {
     const body = unit.querySelector(".hm-body");
     if (!body) return null;
-    let node = body.querySelector(".forest-pack-picture");
+    const art = body.querySelector(".hm-boss-art") || body;
+    let node = art.querySelector(".forest-pack-picture");
     if (!node) {
-      body.insertAdjacentHTML("beforeend", pictureMarkup(kind));
-      node = body.lastElementChild;
+      art.insertAdjacentHTML("beforeend", pictureMarkup(kind));
+      node = art.lastElementChild;
       body.dataset.forestPack = kind;
       if (packs[kind].head !== undefined) body.style.setProperty("--head", (packs[kind].head * 100) + "%");
     }

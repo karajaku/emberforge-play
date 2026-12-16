@@ -1,9 +1,10 @@
 /* A decoded pack occupies the original actor's width and foot line. */
-.hm-body[data-forest-pack] > .hm-action-pose {
+.hm-body[data-forest-pack] > .hm-action-pose,
+.hm-body[data-forest-pack] > .hm-boss-art > .hm-action-pose {
   visibility: hidden;
 }
 
-.hm-body > .forest-pack-picture {
+:is(.hm-body, .hm-boss-art) > .forest-pack-picture {
   inset: auto 0 0;
   width: 100%;
   aspect-ratio: 1;

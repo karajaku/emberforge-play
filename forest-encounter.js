@@ -131,9 +131,10 @@ window.ForestEncounter=(()=>{
   }
 
   // 원본 행동과 피격·사망 모션을 유지한 채 앞의 줄기와 길섶만 실루엣대로 뺀다.
-  // 마스크를 개체 바깥에도 이어 돌진한 앞발과 머리 위 체력 막대를 자르지 않는다.
+  // 보스는 그림에만 마스크를 걸어 머리 위 체력 막대는 항상 읽을 수 있게 한다.
   function mask(v,path,box){
-    const {unit,point:p,pose}=v;
+    const {unit,art,point:p,pose}=v;
+    const style=(art || unit).style;
     const scale=box.forestWidth/path.width;
     const w=pose[2]*box.w/100,h=pose[3]*box.h/100;
     const x=p.baseX+p.weightX-w/2,y=p.baseY-h*(1-p.sole);
@@ -148,13 +149,29 @@ window.ForestEncounter=(()=>{
     }
     if(images.length){
       // 가림의 바탕은 불투명한 기존 땅 그림의 알파를 써서 첫 합성 때의 그라데이션 연산을 피한다.
-      unit.style.maskImage='url("assets/hunt/forest/ground.png"),'+images.join(',');
-      unit.style.maskComposite='subtract'+',add'.repeat(images.length);
-      unit.style.maskPosition='center,'+positions.join(',');
-      unit.style.maskSize='300% 300%,'+sizes.join(',');
-    }else if(unit.style.maskImage){
-      unit.style.maskImage=unit.style.maskPosition=unit.style.maskSize=unit.style.maskComposite='';
+      style.maskImage='url("assets/hunt/forest/ground.png"),'+images.join(',');
+      style.maskComposite='subtract'+',add'.repeat(images.length);
+      style.maskPosition='center,'+positions.join(',');
+      style.maskSize='300% 300%,'+sizes.join(',');
+    }else if(style.maskImage){
+      style.maskImage=style.maskPosition=style.maskSize=style.maskComposite='';
     }
+  }
+
+  function clearBossHealthNotice(view){
+    const bar=view.find(v=>v.boss)?.bar;
+    if(!bar)return;
+    const slot=document.getElementById('noticeSlot');
+    const oldLift=parseFloat(bar.style.getPropertyValue('--boss-hp-lift'))||0;
+    let lift=0;
+    if(slot && getComputedStyle(slot).visibility!=='hidden'){
+      const notice=document.getElementById('toast').getBoundingClientRect();
+      const b=bar.getBoundingClientRect();
+      const top=b.top+oldLift,bottom=b.bottom+oldLift;
+      if(b.left<notice.right && b.right>notice.left && top<notice.bottom && bottom>notice.top)
+        lift=bottom-notice.top+4;
+    }
+    if(lift!==oldLift)bar.style.setProperty('--boss-hp-lift',lift+'px');
   }
   // 기존 칼질·피격 transform은 유지하고 손잡이의 보행 이동만 별도로 넘긴다.
   function sway(){
@@ -179,6 +196,7 @@ window.ForestEncounter=(()=>{
       return {unit,kind:data.kind,cell:+data.cell,id:data.unit,row:Math.floor(+data.cell/3)-row,
         boss:data.boss==='true',elapsed:+data.elapsed,ready:+data.readyAt,
         aspect:+unit.querySelector('.hm-body').style.getPropertyValue('--body-ratio')||1,
+        art:unit.querySelector('.hm-boss-art'),bar:data.boss==='true'?unit.querySelector('.hm-mob-hp'):null,
         pixels:unit.querySelector('.mw-pixels')};
     });
     return list;
@@ -314,6 +332,7 @@ window.ForestEncounter=(()=>{
       march(live,now);
     }
     let animate=follow(live,now)||live.moving;
+    clearBossHealthNotice(view);
     for(const v of [...view,...ghosts]){
       const {unit,pixels,id}=v;
       if(!v.ghost&&v.row===0&&String(focus.id)===id)unit.style.zIndex='15';
