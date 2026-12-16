@@ -212,7 +212,7 @@ const FirstForestView = (() => {
   function rewardBox(items,ready) {
     const cells=GuideRewards.cells(items);
     const cell=c=>'<span class="journey-guide-reward-item" data-reward="'+c.kind+'">'+rewardPicture(c.kind)+
-      '<small aria-hidden="true">'+escapeHtml(c.text)+'</small></span>';
+      (c.text?'<small aria-hidden="true">'+escapeHtml(c.text)+'</small>':'')+'</span>';
     return '<span class="journey-guide-reward" data-guide-reward data-ready="'+ready+'" data-count="'+cells.length+'">'+cells.map(cell).join('')+
       (ready?'':'<span class="journey-guide-voice">보상: '+escapeHtml(GuideRewards.speech(items))+'</span>')+'</span>';
   }

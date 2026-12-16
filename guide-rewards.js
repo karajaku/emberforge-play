@@ -30,8 +30,8 @@ const GuideRewards = (() => {
   // The name of a card that gives now: its title, its progress when it has one, and what it gives.
   const label = (heading, progress, items) => [heading, progress, "보상 받기: " + speech(items)].filter(Boolean).join(" · ");
 
-  // The cell of the reward box: the reward's picture with `×n` under it (one reward a card, plan v1.4 §0.1).
-  const cells = items => items.map(item => ({ kind: item.kind, text: "×" + item.amount }));
+  // A visible quantity is only needed when the picture stands for more than one reward.
+  const cells = items => items.map(item => ({ kind: item.kind, text: item.amount > 1 ? "×" + item.amount : "" }));
   return { names, list, speech, label, cells };
 })();
 if (typeof window !== "undefined") window.GuideRewards = GuideRewards;
