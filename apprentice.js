@@ -348,16 +348,20 @@ const Apprentice = (() => {
     const entry = s.mainEntry;
     if (!entry || highest(s) >= 1) return null;
     const gauge = G().mapGauge(s);
-    const notice = (id, bold, fact) => ({id, bold, fact, voice:bold, mark:"map", place:"forest", tip:{id}});
+    const notice = (id, bold, fact, voice = bold) => ({id, bold, fact, voice, mark:"map", place:"forest", tip:{id}});
     if (map(s).run?.stage === "boss") return notice("main.boss", "1단계 보스와 전투 중", "");
     if (gauge?.open) return {...notice("main.boss", "1단계 보스에 도전하기", gauge.kills + " / " + gauge.need), hand:"boss"};
 
     const equipment = (slot, name, items, worn) => {
       if (worn && !worn.firstJourneyEmpty) return null;
       const item = items?.find(one => one.id === entry[slot]) ?? items?.find(one => !one.firstJourneyEmpty);
-      if (!item) return Object.hasOwn(entry, slot) ? null :
-        notice("main.drop." + slot, "첫 " + name + " 획득하기", entry.kills + " / " + G().mainEntryMilestones[slot]);
-      const id = "main.equip." + slot, bold = name + " 비교 후 착용";
+      if (!item) {
+        if (Object.hasOwn(entry, slot)) return null;
+        const task = "적 처치 " + entry.kills + "/" + G().mainEntryMilestones[slot];
+        const reward = "보상:" + name;
+        return notice("main.drop." + slot, task, reward, task + " · " + reward);
+      }
+      const id = "main.equip." + slot, bold = name + " 착용하기";
       return {id, bold, fact:G().blades.name(item), voice:bold,
         mark:"map", place:"bag", press:"main-bag", hand:"card", tip:{id, item:item.id}};
     };

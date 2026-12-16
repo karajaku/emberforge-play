@@ -560,7 +560,7 @@ const FirstForestView = (() => {
     const lines=mark+'<span class="journey-guide-copy"><b>'+escapeHtml(lesson.bold)+'</b>'+
       (lesson.fact?'<small class="journey-guide-fact">'+escapeHtml(lesson.fact)+'</small>':'')+'</span>';
     if(lesson.press==="main-bag")
-      return '<button type="button" data-go="bag/gear" data-guide-open="bag">'+lines+'<strong>열기</strong></button>';
+      return '<button type="button" data-go="bag/gear" data-guide-open="bag">'+lines+'<strong>보관함</strong></button>';
     if(lesson.press==="main-craft")
       return '<button type="button" data-guide-open="craft" data-forge-item="'+escapeHtml(lesson.tip.item)+
         '" data-ember-preselect="'+lesson.tip.n+'">'+lines+'<strong>열기</strong></button>';
