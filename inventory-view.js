@@ -298,11 +298,14 @@ const InventoryView = (() => {
     const all = entries(s);
     markMatchingGear(all);
     const items = all.filter(item => !item.wornSlot);
+    const elementalCount = s.bladeForge?.outfit?.items?.length ?? 0;
+    const gearTitle = Game.firstJourney.growing(s) ? "보관 장비" :
+      "보관 장비 · 원소 " + fmt(elementalCount) + "/" + fmt(Game.outfit.capacity);
     if (page === "all") {
       return wornGear(s,all) + phonePages.bag.slice(1).map(([group, title]) =>
-        storedSection(group,group === "gear" ? "보관 장비" : title,items.filter(item => item.group === group))).join("");
+        storedSection(group,group === "gear" ? gearTitle : title,items.filter(item => item.group === group))).join("");
     }
-    if (page === "gear") return wornGear(s,all) + storedSection("gear","보관 장비",items.filter(item => item.group === "gear"));
+    if (page === "gear") return wornGear(s,all) + storedSection("gear",gearTitle,items.filter(item => item.group === "gear"));
     const list = items.filter(item => page === item.group ||
       (page === "stored" && item.key.startsWith("stored-")));
     let html = list.length ? grid(list) :

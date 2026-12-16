@@ -146,6 +146,8 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    const elementalItems = state?.bladeForge?.outfit?.items;
+    if (Array.isArray(elementalItems) && elementalItems.length > game.outfit.legacyCapacity) return 64;
     const hasAwakening = items => Array.isArray(items) && items.some(item => item?.awakening !== undefined || item?.awakeningFloor !== undefined);
     if (state?.mapHunt?.run?.awakeningDrops !== undefined || state?.affixWallet?.pending?.awakeningRules !== undefined ||
         state?.mainEntry?.awakeningGuide !== undefined || state?.mainEntry?.extraAwakeningCraft !== undefined ||

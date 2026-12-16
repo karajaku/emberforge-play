@@ -128,7 +128,8 @@ const RegionalGear = (() => {
     }
     return parts;
   }
-  const capacity = 64;
+  const legacyCapacity = 64;
+  const capacity = 128;
   function dropChance(s, rank) {
     return !s.bladeForge?.outfit?.serial || rank % 5 === 0 ? 100 : 35;
   }
@@ -209,6 +210,6 @@ const RegionalGear = (() => {
     const vector=(o,max)=>record(o)&&Object.keys(o).length===3&&elementKeys.every(k=>between(o[k],0,max));
     return record(v)&&vector(v.conversion,80)&&record(v.exposure)&&Object.keys(v.exposure).length===3&&elementKeys.every(k=>Number.isFinite(v.exposure[k]) && v.exposure[k]>=0 && v.exposure[k]<=45)&&Object.values(v.conversion).reduce((a,b)=>a+b,0)<=80;
   }
-  return {slots,elements,capacity,state,name,effect,quote,salvageOre,profile,preferredElement,build,preview,effective,multiplier,damageProfile,dropChance,reward,act,valid,validItem,validBuild};
+  return {slots,elements,capacity,legacyCapacity,state,name,effect,quote,salvageOre,profile,preferredElement,build,preview,effective,multiplier,damageProfile,dropChance,reward,act,valid,validItem,validBuild};
 })();
 if (typeof module !== "undefined") module.exports = RegionalGear;
