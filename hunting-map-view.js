@@ -718,29 +718,35 @@ const HuntingMapView = (() => {
   // the nearest free place to each object and give combat text priority.
   function settleLootNotes(host,root){
     const labels=[...host.querySelectorAll('.hunt-loot-note:not(.hunt-loot-material-note)')];
+    const captions=host.querySelectorAll('.hunt-loot-material-caption');
+    if(!labels.length&&!captions.length)return;
     const final=root.dataset.lootFinale==='true';
     const scene=host.getBoundingClientRect(),placed=[];
     const obstacles=[...root.querySelectorAll('[data-hit-at],.hm-player,.hm-base button,.hm-choice button,.hm-discovery-heading,.hm-discovery-slot,.watch-readout,.watch-start,.watch-home-actions>button,.watch-recent-loot,.watch-defeat,.field-bag-button,[data-field-bag-gold]')].map(el=>el.getBoundingClientRect());
     const overlaps=(a,b)=>Math.min(a.right,b.right)>Math.max(a.left,b.left)+1&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+1;
     labels.sort((a,b)=>Number(important({type:b.dataset.pickup}))-Number(important({type:a.dataset.pickup})));
-    for(const label of labels){
-      const initial=Number(label.dataset.lootNoteTop??parseFloat(label.style.top));
-      const offsets=final?[0]:[0,-18,-36,-54,18,36,-72,-90,-108,-126];
-      label.dataset.lootNoteTop=initial;
-      let best=initial,bestScore=Infinity;
+    const offsets=final?[0]:[0,-18,-36,-54,18,36,-72,-90,-108,-126];
+    // The captions have fixed-width absolute boxes. A top change translates the
+    // measured box vertically, so candidate positions need no layout reads.
+    const measured=labels.map(label=>({label,top:parseFloat(label.style.top),box:label.getBoundingClientRect()}));
+    for(const {label,top,box} of measured){
+      const initial=Number(label.dataset.lootNoteTop??top);
+      let best=initial,bestRect,bestScore=Infinity;
       for(const offset of offsets){
-        label.style.top=initial+offset+'px';
-        const rect=label.getBoundingClientRect();
+        const candidate=initial+offset,shift=candidate-top;
+        const rect={left:box.left,right:box.right,top:box.top+shift,bottom:box.bottom+shift};
         const score=placed.filter(p=>overlaps(rect,p)).length*100+obstacles.filter(p=>overlaps(rect,p)).length*30+
           (rect.top<scene.top+8||rect.bottom>scene.bottom?200:0)+Math.abs(offset)/100;
-        if(score<bestScore){bestScore=score;best=initial+offset;}
+        if(score<bestScore){bestScore=score;best=candidate;bestRect=rect;}
         if(score===0)break;
       }
-      label.style.top=best+'px';placed.push(label.getBoundingClientRect());
+      if(label.dataset.lootNoteTop===undefined)label.dataset.lootNoteTop=initial;
+      if(top!==best)label.style.top=best+'px';
+      placed.push({...bestRect,label});
     }
-    for(const caption of host.querySelectorAll('.hunt-loot-material-caption')){
-      const own=labels.filter(label=>label.dataset.dropUnit===caption.dataset.dropUnit&&label.dataset.inline==='true');
-      const bottom=own.length?Math.max(...own.map(label=>label.getBoundingClientRect().bottom))-scene.top:75;
+    for(const caption of captions){
+      const own=placed.filter(({label})=>label.dataset.dropUnit===caption.dataset.dropUnit&&label.dataset.inline==='true');
+      const bottom=own.length?Math.max(...own.map(rect=>rect.bottom))-scene.top:75;
       caption.style.top=bottom+6+'px';
     }
   }
