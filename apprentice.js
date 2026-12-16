@@ -411,7 +411,12 @@ const Apprentice = (() => {
   }
   function card(s, ctx = {}, now = Date.now()) {
     if (ctx.auto === false) return null;
-    const main = mainEntryCard(s) ?? mainCraftCard(s, ctx) ?? mainFieldCard(s, "gear");
+    const entry = mainEntryCard(s);
+    if (ctx.craftReview && (!entry || entry.id === "main.gauge")) {
+      const id = "main.craft.effect", bold = "새긴 효과 확인";
+      return {id, bold, fact:ctx.craftReview, voice:bold + " · " + ctx.craftReview, mark:"coin", place:"forest", tip:{id}};
+    }
+    const main = entry ?? mainCraftCard(s, ctx) ?? mainFieldCard(s, "gear");
     if (main) return main;
     const t = target(s, now, ctx);
     if (s.mainEntry && t?.id === "q.craft") return null;

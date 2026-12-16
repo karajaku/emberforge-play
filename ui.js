@@ -4,6 +4,7 @@ const saveKey = SaveStore.keys.current,
 const store = SaveStore.create(() => localStorage);
 const saveLock = SaveStore.createLock({ get locks() { return navigator.locks; }, get indexedDB() { return window.indexedDB; } });
 let state = null, storageError = null, ready = false;
+const fieldCraftReview = createFieldCraftReview(Game);
 let openTrainingAfterSave = false;
 // Synchronous count of act() bodies running inside the save lock; blocks automatic stories.
 let actInFlight = 0;
@@ -79,6 +80,7 @@ for (const id of [
 }
 function save(mode = "normal") {
   state = store.commit(state, mode);
+  fieldCraftReview.invalidate(state);
   HuntingMapView.fieldGrowthSaved();
   if (openTrainingAfterSave) {
     openTrainingAfterSave = false;
@@ -580,6 +582,8 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     // If this hit destroys the item, its own picture is where the destroy is shown (FD2 §9.3).
     const goneSlide = action === "forgeItemEnhance" ? ForgeItemView.slide() : null;
     const priorOffer = state.affixWallet?.pending;
+    const work = action === "affixUse" || action === "affixChoose";
+    const firstCraft = work && state.mainEntry && !Game.mainCraftGuide.history(state).engraved;
     const affixDisplayLabel=action==="affixUse" ? Game.affixList(state).find(x=>x.id===arg.id)?.label : "";
     if (action === "mapStep" && testAttackReduced) arg = { ...arg, testAttackReduced: true };
     const result = Game.perform(state, action, arg, undefined, undefined, pressedAt);
@@ -616,6 +620,10 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
     const confirmedJourneyNotice = result.ok && action === "firstJourneyNotice";
     if (confirmedJourneyNotice && arg === "trainingOpen") openTrainingAfterSave = true;
     save();
+    if (result.ok && (action === "mapBoss" || action === "mapStage" || action === "mapRetreat")) fieldCraftReview.clear();
+    if (firstCraft) fieldCraftReview.arm(state, result);
+    if (action === "mapStep" && fieldCraftReview.observe(state, beforeMap, result, performance.now()))
+      setTimeout(refreshGuide, fieldCraftReview.duration + 10);
     if (confirmedJourneyNotice) closeModal(false);
     if(result.ok && result.mapHits?.length) HuntingMapView.receiveHits(result.mapId,result.mapHits,beforeMap);
     if(result.ok && result.mapHeals?.length) HuntingMapView.receiveHeals(result.mapId,result.mapHeals);
@@ -1158,7 +1166,12 @@ function lessonContext() {
   const forest = current() === "forest" && phonePage("forest") === "hunt";
   const firstFall = state.mapHunt?.firstFall?.run;
   const afterRescue = !!(forest && !state.mapHunt?.run && firstFall && state.mapHunt?.last?.id === firstFall && !preparedAfterFall.has(firstFall));
+  const fight = forest && document.querySelector("#screen .hunt-map");
+  const cleanField = !!fight && !modal && !HuntingMapView.fieldGrowthOpen &&
+    !fight.matches("[data-sheet-mode],[data-level-mode],[data-discovery-mode],[data-field-bag-open=true]") &&
+    !fight.querySelector(".hm-details,[data-defeat-guide]") && !Game.mapGauge(state)?.open;
   return { forest, afterRescue, auto: state.apprentice?.auto !== false,
+    craftReview:fieldCraftReview.read(state, cleanField, performance.now()),
     craftItem:current() === "forge" ? mainCraftSelection : "" };
 }
 // The menu's "now" line: the same reading as the card's (one order, web/apprentice.js).
