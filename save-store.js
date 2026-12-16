@@ -146,6 +146,7 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.equipmentDraw !== undefined || state?.mapHunt?.run?.drawSupply !== undefined) return 62;
     if (state?.essences !== undefined || state?.mapHunt?.run?.essenceSupply !== undefined) return 61;
     if (state?.skillLoadout !== undefined || state?.mapHunt?.run?.skillSupply !== undefined ||
         state?.mapHunt?.run?.loadoutSkill !== undefined) return 60;
@@ -638,6 +639,12 @@ const SaveStore = (() => {
           (mainCraft.waitFor !== undefined && (mainCraft.second !== true || mainCraft.rare || mainCraft.rareWorn ||
             !game.affixes.kinds.includes(mainCraft.waitFor)))) throw fault("corrupt");
     }
+    if (data.equipmentDraw?.version > 1) throw fault("future");
+    if (data.equipmentDraw !== undefined && !game.equipmentDraw.valid(data.equipmentDraw)) throw fault("corrupt");
+    const drawRun = data.mapHunt?.run;
+    if (drawRun?.drawSupply !== undefined && (drawRun.drawSupply !== 1 || drawRun.stage !== "field" ||
+        drawRun.version < game.mapRules.stageVersion || !game.equipmentDraw.reaches(drawRun.tier, data.mapHunt.highest)))
+      throw fault("corrupt");
     if (data.skillLoadout?.version > 1) throw fault("future");
     if (data.skillLoadout !== undefined && !game.skillLoadout.valid(data.skillLoadout)) throw fault("corrupt");
     const skillRun = data.mapHunt?.run;

@@ -450,7 +450,15 @@ const Apprentice = (() => {
           press:other.mode === "compare" ? "main-other-compare" : "main-growth", tip:{...other, guide:id}};
       }
     }
-    const game = G(), firstRareWorn = s.mainEntry?.nextGear || game.mainCraftGuide.history(s).rareWorn;
+    const game=G(), firstRareWorn=s.mainEntry?.nextGear || game.mainCraftGuide.history(s).rareWorn;
+    if (ctx.forest && ctx.otherGearClear && firstRareWorn && !game.mapGauge(s)?.open && map(s).run?.stage==="field") {
+      const draw=game.equipmentDraw.guide(s), tickets=game.equipmentDraw.status(s).tickets;
+      if (!draw.done && (draw.id || tickets)) {
+        const id="main.gear.draw", bold=draw.id?"뽑은 장비 비교하기":"장비 뽑기권 사용하기";
+        return {id,bold,fact:draw.id?"획득 장비": "보유 "+tickets+"장",voice:bold,mark:"coin",place:"forest",
+          hand:"card",press:"main-draw",tip:{id,item:draw.id}};
+      }
+    }
     if (ctx.forest && ctx.otherGearClear && firstRareWorn && !s.essences?.used && !game.mapGauge(s)?.open &&
         map(s).run?.stage === "field" && !s.affixWallet?.pending) {
       const target = game.forgeItems.list(s).find(e => ["blade","chest"].includes(e.type) && e.item.mods?.length === 2 &&

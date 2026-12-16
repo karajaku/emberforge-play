@@ -43,6 +43,7 @@ const Game = (() => {
   const monsterGold = typeof module !== "undefined" ? require("./monster-gold-equations.js") : MonsterGoldEquations;
   const mapRewards = typeof module !== "undefined" ? require("./map-rewards.js") : MapRewards;
   const skillLoadout = typeof module !== "undefined" ? require("./skill-loadout.js") : SkillLoadout;
+  const equipmentDraw = typeof module !== "undefined" ? require("./equipment-draw.js") : EquipmentDraw;
   const bagReceipts = typeof module !== "undefined" ? require("./hunt-bag.js") : HuntBag;
   const expeditions = typeof module !== "undefined" ? require("./map-expedition.js") : MapExpedition;
   // No caller in web/ since map entries stopped using food (tutorial-guide plan §3.4): the map rules are always told
@@ -1707,6 +1708,16 @@ const Game = (() => {
       }
       return result;
     }
+    if (act === "equipmentDrawReview") return equipmentDraw.review(s,arg?.id);
+    if (act === "equipmentDraw") {
+      const result = equipmentDraw.perform(s, arg);
+      if (result.ok) {
+        af.wallet(s);
+        s.itemLevelVersion = 1;
+        success(result.message);
+      }
+      return result;
+    }
     if (act === "testGrantEmbers") {
       const wallet = af.wallet(s);
       if (wallet.counts.some(count => !Number.isSafeInteger(count + 10)) ||
@@ -1718,7 +1729,7 @@ const Game = (() => {
     if (skillLoadout.actions.includes(act)) return skillLoadout.act(s, act, arg);
     if (expeditions.actions.includes(act)) {
       const result = expeditions.perform(s, act, arg, t, random, {
-        rules:mapRules, rewards:mapRewards, skillLoadout, essence, snapshot:mapSnapshot, routeTask, blades,
+        rules:mapRules, rewards:mapRewards, skillLoadout, equipmentDraw, essence, snapshot:mapSnapshot, routeTask, blades,
         grantEmbers:af.grant, bladePrizeGold, forestYield, foodCap:hunting.cap,
         goldMultiplier:time=>live.forestMultiplier(time)*live.current.balance.journeyForestGold/1400,
         exploration: explore, foodAvailable: () => false, ensureWallet:af.wallet,
@@ -3252,7 +3263,7 @@ const Game = (() => {
     return 1 - Math.abs((elapsed % 1800) / 900 - 1);
   }
   const api = {
-    firstJourney, fieldGrowth, baseCopySupply: mapRewards.baseCopySupply,
+    firstJourney, fieldGrowth, baseCopySupply: mapRewards.baseCopySupply, equipmentDraw,
     profileRules, entryHero, profilePower,
     monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, skillLoadout, essence, mapBalance, mapFoodAvailable, huntGoldTally, huntBag,
     foodRetired, validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status, mapStage:s=>expeditions.stageOf(expeditions.status(s)),

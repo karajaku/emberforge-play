@@ -83,6 +83,7 @@ for (const id of [
 function save(mode = "normal") {
   state = store.commit(state, mode);
   SkillLoadoutView.saved();
+  EquipmentDrawView.saved();
   if (baseCopyPending) {
     baseCopyReceipt = baseCopyPending;
     baseCopyPending = null;
@@ -1677,6 +1678,17 @@ function displayModal() {
   if (state?.affixWallet?.pending) modal = "affix:cards";
   HuntingMapView.railDetail(modal); // RL2: a detail replaced by any other modal ends the hunt's exemption
   if (ready) HuntingMapView.refreshDiscoveryClock();
+  if (modal === "equipmentDraw") {
+    EmberScene.hide();
+    SkillLoadoutView.hide();
+    el("shade").hidden = true;
+    EquipmentDrawView.display(state);
+    document.body.style.overflow = "hidden";
+    refreshGuide();
+    syncMusic();
+    return;
+  }
+  EquipmentDrawView.hide();
   if (modal === "skillLoadout") {
     EmberScene.hide();
     el("shade").hidden = true;
@@ -1760,10 +1772,12 @@ function showModal(key, trigger = document.activeElement) {
     act("temperStart");
     return;
   }
+  if (key === "equipmentDraw") EquipmentDrawView.enter(state);
   if (key === "skillLoadout") SkillLoadoutView.enter(trigger?.dataset.skillFocus,
     trigger?.closest('[data-journey-card]')?.dataset.goal === "main.skill.merge");
   modal = key;
   displayModal();
+  if (EquipmentDrawView.visible) { EquipmentDrawView.focus(); return; }
   if (SkillLoadoutView.visible) { SkillLoadoutView.focus(); return; }
   if(EmberScene.visible) {EmberScene.focus();return;}
   if (ProfileView.owns(modal)) return ProfileView.focus(modal);
@@ -1785,6 +1799,7 @@ function closeModal(focus = true) {
   }
   EmberScene.hide();
   SkillLoadoutView.hide();
+  EquipmentDrawView.hide();
   skillLegacyReturn = false;
   ForgeItemView.invalidate();
   const provisionDialog = modal === "huntWallet" || modal === "daily";
@@ -1892,7 +1907,7 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
   }
   if (e.key === "Tab" && modal && (!EmberScene.visible || modal === "affix:cards" || EmberScene.host.querySelector(".ember-game-detail"))) {
-    const focusScope = SkillLoadoutView.visible ? SkillLoadoutView.host : EmberScene.visible
+    const focusScope = EquipmentDrawView.visible ? EquipmentDrawView.host : SkillLoadoutView.visible ? SkillLoadoutView.host : EmberScene.visible
       ? EmberScene.host.querySelector(".ember-game-detail") || EmberScene.host
       : el("shade");
     const items = [...focusScope.querySelectorAll("button:not(:disabled),input:not(:disabled),select:not(:disabled),summary,a[href]")].filter(
@@ -2131,6 +2146,7 @@ document.addEventListener("click", (e) => {
   if (d.open === "towerRun") { towerScreen = "climb"; closeModal(false); render(); return; }
   if (d.open) return showModal(d.open, b);
   if (d.skillView) return SkillLoadoutView.press(b);
+  if (d.drawAct) return EquipmentDrawView.press(b);
   if ("close" in d) return dismissModal();
   if (d.baseCopyToken) return exchangeBaseCopy(b);
   if (d.soulAct) {

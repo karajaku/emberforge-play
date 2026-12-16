@@ -1,0 +1,19 @@
+.equipment-draw-station {gap:6px;}
+.gear-draw-hero {flex:1 0 80px;min-height:80px;display:grid;grid-template-rows:minmax(40px,auto) auto auto;
+  align-content:center;justify-items:center;gap:3px;text-align:center;overflow:hidden;}
+.gear-draw-hero canvas,.gear-draw-hero .outfit-art {width:min(200px,53vw);height:clamp(74px,20vh,180px);object-fit:contain;image-rendering:pixelated;}
+.gear-draw-hero strong {font-size:16px;}
+.gear-draw-hero p,.gear-draw-cost,.gear-draw-notice {margin:0;text-align:center;font-size:12px;line-height:1.22;}
+.gear-draw-notice:empty {display:none;}
+.gear-draw-types,.gear-draw-acts {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px;}
+.gear-draw-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;}
+.gear-draw-fields>label:only-child {grid-column:1/-1;}
+.gear-draw-fields label,.gear-draw-fields select {font-weight:700;font-size:12px;}
+.gear-draw-fields label {display:grid;gap:2px;}
+.gear-draw-fields select {min-height:44px;width:100%;color:#fff0c1;background:#26332a;border:1px solid #a67a41;border-radius:4px;padding:3px 5px;}
+.gear-draw-types [aria-pressed=true] {outline:2px solid #e6b45d;outline-offset:-3px;}
+.gear-draw-notice {color:#ffe49d;}
+@media (max-height:620px) {
+  .equipment-draw-station:has([data-draw-field="element"]) .gear-draw-hero {flex-basis:100px;}
+  .equipment-draw-station:has([data-draw-field="element"]) .gear-draw-hero :is(canvas,.outfit-art) {height:60px;}
+}

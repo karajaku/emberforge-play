@@ -279,8 +279,11 @@ const InventoryView = (() => {
         (item ? GearCompareView.score(item.comparison,true) : '') +
         (item ? '<small class="bag-worn-level">' + item.mark + '</small>' : '') + '</button>';
     });
+    const stock = Game.equipmentDraw?.status(s), guide = Game.equipmentDraw?.guide?.(s);
+    const draw = stock?.tickets || guide?.id && !guide.done
+      ? openBtn("equipmentDraw","장비 뽑기"+(stock.tickets?" · "+fmt(stock.tickets):""),"action") : "";
     const skill=s.skillLoadout?openBtn('skillLoadout','기술','action'):'';
-    return '<section class="bag-loadout" aria-labelledby="bag-worn-title"><div class="bag-gear-heading"><h2 id="bag-worn-title">착용 장비 <small>방어력 ' + fmt(Game.blades.armorStats(s).armorRating) + '</small></h2>'+skill+'</div>' +
+    return '<section class="bag-loadout" aria-labelledby="bag-worn-title"><div class="bag-gear-heading"><h2 id="bag-worn-title">착용 장비 <small>방어력 ' + fmt(Game.blades.armorStats(s).armorRating) + '</small></h2>'+skill+draw+'</div>' +
       '<div class="bag-loadout-grid">' + cells.join("") + '</div></section>';
   }
   function storedSection(group, title, items) {
