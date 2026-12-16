@@ -79,6 +79,7 @@ for (const id of [
 }
 function save(mode = "normal") {
   state = store.commit(state, mode);
+  HuntingMapView.fieldGrowthSaved();
   if (openTrainingAfterSave) {
     openTrainingAfterSave = false;
     history.replaceState(null,"","#forge/training");
@@ -1138,12 +1139,27 @@ const foodInUse = s => !Game.foodRetired() && (!!s.hunt || Game.blades.state(s).
 
 // What the screen knows and the guide's reading needs (web/apprentice.js choose and card). null while the save is
 // not ready: no card and no hand then.
+let mainCraftSelection = "";
+function noteMainCraftSelection(id) {
+  if (!state?.mainEntry || !id) return;
+  mainCraftSelection = id;
+  if (!Game.mainCraftGuide?.history(state).spacing) {
+    refreshGuide();
+    return;
+  }
+  void locked(() => {
+    if (Game.mainCraftGuide.select(state, id)) save();
+    refreshGuide();
+  });
+}
+
 function lessonContext() {
   if (!ready || storageError || !state) return null;
   const forest = current() === "forest" && phonePage("forest") === "hunt";
   const firstFall = state.mapHunt?.firstFall?.run;
   const afterRescue = !!(forest && !state.mapHunt?.run && firstFall && state.mapHunt?.last?.id === firstFall && !preparedAfterFall.has(firstFall));
-  return { forest, afterRescue, auto: state.apprentice?.auto !== false };
+  return { forest, afterRescue, auto: state.apprentice?.auto !== false,
+    craftItem:current() === "forge" ? mainCraftSelection : "" };
 }
 // The menu's "now" line: the same reading as the card's (one order, web/apprentice.js).
 function lessonMenuTarget() {
@@ -1948,11 +1964,13 @@ document.addEventListener("click", (e) => {
     ForgeItemView.selectSlot(state,key);
     closeModal(false);
     render();
+    noteMainCraftSelection(ForgeItemView.shown?.id);
     el("screen").querySelector('.forge-slot-switch [data-open]')?.focus({preventScroll:true});
     return;
   }
   if (d.forgeStep) {
     ForgeItemView.step(Number(d.forgeStep));
+    noteMainCraftSelection(ForgeItemView.shown?.id);
     el("screen").querySelector('[data-forge-step="' + d.forgeStep + '"]')?.focus({preventScroll:true});
     return;
   }
@@ -1978,6 +1996,7 @@ document.addEventListener("click", (e) => {
     closeModal(false);
     if (current() === "forge" && phonePage("forge") === "work") render();
     else nav("forge");
+    if (d.guideOpen !== "craft") noteMainCraftSelection(d.forgeItem);
     el("screen").querySelector(".forge-strike")?.focus({ preventScroll: true });
     return;
   }
@@ -1989,7 +2008,11 @@ document.addEventListener("click", (e) => {
     gear = d.gear;
     forgeOutfitSlot = "";
     if (d.go) archiveBlade = false;
-    if (!archiveBlade) ForgeItemView.selectSlot(state,gear === "armor" ? "chest" : "weapon");
+    if (!archiveBlade) {
+      const slot = gear === "armor" ? "chest" : "weapon";
+      ForgeItemView.selectSlot(state,slot);
+      if (current() === "forge") noteMainCraftSelection(Game.forgeItems.list(state).find(entry => entry.wornSlot === slot)?.id);
+    }
   }
   if (d.lootForge) {
     if (restarting || current() !== "forest" || !HuntLootView.select(state,d.lootForge,modal)) {

@@ -1512,6 +1512,60 @@ const Game = (() => {
     if (fight(s.hunt) || fight(s.lastHunt) || s.bladeForge?.items?.some(item => item.mods?.some(mod => mod.key === "haste")))
       s.attackSpeed = { version: 1 };
   }
+  const mainCraftFields = [null, "first", "second", "rare"];
+  const isCraftRare = item => item?.mods?.length >= 3 && affixes.rarity(item) === "rare";
+  function wearsCraftRare(s) {
+    const rack = s.bladeForge, kit = rack?.outfit;
+    const blade = s.affixWallet?.journeyId && s.affixWallet.journeyId === "j:" + s.weapon?.recordId
+      ? s.weapon : rack?.items.find(item => item.id === rack.equipped);
+    const armor = rack?.armors?.find(item => item.id === rack.armorEquipped);
+    return isCraftRare(blade) || isCraftRare(armor) ||
+      !!kit?.items.some(item => isCraftRare(item) && Object.values(kit.equipped).includes(item.id));
+  }
+  function mainCraftHistory(s) {
+    const record = s.mainEntry?.craft;
+    const first = record?.first === true, second = record?.second === true, rare = record?.rare === true;
+    // The published first-entry build stored a completed fitted choice in the wallet before the guide record existed.
+    const fittedFinished = !!s.mainEntry && s.affixWallet?.fit === 2 && !s.affixWallet.pending;
+    return { first, second, rare, rareWorn:record?.rareWorn === true || (!rare && !!s.mainEntry && wearsCraftRare(s)),
+      engraved:first || second || rare || fittedFinished, spacing:record?.waitFor !== undefined };
+  }
+  function selectMainCraftTarget(s, id) {
+    const record = s.mainEntry?.craft;
+    if (!record?.waitFor || s.affixWallet?.pending) return false;
+    const entry = af.list(s).find(candidate => candidate.id === id);
+    if (!entry || affixes.kindOf(entry.item) === record.waitFor) return false;
+    delete record.waitFor;
+    return true;
+  }
+  const mainCraftGuide = {history:mainCraftHistory, select:selectMainCraftTarget};
+
+  function noteMainCraft(s, action, result, pack, woreRare) {
+    if (!s.mainEntry || !result.ok) return;
+    if ((action === "affixUse" || action === "affixChoose") &&
+        result.outcome === "added" && !result.journey && result.operationId &&
+        result.id === result.before?.id && result.id === result.item?.id) {
+      const prior = result.before.mods, lines = result.item.mods;
+      const key = mainCraftFields[lines?.length];
+      if (key && lines.length === prior.length + 1 &&
+          prior.every((mod, i) => JSON.stringify(mod) === JSON.stringify(lines[i])) &&
+          (key !== "rare" || isCraftRare(result.item))) {
+        const record = s.mainEntry.craft ??= {version:1};
+        if (key === "second" && !record.second && !record.rare && !record.rareWorn)
+          record.waitFor = affixes.kindOf(result.item);
+        record[key] = true;
+        if (key === "rare") delete record.waitFor;
+      }
+    }
+    const record = s.mainEntry.craft;
+    if (action === "mapStep" && pack && result.mapDrops?.length && record?.waitFor)
+      delete record.waitFor;
+    if (!record?.rare && !record?.rareWorn && (woreRare || wearsCraftRare(s))) {
+      const next = s.mainEntry.craft ??= {version:1};
+      next.rareWorn = true;
+      delete next.waitFor;
+    }
+  }
   function perform(s, ...rest) {
     if (!firstJourney.growthAllowed(s,rest[0],rest[1]))
       return {ok:false,message:"첫 여정의 안내를 먼저 완료하세요."};
@@ -1522,7 +1576,11 @@ const Game = (() => {
     // Titles (docs/profile/plan.md §7.2): held as soon as their record stands, written here and nowhere else. Only a title
     // this command reached is announced (result.titles) — not one an older save already met, and none during the first journey.
     const titlesBefore = s.profile ? profileRules.met(s, firstJourney.graduated(s)) : null;
+    // A pre-guide save can already be wearing a rare item when the first command removes it.
+    const woreRare = !!s.mainEntry && !s.mainEntry.craft?.rare &&
+      !s.mainEntry.craft?.rareWorn && wearsCraftRare(s);
     const result = performAction(s, ...rest);
+    noteMainCraft(s, rest[0], result, pack, woreRare);
     if (result.ok && firstJourney.growing(s)) firstJourney.growthChanged(s,rest[0]);
     if (result.ok && titlesBefore && s.profile) {
       const got = profileRules.collect(s, firstJourney.graduated(s)).filter(id => !titlesBefore.includes(id));
@@ -1543,6 +1601,39 @@ const Game = (() => {
     return result;
   }
   const firstJourneyClosed = ["trial", "startTower", "fastTower", "autoMine", "dive"];
+  const fieldGrowthActions = ["fieldGrowthTrain", "fieldGrowthEnhance", "fieldGrowthRiskAck"];
+  const fieldGrowthAttempt = s => s.fieldGrowth?.attempt ?? 0;
+
+  function fieldGrowthQuote(s, kind) {
+    const run = s.mapHunt?.run;
+    if (!run || run.stage !== "field" || run.phase !== "combat" || run.version < mapRules.stageVersion ||
+        run.firstJourney || firstJourney.fieldOpen(s) || s.affixWallet?.pending) return null;
+    const context = {kind, tier:run.tier, runId:run.id, attempt:fieldGrowthAttempt(s)};
+    const limitReached = context.attempt >= Number.MAX_SAFE_INTEGER ? "성장 기록 한도에 도달했습니다." : "";
+    if (firstJourney.drills.includes(kind)) {
+      const count = firstJourney.trainingSteps(s)[kind], cost = firstJourney.trainingCost, limit = firstJourney.trainingLimit;
+      const blocked = limitReached || (count >= limit ? "수련을 마쳤습니다." : s.gold < cost ? "골드가 부족합니다." : "");
+      return {...context, cost, count, limit, gain:firstJourney.effect[kind], blocked};
+    }
+    if (kind !== "weapon" && kind !== "armor") return null;
+    const worn = kind === "weapon" ? blades.current(s) : blades.currentArmor(s);
+    const quote = forgeItems.quote(s, worn.id);
+    if (!quote?.wornSlot) return {...context, slot:kind, blocked:"착용 중인 장비가 없습니다."};
+    return {...quote, ...context, slot:kind,
+      blocked:limitReached || quote.enhanceBlocked || (s.gold < quote.cost ? "골드가 부족합니다." : "")};
+  }
+
+  function recordFieldGrowth(s) {
+    const record = s.fieldGrowth ??= {version:1, attempt:0, steps:firstJourney.trainingSteps(s), enhanced:false};
+    record.attempt = Math.min(Number.MAX_SAFE_INTEGER, record.attempt + 1);
+    return record;
+  }
+
+  const fieldGrowth = {
+    quote:fieldGrowthQuote,
+    history:s => ({trained:Object.values(firstJourney.trainingSteps(s)).some(n => n > 0), enhanced:s.fieldGrowth?.enhanced ?? false}),
+  };
+
   function performAction(s, act, arg, t = Date.now(), random = Math.random, pressedAt = t) {
     settle(s, t);
     const fail = (message) => ({ ok: false, message });
@@ -1648,12 +1739,38 @@ const Game = (() => {
       if (result.ok) success(result.message);
       return result;
     }
+    const fieldAction = fieldGrowthActions.includes(act);
+    if (fieldAction) {
+      const quote = fieldGrowthQuote(s, arg?.kind);
+      if (!quote || quote.tier !== arg.tier || quote.runId !== arg.runId || quote.attempt !== arg.attempt)
+        return fail("현재 전투와 성장 단계를 다시 확인하세요.");
+      if (quote.blocked) return fail(quote.blocked);
+      if (act === "fieldGrowthTrain") {
+        if (!firstJourney.drills.includes(quote.kind)) return fail("수련할 능력을 다시 확인하세요.");
+        s.gold -= quote.cost;
+        const record = recordFieldGrowth(s);
+        record.steps[quote.kind] = quote.count + 1;
+        const label = {attack:"공격", life:"체력", guard:"방어"}[quote.kind];
+        return success(label + " 수련 " + record.steps[quote.kind] + "/" + quote.limit);
+      }
+      if (!quote.item || quote.id !== arg.id || quote.token !== arg.token)
+        return fail("착용 장비와 강화 조건을 다시 확인하세요.");
+      if (act === "fieldGrowthRiskAck") {
+        if (!quote.risk?.noticeNeeded) return fail("강화 파괴 안내를 다시 확인하세요.");
+        act = "forgeRiskAck";
+        arg = undefined;
+      } else {
+        act = "forgeItemEnhance";
+        arg = {id:quote.id, token:quote.token};
+      }
+    }
     if (act === "forgeRiskAck") {
       // Confirms the one-time destroy notice. Nothing else changes, and repeating it is harmless.
       if (arg !== undefined) return fail("강화 파괴 안내를 다시 확인하세요.");
       // A version 1 record confirmed the earlier rule (level reset only); its counters carry over.
       if (s.forgeRisk?.version !== 2)
         s.forgeRisk = { version: 2, attempts: s.forgeRisk?.attempts || 0, breaks: s.forgeRisk?.breaks || 0 };
+      if (fieldAction) recordFieldGrowth(s);
       return { ok: true, message: "", kind: "info" };
     }
     if (["forgeItemEnhance", "forgeItemEquip", "forgeItemSell", "forgeItemSalvage"].includes(act)) {
@@ -1662,6 +1779,7 @@ const Game = (() => {
       if (!result.ok) return result;
       if (act==="forgeItemEquip" && arg.slot==="weapon" && s.affixWallet) delete s.affixWallet.journeyId;
       if (act === "forgeItemEnhance") {
+        if (fieldAction || s.fieldGrowth || s.mainEntry) recordFieldGrowth(s).enhanced = true;
         const {item, type} = result;
         if (type === "blade") s.best = Math.max(s.best, item.level);
         if (type !== "outfit" && item.level === 20) endgame.record(s);
@@ -3114,14 +3232,14 @@ const Game = (() => {
     return 1 - Math.abs((elapsed % 1800) / 900 - 1);
   }
   const api = {
-    firstJourney,
+    firstJourney, fieldGrowth,
     profileRules, entryHero, profilePower,
     monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, mapBalance, mapFoodAvailable, huntGoldTally, huntBag,
     foodRetired, validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status, mapStage:s=>expeditions.stageOf(expeditions.status(s)),
     mapSpoilsMax:tier=>mapRewards.spoilsMax(tier, mapBalance.definitions.find(d => d.key === "boss.firstShare").range[1]),
     mapGauge:s=>expeditions.gauge(s,mapRules), mapResult:s=>expeditions.result(s,mapRules),
     monsters,affixes,validEmberOffer:af.validPending,affixQuote:af.quote,affixHeld:af.heldCount,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladeDuel, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,
-    startSwordRecord, freshJourney, freshMain, mainEntryMilestones:mapRewards.entryMilestones, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold, goldShopItems, goldShopPrice, diveOxygen, journeyMineDepth, tankOutlook,
+    mainCraftGuide, startSwordRecord, freshJourney, freshMain, mainEntryMilestones:mapRewards.entryMilestones, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold, goldShopItems, goldShopPrice, diveOxygen, journeyMineDepth, tankOutlook,
     journeyProcessOptions: i => journey.processOptions[i],
     huntArea: journey.area, journeyTraits: journey.bladeTraits,
     migrateTraining,

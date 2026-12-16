@@ -364,13 +364,57 @@ const Apprentice = (() => {
     const rack = s.bladeForge;
     return equipment("weapon", "무기", rack?.items, blade(s)) ??
       equipment("armor", "흉갑", rack?.armors, chest(s)) ??
+      mainFieldCard(s, "train") ??
       notice("main.gauge", "사냥하며 보스 게이지 채우기", gauge ? gauge.kills + " / " + gauge.need : "");
+  }
+  function mainFieldCard(s, mode) {
+    const game = G(), growth = game.fieldGrowth;
+    if (!s.mainEntry || !growth) return null;
+    const history = growth.history(s);
+    let id, bold, fact;
+    if (mode === "train") {
+      const q = growth.quote(s, "attack");
+      if (history.trained || !q || q.blocked) return null;
+      id = "main.train"; bold = "전투 중 수련하기"; fact = "공격 · 체력 · 방어";
+    } else {
+      if (history.enhanced || !game.mainCraftGuide?.history(s).engraved) return null;
+      const q = ["weapon", "armor"].map(kind => growth.quote(s, kind)).find(quote => quote && !quote.blocked);
+      if (!q) return null;
+      id = "main.enhance"; bold = "착용 장비 강화하기"; fact = "무기 · 흉갑";
+    }
+    return {id, bold, fact, voice:bold, mark:"coin", place:"forest", hand:"card",
+      press:"main-growth", tip:{id, mode}};
+  }
+  const mainCraftLessons = [
+    {id:"main.craft.first", n:1, bold:"첫불씨 새기기"},
+    {id:"main.craft.second", n:2, bold:"좋은 첫 줄에 겹불씨 쓰기"},
+    {id:"main.craft.rare", n:3, bold:"첫 희귀 장비 만들기"},
+  ];
+  function mainCraftCard(s, ctx) {
+    if (!s.mainEntry || highest(s) < 1 || s.affixWallet?.pending || map(s).run?.stage === "boss") return null;
+    const game = G(), history = game.mainCraftGuide?.history(s);
+    if (!history) return null;
+    const counts = s.affixWallet?.counts;
+    if (!counts?.slice(0, 3).some(Boolean)) return null;
+    const blocked = [history.engraved, history.second || history.rare, history.rare || history.rareWorn || history.spacing];
+    const all = game.affixList(s).filter(entry => !entry.id.startsWith("j:"));
+    const preferred = all.filter(entry => entry.worn || entry.id === ctx.craftItem);
+    for (const {id, n, bold} of mainCraftLessons) {
+      if (blocked[n - 1] || !counts[n - 1]) continue;
+      const valid = entry => (entry.item.mods || []).length === n - 1 && !game.affixQuote(s, entry.id, n).reason;
+      const entry = preferred.find(it => it.id === ctx.craftItem && valid(it)) ?? preferred.find(valid) ??
+        (n === 1 ? all.find(valid) : null);
+      if (entry) return {id, bold, voice:bold, fact:entry.label, mark:"coin", place:"forge",
+        press:"main-craft", hand:"card", tip:{id, item:entry.id, n}};
+    }
+    return null;
   }
   function card(s, ctx = {}, now = Date.now()) {
     if (ctx.auto === false) return null;
-    const main = mainEntryCard(s);
+    const main = mainEntryCard(s) ?? mainCraftCard(s, ctx) ?? mainFieldCard(s, "gear");
     if (main) return main;
     const t = target(s, now, ctx);
+    if (s.mainEntry && t?.id === "q.craft") return null;
     // Nothing to do by hand: the old hunt screen, a map that enters by itself, income (its card waits for a screen check).
     if (!t || !t.id || ["cart", "hunt", "q.hunt", "q.enter", "q.collect", "c1.ember"].includes(t.id)) return null;
     const forge = t.id === "c1.weapon" || t.id === "c1.chest";

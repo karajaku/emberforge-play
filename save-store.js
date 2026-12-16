@@ -146,6 +146,10 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+
+    if (state?.mainEntry?.craft !== undefined) return 57;
+    // The growth record owns paid training and the operation sequence for an unchanged enhancement quote.
+    if (state?.fieldGrowth !== undefined) return 56;
     if (state?.mainEntry !== undefined) return 55;
     // The old build cannot resume a paid offer opened under the new rare promotion rules.
     if (state?.affixWallet?.pending?.lineRules === 1) return 54;
@@ -613,6 +617,28 @@ const SaveStore = (() => {
         (Object.hasOwn(entry, "weapon") && entry.weapon !== null && (typeof entry.weapon !== "string" || !/^b[1-9]\d*$/.test(entry.weapon))) ||
         (Object.hasOwn(entry, "armor") && entry.armor !== null && (typeof entry.armor !== "string" || !/^a[1-9]\d*$/.test(entry.armor)))))
       throw fault("corrupt");
+    const mainCraft = entry?.craft;
+    if (mainCraft?.version > 1) throw fault("future");
+    if (mainCraft !== undefined) {
+      const earned = ["first", "second", "rare", "rareWorn"];
+      if (!object(mainCraft) || mainCraft.version !== 1 || !earned.some(key => mainCraft[key] === true) ||
+          Object.keys(mainCraft).some(key => !["version", "waitFor", ...earned].includes(key)) ||
+          earned.some(key => mainCraft[key] !== undefined && mainCraft[key] !== true) ||
+          (mainCraft.waitFor !== undefined && (mainCraft.second !== true || mainCraft.rare || mainCraft.rareWorn ||
+            !game.affixes.kinds.includes(mainCraft.waitFor)))) throw fault("corrupt");
+    }
+    const fieldGrowth = data?.fieldGrowth;
+    if (fieldGrowth?.version > 1) throw fault("future");
+    if (fieldGrowth !== undefined) {
+      const {steps, attempt} = fieldGrowth ?? {}, journey = game.firstJourney;
+      const legacy = journey.stepsOf(data.firstJourney);
+      if (!object(fieldGrowth) || Object.keys(fieldGrowth).length !== 4 || fieldGrowth.version !== 1 ||
+          !object(steps) || Object.keys(steps).length !== journey.drills.length ||
+          journey.drills.some(key => !Number.isInteger(steps[key]) || steps[key] < 0 || steps[key] > journey.trainingLimit) ||
+          !Number.isSafeInteger(attempt) || attempt < 1 || typeof fieldGrowth.enhanced !== "boolean" ||
+          journey.drills.reduce((sum, key) => sum + Math.max(0, steps[key] - legacy[key]), Number(fieldGrowth.enhanced)) > attempt)
+        throw fault("corrupt");
+    }
     if (data?.itemLevelVersion > 1) throw fault("future");
     if (data?.itemLevelVersion !== undefined && data.itemLevelVersion !== 1) throw fault("corrupt");
     if (data?.affixTierCurve > 1) throw fault("future");

@@ -11,8 +11,15 @@ const FirstJourney = (() => {
   const drillRewards = [10, 10, 0];
   const spares = ["stoneHammer-1"];
   const stepsOf = j => ({attack:j?.attack ?? 0, life:j?.life ?? 0, guard:j?.guard ?? 0});
-  // What the trainings add to the hero, in raw equipment units. BladeRules.skills is the one place that adds them.
-  const trained = s => { const n = stepsOf(s?.firstJourney); return {attack:effect.attack*n.attack, life:effect.life*n.life, guard:effect.guard*n.guard}; };
+  function trainingSteps(s) {
+    const legacy = stepsOf(s?.firstJourney), field = s?.fieldGrowth?.steps;
+    return field ? Object.fromEntries(drills.map(key => [key, Math.max(legacy[key], field[key])])) : legacy;
+  }
+  // Both training entry points share a total per skill. BladeRules.skills adds the resulting bonus once.
+  const trained = s => {
+    const n = trainingSteps(s);
+    return {attack:effect.attack*n.attack, life:effect.life*n.life, guard:effect.guard*n.guard};
+  };
   // Cards 1~5 (docs/first-journey-craft/plan.md §3): card 1 gives the first ember alone, cards 2~5 their gold. The sum stays
   // 70G, the gold of the cards before, so the graduate's wallet does not move (§3.2).
   const rewards = [0, 10, 10, 20, 30];
@@ -559,7 +566,7 @@ const FirstJourney = (() => {
     };
   }
 
-  return {active,graduated,fieldOpen,worldClosed,last,drills,effect,spares,stepsOf,trained,canJoin,join,valid,validRack,guide,canBoss,claim,notice,queueNotice,confirmNotice,requiredItem,protectedReason,act,openWorld,training,mapValues,
+  return {active,graduated,fieldOpen,worldClosed,last,drills,effect,trainingCost:cost,trainingLimit:max,spares,stepsOf,trainingSteps,trained,canJoin,join,valid,validRack,guide,canBoss,claim,notice,queueNotice,confirmNotice,requiredItem,protectedReason,act,openWorld,training,mapValues,
     startGrowth,growing,growthGauge,growthDrop,growthGearReceipt,growthAllowed,growthChanged,lesson,lessonStats,lessonBoss,
     gaugeMax,bossFit,craft,settled,swordCap,swordCapReason,enhanceCap,buttonState,bossRunAllowed,defeatAction,craftDeferred,withoutCraft,crafted,craftLine,withCard,settledCard,cardNumbers,needsMigration,migrate,rewards,titles};
 })();

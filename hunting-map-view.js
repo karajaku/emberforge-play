@@ -2691,6 +2691,155 @@ const HuntingMapView = (() => {
       ' aria-label="캐릭터 정보 · Lv.'+level+(points?' · 능력 포인트 '+points:'')+'">Lv.'+level+(points?'<span class="hm-lv-points">+'+points+'</span>':'')+'</button>';
   }
   const sheetClose=()=>'<button data-map-action="sheet-close" class="hm-primary">닫기</button>';
+  const growthDrills={attack:['공격','sword-icon'],life:['체력','health-symbol'],guard:['방어','guard-symbol']};
+  const growthSlots={weapon:'무기',armor:'흉갑'};
+  const growthHammer='<img src="assets/hammer.png" alt="">';
+  let fieldGrowthView=null, fieldGrowthFocus='', fieldGrowthBusy=false, fieldGrowthPending=null, fieldGrowthRiskTimer;
+
+  function closeFieldGrowth(focus=false){
+    fieldGrowthView=null;
+    clearTimeout(fieldGrowthRiskTimer);
+    fieldGrowthFocus=focus?'growth-open':'';
+  }
+  function growthRoom(){
+    return allowed() && !modal && !menuOpen() && !sheet && !fieldBagOpen && !bossQueued;
+  }
+  function openFieldGrowth(mode='train'){
+    const quote=Game.fieldGrowth.quote(state,'attack');
+    if(!growthRoom() || !quote)return false;
+    fieldGrowthView={mode:mode==='gear'?'gear':'train',slot:'weapon',tier:quote.tier,notice:'',riskKey:'',readyAt:0,confirmedAt:0};
+    fieldGrowthFocus=fieldGrowthView.mode==='gear'?'growth-slot-weapon':'growth-apply-attack';
+    render();
+    return true;
+  }
+  function growthButton(action,face,{cls='',pressed=undefined,off='',quote=null,label=''}={}){
+    return '<button type="button" data-map-action="growth-'+action+'"'+(cls?' class="'+cls+'"':'')+
+      (pressed===undefined?'':' aria-pressed="'+pressed+'"')+(off?' aria-disabled="true" aria-description="'+html(off)+'" title="'+html(off)+'"':'')+
+      (quote?' data-growth-quote="'+html(JSON.stringify(growthRequest(quote)))+'"':'')+
+      (label?' aria-label="'+html(label)+'"':'')+'>'+face+'</button>';
+  }
+  const growthRequest=({kind,tier,runId,attempt,id,token})=>({kind,tier,runId,attempt,id,token});
+  function growthRisk(q,growth){
+    const key=q?.risk?.noticeNeeded?q.id+':'+q.token:'';
+    if(key!==growth.riskKey){
+      growth.riskKey=key;
+      growth.readyAt=key?performance.now()+800:0;
+      clearTimeout(fieldGrowthRiskTimer);
+      const wait=Math.max(growth.readyAt,growth.confirmedAt)-performance.now();
+      if(wait>0)fieldGrowthRiskTimer=setTimeout(()=>{if(fieldGrowthView===growth)render();},wait+10);
+    }
+    return !!key && performance.now()<growth.readyAt;
+  }
+  function growthGear(s,growth,waiting){
+    const quotes=Object.fromEntries(Object.keys(growthSlots).map(slot=>[slot,Game.fieldGrowth.quote(s,slot)]));
+    const q=quotes[growth.slot];
+    const waitingGear=q?[]:Game.forgeItems.list(s);
+    const targets=Object.entries(growthSlots).map(([slot,label])=>{
+      const item=quotes[slot]?.item ?? waitingGear.find(entry=>entry.wornSlot===(slot==='armor'?'chest':slot))?.item;
+      const worn=item?.id && !item.firstJourneyEmpty;
+      return growthButton('slot-'+slot,(worn?BladeView.artwork(item):'')+'<span><b>'+label+'</b><small>'+
+        (worn?'+'+fmt(item.level):'미착용')+'</small></span>',
+        {cls:'hm-growth-gear',pressed:growth.slot===slot,label:worn?BladeView.label(item):label+' 미착용'});
+    }).join('');
+    const needsAck=!!q?.risk?.noticeNeeded;
+    const riskWait=growthRisk(q,growth);
+    const blocked=waiting || q?.blocked || (riskWait?'위험 안내를 읽을 시간':
+      performance.now()<growth.confirmedAt?'확인한 뒤 잠시 기다리세요':'');
+    const face=growthHammer+'<span><b>'+(needsAck?'위험 확인':'강화')+'</b><small>'+
+      (needsAck?'골드 사용 전':q?.cost!==undefined?fmt(q.cost)+' G':'')+'</small></span>';
+    const action=growthButton(needsAck?'risk-ack':'enhance',face,{cls:'hm-growth-apply',off:blocked,quote:q});
+    const guardMode=q?.item?forgeGuardMode(s):'꺼짐';
+    const guards=guardMode==='꺼짐'?'':' · '+guardMode;
+    const scroll=q?.scrolled?' · 주문서 적용':'';
+    const itemLabel=q?.item?html(BladeView.label(q.item))+guards+scroll:'';
+    const next=q?.risk?.after;
+    const fallback=next?.name?html(next.name)+' +'+fmt(next.level)+' 착용':'착용 칸 비움';
+    const odds=q?.item?'성공 '+q.success+'% · 유지 '+q.hold+'% · 하락 '+q.drop+'% · '+
+      (q.destroy?'<b>파괴 '+q.destroy+'%</b>':'파괴 0%'):'';
+    const risk=q?.risk?'<p class="hm-growth-risk">장비 소실 시 '+fallback+'</p>':'';
+    return '<p class="hm-growth-quote">'+(itemLabel || html(blocked))+'</p><p class="hm-growth-risk">'+odds+'</p>'+risk+
+      '<div class="hm-growth-choices">'+targets+action+'</div>';
+  }
+  function growthMarkup(s,m,defeat){
+    const r=m.run;
+    const quote=Game.fieldGrowth.quote(s,'attack');
+    if(fieldGrowthView && (r?.stage==='boss' || fieldGrowthView.tier!==Game.mapStage(s) || defeat))closeFieldGrowth();
+    if(!growthRoom() || r?.phase==='level' || Game.mapRules.discovery(r) || s.affixWallet?.pending)return '';
+    const growth=fieldGrowthView;
+    if(!growth)return quote?'<section class="hm-growth" aria-label="전투 성장">'+
+      growthButton('open',growthHammer+' 전투 성장',{cls:'hm-growth-open'})+'</section>':'';
+    const waiting=fieldGrowthBusy?'저장 중':!quote?'다음 전투 준비':'';
+    const train=growth.mode==='train';
+    const choices=train?'<div class="hm-growth-choices">'+Object.entries(growthDrills).map(([kind,[label,icon]])=>{
+      const q=Game.fieldGrowth.quote(s,kind);
+      const count=q?.count ?? Game.firstJourney.trainingSteps(s)[kind];
+      const limit=q?.limit ?? Game.firstJourney.trainingLimit;
+      const cost=q?.cost ?? Game.firstJourney.trainingCost;
+      const gain=q?.gain ?? Game.firstJourney.effect[kind];
+      const face='<img src="assets/first-forest/'+icon+'.png" alt=""><span><b>'+label+' +'+gain+
+        '</b><small>'+fmt(cost)+' G · '+count+'/'+limit+'</small></span>';
+      return growthButton('apply-'+kind,face,{cls:'hm-growth-train',off:waiting || q?.blocked,quote:q,
+        label:'기초 '+label+' '+gain+' 증가 · '+fmt(cost)+' 골드 · 수련 '+count+'/'+limit});
+    }).join('')+'</div>':growthGear(s,growth,waiting);
+    const buttons=growthButton('train','수련',{pressed:train})+growthButton('gear','강화',{pressed:!train})+
+      growthButton('close','닫기',{cls:'hm-growth-close'});
+    const status=waiting || [train?'기초 능력':'',growth.notice].filter(Boolean).join(' · ');
+    return '<section class="hm-growth" data-growth-mode="'+growth.mode+'" aria-label="전투 성장">'+
+      '<p class="hm-growth-status" role="status">'+html(status)+'</p>'+choices+
+      '<div class="hm-growth-tools">'+buttons+'</div></section>';
+  }
+  function finishFieldGrowth(growth,result,action){
+    if(fieldGrowthView!==growth)return;
+    growth.notice=result.message || (action==='fieldGrowthRiskAck'?'강화 위험을 확인했습니다.':'');
+    if(result.ok && action==='fieldGrowthRiskAck'){
+      growth.confirmedAt=performance.now()+400;
+      clearTimeout(fieldGrowthRiskTimer);
+      fieldGrowthRiskTimer=setTimeout(()=>{if(fieldGrowthView===growth)render();},410);
+      fieldGrowthFocus='growth-enhance';
+    }
+  }
+  function fieldGrowthSaved(){
+    if(!fieldGrowthPending)return;
+    const {growth,result,action}=fieldGrowthPending;
+    fieldGrowthPending=null;
+    fieldGrowthBusy=false;
+    finishFieldGrowth(growth,result,action);
+  }
+  async function applyFieldGrowth(button,action){
+    const growth=fieldGrowthView;
+    if(!growth || !growthRoom() || fieldGrowthBusy || !button.dataset.growthQuote)return;
+    const request=JSON.parse(button.dataset.growthQuote);
+    const q=Game.fieldGrowth.quote(state,request.kind);
+    if(!q)return;
+    if(q.blocked){finishFieldGrowth(growth,{message:q.blocked},action);render();return;}
+    if(request.kind===growth.slot && performance.now()<Math.max(growth.readyAt,growth.confirmedAt))return;
+    fieldGrowthBusy=true;
+    await locked(()=>{
+      if(fieldGrowthView!==growth || !growthRoom())return;
+      const result=Game.perform(state,action,request);
+      if(result.ok){
+        fieldGrowthPending={growth,result,action};
+        try{save();}
+        catch(error){if(!store.pending)fieldGrowthPending=null;throw error;}
+      }else finishFieldGrowth(growth,result,action);
+    });
+    fieldGrowthBusy=false;
+    if(!storageError)render();
+  }
+  function pressFieldGrowth(button,action){
+    if(action==='growth-open'){openFieldGrowth(button.dataset.growthMode);return;}
+    if(!fieldGrowthView)return;
+    if(action==='growth-close'){closeFieldGrowth(true);render();return;}
+    if(action==='growth-train' || action==='growth-gear'){
+      fieldGrowthView.mode=action==='growth-train'?'train':'gear';
+      fieldGrowthView.notice='';render();return;
+    }
+    if(action==='growth-slot-weapon' || action==='growth-slot-armor'){
+      fieldGrowthView.slot=action.slice('growth-slot-'.length);fieldGrowthView.notice='';render();return;
+    }
+    void applyFieldGrowth(button,action==='growth-risk-ack'?'fieldGrowthRiskAck':
+      action==='growth-enhance'?'fieldGrowthEnhance':'fieldGrowthTrain');
+  }
   function view(s) {
     const m=Game.mapStatus(s);
     const visibleRun=frames.length && (shownRun?.id===(m.run?.id ?? m.last?.id) || !!seamFrom && shownRun?.id===seamFrom)?shownRun:m.run;
@@ -2776,7 +2925,7 @@ const HuntingMapView = (() => {
     return '<section class="hunt-map" data-stage-tier="'+n+'" data-playing="'+!!(active&&!find&&!picking)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(find&&!sheeting?' data-discovery-mode':'')+(picking?' data-level-mode':'')+(sheeting?' data-sheet-mode':'')+(fieldOpen||Game.firstJourney.guide(s)?' data-journey-map':'')+(staged?' data-boss-gate':'')+'>'+head+
       // RL2: the rail's buttons come after the tools and before the hunt's own buttons in keyboard order.
       '<div class="recent-loot-host" data-recent-loot-host></div>'+
-      '<div class="hm-scene">'+scene+'</div><footer class="hm-base"><div class="hm-incoming" data-map-signals="player"></div>'+line+
+      '<div class="hm-scene">'+scene+'</div>'+growthMarkup(s,m,defeat)+'<footer class="hm-base"><div class="hm-incoming" data-map-signals="player"></div>'+line+
       '<div class="hm-flask-slot">'+(potion?flask(r):'')+'</div>'+xpBar(s,r)+pickupSlot()+'</footer>'+overlay+fieldBagHosts()+'</section>';
   }
   const journeyBagBounds = new ResizeObserver(([entry])=>{
@@ -2798,6 +2947,10 @@ const HuntingMapView = (() => {
     }
     observeRecent();updateRail();
     const scene=document.querySelector('.hunt-map');
+    if(fieldGrowthFocus){
+      scene?.querySelector('.hm-growth [data-map-action="'+fieldGrowthFocus+'"]')?.focus({preventScroll:true});
+      fieldGrowthFocus='';
+    }
     if(effectsFocus){
       const to=effectsFocus==='open'?scene?.querySelector('.hm-details [data-map-action=close]'):document.querySelector('.ui-utilities summary');
       effectsFocus='';to?.focus({preventScroll:true});
@@ -3192,12 +3345,18 @@ const HuntingMapView = (() => {
     if(sheet && (sheet.from==='growth'?current()!=='growth':current()!=='forest'||phonePage()!=='hunt')){sheet=null;sheetFocus=false;}
     if(current()!=='forest'||phonePage()!=='hunt'){
       // Leaving only holds the hunt. A refused entry is judged once more on the way back.
-      clearPickups();pause();panel='';legacy=false;moveAsked=false;autoAttempt='';
+      clearPickups();pause();closeFieldGrowth();panel='';legacy=false;moveAsked=false;autoAttempt='';
       if(autoHold?.kind==='locked')autoHold=null;
       // DF1 (plan-defeat.md §5.5): leaving the adventure screen answers the defeat guide; the hunt goes on on the way back.
       if(typeof state!=='undefined' && state){const m=Game.mapStatus(state),l=defeatResult(state,m);if(l)defeatLeft=l.id;}
     }});
   document.addEventListener('keydown',e=>{if(e.key==='Escape' && sheet && !modal){e.preventDefault();closeSheet();}});
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && !e.defaultPrevented && !modal && !panel && !sheet && !fieldBagOpen && fieldGrowthView){
+      e.preventDefault();closeFieldGrowth(true);render();
+    }
+    if(e.repeat && [' ','Enter'].includes(e.key) && e.target.closest('.hm-growth button'))e.preventDefault();
+  });
   document.addEventListener('click',e=>{
     const bag=e.target.closest('[data-field-bag]'),close=e.target.closest('[data-field-bag-close]');
     if(!bag&&!close)return;
@@ -3254,6 +3413,7 @@ const HuntingMapView = (() => {
     const button=e.target.closest('[data-map-action]');
     const action=button?.dataset.mapAction;
     if(!action || !ready || storageError)return;
+    if(action.startsWith('growth-')){pressFieldGrowth(button,action);return;}
     const m=Game.mapStatus(state),r=m.run;
     if(/^boss-[0-3]$/.test(action) && !r && Game.blades.state(state).cleared>=60){
       await act('bladeMaster',Number(action.slice(-1)));HuntWatch.selectMaster();legacy=true;panel='';render();return;
@@ -3361,6 +3521,6 @@ const HuntingMapView = (() => {
     return !legacy && !panel && !startPending && !m.run && !!m.last && !drops.length && !frames.length &&
       !levelChosen && !sheet && !fieldBagOpen;
   }
-  return {get resultSettled(){return resultSettled();},
+  return {get resultSettled(){return resultSettled();},get fieldGrowthOpen(){return !!fieldGrowthView;},openFieldGrowth,fieldGrowthSaved,
     railDetail,view,beforeRender,afterRender,refreshDiscoveryClock,refreshFieldBag:updateFieldBag,placeFieldBag(){const root=document.querySelector('.hunt-map');if(root&&root.contains(fieldBagDock))placeFieldBag(root,false);},fieldBagHosts,pickupSlot,receiveLoot,receiveHits,receiveHeals,receiveLevel,menuLink,usesLegacy,sheetView,sheetTier,dropSheet,get sheetOpen(){return sheet?.from||'';},legacyLink,pause,get active(){return playing;}};
 })();

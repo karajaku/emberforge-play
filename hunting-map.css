@@ -672,6 +672,33 @@ body[data-motion=on] .hm-won-linger {animation:hm-won-linger 2.6s linear both;an
 .ui-game #screen:has(>.hunt-map) {overflow:visible}
 .hm-base {position:relative;z-index:24;display:flex;align-items:flex-end;justify-content:space-between;padding:76px 0 14px;pointer-events:none}
 .hm-base>* {pointer-events:auto}
+
+/* B1: the clearing shortens while its own controls are open. The guide and footer keep their original bounds. */
+.hm-growth {position:relative;z-index:22;flex:none;box-sizing:border-box;margin:0 0 -26px;padding-bottom:2px;text-align:left}
+.hunt-map .hm-growth button {min-width:44px;min-height:44px;box-sizing:border-box;font:800 12px/1.1 system-ui;touch-action:manipulation}
+.hunt-map .hm-growth button[aria-disabled=true] {filter:saturate(.55);opacity:.77;cursor:default}
+.hm-growth img,.hm-growth .gear-portrait {width:29px;height:29px;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 1px 2px #17120e)}
+.hunt-map .hm-growth-open {display:flex;align-items:center;gap:6px;margin-left:1px;padding:2px 9px;border-radius:5px}
+.hm-growth-open img,.hm-growth-apply img {width:24px;height:27px}
+.hm-growth-tools {display:flex;align-items:center;gap:4px;margin-top:2px}
+.hunt-map .hm-growth-tools button {min-width:49px;padding:2px 10px}
+.hm-growth-close {margin-left:auto}
+.hm-growth-choices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:4px}
+.hunt-map .hm-growth-choices button {display:grid;grid-template-columns:32px minmax(0,1fr);gap:3px;align-items:center;min-height:52px;padding:1px 3px;text-align:left}
+.hunt-map .hm-growth-train {border:2px solid transparent;border-image:url("assets/hud/level-pick.webp") 48 fill / 9px;background:none;box-shadow:none}
+.hunt-map .hm-growth-gear {border-color:#675339;background:#282b1fdd;box-shadow:none}
+.hunt-map .hm-growth-gear[aria-pressed=true],.hunt-map .hm-growth-apply,.hunt-map .hm-growth-tools [aria-pressed=true] {
+  color:#ffe6a6;background:linear-gradient(#694c30,#3e3224);border-color:#ce9f63;
+}
+.hunt-map .hm-growth-choices .hm-growth-apply {grid-template-columns:25px minmax(0,1fr)}
+.hm-growth button b,.hm-growth button small {display:block;white-space:nowrap}
+.hm-growth button small {font-size:10px;line-height:1.2;color:#fff0ba}
+.hunt-map .hm-growth :is(.hm-growth-status,.hm-growth-quote,.hm-growth-risk) {
+  min-height:14px;padding:0 2px;color:#fff3cd;font:700 11px/1.25 system-ui;overflow-wrap:anywhere;
+  text-shadow:0 1px 2px #17120d,0 0 9px #1d1d15,0 0 8px #1d1d15;
+}
+.hm-growth-risk b {color:#ffd399}
+
 .hm-base .hm-player {flex:0 0 min(42%,170px);align-self:flex-end}
 /* As tall as the health line of a fight (three lines of 13px, or of 11px on a short screen): the card over it never moves. */
 .hm-player[data-idle] {min-height:40px;display:grid;align-content:end}

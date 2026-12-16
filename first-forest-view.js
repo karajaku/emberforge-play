@@ -496,7 +496,8 @@ const FirstForestView = (() => {
     const pick=selector=>available(selector,screen);
     const tab=name=>find('#mobileNav [data-go="'+name+'"]');
     const point=(target,hint)=>cue(target||null,hint,false,"silent");
-    const t=lesson.tip, craft=t.id==="c1.craft" || t.id==="q.craft";
+    const t=lesson.tip, mainCraft=lesson.press==="main-craft";
+    const craft=mainCraft || t.id==="c1.craft" || t.id==="q.craft";
     const opened=typeof modal==="string"?modal:"";
     if(typeof EmberScene!=="undefined" && EmberScene.visible){
       point(craft && s.affixWallet?.pending?available('#emberStage[data-ember-cards] [data-affix-act="affixChoose"]'):null,"새기기");
@@ -512,7 +513,12 @@ const FirstForestView = (() => {
     if(id==="forest"){
       // The card rests with the bag and the detail windows; so does its hand. A side page of the forest has no card.
       if(resting || !guidePanel?.isConnected){cue(null);return;}
-      if(lesson.hand==="card")point(guidePanel.querySelector("button"),lesson.press==="main-bag"?"보관함을 여세요":"능력표를 여세요");
+      if(lesson.press==="main-growth"){
+        point(HuntingMapView.fieldGrowthOpen?null:guidePanel.querySelector("button"),lesson.bold);
+        return;
+      }
+      if(lesson.hand==="card")point(guidePanel.querySelector("button"),
+        lesson.press==="main-bag"?"보관함을 여세요":mainCraft?"대장간을 여세요":"능력표를 여세요");
       else if(lesson.hand==="boss")point(pick('[data-map-action="stage-boss"]'),"보스 도전");
       else if(lesson.hand==="tab")point(tab(lesson.place),lesson.place==="bag"?"보관함을 여세요":"대장간을 여세요");
       else cue(null);
@@ -537,6 +543,11 @@ const FirstForestView = (() => {
     if(t.item && shown?.id!==t.item)point(pick('[data-forge-step="'+ForgeItemView.directionTo(t.item)+'"]'),"장비를 넘기세요");
     else if(t.slot && !t.item && shown?.wornSlot!==t.slot)
       point(pick('[data-gear="'+(t.slot==="chest"?"armor":"weapon")+'"]'),t.slot==="chest"?"흉갑을 선택하세요":"무기를 선택하세요");
+    else if(mainCraft){
+      const material=pick('[data-home-ember="'+t.n+'"].ember-usable');
+      const selected=material?.getAttribute("aria-pressed")==="true";
+      point(selected?pick('[data-goal-step="ember-start"]'):material,"세공");
+    }
     else if(craft)point(pick('[data-goal-step="ember-start"]') || pick('[data-goal-step="ember-pick"].ember-usable'),"세공");
     else if(t.id==="q.order")point(pick('[data-go="forge/orders"]'),"의뢰를 여세요");
     else point(pick(t.selector),t.id==="q.sell"?"판매":"강화");
@@ -550,6 +561,12 @@ const FirstForestView = (() => {
       (lesson.fact?'<small class="journey-guide-fact">'+escapeHtml(lesson.fact)+'</small>':'')+'</span>';
     if(lesson.press==="main-bag")
       return '<button type="button" data-go="bag/gear" data-guide-open="bag">'+lines+'<strong>열기</strong></button>';
+    if(lesson.press==="main-craft")
+      return '<button type="button" data-guide-open="craft" data-forge-item="'+escapeHtml(lesson.tip.item)+
+        '" data-ember-preselect="'+lesson.tip.n+'">'+lines+'<strong>열기</strong></button>';
+    if(lesson.press==="main-growth")
+      return '<button type="button" data-map-action="growth-open" data-growth-mode="'+lesson.tip.mode+
+        '" data-guide-open="growth">'+lines+'<strong>열기</strong></button>';
     return pressable?'<button type="button" data-map-action="hero-sheet" data-guide-open="sheet">'+lines+'<strong>열기</strong></button>':
       '<span class="journey-guide-progress">'+lines+'</span>';
   }
@@ -733,7 +750,7 @@ const FirstForestView = (() => {
         });
       }
       if(lesson){
-        const signature=["lesson",lesson.id,lesson.bold,lesson.fact,lesson.press,
+        const signature=["lesson",lesson.id,lesson.bold,lesson.fact,lesson.press,lesson.tip.item,lesson.tip.n,
           document.querySelector("#screen [data-hero-sheet]")?.getAttribute("aria-disabled")||""].join("|");
         delete guidePanel.dataset.step;
         guidePanel.dataset.goal=lesson.id;

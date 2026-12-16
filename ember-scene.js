@@ -979,7 +979,10 @@ const EmberScene = (() => {
       focus();
     } else if (d.emberEquipmentId) {
       selectedId = d.emberEquipmentId;
-      if (!selectedId.startsWith("j:")) ForgeItemView.selectItem(state, selectedId);
+      if (!selectedId.startsWith("j:")) {
+        ForgeItemView.selectItem(state, selectedId);
+        noteMainCraftSelection(selectedId);
+      }
       display(state, modal);
     } else if ("emberChooseEquipment" in d)
       showModal("affix:item:" + selectedId + (selectedN ? "|" + selectedN : ""), b);

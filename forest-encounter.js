@@ -65,8 +65,11 @@ window.ForestEncounter=(()=>{
     const scene=arena.getBoundingClientRect(),wide=forest.width>forest.height,small=forest.height<680;
     const stop=wide ? .567 : small ? .698 : .704;
     const top=forest.top-scene.top;
+    const growth=arena.nextElementSibling?.classList.contains('hm-growth');
+    const ground=top+stop*forest.height;
     return {w:scene.width,h:scene.height,forestHeight:forest.height,forestWidth:forest.width,
-      top,left:forest.left-scene.left,ground:top+stop*forest.height,flank:wide ? .97 : small ? .925 : .9};
+      top,left:forest.left-scene.left,ground:growth?Math.min(ground,scene.height-12):ground,growth,
+      flank:wide ? .97 : small ? .925 : .9};
   }
   // 일반 몬스터는 한 마리만 남아도 같은 자리에서 같은 배율을 쓴다.
   function frameWidth(box,lane,boss=false,aspect=1){
@@ -267,7 +270,7 @@ window.ForestEncounter=(()=>{
     const {box}=live;
     const [x,y]=movingBodyPoint(c,W,H,c.contact);
     const mid=box.forestWidth>box.forestHeight ? box.forestHeight*165/390 : box.forestHeight*.5;
-    return {x:box.left+box.forestWidth/2-x,y:box.top+mid-y};
+    return {x:box.left+box.forestWidth/2-x,y:(box.growth?Math.min(box.top+mid,box.h*.56):box.top+mid)-y};
   }
   function follow(state,now){
     const {active,arena,motion,box,run,signals,epoch,bodyPoint,movingBodyPoint}=state;
