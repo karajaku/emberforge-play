@@ -147,6 +147,7 @@ const SaveStore = (() => {
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
 
+    if (state?.baseCopies !== undefined) return 59;
     if (state?.mainEntry?.nextGear !== undefined) return 58;
     if (state?.mainEntry?.craft !== undefined) return 57;
     // The growth record owns paid training and the operation sequence for an unchanged enhancement quote.
@@ -555,7 +556,10 @@ const SaveStore = (() => {
     if (l?.spoils !== undefined) {
       const sp = l.spoils, mt = sp?.materials, most = l.stage === "boss" && count(l.tier) && l.tier >= 1 ? game.mapSpoilsMax(l.tier) : null;
       const counts = (v, n) => Array.isArray(v) && v.length === n && v.every(count), sum = v => v.reduce((a, b) => a + b, 0);
-      if (!most || !l.won || l.first !== 1 || !object(sp) || Object.keys(sp).length !== 4 || !object(mt) || Object.keys(mt).length !== 5 ||
+      const hasCopy = sp?.baseCopyVoucher !== undefined;
+      if (!most || !l.won || l.first !== 1 || !object(sp) || Object.keys(sp).length !== (hasCopy ? 5 : 4) ||
+          (hasCopy && (sp.baseCopyVoucher !== 1 || !data.baseCopies?.earned?.includes(l.tier))) ||
+          !object(mt) || Object.keys(mt).length !== 5 ||
           !["ore","fiber","shards","seals"].every(k => count(mt[k]) && mt[k] <= most[k]) || !counts(mt.charms, 3) || sum(mt.charms) > most.charms ||
           !counts(sp.embers, 10) || sum(sp.embers) > most.embers || !Array.isArray(sp.gear) || sp.gear.length !== l.gear?.length || !sp.gear.every(count) ||
           !count(sp.salvaged)) throw fault("corrupt");
@@ -631,6 +635,11 @@ const SaveStore = (() => {
           (mainCraft.waitFor !== undefined && (mainCraft.second !== true || mainCraft.rare || mainCraft.rareWorn ||
             !game.affixes.kinds.includes(mainCraft.waitFor)))) throw fault("corrupt");
     }
+    const baseCopies = data?.baseCopies;
+    if (baseCopies?.version > 1) throw fault("future");
+    if (baseCopies !== undefined &&
+        !game.baseCopySupply.valid(baseCopies, Math.min(data.mapHunt?.highest ?? 0, data.huntBest ?? 0, data.bladeForge?.cleared ?? 0)))
+      throw fault("corrupt");
     const fieldGrowth = data?.fieldGrowth;
     if (fieldGrowth?.version > 1) throw fault("future");
     if (fieldGrowth !== undefined) {

@@ -10,6 +10,80 @@ const MapRewards = (() => {
   const endgame = node ? require("./blade-endgame.js") : BladeEndgame;
   const affixes = node ? require("./affix-craft.js") : AffixCraft;
   const dropTables = node ? require("./drop-tables.js") : DropTables;
+  const equipment = node ? require("./equipment-balance.js") : EquipmentBalance;
+  const copyStages = Object.freeze([2, 4, 6, 8, 10]);
+  const copyVoucher = Object.freeze({type:"material", name:"원형 여분 교환권", icon:"base-copy", rarity:"rare", count:1});
+
+  function validCopyWallet(wallet, cleared) {
+    return !!wallet && typeof wallet === "object" && !Array.isArray(wallet) &&
+      Object.keys(wallet).length === 3 && wallet.version === 1 && Array.isArray(wallet.earned) &&
+      wallet.earned.length > 0 && wallet.earned.every((stage, i) =>
+        copyStages.includes(stage) && stage <= cleared && (i === 0 || stage > wallet.earned[i - 1])) &&
+      Number.isInteger(wallet.used) && wallet.used >= 0 && wallet.used <= wallet.earned.length;
+  }
+
+  function awardCopyVoucher(s, tier, receipt) {
+    if (!copyStages.includes(tier) || tier <= Math.max(s.huntBest, s.bladeForge.cleared)) return;
+    const wallet = s.baseCopies ??= {version:1, earned:[], used:0};
+    if (wallet.earned.includes(tier)) return;
+    wallet.earned.push(tier);
+    receipt.clearPickups.push({...copyVoucher});
+  }
+
+  const copyBalance = s => s.baseCopies ? s.baseCopies.earned.length - s.baseCopies.used : 0;
+
+  function copySource(s, id) {
+    const forge = s.bladeForge, kit = forge?.outfit;
+    if (typeof id !== "string") return null;
+    const rack = {
+      b:[forge, forge?.items, "serial", blades.rackCapacity],
+      a:[forge, forge?.armors, "armorSerial", blades.rackCapacity],
+      g:[kit, kit?.items, "serial", outfit.capacity],
+    }[id[0]];
+    if (!rack) return null;
+    const [store, items, sequence, capacity] = rack;
+    const item = items?.find(gear => gear.id === id);
+    if (!item || !Number.isInteger(item.base) || item.base < 1 || !blades.bases[item.base] ||
+        item.unique || item.recordId || item.journeyBlade || item.firstForestItem || item.firstJourneyEmpty) return null;
+    const rank = 1 + (item.base - 1) * equipment.tuning.stagesPerBase;
+    const preview = {base:item.base, rank, itemLevel:rank, level:0, grade:0, mods:[], affixVersion:1};
+    if (id[0] === "g") Object.assign(preview, {kind:item.kind, element:item.element, mode:item.mode});
+    else {
+      preview.lootVersion = 1;
+      if (id[0] === "a") preview.type = "armor";
+      else preview.weaponKind = item.weaponKind || "sword";
+    }
+    return {store, items, sequence, capacity, preview};
+  }
+
+  function copyStatus(s, id) {
+    const credits = copyBalance(s), source = copySource(s, id), preview = source?.preview ?? null;
+    let reason = "";
+    if (!source) reason = "교환할 가방 장비를 선택하세요.";
+    else if (s.affixWallet?.pending) reason = "대장간에서 새길 카드를 먼저 선택하세요.";
+    else if (credits < 1) reason = "원형 여분 교환권이 없습니다.";
+    else if (source.items.length >= source.capacity) reason = "해당 장비 보관함이 가득 찼습니다.";
+    else if (!Number.isSafeInteger(source.store[source.sequence] + 1)) reason = "장비 번호의 한도에 도달했습니다.";
+    const token = reason ? null : JSON.stringify([s._save?.generation || s.hunting.id, id,
+      s.baseCopies.earned, s.baseCopies.used, preview]);
+    return {credits, id, token, reason, preview};
+  }
+
+  function exchangeCopy(s, {id, token} = {}) {
+    const quote = copyStatus(s, id);
+    if (quote.reason || token !== quote.token)
+      return {ok:false, message:quote.reason || "교환 견적이 바뀌었습니다. 장비를 다시 확인하세요."};
+    const {store, items, sequence, preview} = copySource(s, id);
+    const serial = store[sequence] + 1, itemId = id[0] + serial;
+    const name = id[0] === "g" ? outfit.name(preview) : blades.name(preview);
+    items.push({...preview, id:itemId});
+    store[sequence] = serial;
+    s.baseCopies.used++;
+    return {ok:true, id, itemId, message:`${name} 여분을 받았습니다.`};
+  }
+
+  const baseCopySupply = {stages:copyStages, voucher:copyVoucher, valid:validCopyWallet,
+    balance:copyBalance, status:copyStatus, exchange:exchangeCopy};
   // GD1: the material and kind values of a map's rolls come from the drop revision it sealed (run.drops; a map without the mark,
   // every map of version 12 or older and the first journey's, reads revision 1). Weighted lists in the code's order.
   const charmWeights = p => [p["charm.kindWeights"].spirit, p["charm.kindWeights"].smith, p["charm.kindWeights"].god];
@@ -219,6 +293,7 @@ const MapRewards = (() => {
       receipt.clearPickups.push(...clearEmbers.map(drop => ember(drop.n)));
       // Rolled after everything the first win already rolled, with this command's stream; straight into the wallets.
       if (run.threat.firstShare !== undefined) receipt.clearPickups.push(...firstMaterials(s, run, rng, {ensureWallet}));
+      awardCopyVoucher(s, run.tier, receipt);
     }
     forge.cleared = Math.max(forge.cleared, run.tier);
     s.huntBest = Math.max(s.huntBest, run.tier);
@@ -241,16 +316,17 @@ const MapRewards = (() => {
   const spoilIcons = {ore:"ore", fiber:"fiber", shards:"shards", seal:"seals"};
   function spoils(pickups, clearPickups, score) {
     const materials = {ore:0, fiber:0, shards:0, seals:0, charms:[0,0,0]}, embers = Array(10).fill(0), gear = [];
-    let salvaged = 0;
+    let salvaged = 0, baseCopyVoucher = 0;
     for (const it of [...pickups, ...clearPickups]) {
       if (it.type === "ore") salvaged += it.count;
       else if (it.type === "ember") embers[it.n - 1] += it.count;
       else if (it.type === "material") {
         if (spoilIcons[it.icon]) materials[spoilIcons[it.icon]] += it.count;
         else if (charmIcons.includes(it.icon)) materials.charms[charmIcons.indexOf(it.icon)] += it.count;
+        else if (it.icon === copyVoucher.icon) baseCopyVoucher += it.count;
       } else if (it.type === "weapon" || it.type === "armor" || it.type === "outfit") gear.push(score(displayPickup(it)));
     }
-    return {materials, embers, gear, salvaged};
+    return {materials, embers, gear, salvaged, ...(baseCopyVoucher ? {baseCopyVoucher} : {})};
   }
   // The most a first win can hand over at a share of the clear's materials (floor + one for the fraction); the embers add the
   // four milestone embers a late first clear may still owe. GD1 §4.3: the means are the largest of every drop revision (they
@@ -260,6 +336,6 @@ const MapRewards = (() => {
     return {ore:most(top("clear.ore")), fiber:most(dropTables.maxOver("clear.fiber", tier)), shards:most(top("clear.shards")), seals:most(top("clear.seals")),
       charms:most(top("clear.charm")), embers:most(dropTables.maxOver("clear.ember", tier % 5 === 0 ? "fifth" : "normal")) + 4};
   }
-  return {credit,pickup,sealPickup,displayPickup,summary,ember,describe,entryMilestones,entryGear,fieldDrops,bossCredit,spoils,spoilsMax};
+  return {credit,pickup,sealPickup,displayPickup,summary,ember,describe,entryMilestones,entryGear,fieldDrops,bossCredit,spoils,spoilsMax,baseCopySupply};
 })();
 if (typeof module !== "undefined") module.exports = MapRewards;

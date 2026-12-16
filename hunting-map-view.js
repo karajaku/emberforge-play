@@ -54,7 +54,7 @@ const HuntingMapView = (() => {
   const dropFor=240,flyAt=520,pickupAt=880,lifetime=2100;
   const pickupSlot=()=>'<div class="hunt-pickup-slot" data-hunt-pickups role="status" aria-live="polite" aria-atomic="true"></div>';
   const outfitKinds=new Set(['helm','shoulder','armor','legs','gloves','neck','ring','cloak']);
-  const materialCells={ore:[3,0],fiber:[0,3],shards:[3,0],seal:[1,1],seals:[1,1],ascensionSeal:[3,3],proof:[3,3],spirit:[2,1],smith:[0,2],god:[3,3],charm:[2,1]};
+  const materialCells={ore:[3,0],fiber:[0,3],shards:[3,0],seal:[1,1],seals:[1,1],ascensionSeal:[3,3],proof:[3,3],spirit:[2,1],smith:[0,2],god:[3,3],charm:[2,1],'base-copy':[1,1]};
   const lootGrades={normal:'일반',common:'보통',magic:'매직',rare:'희귀',unique:'유니크',exotic:'최희귀'};
   const important=item=>['gear','weapon','armor','outfit','ember'].includes(item.type);
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
@@ -87,6 +87,7 @@ const HuntingMapView = (() => {
   const gearRarity = {normal:'일반',magic:'매직',rare:'레어',unique:'유니크'};
   function pickupLabel(item, compact=false){
     if(item.type==='gold')return '+'+fmt(item.count)+' G';
+    if(item.icon==='base-copy')return item.name+' '+fmt(item.count)+'장';
     const gear=gearPickup(item);
     const rarity=(gear?gearRarity[item.rarity]:lootGrades[item.rarity]) || item.rarity || '';
     const name=!compact&&rarity&&!item.name.startsWith(rarity+' · ')?rarity+' · '+item.name:item.name;
@@ -2348,6 +2349,7 @@ const HuntingMapView = (() => {
   }
   // §6: the title of a stage boss won stays over the next pack while it walks in, and goes with the first blow (the
   // forest's centre never carries words and blow numbers at once) or after wonLingerFor.
+  const copyReward=count=>count?'<small data-base-copy-reward>원형 여분 교환권 '+fmt(count)+'장 획득</small>':'';
   function lingerTitle(r){
     const w=wonLinger;
     if(!w || !r || r.id===w.id || r.stage!=='field')return '';
@@ -2355,7 +2357,7 @@ const HuntingMapView = (() => {
     if(!w.run){w.run=r.id;w.at=now;setTimeout(()=>{if(wonLinger===w){wonLinger=null;render();}},wonLingerFor+20);}
     if(w.run!==r.id || now-w.at>=wonLingerFor || signalMapId===r.id || r.kills>0){wonLinger=null;return '';}
     return '<div class="hm-stage hm-trophy hm-won-linger" data-stage-won data-linger aria-hidden="true" style="--linger-age:-'+Math.round(now-w.at)+'ms"><h3>'+w.tier+'단계 보스 처치</h3>'+
-      (w.next>w.tier?'<b>'+w.next+'단계로 이동</b>':'')+'</div>';
+      copyReward(w.copy)+(w.next>w.tier?'<b>'+w.next+'단계로 이동</b>':'')+'</div>';
   }
   function receipt(last,m) {
     if(!last)return '';
@@ -2367,8 +2369,8 @@ const HuntingMapView = (() => {
     // line (autoLines) still stands: the auto hunt's rest is timed on it.
     if(last.stage==='boss' && last.won){
       const next=Game.mapStage(state);
-      return '<div class="hm-stage hm-trophy" data-stage-won><h3>'+last.tier+'단계 보스 처치</h3>'+(next>last.tier?'<b>'+next+'단계로 이동</b>':'')+
-        (last.gear?.length?'<small>획득 장비 '+last.gear.length+'개</small>':'')+levelReceipt(last.level)+autoLines(m,last)+'</div>';
+      return '<div class="hm-stage hm-trophy" data-stage-won><h3>'+last.tier+'단계 보스 처치</h3>'+copyReward(last.spoils?.baseCopyVoucher)+
+        (next>last.tier?'<b>'+next+'단계로 이동</b>':'')+(last.gear?.length?'<small>획득 장비 '+last.gear.length+'개</small>':'')+levelReceipt(last.level)+autoLines(m,last)+'</div>';
     }
     // OB1-B §7.2: a rally names itself.
     return '<div class="hm-stage hm-trophy"><h3>'+last.tier+'단계 '+(last.rally?'설욕 ':'')+(last.won?'완주':last.retreated?'철수':'패배')+'</h3><b>'+time(last.elapsed)+'</b>'+
@@ -3077,7 +3079,7 @@ const HuntingMapView = (() => {
         // §6: a stage boss won keeps its title over the next pack's approach.
         const l=Game.mapStatus(state).last;
         if(stagedRules(state) && l?.stage==='boss' && l.won && wonLinger?.id!==l.id)
-          wonLinger={id:l.id,tier:l.tier,next:Game.mapStage(state),run:'',at:0};
+          wonLinger={id:l.id,tier:l.tier,next:Game.mapStage(state),run:'',at:0,copy:l.spoils?.baseCopyVoucher};
         void enter(next.enter.tier,next.enter.stage==='field'?{stageRules:1}:next.enter.rally?{rally:1}:{},false);
       }else autoAttempt='';
     });

@@ -180,6 +180,7 @@ const BladeRules = (() => {
   const salvageOre = item => 1 + item.mods.length;
   const armorRate = (s) => rate(currentArmor(s));
   const blade = (id, base, rank, level = 0) => ({ id, base, rank, level, grade: 0, mods: [] });
+  const rackCapacity = 120;
   // The plain iron item a new game starts with; also handed out when a destroy leaves nothing to wear.
   const starter = (type, id) => type === "armor" ? { ...blade(id, 0, 1), type: "armor" } : blade(id, 0, 1);
   // Removes a destroyed item and settles what is worn next. Set by the forge rules, which can rank spares.
@@ -418,7 +419,7 @@ const BladeRules = (() => {
     const gearDrops=[];
     for (const item of rolled) {
       const type=item.type||"weapon", rack=type==="armor"?armorRack:b.items;
-      if (rack.length>=120) {
+      if (rack.length>=rackCapacity) {
         const ore=salvageOre(item);
         b.ore+=ore;
         overflow.push((type==="armor"?"흉갑":"무기")+" 보관함 가득 참 · "+name(item)+" ("+loot.itemRarity(item).name+") 자동 분해 · 각인석 +"+ore);
@@ -602,12 +603,12 @@ const BladeRules = (() => {
       !Object.hasOwn(styles, b.style) ||
       !Array.isArray(b.items) ||
       !b.items.length ||
-      b.items.length > 120
+      b.items.length > rackCapacity
     )
       return false;
     if (b.armors === undefined) {
       if (b.armorSerial !== undefined || b.armorEquipped !== undefined || b.items.some(i=>i?.lootVersion !== undefined)) return false;
-    } else if (!Array.isArray(b.armors) || !b.armors.length || b.armors.length>120 || !nat(b.armorSerial) ||
+    } else if (!Array.isArray(b.armors) || !b.armors.length || b.armors.length>rackCapacity || !nat(b.armorSerial) ||
       !b.armors.some(i=>i?.id===b.armorEquipped) || b.armors.some(i=>i?.type!=="armor")) return false;
     if (b.items.some(i=>i?.type!==undefined)) return false;
     for (const i of [...b.items,...(b.armors||[])]) {
@@ -691,7 +692,7 @@ const BladeRules = (() => {
     );
   }
   return {
-    ...loot, armors, currentArmor, armorStats, armorRating, useArmorRule, chestGrowth, chestDefense, levelBase: heroLevel.BASE, weaponKinds, weaponProfile, weaponStats, itemCaps,
+    ...loot, armors, currentArmor, armorStats, armorRating, useArmorRule, chestGrowth, chestDefense, levelBase: heroLevel.BASE, weaponKinds, weaponProfile, weaponStats, itemCaps, rackCapacity,
     validItemLevel: balance.validItemLevel,
     styles,
     bases,

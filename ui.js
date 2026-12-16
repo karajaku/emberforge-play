@@ -51,6 +51,7 @@ let huntStart = -1000,
   animationStart = -1000,
   lastFocus = null;
 let bagGearPendingResult = null;
+let baseCopyReceipt = null, baseCopyPending = null, baseCopySending = false;
 const allRoutes = ["forge", "world", "bag", "shop", "growth", ...Object.keys(zones)];
 const current = () => {
   const [id, page] = location.hash.slice(1).split("/");
@@ -80,6 +81,10 @@ for (const id of [
 }
 function save(mode = "normal") {
   state = store.commit(state, mode);
+  if (baseCopyPending) {
+    baseCopyReceipt = baseCopyPending;
+    baseCopyPending = null;
+  }
   fieldCraftReview.invalidate(state);
   HuntingMapView.fieldGrowthSaved();
   if (openTrainingAfterSave) {
@@ -1244,7 +1249,33 @@ function swordJournal(s, record = s.swordRecord) {
     '</details>';
 }
 function modalData() {
-  return ForgeItemView.detail(state,modal,modalDataContent());
+  const content=modalDataContent();
+  if(current()==="bag")return ForgeItemView.copyDetail(state,modal,content,baseCopyReceipt?.key===modal?baseCopyReceipt.message:"");
+  return ForgeItemView.detail(state,modal,content);
+}
+async function exchangeBaseCopy(button) {
+  const key=modal, id=ForgeItemView.copyDetailId(key);
+  if(current()!=="bag" || !id || baseCopySending)return;
+  baseCopySending=true;
+  button.disabled=true;
+  const token=button.dataset.baseCopyToken;
+  try {
+    await locked(()=>{
+      if(current()!=="bag" || modal!==key)return;
+      const result=Game.perform(state,"baseCopyExchange",{id,token});
+      if(result.ok){
+        baseCopyPending={key,message:result.message};
+        try { save(); }
+        catch(error) { if(!store.pending)baseCopyPending=null; throw error; }
+      }else baseCopyReceipt={key,message:result.message};
+      render();
+      displayModal();
+      el("modalBody").querySelector("[data-base-copy-result]")?.focus();
+    });
+  } finally {
+    button.disabled=false;
+    baseCopySending=false;
+  }
 }
 function modalDataContent() {
   const s = state;
@@ -1698,6 +1729,7 @@ function syncJourneyNotice() {
 }
 
 function showModal(key, trigger = document.activeElement) {
+  if (key!==modal) baseCopyReceipt=null;
   if (!ready || storageError || (modal === "firstJourneyNotice" && key !== modal)) return;
   if (key === "testMenu" && !testMenuAvailable()) return;
   key=EmberScene.route(state,key);
@@ -1734,6 +1766,7 @@ function closeModal(focus = true) {
   EmberScene.hide();
   ForgeItemView.invalidate();
   const provisionDialog = modal === "huntWallet" || modal === "daily";
+  baseCopyReceipt = null;
   modal = "";
   guidedGearDialog = null;
   HuntingMapView.railDetail(modal);
@@ -2065,6 +2098,7 @@ document.addEventListener("click", (e) => {
   if (d.open === "towerRun") { towerScreen = "climb"; closeModal(false); render(); return; }
   if (d.open) return showModal(d.open, b);
   if ("close" in d) return dismissModal();
+  if (d.baseCopyToken) return exchangeBaseCopy(b);
   if (d.soulAct) {
     b.disabled = true;
     return act(d.soulAct, JSON.parse(d.soulArg), undefined, undefined, undefined, b.soulQuote);

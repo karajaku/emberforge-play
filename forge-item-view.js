@@ -556,6 +556,22 @@ const ForgeItemView = (() => {
         '<button class="action" data-forge-preview="permit">'+(q.permitApplies?'성공 보장 사용 · '+fmt(q.baseCost)+' G':'보증 사용 조건')+'</button></section>';
     return [content[0],body,...content.slice(2)];
   }
+  function copyDetailId(key) {
+    return /^(?:inventory-(?:blade|huntarmor)-|outfit:item:)([abg]\d+)(?::[a-z0-9]+)?$/.exec(key)?.[1] || '';
+  }
+  function copyDetail(s,key,content,receipt) {
+    const id=copyDetailId(key);
+    if(!id || !s.baseCopies || !content[1]?.includes('class="equipment-tooltip"'))return content;
+    const q=Game.baseCopySupply.status(s,id);
+    if(!q.preview)return content;
+    const preview=escapeHtml(ItemDisplay.label(q.preview))+' · 일반';
+    const result=receipt || q.reason;
+    const submit=q.token?'<p class="equipment-copy-result">'+preview+'</p><button type="button" class="action" data-base-copy-token="'+
+      escapeHtml(q.token)+'">같은 원형 받기 · 교환권 1장</button>':'';
+    const note=result?'<p class="equipment-copy-result" data-base-copy-result role="status" tabindex="-1">'+escapeHtml(result)+'</p>':'';
+    const copy='<section class="equipment-copy" aria-label="원형 여분 교환"><p>원형 여분 교환권 보유 '+fmt(q.credits)+'장</p>'+submit+note+'</section>';
+    return [content[0],content[1].replace(/<\/article>$/,copy+'</article>'),...content.slice(2)];
+  }
   // The first dangerous hammer stays in the forge scene. It never pays or strikes.
   function mountRiskNotice(layout) {
     const actions = layout.querySelector('.forge-actions');
@@ -644,7 +660,7 @@ const ForgeItemView = (() => {
   document.addEventListener('keydown',event => {
     if (riskTarget && event.key === 'Escape') { event.preventDefault(); closeRiskNotice(); }
   });
-  return {view,selectSlot,selectItem,step,directionTo,detailKey,inspectKey,strike,odds,hold,held,deferTap,ackReady,afterDestroy,slide,stageVanish,endVanish,slotName,vanishMs,decorate,equipButton,disposalButtons,modalContent,filterChange,preview,request,guard,detail,openRiskNotice,closeRiskNotice,filtering,cancelSwipe,capped,
+  return {view,selectSlot,selectItem,step,directionTo,detailKey,inspectKey,strike,odds,hold,held,deferTap,ackReady,afterDestroy,slide,stageVanish,endVanish,slotName,vanishMs,decorate,equipButton,disposalButtons,modalContent,filterChange,preview,request,guard,detail,copyDetail,copyDetailId,openRiskNotice,closeRiskNotice,filtering,cancelSwipe,capped,
     get riskOpen(){return Boolean(riskTarget);},get inspected(){return inspected;},
     get shown(){return shown;},get version(){return selectionVersion;},invalidate(){selectionVersion++;}};
 })();

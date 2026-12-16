@@ -94,6 +94,11 @@
 #shade.equipment-sheet .gear-comparison td { white-space:normal; }
 #shade.equipment-sheet .gear-comparison th:first-child { width:44%; }
 .equipment-actions { display:grid; gap:7px; margin-top:10px; }
+.equipment-copy { margin-top:12px; padding-top:9px; border-top:1px solid #51472e; color:#b6b29d; font-size:12px; }
+#shade.equipment-sheet .equipment-copy p { margin:0 0 5px; overflow-wrap:anywhere; }
+#shade.equipment-sheet .equipment-copy-result { color:#eee9df; font-weight:700; }
+#shade.equipment-sheet .equipment-copy .action { min-height:44px; width:100%; margin:0; font-size:14px; }
+#shade.equipment-sheet [data-base-copy-result]:focus-visible { outline:2px solid #ffda79; outline-offset:2px; }
 #shade.equipment-sheet .equipment-actions button { width:100%; min-height:44px; margin:0; }
 #shade.equipment-sheet .equipment-actions :is(.primary,.action) { font-size:14px; }
 /* ID1 §5: the deciding buttons share one row in equal cells; further buttons stay full width below. A button

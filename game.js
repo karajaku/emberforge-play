@@ -1693,6 +1693,15 @@ const Game = (() => {
       if (result.ok) success(result.message, result.kind);
       return result;
     }
+    if (act === "baseCopyExchange") {
+      const result = mapRewards.baseCopySupply.exchange(s, arg ?? {});
+      if (result.ok) {
+        af.wallet(s);
+        s.itemLevelVersion = 1;
+        success(result.message);
+      }
+      return result;
+    }
     if (act === "testGrantEmbers") {
       const wallet = af.wallet(s);
       if (wallet.counts.some(count => !Number.isSafeInteger(count + 10)) ||
@@ -3237,7 +3246,7 @@ const Game = (() => {
     return 1 - Math.abs((elapsed % 1800) / 900 - 1);
   }
   const api = {
-    firstJourney, fieldGrowth,
+    firstJourney, fieldGrowth, baseCopySupply: mapRewards.baseCopySupply,
     profileRules, entryHero, profilePower,
     monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, mapBalance, mapFoodAvailable, huntGoldTally, huntBag,
     foodRetired, validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status, mapStage:s=>expeditions.stageOf(expeditions.status(s)),
