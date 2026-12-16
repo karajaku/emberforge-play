@@ -1,4 +1,6 @@
 /* The expedition landscape is mounted outside the repeatedly rendered combat scene. */
+body.ui-game:not([data-place]),
+body.ui-game:not([data-place])::before,
 body.ui-game:has(.hunt-map)::before {
   background:#132722;
 }
@@ -38,8 +40,9 @@ body.ui-game:has(.hunt-map) .hm-depth {display:block}
 .hm-depth-props {isolation:isolate}
 .hm-forest-canvas {display:none}
 .hm-depth[data-forest=ready] .hm-forest-canvas {display:block;image-rendering:auto;will-change:translate}
-.hm-depth[data-forest=ready] > .hm-depth-far {inset:0;transform:none;background:#163839}
-.hm-depth[data-forest=ready] > :is(.hm-depth-ground,.hm-depth-props) {display:none}
+/* Loading and a failed asset request use the same backdrop until a current scene can be drawn. */
+.hm-depth[data-forest] > .hm-depth-far {inset:0;transform:none;background:#163839}
+.hm-depth[data-forest] > :is(.hm-depth-ground,.hm-depth-props) {display:none}
 .hm-depth-prop {
   position:absolute;
   top:0;

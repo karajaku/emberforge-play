@@ -20,11 +20,8 @@ window.PathScene=(()=>{
     [[20,81,26,66], [23,140,27,136], [18,184,25,184]]
   ];
 
-  function create(assets,onLost,variation){
-    const ground=window.ForestPath?.ground(assets,()=>{
-      frame=null;
-      onLost();
-    });
+  function create(assets,variation){
+    const ground=window.ForestPath?.ground(assets);
     if(!ground)return null;
     return (ctx,distance,W,H)=>{
       // 1인칭 조준은 시선을 옮길 뿐 길의 폭이나 전진 거리를 바꾸지 않는다.
@@ -205,8 +202,8 @@ window.PathScene=(()=>{
     return ((n^(n>>>16))>>>0)/4294967296;
   }
 
-  // 그림과 지면이 모두 준비될 때까지 기존 숲을 유지한다.
-  async function mount(host,onLost){
+  // 현재 숲을 구성하는 그림을 모두 읽은 뒤 한 캔버스에 합성한다.
+  async function mount(host){
     async function load(name){
       const image=new Image();
       image.src='assets/hunt/forest/'+name+'.png';
@@ -220,7 +217,7 @@ window.PathScene=(()=>{
         assets[key]=await Promise.all(Array.from({length:n},(_,i)=>load(key+i)));
       })
     ]);
-    const draw=create(assets,onLost,variation);
+    const draw=create(assets,variation);
     if(!draw)return null;
     const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{alpha:false});
     if(!ctx)return null;

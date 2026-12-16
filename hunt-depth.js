@@ -39,36 +39,43 @@ const HuntDepth = (() => {
     element.style.setProperty('--depth-y', pixels(y));
   }
 
-  // A forest uses one persistent canvas across combat redraws. Keep the original
-  // landscape available for older encounters and devices without WebGL.
-  let drawForest, requested=false, forest=false, unavailable=false;
+  // The current forest has one canvas for fights, their results and the next entry.
+  let drawForest, loading=false, requested=false, forest=false, unavailable=false, forestPosition=0;
   function useForest(enabled, refresh) {
-    if (enabled && !requested && window.PathScene) {
-      requested=true;
-      const fallback=()=>{
-        unavailable=true;
-        drawForest=null;
-        far.querySelector('.hm-forest-canvas')?.remove();
-        useForest(false);
-        refresh();
-      };
-      PathScene.mount(far,fallback).then(draw=>{
-        if(!draw)return fallback();
-        drawForest=draw;
-        refresh();
-      },fallback);
+    requested=enabled;
+    if (!enabled) {
+      if (forest) {
+        route=null;
+        forest=false;
+      }
+      delete scenery.dataset.forest;
+      unavailable=false;
+      return false;
     }
-    const next=!!(enabled && drawForest);
-    if (next!==forest) {
+
+    if (!drawForest) {
+      scenery.dataset.forest=unavailable?'unavailable':'loading';
+      if (!loading && !unavailable) {
+        loading=true;
+        const loaded=draw=>{
+          loading=false;
+          drawForest=draw;
+          unavailable=requested && !draw;
+          if (requested) refresh();
+        };
+        Promise.resolve(window.PathScene?.mount(far)).then(loaded,()=>loaded(null));
+      }
+      return false;
+    }
+
+    if (!forest) {
       cancelAnimationFrame(frame);
       frame=0;project=null;route=null;
-      forest=next;
-      if (forest) {
-        scenery.dataset.forest='ready';
-        paint(0);
-      } else delete scenery.dataset.forest;
+      forest=true;
+      paint(forestPosition);
+      scenery.dataset.forest='ready';
     }
-    return forest;
+    return true;
   }
 
   function paint(distance, step = 0) {
@@ -77,6 +84,7 @@ const HuntDepth = (() => {
     scenery.dataset.huntPosition = distance.toFixed(2);
     const width = scenery.clientWidth, height = scenery.clientHeight;
     if (forest) {
+      forestPosition=distance;
       drawForest(distance,width,height);
       return;
     }
@@ -162,7 +170,7 @@ const HuntDepth = (() => {
   }
 
   new ResizeObserver(() => {
-    if (route !== null && !frame) paint(position);
+    if ((forest || route !== null) && !frame) paint(position);
   }).observe(scenery);
 
   return { sync, finish, useForest, get forestUnavailable() { return unavailable; }, get position() { return position; } };

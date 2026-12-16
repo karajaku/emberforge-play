@@ -91,11 +91,11 @@ window.ForestPath=(()=>{
       gl_FragColor=vec4(colour*alpha,alpha);
     }
   `;
-  function ground(assets,onLost){
+  function acceleratedGround(assets,onLost){
     const surface=document.createElement('canvas');
-    const gl=surface.getContext('webgl',{antialias:false,depth:false,stencil:false});
-    if(!gl)return null;
     try{
+      const gl=surface.getContext('webgl',{antialias:false,depth:false,stencil:false});
+      if(!gl)return null;
       const program=gl.createProgram();
       function attach(type,source){
         const shader=gl.createShader(type);
@@ -135,6 +135,7 @@ window.ForestPath=(()=>{
       let rows;
       surface.addEventListener('webglcontextlost',onLost,{once:true});
       return function draw(ctx,f,padX=0,bottom=0){
+        if(gl.isContextLost())return false;
         // 조준 중 드러날 옆길과 발밑까지 같은 눈높이·원근으로 투영한다.
         const top=Math.round(f.horizon),w=f.width+2*padX,h=f.height+bottom-top;
         gl.uniform1f(eyeY,f.eye.y-bottom);
@@ -158,11 +159,78 @@ window.ForestPath=(()=>{
         gl.uniform2f(phase,(f.distance%cycle)/period,2*(f.distance%mossPeriod)/mossPeriod);
         gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
         ctx.drawImage(surface,-padX,top);
+        return true;
       };
     }catch(error){
       console.warn('숲길 지면 초기화 실패',error);
       return null;
     }
+  }
+  function softwareGround(assets){
+    const surface=document.createElement('canvas');
+    const context=surface.getContext('2d');
+    function texture(image){
+      surface.width=image.width;
+      surface.height=image.height;
+      context.drawImage(image,0,0);
+      return context.getImageData(0,0,image.width,image.height);
+    }
+    const road=texture(assets.ground), verge=texture(assets.under);
+    const fract=value=>value-Math.floor(value);
+    const mirror=value=>Math.abs(2*fract(value/2)-1);
+    const smooth=(min,max,value)=>{
+      const t=Math.max(0,Math.min(1,(value-min)/(max-min)));
+      return t*t*(3-2*t);
+    };
+    let raster;
+    return function draw(ctx,f,padX,bottom){
+      // 합성은 같은 카메라의 좌표를 쓰고, 지면 텍스처만 낮은 해상도로 계산한다.
+      const top=Math.round(f.horizon), width=f.width+2*padX, height=f.height+bottom-top;
+      const reduction=Math.max(6,width/320,height/320);
+      const w=Math.ceil(width/reduction), h=Math.ceil(height/reduction);
+      if(raster?.width!==w || raster?.height!==h){
+        surface.width=w;
+        surface.height=h;
+        raster=context.createImageData(w,h);
+      }
+      const pixels=raster.data;
+      const roadPhase=(f.distance%(2*period))/period, mossPhase=2*(f.distance%mossPeriod)/mossPeriod;
+      for(let y=0;y<h;y++){
+        const z=f.depth(top+(y+.5)*height/h), t=near/z;
+        const acrossStep=width/(w*f.scale(z));
+        const start=(.5*width/w-padX-f.center(z))/f.scale(z);
+        const along=(z-near)/period, tile=roadPhase+along;
+        const roadRow=Math.min(road.height-1,Math.floor((1-fract(tile))*road.height))*road.width;
+        const vergeRow=Math.min(verge.height-1,Math.floor(mirror(-mossPhase-along*488/206)*verge.height))*verge.width;
+        const fog=.84*(1-smooth(.065,.305,t));
+        const alpha=Math.round(255*smooth(0,.125,t));
+        const flip=Math.floor(tile)%2!==0;
+        for(let x=0;x<w;x++){
+          const across=start+x*acrossStep, edge=smooth(.435,.50,Math.abs(across));
+          const roadU=.5+(flip?-across:across);
+          const roadPixel=4*(roadRow+Math.max(0,Math.min(road.width-1,Math.floor(roadU*road.width))));
+          const vergeU=mirror(across*195/180+.5);
+          const vergePixel=4*(vergeRow+Math.min(verge.width-1,Math.floor(vergeU*verge.width)));
+          const offset=4*(y*w+x);
+          pixels[offset]=(road.data[roadPixel]*(1-edge)+verge.data[vergePixel]*edge)*(1-fog)+120*fog;
+          pixels[offset+1]=(road.data[roadPixel+1]*(1-edge)+verge.data[vergePixel+1]*edge)*(1-fog)+166*fog;
+          pixels[offset+2]=(road.data[roadPixel+2]*(1-edge)+verge.data[vergePixel+2]*edge)*(1-fog)+140*fog;
+          pixels[offset+3]=alpha;
+        }
+      }
+      context.putImageData(raster,0,0);
+      ctx.drawImage(surface,-padX,top,width,height);
+    };
+  }
+  function ground(assets){
+    let accelerated=acceleratedGround(assets,()=>{accelerated=null;});
+    let software;
+    return (ctx,f,padX,bottom)=>{
+      if(accelerated?.(ctx,f,padX,bottom))return;
+      accelerated=null;
+      software ??= softwareGround(assets);
+      software(ctx,f,padX,bottom);
+    };
   }
   return {frame,ground,setStride(value){strength=value;}};
 })();

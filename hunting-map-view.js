@@ -1991,13 +1991,15 @@ const HuntingMapView = (() => {
     const approach=scene?.hasAttribute('data-approach-row') ? {
       distance, row:Number(scene.dataset.approachRow), spacing:Number(scene.dataset.approachSpacing),
     } : null;
-    if(HuntDepth.useForest(!!(window.ForestEncounter && approach),()=>{
+    const currentForest=!!scene?.hasAttribute('data-current-forest');
+    if(HuntDepth.useForest(currentForest,()=>{
       if(!document.querySelector('.hunt-map'))return;
       if(HuntDepth.forestUnavailable){render();return;}
       syncSceneDepth();
       paintHits();
-    }))return;
+    }) && approach)return;
     window.ForestEncounter?.hold();
+    if(currentForest)return;
     // Keep the last fall and its ground contact visible before changing the viewpoint.
     const hitContact=distance!==null && active && motionEnabled() && id===signalMapId && distance>HuntDepth.position
       ? signals.findLast(c=>c.hit.defeated)?.contact : null;
@@ -2977,7 +2979,8 @@ const HuntingMapView = (() => {
     const head=gated?'<div class="hm-gate-row">'+gateRow+'</div>':
       '<header class="hm-heading"><h2>'+n+'단계 · '+(r?.rally===1?'고목왕 설욕':'땅의 이끼숲')+'</h2><small>'+headLine+'</small></header>'+
       '<div class="hm-tools">'+btn('select','지도 선택')+way+'</div>';
-    return '<section class="hunt-map" data-stage-tier="'+n+'" data-playing="'+!!(active&&!find&&!picking)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(find&&!sheeting?' data-discovery-mode':'')+(picking?' data-level-mode':'')+(sheeting?' data-sheet-mode':'')+(fieldOpen||Game.firstJourney.guide(s)?' data-journey-map':'')+(staged?' data-boss-gate':'')+'>'+head+
+    const currentForest=approach || !r && (fieldOpen || staged);
+    return '<section class="hunt-map" data-stage-tier="'+n+'" data-playing="'+!!(active&&!find&&!picking)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(currentForest?' data-current-forest':'')+(find&&!sheeting?' data-discovery-mode':'')+(picking?' data-level-mode':'')+(sheeting?' data-sheet-mode':'')+(fieldOpen||Game.firstJourney.guide(s)?' data-journey-map':'')+(staged?' data-boss-gate':'')+'>'+head+
       // RL2: the rail's buttons come after the tools and before the hunt's own buttons in keyboard order.
       '<div class="recent-loot-host" data-recent-loot-host></div>'+
       '<div class="hm-scene">'+scene+'</div>'+growthMarkup(s,m,defeat)+'<footer class="hm-base"><div class="hm-incoming" data-map-signals="player"></div>'+line+
