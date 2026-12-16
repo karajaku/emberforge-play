@@ -856,6 +856,9 @@ const HuntingMapView = (() => {
       return {...e,kind:'hollow-stag',name:'속빈 사슴'};
     return e;
   }
+  function usesBareHand(run,item){
+    return run?.lesson==='bare' || (item?.firstJourneyEmpty===true && item.id===run?.hero.bladeId);
+  }
   function receiveHits(id,hits,beforeRun){
     const map=Game.mapStatus(state);
     // The step that ended a pack of twenty leaves neither a run nor a result: its blows are still drawn, over the next pack.
@@ -891,10 +894,11 @@ const HuntingMapView = (() => {
         // PB1 §7.1: the own swing lasts 40% of the own interval (never longer than before) and meets the
         // enemy at the same 45% of its length, so a fast weapon leaves room for the reaction to a blow.
         const own=h.side==='player' && !h.secondary;
-        const run=before||map.run, bare=own && run?.lesson==='bare';
-        const wood=own && run?.hero.kind==='sword' && Game.blades.state(state).items.some(item=>
-          item.id===run.hero.bladeId && item.firstForestItem?.startsWith('woodSword-'));
-        const interval=bare || (wood && run.lesson)?Game.firstJourney.lessonStats(run.lesson).beat:run?.hero.intervalMs;
+        const run=before||map.run;
+        const weapon=own && run && Game.blades.state(state).items.find(item=>item.id===run.hero.bladeId);
+        const bare=own && usesBareHand(run,weapon);
+        const wood=own && run?.hero.kind==='sword' && !!weapon?.firstForestItem?.startsWith('woodSword-');
+        const interval=run?.lesson && (bare || wood)?Game.firstJourney.lessonStats(run.lesson).beat:run?.hero.intervalMs;
         const swing=own?Math.min(lungeFor,Math.round(.4*(interval || lungeFor/.4))):lungeFor;
         const lead=windup?Math.round(swing*windupFor/lungeFor):0;
         signals.push({key,bare,wood,runId:id,row:approach?.row,hit:e!==original?{...h,enemyName:e.name}:h,start:contact-(own?lead:windup),contact,swing,form:own&&!wood?nextForm():undefined,lead:own?lead:windup,shown:shownAmount(h,combat),pose,kind:e?.kind,grade:e?.grade,planted:!!approach,bleedOnly,motionEpoch:MonsterMotion.epoch,sounded:false});
@@ -1313,15 +1317,18 @@ const HuntingMapView = (() => {
     const look=window.ForestEncounter?.aim(cue,arena.clientWidth,arena.clientHeight,movingBodyPoint);
     const offset=5*px+2;
     const targetX=point[0]+(look?.x||0)+offset,targetY=point[1]+(look?.y||0)+offset;
-    const lead=cue.lead,through=lead+55;
-    const pose=age<55?0:age<lead?1:age<through?2:3;
+    const lead=cue.lead;
+    const drawEnd=lead>55?55:lead/2;
+    const recovery=cue.swing-lead;
+    const through=lead+(recovery>55?55:recovery/2);
+    const pose=age<drawEnd?0:age<lead?1:age<through?2:3;
     const [name,kx,ky]=punchPoses[pose];
     let x=targetX,y=targetY;
     if(pose===0){
-      const t=age/55;
+      const t=age/drawEnd;
       x=restX+(pullX-restX)*t;y=restY+(pullY-restY)*t;
     }else if(pose===1){
-      const t=(age-55)/(lead-55);
+      const t=(age-drawEnd)/(lead-drawEnd);
       x=pullX+(targetX-pullX)*t;y=pullY+(targetY-pullY)*t;
     }else if(pose===3){
       const t=((cue.swing-age)/(cue.swing-through))**2;
@@ -1337,7 +1344,7 @@ const HuntingMapView = (() => {
     layer.style.transform='translate('+Math.round(x-kx*px)+'px,'+Math.round(y-ky*px)+'px) rotate('+angle+'deg)';
     layer.dataset.punchKey=cue.key;
     layer.dataset.pose=name;
-    const end=[55,lead,through,cue.swing][pose];
+    const end=[drawEnd,lead,through,cue.swing][pose];
     boundary.push(Math.min(16,end-age));
   }
   function showHandReaction(scene,pick,now){
@@ -2028,21 +2035,21 @@ const HuntingMapView = (() => {
     // worn next (FD2 §6.4). The first journey field is rearmed by the rules after actual equipment changes.
     const items=Game.blades.state(s).items;
     const original=items.find(item=>item.id===r.hero.bladeId) || Game.blades.current(s);
-    // A live field rearmed by a wood-sword swap keeps its run id. Leave a sealed
-    // boss and an old reference to a destroyed weapon on the original artwork.
-    const woodSwap=r.stage==='field' && heroArt?.id!==r.hero.bladeId && original.id===r.hero.bladeId &&
-      (heroArt?.art==='wood-sword' || original.firstForestItem?.startsWith('woodSword-')) &&
-      items.some(item=>item.id===heroArt?.id);
-    if(heroArt?.run!==r.id || heroArt.id===r.hero.bladeId || r.firstJourney==="field" || woodSwap){
+    // A field rearm can keep its run ID. The empty slot can already be gone by the time the first weapon is drawn.
+    const bare=usesBareHand(r,original);
+    const fieldSwap=r.stage==='field' && heroArt?.id!==r.hero.bladeId && original.id===r.hero.bladeId &&
+      (heroArt?.bare || ((heroArt?.art==='wood-sword' || original.firstForestItem?.startsWith('woodSword-')) &&
+        items.some(item=>item.id===heroArt?.id)));
+    if(heroArt?.run!==r.id || heroArt.id===r.hero.bladeId || r.firstJourney==="field" || fieldSwap){
       const mark=original.firstForestItem||"";
       const art=mark.startsWith("woodSword-")&&r.hero.kind==="sword"?"wood-sword":
         mark.startsWith("stoneHammer-")&&r.hero.kind==="mace"?"stone-hammer":BladeView.sprite({...original,weaponKind:r.hero.kind});
-      heroArt={run:r.id,id:r.hero.bladeId,art};
+      heroArt={run:r.id,id:r.hero.bladeId,art,bare};
     }
     const art=heroArt.art;
     const hand=' class="hm-weapon" style="--hm-breath-delay:-'+Math.round(performance.now())+'ms'+
       (mirrors[art]==null?'':';--hm-mirror:'+mirrorTransform(art))+'" data-art="'+html(art)+'" data-kind="'+html(r.hero.kind)+'"';
-    const weapon=r.lesson==="bare"?bareHand():
+    const weapon=bare?bareHand():
       original.firstJourneyEmpty?'':art==="wood-sword"?'<span'+hand+'>'+woodArt()+'</span>':
       art==="stone-hammer"?'<span'+hand+'><img alt="" src="'+BladeView.firstArt(art)+'"></span>':
       '<img'+hand+' alt="" src="'+HuntFP.art(art)+'">';
