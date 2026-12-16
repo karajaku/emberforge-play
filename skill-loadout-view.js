@@ -6,10 +6,10 @@ const SkillLoadoutView = (() => {
   const words = {sweep:"적이 둘 이상일 때 연속 공격", execute:"체력이 낮은 적에게 강한 공격"};
   let host, picked = "", merging = false, notice = "", sending = false, pending = null, guideMerge = "";
 
-  function enter(id, allowDefer=false) {
+  function enter(id, allowDefer=false, previewMerge=false) {
     picked = Game.skillLoadout.skills[id] ? id : "";
     guideMerge = allowDefer ? picked : "";
-    merging = false;
+    merging = previewMerge;
     notice = "";
   }
   function button(label, action, options = {}) {
@@ -62,9 +62,11 @@ const SkillLoadoutView = (() => {
     const active=host.contains(document.activeElement)?document.activeElement:null;
     const focusKey=active?.dataset.skillView;
     const focusId=active?.dataset.skillId;
+    const drawEntry = !merging && SkillDrawView.available(s) ? '<div class="skill-draw-entry">' +
+      button("기술 뽑기","draw",{off:sending}) + '</div>' : "";
     host.dataset.revision=revision;
     host.innerHTML='<header class="skill-station-head"><h2 id="skill-station-title">전투 기술</h2>'+button('기존 검술','legacy')+
-      button('닫기','close')+'</header><div class="skill-hero">'+hero+'</div><div class="skill-choices">'+
+      button('닫기','close')+'</header>'+drawEntry+'<div class="skill-hero">'+hero+'</div><div class="skill-choices">'+
       entries.map(entry=>choice(entry,equipped)).join('')+'</div><div class="skill-quote">'+about+'</div>'+
       '<p class="skill-feedback" role="status" tabindex="-1">'+escapeHtml(notice)+'</p><div class="skill-acts">'+actions+'</div>';
     if(focusKey)focus(focusKey,focusId);
@@ -85,6 +87,7 @@ const SkillLoadoutView = (() => {
     const action=b.dataset.skillView;
     if(action==="close"){closeModal();return;}
     if(action==="legacy"){openSkillLegacy(b);return;}
+    if(action==="draw"){showModal("skillDraw",b);return;}
     if(action==="pick" || action==="preview" || action==="cancel"){
       if(action==="pick")picked=b.dataset.skillId;
       merging=action==="preview";
@@ -115,5 +118,5 @@ const SkillLoadoutView = (() => {
       b.disabled=false;
     }
   }
-  return {enter,display,hide,focus,press,saved,get host(){return host;},get visible(){return !!host && !host.hidden;}};
+  return {enter,display,hide,focus,press,saved,symbol,get host(){return host;},get visible(){return !!host && !host.hidden;}};
 })();

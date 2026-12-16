@@ -146,6 +146,7 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.skillDraw !== undefined) return 65;
     const elementalItems = state?.bladeForge?.outfit?.items;
     if (Array.isArray(elementalItems) && elementalItems.length > game.outfit.legacyCapacity) return 64;
     const hasAwakening = items => Array.isArray(items) && items.some(item => item?.awakening !== undefined || item?.awakeningFloor !== undefined);
@@ -658,6 +659,8 @@ const SaveStore = (() => {
       throw fault("corrupt");
     if (data.skillLoadout?.version > 1) throw fault("future");
     if (data.skillLoadout !== undefined && !game.skillLoadout.valid(data.skillLoadout)) throw fault("corrupt");
+    if (data.skillDraw?.version > 1) throw fault("future");
+    if (data.skillDraw !== undefined && !game.skillDraw.valid(data)) throw fault("corrupt");
     const skillRun = data.mapHunt?.run;
     if (skillRun?.skillSupply !== undefined && (skillRun.skillSupply !== 1 || !game.skillLoadout.sourceAt(skillRun.tier) ||
         skillRun.stage !== "field")) throw fault("corrupt");

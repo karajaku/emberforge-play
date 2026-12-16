@@ -257,6 +257,7 @@ const MapExpedition = (() => {
     const ledger = field ? {...run.delivery, paidIds:[...run.delivery.paidIds]} : {...run.delivery};
     next.delivery = ledger;
     const mapDrops = [];
+    const drawFrom = field && deps.skillDraw?.eligibleFrom(s, run, next.hits);
     for (const h of deaths) {
       const items = [];
       if (field) {
@@ -275,6 +276,8 @@ const MapExpedition = (() => {
         items.push(...deps.rewards.entryGear(s, next, random, deps.ensureWallet));
         const learned = deps.skillLoadout?.reward(s, run);
         if (learned) items.push(learned);
+        const skillTicket = deps.skillDraw?.payAtKill(s, run, next.hits, h, drawFrom);
+        if (skillTicket) items.push(skillTicket);
         const drawTicket = deps.equipmentDraw?.reward(s, run);
         if (drawTicket) items.push(drawTicket);
         const received = deps.essence?.payField(s,run,map.highest,h.enemyGrade);
@@ -282,7 +285,10 @@ const MapExpedition = (() => {
       }
       mapDrops.push({mapId:next.id, enemyId:h.enemyId, at:h.at, cell:h.cell, kind:h.enemyKind, grade:h.enemyGrade, items});
     }
-    if (act === "mapStep") deps.skillLoadout?.recordHits(s, run, next.hits);
+    if (act === "mapStep") {
+      deps.skillLoadout?.recordHits(s, run, next.hits);
+      deps.skillDraw?.recordHits(s, run, next.hits);
+    }
     // v3.11 §5.8.1: the kills this command paid fill the gauge, when the pack is of the stage not passed yet.
     let filled = null;
     if (field && deaths.length && next.tier === map.highest + 1) {

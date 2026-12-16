@@ -1,0 +1,9 @@
+.skill-draw-station .skill-station-head small {margin:0 5px 0 0;color:#ffe4a6}
+.skill-draw-candidates p {display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:5px 0;font-size:13px}
+.skill-draw-candidates p span {font-size:12px;font-weight:600}
+.skill-draw-comparison>div {min-width:0;display:grid;justify-items:center;align-content:start;gap:4px;text-align:center}
+.skill-draw-comparison .skill-emblem {width:36px;border:0}
+.skill-draw-comparison small {font-size:11px;color:#ffe4a6}
+.skill-draw-price {margin:5px 0;text-align:center;font-size:12px}
+.skill-draw-station .skill-feedback:empty {display:none}
+.skill-draw-entry {display:flex;justify-content:flex-end;margin-top:5px}

@@ -61,6 +61,15 @@ const SkillLoadout = (() => {
     owned.revision++;
     return {ok:true, message:skills[id].name + " 2단계 · 기술 피해 10% 증가"};
   }
+  function claimDraw(s, id) {
+    const owned = s.skillLoadout, entry = owned?.[id];
+    if (!known(id) || !entry || owned.revision >= Number.MAX_SAFE_INTEGER ||
+        (entry.rank !== 0 && (entry.rank !== 1 || entry.copies !== 0))) return false;
+    if (entry.rank === 0) entry.rank = 1;
+    else entry.copies++;
+    owned.revision++;
+    return true;
+  }
   function sourceAt(tier) {
     const id = tier % 2 ? "sweep" : "execute";
     return tier >= skills[id].firstStage ? id : null;
@@ -85,7 +94,7 @@ const SkillLoadout = (() => {
     if (hits.some(hit => hit.side === "player" && hit.skillId === id && hit.skillRank === rank && hit.skillDamage > 0))
       record.hit = rank;
   }
-  return {actions, skills, view, snapshot, act, sourceAt, reward, recordHits, valid};
+  return {actions, skills, view, snapshot, act, claimDraw, sourceAt, reward, recordHits, valid};
 })();
 
 if (typeof module !== "undefined") module.exports = SkillLoadout;

@@ -45,6 +45,7 @@ const Game = (() => {
   const monsterGold = typeof module !== "undefined" ? require("./monster-gold-equations.js") : MonsterGoldEquations;
   const mapRewards = typeof module !== "undefined" ? require("./map-rewards.js") : MapRewards;
   const skillLoadout = typeof module !== "undefined" ? require("./skill-loadout.js") : SkillLoadout;
+  const skillDraw = typeof module !== "undefined" ? require("./skill-draw.js") : SkillDraw;
   const equipmentDraw = typeof module !== "undefined" ? require("./equipment-draw.js") : EquipmentDraw;
   const bagReceipts = typeof module !== "undefined" ? require("./hunt-bag.js") : HuntBag;
   const expeditions = typeof module !== "undefined" ? require("./map-expedition.js") : MapExpedition;
@@ -1748,9 +1749,10 @@ const Game = (() => {
       return success("불씨 10종을 각각 10개 받았습니다.");
     }
     if (skillLoadout.actions.includes(act)) return skillLoadout.act(s, act, arg);
+    if (skillDraw.actions.includes(act)) return skillDraw.act(s, act, arg);
     if (expeditions.actions.includes(act)) {
       const result = expeditions.perform(s, act, arg, t, random, {
-        rules:mapRules, rewards:mapRewards, skillLoadout, equipmentDraw, essence, snapshot:mapSnapshot, routeTask, blades,
+        rules:mapRules, rewards:mapRewards, skillLoadout, skillDraw, equipmentDraw, essence, snapshot:mapSnapshot, routeTask, blades,
         grantEmbers:af.grant, bladePrizeGold, forestYield, foodCap:hunting.cap,
         goldMultiplier:time=>live.forestMultiplier(time)*live.current.balance.journeyForestGold/1400,
         exploration: explore, foodAvailable: () => false, ensureWallet:af.wallet,
@@ -3286,7 +3288,7 @@ const Game = (() => {
   const api = {
     firstJourney, fieldGrowth, baseCopySupply: mapRewards.baseCopySupply, equipmentDraw, awakening,
     profileRules, entryHero, profilePower,
-    monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, skillLoadout, essence, mapBalance, mapFoodAvailable, huntGoldTally, huntBag,
+    monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, skillLoadout, skillDraw, essence, mapBalance, mapFoodAvailable, huntGoldTally, huntBag,
     foodRetired, validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status, mapStage:s=>expeditions.stageOf(expeditions.status(s)),
     mapSpoilsMax:tier=>mapRewards.spoilsMax(tier, mapBalance.definitions.find(d => d.key === "boss.firstShare").range[1]),
     mapGauge:s=>expeditions.gauge(s,mapRules), mapResult:s=>expeditions.result(s,mapRules),

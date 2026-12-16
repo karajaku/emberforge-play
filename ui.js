@@ -1682,6 +1682,19 @@ function displayModal() {
   if (state?.affixWallet?.pending) modal = "affix:cards";
   HuntingMapView.railDetail(modal); // RL2: a detail replaced by any other modal ends the hunt's exemption
   if (ready) HuntingMapView.refreshDiscoveryClock();
+  if (modal === "skillDraw") {
+    EmberScene.hide();
+    SkillLoadoutView.hide();
+    EquipmentDrawView.hide();
+    GearAwakeningView.hide();
+    el("shade").hidden = true;
+    SkillDrawView.display(state);
+    document.body.style.overflow = "hidden";
+    refreshGuide();
+    syncMusic();
+    return;
+  }
+  SkillDrawView.hide();
   if (GearAwakeningView.routeId(modal)) {
     EmberScene.hide();
     SkillLoadoutView.hide();
@@ -1789,6 +1802,7 @@ function showModal(key, trigger = document.activeElement) {
     return;
   }
   if (key === "equipmentDraw") EquipmentDrawView.enter(state);
+  if (key === "skillDraw") SkillDrawView.enter(modal);
   if (key!==modal && GearAwakeningView.routeId(key))
     GearAwakeningView.enter(key, modal, trigger?.hasAttribute("data-awakening-guide"));
   if (key === "skillLoadout") SkillLoadoutView.enter(trigger?.dataset.skillFocus,
@@ -1798,6 +1812,7 @@ function showModal(key, trigger = document.activeElement) {
   if (GearAwakeningView.visible) { GearAwakeningView.focus(); return; }
   if (EquipmentDrawView.visible) { EquipmentDrawView.focus(); return; }
   if (SkillLoadoutView.visible) { SkillLoadoutView.focus(); return; }
+  if (SkillDrawView.visible) { SkillDrawView.focus(); return; }
   if(EmberScene.visible) {EmberScene.focus();return;}
   if (ProfileView.owns(modal)) return ProfileView.focus(modal);
   if (key === "forgeItem:filter") el("shade").scrollTop = 0;
@@ -1820,6 +1835,7 @@ function closeModal(focus = true) {
   SkillLoadoutView.hide();
   EquipmentDrawView.hide();
   GearAwakeningView.hide();
+  SkillDrawView.hide();
   skillLegacyReturn = false;
   ForgeItemView.invalidate();
   const provisionDialog = modal === "huntWallet" || modal === "daily";
@@ -1873,6 +1889,7 @@ function openSkillLegacy(trigger) {
 function dismissModal() {
   if (modal === "firstJourneyNotice") return;
   if (GearAwakeningView.visible) return GearAwakeningView.back();
+  if (SkillDrawView.visible) return SkillDrawView.back();
   if (modal === "bladeStyles" && skillLegacyReturn) {
     skillLegacyReturn = false;
     modal = "skillLoadout";
@@ -1929,7 +1946,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "Tab" && modal && (!EmberScene.visible || modal === "affix:cards" || EmberScene.host.querySelector(".ember-game-detail"))) {
     const focusScope = GearAwakeningView.visible ? GearAwakeningView.host :
-      EquipmentDrawView.visible ? EquipmentDrawView.host : SkillLoadoutView.visible ? SkillLoadoutView.host : EmberScene.visible
+      SkillDrawView.visible ? SkillDrawView.host : EquipmentDrawView.visible ? EquipmentDrawView.host : SkillLoadoutView.visible ? SkillLoadoutView.host : EmberScene.visible
       ? EmberScene.host.querySelector(".ember-game-detail") || EmberScene.host
       : el("shade");
     const items = [...focusScope.querySelectorAll("button:not(:disabled),input:not(:disabled),select:not(:disabled),summary,a[href]")].filter(
@@ -2168,6 +2185,7 @@ document.addEventListener("click", (e) => {
   if (d.open === "towerRun") { towerScreen = "climb"; closeModal(false); render(); return; }
   if (d.open) return showModal(d.open, b);
   if (d.skillView) return SkillLoadoutView.press(b);
+  if (d.skillDraw) return SkillDrawView.press(b);
   if (d.drawAct) return EquipmentDrawView.press(b);
   if (d.awakenAct) return GearAwakeningView.press(b);
   if ("close" in d) return dismissModal();

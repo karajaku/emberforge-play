@@ -449,6 +449,23 @@ const Apprentice = (() => {
     return {id:"main.skill.merge", bold, fact, voice:bold + " · " + fact, mark:"map",
       place:"forest", ...(testing ? {} : {press:"main-skill", hand:"card"}), tip:{id:skill.id}};
   }
+  function skillDrawCard(s, ctx) {
+    const field = map(s).run, game = G();
+    if (!ctx.forest || !ctx.otherGearClear || field?.stage !== "field" || field.phase !== "combat" ||
+        s.affixWallet?.pending || game.mapGauge(s)?.open || !s.skillDraw) return null;
+    const offer = game.skillDraw.quote(s), result = offer.result;
+    const id = "main.skill.draw";
+    if (result?.status === "test") {
+      if (field.loadoutSkill?.id !== result.id || (result.id === "sweep" && field.hero.kind === "dagger")) return null;
+      const bold = "뽑은 기술 써 보기";
+      return {id,bold,fact:game.skillLoadout.skills[result.id].name,voice:bold,mark:"map",place:"forest",tip:{id}};
+    }
+    const reviewing = result?.status === "review";
+    if (!offer.ok && !reviewing) return null;
+    const bold = reviewing ? "뽑은 기술 쓰임 비교하기" : "기술 뽑기권 사용하기";
+    const fact = reviewing ? game.skillLoadout.skills[result.id].name : "보유 1장";
+    return {id,bold,fact,voice:bold,mark:"coin",place:"forest",hand:"card",press:"main-skill-draw",tip:{id}};
+  }
   function card(s, ctx = {}, now = Date.now()) {
     if (ctx.auto === false) return null;
     const entry = mainEntryCard(s);
@@ -457,6 +474,8 @@ const Apprentice = (() => {
       return {id, bold, fact:ctx.craftReview, voice:bold + " · " + ctx.craftReview, mark:"coin", place:"forest", tip:{id}};
     }
     if (entry && entry.id !== "main.gauge") return entry;
+    const skillDraw = skillDrawCard(s, ctx);
+    if (skillDraw) return skillCard(s, ctx) ?? skillDraw;
     if (ctx.forest && ctx.otherGearClear) {
       const other = G().nextGearGuide.candidate(s);
       if (other) {

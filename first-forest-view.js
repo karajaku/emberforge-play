@@ -573,6 +573,8 @@ const FirstForestView = (() => {
       return '<button type="button" data-map-action="stage-sheet">'+lines+'<strong>열기</strong></button>';
     if(lesson.press==="main-essence")
       return '<button type="button" data-open="affix:essence:'+escapeHtml(lesson.tip.item)+'">'+lines+'<strong>열기</strong></button>';
+    if(lesson.press==="main-skill-draw")
+      return '<button type="button" data-open="skillDraw">'+lines+'<strong>열기</strong></button>';
     if(lesson.press==="main-skill")
       return '<button type="button" data-open="skillLoadout" data-skill-focus="'+escapeHtml(lesson.tip.id)+'">'+lines+'<strong>열기</strong></button>';
     if(lesson.press==="main-other-compare")
