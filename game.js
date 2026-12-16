@@ -10,6 +10,8 @@ const Game = (() => {
   const story = typeof module !== "undefined" ? require("./charcoal-story.js") : CharcoalStory;
   const craft = typeof module !== "undefined" ? require("./swordcraft.js") : Swordcraft;
   const forgeItems = createForge(blades, outfit, craft, price, (...args) => compareGear(...args));
+  const awakeningRules = typeof module !== "undefined" ? require("./gear-awakening.js") : GearAwakening;
+  const awakening = awakeningRules.bind(blades, forgeItems);
   // Every enhancement entry point ends a destroy through the same removal, hand-over and reference move.
   blades.setDestroyFinisher(forgeItems.destroy);
   const finale = typeof module !== "undefined" ? require("./breakthrough.js") : Breakthrough;
@@ -1663,7 +1665,12 @@ const Game = (() => {
       for (const key of ["fate", "nextId", "slot"]) if (result[key] !== undefined) done[key] = result[key];
       return done;
     };
-    if (act === "affixReroll" || act === "affixChoose") return af.cardAction(s, act, arg, random);
+    if (act === "affixReroll" || act === "affixChoose") {
+      const result = af.cardAction(s, act, arg, random);
+      if (s.mainEntry && act === "affixChoose" && result.ok && result.n === 5 && awakeningRules.managed(result.item))
+        s.mainEntry.extraAwakeningCraft = true;
+      return result;
+    }
     if (s.affixWallet?.pending) return fail("대장간에서 새길 카드를 먼저 선택하세요.");
     if (act === "essenceSource") return essence.choose(s,arg?.kind);
     if (act === "essenceCraft") return essence.craft(s, arg, random);
@@ -1705,6 +1712,20 @@ const Game = (() => {
         af.wallet(s);
         s.itemLevelVersion = 1;
         success(result.message);
+      }
+      return result;
+    }
+    if (act === "awakeningDefer") {
+      if (!s.mainEntry || s.mainEntry.awakeningGuide || !awakening.quote(s, arg?.id).materials.length)
+        return fail("각성 안내 대상이 바뀌었습니다.");
+      s.mainEntry.awakeningGuide = "deferred";
+      return {ok:true, message:""};
+    }
+    if (act === "equipmentAwaken") {
+      const result = awakening.perform(s, arg);
+      if (result.ok) {
+        if (s.mainEntry) s.mainEntry.awakeningGuide = "done";
+        success(result.message, result.kind);
       }
       return result;
     }
@@ -3263,7 +3284,7 @@ const Game = (() => {
     return 1 - Math.abs((elapsed % 1800) / 900 - 1);
   }
   const api = {
-    firstJourney, fieldGrowth, baseCopySupply: mapRewards.baseCopySupply, equipmentDraw,
+    firstJourney, fieldGrowth, baseCopySupply: mapRewards.baseCopySupply, equipmentDraw, awakening,
     profileRules, entryHero, profilePower,
     monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, skillLoadout, essence, mapBalance, mapFoodAvailable, huntGoldTally, huntBag,
     foodRetired, validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status, mapStage:s=>expeditions.stageOf(expeditions.status(s)),

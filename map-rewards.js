@@ -115,7 +115,7 @@ const MapRewards = (() => {
     } else {
       [item] = blades.rollGear(s, monsters.itemLevel(run.tier), null, rng, [drop.type], gift,
         100, true, receipt.overflow, {rarity: drop.rarity, monsterRules: true,
-          itemLevel: run.itemLevelRules === 1 ? run.tier : undefined, drops: dropTables.forRun(run)});
+          itemLevel: run.itemLevelRules === 1 ? run.tier : undefined, drops: dropTables.forRun(run), awakeningDrops: run.awakeningDrops});
     }
     if (item) {
       const name = drop.type === "outfit" ? outfit.name(item) : blades.name(item);

@@ -88,6 +88,7 @@ const BladeRules = (() => {
     }));
   }
   const armorNames = ["순철 흉갑", ...names.map(n=>n+" 흉갑")];
+  const awakening = typeof module !== "undefined" ? require("./gear-awakening.js") : GearAwakening;
   const value = (item, key) => affixes.effectiveValue(item,item.mods.find((m) => m.key === key) || {value:0});
   const craft = typeof module !== "undefined" ? require("./swordcraft.js") : Swordcraft;
   const marks = (item, key) => (item.marks || []).filter((mark) => mark === key).length;
@@ -117,15 +118,16 @@ const BladeRules = (() => {
     item.firstForestItem ? (item.type === "armor" ? "나무갑옷" : item.firstForestItem === "stoneHammer-1" ? "돌머리망치" : "나무검") : item.type === "armor" ? armorNames[item.base] :
     (item.base ? names[item.base - 1] : "순철") + " " + weaponProfile(item).name;
   // Keep the older powers for deployment income and for fights already in progress.
-  const attack = (item, level = item.level, legacy = false, balanced = true) =>
-    item.boundAttack ?? Math.round(
-      (balanced ? balance.weaponPower(item.base) * balance.itemLevelMultiplier(item.itemLevel) : bases[item.base].power) *
+  function attack(item, level = item.level, legacy = false, balanced = true) {
+    if (item.boundAttack != null) return item.boundAttack;
+    const raw = (balanced ? balance.weaponPower(item.base) * balance.itemLevelMultiplier(item.itemLevel) : bases[item.base].power) *
         weaponProfile(item, legacy).power *
         (1 + (balanced ? 0.065 : 0.08) * level) *
         (1 + value(item, "power") / 100) *
         (1 + 0.02 * marks(item, "edge")) *
-        (1 + craft.grindBonus(item.grind, 2) / 100),
-    );
+        (1 + craft.grindBonus(item.grind, 2) / 100);
+    return Math.round(raw + awakening.attackBonus(item, raw));
+  }
   function weaponStats(item, level=item.level, legacy=false, balanced=true) {
     const power = attack(item,level,legacy,balanced);
     const profile = weaponProfile(item,legacy);
@@ -148,7 +150,8 @@ const BladeRules = (() => {
     if (!weight) return 0;
     const lift = balanced ? (1 + balance.tuning.ratingLift * balance.baseWeight(item.base)) * balance.itemLevelMultiplier(item.itemLevel) : 1;
     const {k, m} = kind === "armor" ? chestGrowth[armorRule] : chestGrowth[1];
-    return Math.round(weight * lift * (1 + .18*item.base + .12*item.grade) * (1 + k*level)) + m*level;
+    return Math.round(weight * lift * (1 + .18*item.base + .12*item.grade) * (1 + k*level)) + m*level +
+      (kind === "armor" ? awakening.armorBonus(item) : 0);
   }
   function outfitArmorRating(s, balanced=true, armorRule=defaultRule) {
     const kit = s.bladeForge?.outfit;
@@ -425,6 +428,7 @@ const BladeRules = (() => {
         overflow.push((type==="armor"?"흉갑":"무기")+" 보관함 가득 참 · "+name(item)+" ("+loot.itemRarity(item).name+") 자동 분해 · 각인석 +"+ore);
         continue;
       }
+      if (options.awakeningDrops === 1 && awakening.managed(item) && item.mods.length > 3) item.mods.length = 3;
       rack.push(item);
       gearDrops.push({id:item.id,type,base,grade:item.grade,lines:item.mods.length,
         ...(item.itemLevel!==undefined?{itemLevel:item.itemLevel}:{}),
@@ -569,6 +573,7 @@ const BladeRules = (() => {
         const charge = arg ? 8 : 2;
         if (b.ore < charge || (arg && !b.seals))
           return fail("각인석 " + charge + "개" + (arg ? "와 우두머리 인장 1개" : "") + "가 필요합니다.");
+        if (awakening.full(item)) return fail(awakening.fullMessage);
         if (!addMod(item, arg, rng)) return fail("빈 접두·접미 자리와 중복 옵션을 확인하세요.");
         b.ore -= charge;
         if (arg) b.seals--;
@@ -634,7 +639,7 @@ const BladeRules = (() => {
         !balance.validDropLevel(i) ||
         !nat(i.level) ||
         i.level > 20 ||
-        !Array.isArray(i.mods)
+        !Array.isArray(i.mods) || !awakening.valid(i)
       )
         return false;
       if (

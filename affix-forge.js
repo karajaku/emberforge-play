@@ -13,6 +13,7 @@ function createAffixForge({
   const journey = typeof module !== "undefined" ? require("./first-journey.js") : FirstJourney;
   // GD1: the old hunt's repeating ember (no map revision to seal) reads drop revision 1.
   const dropTables = typeof module !== "undefined" ? require("./drop-tables.js") : DropTables;
+  const awakening = typeof module !== "undefined" ? require("./gear-awakening.js") : GearAwakening;
   const milestone = [1, 2, 3, 5];
   const materials = [1, 2, 3, 5];
   const craftOutcomes = { 6: "replaced", 7: "rerolled", 8: "removed", 9: "unique", 10: "corrupted" };
@@ -86,14 +87,14 @@ function createAffixForge({
   // An already paid offer without a lineRules mark uses its original ember mapping.
   const fitKinds = [1, 2, 3, 5, 6];
   const wornWeapon = entry => !!entry.worn && rules.kindOf(entry.item) === "weapon";
-  function fitted(entry, legacyOffer = false) {
+  function fitted(entry, legacyOffer = false, paidBeforeAwakening = false) {
     const item = entry.item;
     if (!wornWeapon(entry)) return [1, 2].find(k => rules.eligible(item, k, blades.modDefs)) || 0;
     const k = (item.mods || []).length;
     const kinds = legacyOffer ? [1, 2, 2, 3, 5, 5, 6] : [1, 2, 3, 5, 5, 5, 6];
     const n = kinds[k];
     const probe = legacyOffer && k === 2 ? { ...item, mods: item.mods.slice(0, 1) } : item;
-    return n && rules.eligible(probe, n, blades.modDefs, legacyOffer) ? n : 0;
+    return n && rules.eligible(probe, n, blades.modDefs, legacyOffer, paidBeforeAwakening) ? n : 0;
   }
   // The first journey's ember (docs/first-journey-craft/plan.md §5.1): held in firstJourney.ember (1), never in the wallet.
   // It is spent first whenever ember 1 is asked for, by every path (the ember bench, the rail's 옵션 제작, affix:item:<id>).
@@ -139,6 +140,8 @@ function createAffixForge({
     else if (n === 9 && worn) reason = "파괴될 수 있어 착용 해제 후 사용할 수 있습니다.";
     else if (journeyCraft && (entry.source.firstForestItem !== journey.craft.item || (item.mods || []).length))
       reason = "첫불씨는 나무검에 새깁니다.";
+    else if ((n === 5 || (fit === 1 && !fitKind)) && item.mods?.length >= 3 && item.mods.length < 6 && awakening.full(item))
+      reason = awakening.fullMessage;
     else if (fit === 1 && !fitKind)
       reason = item.unique && wornWeapon(entry) ? "유니크에는 쓸 수 없습니다." : "맞춤 불씨는 착용 무기나, 일반·1옵션 매직에 씁니다.";
     else if (fit !== 1 && !rules.eligible(item, n, blades.modDefs)) reason = "옵션 수 또는 장비 상태가 맞지 않습니다.";
@@ -182,6 +185,7 @@ function createAffixForge({
     const operationId = [s._save?.generation || s.created, q.id, w.revision + 1].join(":");
     const pending = { id:q.id, n:q.n, operationId, removedIndex, cards:[], ...(q.fit === 1 ? { fit:1 } : {}) };
     if (q.n === 3 || (q.n === 5 && q.item.mods.length === 3)) pending.lineRules = 1;
+    if (q.n === 5 && awakening.managed(q.item)) pending.awakeningRules = 1;
     const size = rng() < fourthCardChance ? 4 : 3;
     while (pending.cards.length < size) {
       pending.cards.push({ mod:rollCard(q.item, pending, rng, s.bladeForge.style), used:false });
@@ -198,6 +202,8 @@ function createAffixForge({
     // Already paid offers keep their valid target and cards under the line rules at the time of purchase.
     if (offer?.lineRules !== undefined && offer.lineRules !== 1) return false;
     const legacyOffer = offer?.lineRules === undefined;
+    const paidBeforeAwakening = offer?.awakeningRules === undefined;
+    if (!paidBeforeAwakening && (offer.awakeningRules !== 1 || offer.n !== 5)) return false;
     if (offer?.fit !== undefined && (offer.fit !== 1 || w.fit !== 2 || !fitKinds.includes(offer.n))) return false;
     const fitEntry = offer?.fit === 1 ? list(s).find(e => e.id === offer.id) : null;
     if (!offer || !cardEmbers.includes(offer.n) || typeof offer.operationId !== "string" ||
@@ -205,8 +211,9 @@ function createAffixForge({
     const item = list(s).find(e => e.id === offer.id)?.item;
     // A fitted offer is checked against the plan (A) table for the item it was opened on (the worn weapon stays worn: every
     // other command is refused while an offer is open).
-    if (!item || (fitEntry ? fitted(fitEntry, legacyOffer) !== offer.n :
-        !rules.eligible(item, offer.n, blades.modDefs, legacyOffer))) return false;
+    if (!item || (!paidBeforeAwakening && !awakening.managed(item)) ||
+        (fitEntry ? fitted(fitEntry, legacyOffer, paidBeforeAwakening) !== offer.n :
+          !rules.eligible(item, offer.n, blades.modDefs, legacyOffer, paidBeforeAwakening))) return false;
     const index = offer.removedIndex;
     if (offer.n === 6 ? !Number.isInteger(index) || index < 0 || index >= item.mods.length : index !== null) return false;
     const {base, excluded} = cardBase(item, index);
@@ -220,6 +227,7 @@ function createAffixForge({
     if (!offer || arg?.operationId !== offer.operationId || arg.revision !== w.revision ||
         !Number.isInteger(arg.index) || !offer.cards[arg.index])
       return {ok:false, message:"현재 카드를 다시 확인하세요."};
+    if (!validPending(s)) return {ok:false, message:"저장된 세공 후보를 확인하세요."};
     const entry = list(s).find(e => e.id === offer.id);
     const card = offer.cards[arg.index];
     if (action === "affixReroll") {
@@ -308,6 +316,8 @@ function createAffixForge({
       outcome: "added", kind: "win", before, item, card, message: "첫불씨 사용 · " + def.name + " 새김" };
   }
   function writeItem(target, id, item) {
+    awakening.retainLimit(item, Math.max(target.mods?.length || 0, item.mods.length));
+    if (item.awakeningFloor !== undefined) target.awakeningFloor = item.awakeningFloor;
     target.affixVersion = 1;
     target.mods = item.mods;
     if (id.startsWith("j:")) target.affixRank = item.rank;

@@ -84,6 +84,7 @@ function save(mode = "normal") {
   state = store.commit(state, mode);
   SkillLoadoutView.saved();
   EquipmentDrawView.saved();
+  GearAwakeningView.saved();
   if (baseCopyPending) {
     baseCopyReceipt = baseCopyPending;
     baseCopyPending = null;
@@ -1258,7 +1259,10 @@ function swordJournal(s, record = s.swordRecord) {
 }
 function modalData() {
   const content=modalDataContent();
-  if(current()==="bag")return ForgeItemView.copyDetail(state,modal,content,baseCopyReceipt?.key===modal?baseCopyReceipt.message:"");
+  if(current()==="bag"){
+    const detail=ForgeItemView.awakeningDetail(state,modal,content);
+    return ForgeItemView.copyDetail(state,modal,detail,baseCopyReceipt?.key===modal?baseCopyReceipt.message:"");
+  }
   return ForgeItemView.detail(state,modal,content);
 }
 async function exchangeBaseCopy(button) {
@@ -1678,6 +1682,18 @@ function displayModal() {
   if (state?.affixWallet?.pending) modal = "affix:cards";
   HuntingMapView.railDetail(modal); // RL2: a detail replaced by any other modal ends the hunt's exemption
   if (ready) HuntingMapView.refreshDiscoveryClock();
+  if (GearAwakeningView.routeId(modal)) {
+    EmberScene.hide();
+    SkillLoadoutView.hide();
+    EquipmentDrawView.hide();
+    el("shade").hidden = true;
+    GearAwakeningView.display(state);
+    document.body.style.overflow = "hidden";
+    refreshGuide();
+    syncMusic();
+    return;
+  }
+  GearAwakeningView.hide();
   if (modal === "equipmentDraw") {
     EmberScene.hide();
     SkillLoadoutView.hide();
@@ -1773,10 +1789,13 @@ function showModal(key, trigger = document.activeElement) {
     return;
   }
   if (key === "equipmentDraw") EquipmentDrawView.enter(state);
+  if (key!==modal && GearAwakeningView.routeId(key))
+    GearAwakeningView.enter(key, modal, trigger?.hasAttribute("data-awakening-guide"));
   if (key === "skillLoadout") SkillLoadoutView.enter(trigger?.dataset.skillFocus,
     trigger?.closest('[data-journey-card]')?.dataset.goal === "main.skill.merge");
   modal = key;
   displayModal();
+  if (GearAwakeningView.visible) { GearAwakeningView.focus(); return; }
   if (EquipmentDrawView.visible) { EquipmentDrawView.focus(); return; }
   if (SkillLoadoutView.visible) { SkillLoadoutView.focus(); return; }
   if(EmberScene.visible) {EmberScene.focus();return;}
@@ -1800,6 +1819,7 @@ function closeModal(focus = true) {
   EmberScene.hide();
   SkillLoadoutView.hide();
   EquipmentDrawView.hide();
+  GearAwakeningView.hide();
   skillLegacyReturn = false;
   ForgeItemView.invalidate();
   const provisionDialog = modal === "huntWallet" || modal === "daily";
@@ -1852,6 +1872,7 @@ function openSkillLegacy(trigger) {
 }
 function dismissModal() {
   if (modal === "firstJourneyNotice") return;
+  if (GearAwakeningView.visible) return GearAwakeningView.back();
   if (modal === "bladeStyles" && skillLegacyReturn) {
     skillLegacyReturn = false;
     modal = "skillLoadout";
@@ -1907,7 +1928,8 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
   }
   if (e.key === "Tab" && modal && (!EmberScene.visible || modal === "affix:cards" || EmberScene.host.querySelector(".ember-game-detail"))) {
-    const focusScope = EquipmentDrawView.visible ? EquipmentDrawView.host : SkillLoadoutView.visible ? SkillLoadoutView.host : EmberScene.visible
+    const focusScope = GearAwakeningView.visible ? GearAwakeningView.host :
+      EquipmentDrawView.visible ? EquipmentDrawView.host : SkillLoadoutView.visible ? SkillLoadoutView.host : EmberScene.visible
       ? EmberScene.host.querySelector(".ember-game-detail") || EmberScene.host
       : el("shade");
     const items = [...focusScope.querySelectorAll("button:not(:disabled),input:not(:disabled),select:not(:disabled),summary,a[href]")].filter(
@@ -2147,6 +2169,7 @@ document.addEventListener("click", (e) => {
   if (d.open) return showModal(d.open, b);
   if (d.skillView) return SkillLoadoutView.press(b);
   if (d.drawAct) return EquipmentDrawView.press(b);
+  if (d.awakenAct) return GearAwakeningView.press(b);
   if ("close" in d) return dismissModal();
   if (d.baseCopyToken) return exchangeBaseCopy(b);
   if (d.soulAct) {

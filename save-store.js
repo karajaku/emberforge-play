@@ -146,6 +146,11 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    const hasAwakening = items => Array.isArray(items) && items.some(item => item?.awakening !== undefined || item?.awakeningFloor !== undefined);
+    if (state?.mapHunt?.run?.awakeningDrops !== undefined || state?.affixWallet?.pending?.awakeningRules !== undefined ||
+        state?.mainEntry?.awakeningGuide !== undefined || state?.mainEntry?.extraAwakeningCraft !== undefined ||
+        hasAwakening(state?.bladeForge?.items) ||
+        hasAwakening(state?.bladeForge?.armors)) return 63;
     if (state?.equipmentDraw !== undefined || state?.mapHunt?.run?.drawSupply !== undefined) return 62;
     if (state?.essences !== undefined || state?.mapHunt?.run?.essenceSupply !== undefined) return 61;
     if (state?.skillLoadout !== undefined || state?.mapHunt?.run?.skillSupply !== undefined ||
@@ -626,6 +631,8 @@ const SaveStore = (() => {
         (Object.hasOwn(entry, "weapon") && entry.weapon !== null && (typeof entry.weapon !== "string" || !/^b[1-9]\d*$/.test(entry.weapon))) ||
         (Object.hasOwn(entry, "armor") && entry.armor !== null && (typeof entry.armor !== "string" || !/^a[1-9]\d*$/.test(entry.armor)))))
       throw fault("corrupt");
+    if (entry?.awakeningGuide !== undefined && !["done", "deferred"].includes(entry.awakeningGuide) ||
+        entry?.extraAwakeningCraft !== undefined && entry.extraAwakeningCraft !== true) throw fault("corrupt");
     const nextGear = entry?.nextGear;
     if (nextGear !== undefined && (!object(nextGear) || !["weapon", "armor", ...game.outfit.slots.map(slot => slot.key)].includes(nextGear.slot) ||
         typeof nextGear.ready !== "boolean" || !["", "improved", "deferred"].includes(nextGear.end))) throw fault("corrupt");
@@ -642,6 +649,8 @@ const SaveStore = (() => {
     if (data.equipmentDraw?.version > 1) throw fault("future");
     if (data.equipmentDraw !== undefined && !game.equipmentDraw.valid(data.equipmentDraw)) throw fault("corrupt");
     const drawRun = data.mapHunt?.run;
+    if (drawRun?.awakeningDrops !== undefined && (drawRun.awakeningDrops !== 1 || drawRun.firstJourney ||
+        drawRun.version < game.mapRules.stageVersion)) throw fault("corrupt");
     if (drawRun?.drawSupply !== undefined && (drawRun.drawSupply !== 1 || drawRun.stage !== "field" ||
         drawRun.version < game.mapRules.stageVersion || !game.equipmentDraw.reaches(drawRun.tier, data.mapHunt.highest)))
       throw fault("corrupt");

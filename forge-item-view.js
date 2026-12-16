@@ -559,6 +559,15 @@ const ForgeItemView = (() => {
   function copyDetailId(key) {
     return /^(?:inventory-(?:blade|huntarmor)-|outfit:item:)([abg]\d+)(?::[a-z0-9]+)?$/.exec(key)?.[1] || '';
   }
+  function awakeningDetail(s,key,content) {
+    const id=copyDetailId(key), row=/(<div class="equipment-action-row">.*?)<\/div>/s;
+    if(!/^[ab]/.test(id) || !row.test(content[1]))return content;
+    const q=Game.awakening.quote(s,id);
+    if(!q.stat || q.item.mods.length<3 || Game.blades.itemRarity(q.item).key!=="rare")return content;
+    const action='<button type="button" class="action awakening-entry" data-open="awakening:'+escapeHtml(id)+
+      '"><span>각성</span><small>'+fmt(q.rank)+'회</small></button>';
+    return [content[0],content[1].replace(row,(_,actions)=>actions+action+'</div>'),...content.slice(2)];
+  }
   function copyDetail(s,key,content,receipt) {
     const id=copyDetailId(key);
     if(!id || !s.baseCopies || !content[1]?.includes('class="equipment-tooltip"'))return content;
@@ -660,7 +669,7 @@ const ForgeItemView = (() => {
   document.addEventListener('keydown',event => {
     if (riskTarget && event.key === 'Escape') { event.preventDefault(); closeRiskNotice(); }
   });
-  return {view,selectSlot,selectItem,step,directionTo,detailKey,inspectKey,strike,odds,hold,held,deferTap,ackReady,afterDestroy,slide,stageVanish,endVanish,slotName,vanishMs,decorate,equipButton,disposalButtons,modalContent,filterChange,preview,request,guard,detail,copyDetail,copyDetailId,openRiskNotice,closeRiskNotice,filtering,cancelSwipe,capped,
+  return {view,selectSlot,selectItem,step,directionTo,detailKey,inspectKey,strike,odds,hold,held,deferTap,ackReady,afterDestroy,slide,stageVanish,endVanish,slotName,vanishMs,decorate,equipButton,disposalButtons,modalContent,filterChange,preview,request,guard,detail,copyDetail,copyDetailId,awakeningDetail,openRiskNotice,closeRiskNotice,filtering,cancelSwipe,capped,
     get riskOpen(){return Boolean(riskTarget);},get inspected(){return inspected;},
     get shown(){return shown;},get version(){return selectionVersion;},invalidate(){selectionVersion++;}};
 })();

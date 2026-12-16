@@ -189,6 +189,7 @@ const MapExpedition = (() => {
     if (!boss && deps.skillLoadout?.sourceAt(stage)) run.skillSupply = 1;
     if (!boss && deps.equipmentDraw?.reaches(stage, map.highest)) run.drawSupply = 1;
     if (deps.essence?.sealed(run.stage,stage,map.highest)) run.essenceSupply = 1;
+    run.awakeningDrops = 1;
     // The first-ember guarantee stays (plan §5.2): a stage 1 pack of a save that never held an ember.
     const aw = s.affixWallet, guarantee = !boss && stage === 1 &&
       (!aw || (aw.counts.every(n => !n) && !aw.claimed.length && !aw.revision && !aw.pending && aw.fit === undefined));

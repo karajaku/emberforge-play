@@ -2,6 +2,7 @@
 const BladeEndgame = (() => {
   const blades = typeof module !== "undefined" ? require("./blade-rules.js") : BladeRules;
   const affixes=typeof module!=="undefined"?require("./affix-craft.js"):AffixCraft;
+  const awakening = typeof module !== "undefined" ? require("./gear-awakening.js") : GearAwakening;
   const names = { luck: "행운", lung: "폐활량", land: "영토" };
   const costs = { luck: 5, lung: 10, land: 15 };
   const transform = {
@@ -95,7 +96,7 @@ const BladeEndgame = (() => {
     const b = blades.state(s);
     const rack = token.id.startsWith("a") ? blades.armors(s) : b.items;
     return rack.filter(item => item.id !== token.id && item.id !== b.deployed && item.id !== b.extraDeployed &&
-      !item.inherited && !item.soulChoice && blades.available(item).includes(token.key));
+      !item.inherited && !item.soulChoice && !awakening.full(item) && blades.available(item).includes(token.key));
   }
   function victory(s, h) {
     if (h.rank !== 60) return "";
@@ -182,6 +183,7 @@ const BladeEndgame = (() => {
       case "soulLuck": {
         if (!status.unlocked.luck || item.luckUsed || b.ore < 2)
           return fail("행운과 각인석 2개가 필요합니다. 장비당 한 번입니다.");
+        if (awakening.full(item)) return fail(awakening.fullMessage);
         const pool = blades.available(item);
         if (pool.length < 2) return fail("각인할 빈자리가 필요합니다.");
         const mods = [];
@@ -206,8 +208,10 @@ const BladeEndgame = (() => {
       case "soulChoose": {
         if (!item.soulChoice || ![0, 1].includes(arg.index)) return fail("저장된 후보를 확인하세요.");
         const choice = item.soulChoice.mods[arg.index];
-        if (item.soulChoice.type === "luck") item.mods.push(choice);
-        else item.mods[item.mods.findIndex((m) => m.key === choice.key)] = choice;
+        if (item.soulChoice.type === "luck") {
+          item.mods.push(choice);
+          awakening.retainLimit(item);
+        } else item.mods[item.mods.findIndex((m) => m.key === choice.key)] = choice;
         delete item.soulChoice;
         return ok(
           blades.modDefs[choice.key].name +

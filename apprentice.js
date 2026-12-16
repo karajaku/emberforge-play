@@ -409,6 +409,21 @@ const Apprentice = (() => {
     }
     return null;
   }
+  function awakeningCard(s, extra = false) {
+    const game = G();
+    if (!s.mainEntry || (extra ? s.mainEntry.extraAwakeningCraft : s.mainEntry.awakeningGuide) ||
+        s.affixWallet?.pending || (extra && !s.affixWallet?.counts?.[4])) return null;
+    const gear = game.forgeItems.list(s).filter(({item}) => item.mods?.length >= 3);
+    if (!extra && gear.some(({item}) => item.awakening)) return null;
+    const choice = gear.find(({id, item}) => extra ?
+      (item.awakening >= 5 || item.awakeningFloor >= 4) && !game.affixQuote(s, id, 5).reason :
+      game.awakening.quote(s, id).materials.length > 0);
+    if (!choice) return null;
+    const id = extra ? "main.awakening.craft" : "main.awakening.first";
+    const bold = extra ? "열린 세공 칸에 별금 쓰기" : "같은 장비로 각성하기";
+    return {id, bold, fact:game.blades.name(choice.item), voice:bold, mark:"coin", place:"forge", hand:"card",
+      press:extra ? "main-craft" : "main-awakening", tip:{id, item:choice.id, n:5}};
+  }
   function skillCard(s, ctx) {
     const field = map(s).run;
     if (!ctx.forest || !ctx.otherGearClear || field?.stage !== "field" || field.phase !== "combat" ||
@@ -450,7 +465,13 @@ const Apprentice = (() => {
           press:other.mode === "compare" ? "main-other-compare" : "main-growth", tip:{...other, guide:id}};
       }
     }
-    const game=G(), firstRareWorn=s.mainEntry?.nextGear || game.mainCraftGuide.history(s).rareWorn;
+    const game=G(), craftHistory=s.mainEntry && game.mainCraftGuide.history(s);
+    const firstRareWorn=s.mainEntry?.nextGear || craftHistory?.rareWorn || craftHistory?.rare;
+    const canGuideAwakening = ctx.forest && ctx.otherGearClear && firstRareWorn && map(s).run?.stage === "field";
+    if (canGuideAwakening) {
+      const first = awakeningCard(s);
+      if (first) return first;
+    }
     if (ctx.forest && ctx.otherGearClear && firstRareWorn && !game.mapGauge(s)?.open && map(s).run?.stage==="field") {
       const draw=game.equipmentDraw.guide(s), tickets=game.equipmentDraw.status(s).tickets;
       if (!draw.done && (draw.id || tickets)) {
@@ -483,6 +504,10 @@ const Apprentice = (() => {
     if (growth) return growth;
     const skill = skillCard(s, ctx);
     if (skill) return skill;
+    if (canGuideAwakening) {
+      const extra = awakeningCard(s, true);
+      if (extra) return extra;
+    }
     const t = target(s, now, ctx);
     if (s.mainEntry && t?.id === "q.craft") return null;
     // Nothing to do by hand: the old hunt screen, a map that enters by itself, income (its card waits for a screen check).

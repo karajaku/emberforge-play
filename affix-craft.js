@@ -193,7 +193,8 @@ const AffixCraft = (() => {
     if (mod.ascended || !legacyDefs?.[mod.key]) return null;
     return [...legacyDefs[mod.key].ranges[mod.tier - 1], 1];
   }
-  function eligible(item, n, legacyDefs, legacyOffer = false) {
+  const awakening = typeof module !== "undefined" ? require("./gear-awakening.js") : GearAwakening;
+  function eligible(item, n, legacyDefs, legacyOffer = false, paidBeforeAwakening = false) {
     if (
       !item ||
       item.corrupted ||
@@ -211,15 +212,17 @@ const AffixCraft = (() => {
     if (item.unique) return n === 10;
     switch (n) {
       case 1:
-      case 4:
       case 9:
         return k === 0;
+      case 4:
+        return awakening.managed(item) ? k >= 3 && awakening.rankOf(item) >= 5 &&
+          !awakening.full(item) && candidates(item).length > 0 : k === 0;
       case 2:
         return k === 1;
       case 3:
         return k === (legacyOffer ? 3 : 2);
       case 5:
-        return k >= (legacyOffer ? 4 : 3) && k <= 5;
+        return k >= (legacyOffer ? 4 : 3) && k <= 5 && (paidBeforeAwakening || !awakening.full(item));
       case 6:
         return k >= 4 && k <= 6;
       case 7:
@@ -241,8 +244,13 @@ const AffixCraft = (() => {
     item.mods ??= [];
     if ([1, 2, 3, 5].includes(n)) add(item, rng);
     if (n === 4) {
-      const count = 4 + weighted([60, 30, 10], rng);
-      for (let i = 0; i < count; i++) add(item, rng);
+      if (awakening.managed(item)) {
+        const limit = awakening.limit(item);
+        while (item.mods.length < limit && candidates(item).length) add(item, rng);
+      } else {
+        const count = 4 + weighted([60, 30, 10], rng);
+        for (let i = 0; i < count; i++) add(item, rng);
+      }
     }
     if (n === 6 || n === 8) {
       const [removed] = item.mods.splice(integer(rng, 0, item.mods.length - 1), 1);

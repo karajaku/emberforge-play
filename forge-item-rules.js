@@ -2,6 +2,7 @@
 
 function createForgeItems(blades, outfit, craft, price, compareGear) {
   const economy = blades.economy;
+  const awakening = typeof module !== "undefined" ? require("./gear-awakening.js") : GearAwakening;
   const journey = typeof module !== "undefined" ? require("./first-journey.js") : FirstJourney;
   const salvageOre = (type, item) => type === "outfit" ? outfit.salvageOre(item) : blades.salvageOre(item);
   function list(s) {
@@ -216,7 +217,7 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
   function hasInvestment(item) {
     return item.level !== 0 || item.growthLevel !== undefined || item.promotionGrade ||
       item.ascended || item.work || item.finalTrial || item.marks?.length || item.grind?.length ||
-      item.corrupted || item.sockets?.length || item.inherited || item.luckUsed || item.lungUsed ||
+      item.awakening || item.awakeningFloor || item.corrupted || item.sockets?.length || item.inherited || item.luckUsed || item.lungUsed ||
       item.bossProofs || Object.values(item.proofs || {}).some(Boolean) ||
       item.mods?.some(mod => mod.ascended);
   }
@@ -255,8 +256,10 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     const groups = new Map();
     const recommended = new Set();
     const selected = new Set(selectedIds);
+    const awakeningBases = entries.filter(({item}) => awakening.managed(item) && item.mods.length >= 3 && !item.corrupted);
     for (const entry of entries) {
       if (selected.has(entry.id)) continue;
+      if (awakening.ordinarySpare(entry.item) && awakeningBases.some(({item}) => awakening.sameOriginal(item, entry.item))) continue;
       const key = duplicateKey(entry);
       if (key === null) continue;
       if (!groups.has(key)) groups.set(key, []);
@@ -310,6 +313,6 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     return {ok:true, kind:"win", ore:q.ore, count:ids.size,
       message:ids.size.toLocaleString("ko-KR") + "개 분해 · 각인석 +" + q.ore.toLocaleString("ko-KR")};
   }
-  return {list, quote, act, successor, destroy, hasPermitTarget, bulkList, bulkQuote, bulkSalvage};
+  return {list, quote, act, successor, destroy, hasPermitTarget, bulkEntries, bulkList, bulkQuote, bulkSalvage};
 }
 if (typeof module !== "undefined") module.exports = createForgeItems;

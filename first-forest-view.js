@@ -564,6 +564,8 @@ const FirstForestView = (() => {
     if(lesson.press==="main-craft")
       return '<button type="button" data-guide-open="craft" data-forge-item="'+escapeHtml(lesson.tip.item)+
         '" data-ember-preselect="'+lesson.tip.n+'">'+lines+'<strong>열기</strong></button>';
+    if(lesson.press==="main-awakening")
+      return '<button type="button" data-awakening-guide data-open="awakening:'+escapeHtml(lesson.tip.item)+'">'+lines+'<strong>열기</strong></button>';
     if(lesson.press==="main-draw")
       return '<button type="button" data-open="equipmentDraw"'+(lesson.tip.item?
         ' data-draw-review="'+escapeHtml(lesson.tip.item)+'"':'')+'>'+lines+'<strong>열기</strong></button>';
