@@ -199,12 +199,18 @@ const BladeView = (() => {
     const row=(name,values)=>'<tr><th scope="row">'+name+'</th>'+values.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
     const rates=label=>keys.map(k=>percent(m.grades[k][label]));
     const table='<table class="loot-table"><caption>적 1마리 처치당 지급률</caption>'+head+'<tbody>'+row('주 조우 등장률',rates('chance'))+row('장비 1개',rates('gear'))+row('불씨 1개',rates('ember'))+row('각인석 · 보통',keys.map(k=>percent(m.grades[k].ore)+' · '+m.grades[k].oreCount+'개'))+row('섬유 · 보통',rates('fiber'))+row('파편 · 희귀',rates('shards'))+row('가호 1개',rates('charm'))+'</tbody></table>';
-    const rarities='<table class="loot-table"><caption>장비가 나왔을 때 · 희귀도 조건부 확률</caption>'+head+'<tbody>'+['일반','매직','레어','유니크'].map((name,i)=>row(name,keys.map(k=>percent(m.grades[k].rarities[i])))).join('')+'</tbody></table>';
+    const threeLineShare=DropTables.threeLineMagicShare(DropTables.legacy());
+    const rarityRates=key=>{
+      const [normal,magic,rare,unique]=m.grades[key].rarities;
+      const moved=magic*threeLineShare;
+      return [normal,magic-moved,rare+moved,unique];
+    };
+    const rarities='<table class="loot-table"><caption>장비가 나왔을 때 · 희귀도 조건부 확률</caption>'+head+'<tbody>'+['일반','매직','레어','유니크'].map((name,i)=>row(name,keys.map(k=>percent(rarityRates(k)[i])))).join('')+'</tbody></table>';
     const embers='<table class="loot-table"><caption>처치당 개별 불씨 지급률</caption>'+head+'<tbody>'+Game.affixes.currency.map((name,i)=>row(name+' · '+m.emberRarity(i+1).name,keys.map(k=>{const weights=m.emberWeights(k);return percent(m.grades[k].ember*weights[i]/weights.reduce((a,b)=>a+b,0));}))).join('')+'</tbody></table>';
     const materialNames=m.materialRarities;
     return ['몬스터 등급별 획득 확률','<label for="lootRank">사냥 단계</label><input id="lootRank" type="number" inputmode="numeric" min="1" max="'+Number.MAX_SAFE_INTEGER+'" step="1" value="'+rank+'">'+
       desc('다음 새 출발 기준입니다. 주 조우 2회는 각각 독립 추첨하며, 우두머리는 네 종류가 각각 25%입니다. 레어 고블린 15%는 별도 추가 조우입니다. 재접속해도 상대는 바뀌지 않습니다.')+table+rarities+
-      desc('장비가 나오면 무기 35% · 흉갑 30% · 기타 35%이며 기타 7부위는 균등합니다. 일반 0줄, 매직 1~3줄, 레어 4~6줄이며 유니크는 고유 효과를 가집니다. 장비 생성레벨은 60까지이고, 획득 단계는 별도로 남습니다.')+
+      desc('장비가 나오면 무기 35% · 흉갑 30% · 기타 35%이며 기타 7부위는 균등합니다. 일반 0줄, 매직 1~2줄, 레어 3~6줄이며 유니크는 고유 효과를 가집니다. 장비 생성레벨은 60까지이고, 획득 단계는 별도로 남습니다.')+
       '<details class="loot-rules"><summary>불씨별 고유 희귀도와 지급률</summary>'+embers+'</details>'+
       '<details class="loot-rules"><summary>재료 · 가호 · 인장</summary>'+desc('섬유 수량은 이 단계에서 '+Game.forestYield(Math.min(60,rank))+'개입니다. 가호가 나왔을 때 '+m.charmShareText()+'입니다.')+
       line('정령 가호',materialNames.spirit)+line('대장장이 가호',materialNames.smith)+line('신 가호',materialNames.god)+line('우두머리 인장',materialNames.seal+' · 실제 우두머리 처치당 1개')+line('초월 인장',materialNames.ascensionSeal+' · 60단계 이상 실제 우두머리 처치당 해당 종류 1개')+'</details>'+

@@ -1820,7 +1820,7 @@ const HuntingMapView = (() => {
       gold:'<p data-map-gold-rule>'+goldRule+'</p>',
       // The count stands on the entry line; the list has no second copy of it.
       effects:p.effects.length?'<ul aria-label="지도 효과">'+p.effects.map(e=>'<li>'+html(effectLabel(e,sealed))+'</li>').join('')+'</ul>':'',
-      odds:'<p>처치당 장비 획득 확률</p><ul>'+Object.entries(p.odds).map(([id,o])=>'<li>'+html(grades[id] || id)+' · 희귀 이상 '+(p.effects.length?f(base.odds[id].rarePlus)+' → ':'')+f(o.rarePlus)+' · 유니크 '+(p.effects.length?f(base.odds[id].unique)+' → ':'')+f(o.unique)+'</li>').join('')+'</ul>'};
+      odds:'<p>처치당 장비 획득 확률</p><ul>'+Object.entries(p.odds).map(([id,o])=>'<li>'+html(grades[id] || id)+' · 희귀 이상 '+(p.effects.length?f(base.displayOdds[id].rarePlus)+' → ':'')+f(p.displayOdds[id].rarePlus)+' · 유니크 '+(p.effects.length?f(base.odds[id].unique)+' → ':'')+f(o.unique)+'</li>').join('')+'</ul>'};
   }
   // The running map's sheet (`지도 효과`): everything about it, the gold rule included.
   function effectsSheet(s,m,n){
@@ -1849,7 +1849,7 @@ const HuntingMapView = (() => {
     // A pack's gear odds carry the stage's sealed share (hunting-map.js gearShare); the boss leaves one piece on its first win.
     const share=Game.mapEquations.stage(rev,pick)?.gearFactor ?? 1,f=n=>Number((n*share).toPrecision(2))+'%';
     const more=stageMore?'<div class="hm-stage-more" id="hm-stage-more"><p>처치당 장비 획득 확률</p><ul>'+
-      ['normal','magic','rare','unique'].map(id=>'<li>'+html(grades[id] || id)+' · 희귀 이상 '+f(p.odds[id].rarePlus)+' · 유니크 '+f(p.odds[id].unique)+'</li>').join('')+
+      ['normal','magic','rare','unique'].map(id=>'<li>'+html(grades[id] || id)+' · 희귀 이상 '+f(p.displayOdds[id].rarePlus)+' · 유니크 '+f(p.odds[id].unique)+'</li>').join('')+
       '<li>보스 · 처음 이길 때 장비 1개</li></ul><p data-map-gold-rule>골드는 처치 즉시 받습니다. 스테이지 보스는 처음 이길 때 골드를 더 줍니다.</p></div>':'';
     const cells=[];
     for(let i=1;i<=top;i++){

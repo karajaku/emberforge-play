@@ -60,11 +60,23 @@ const MapRewards = (() => {
     return describe(item,drop.type);
   }
 
+  // Active runs still record the roll's bucket so earlier builds can read the same hunt.
+  function sealPickup(item, drop) {
+    if (drop.rarity !== "magic" || item.rarity !== "rare") return item;
+    return {...item, rarity:"magic", name:item.name.replace(/^레어 · /, "매직 · "), rareByLines:1};
+  }
+
+  function displayPickup(item) {
+    if (item.rareByLines !== 1) return item;
+    const {rareByLines, ...display} = item;
+    return {...display, rarity:"rare", name:item.name.replace(/^매직 · /, "레어 · ")};
+  }
+
   function summary(pickups) {
     const gear=[], overflow=[];
     for(const item of pickups){
       if(item.type==="ore") overflow.push("보관함 가득 참 · 각인석 +"+item.count);
-      else gear.push(item.name);
+      else gear.push(displayPickup(item).name);
     }
     return {gear,overflow};
   }
@@ -217,7 +229,7 @@ const MapRewards = (() => {
       else if (it.type === "material") {
         if (spoilIcons[it.icon]) materials[spoilIcons[it.icon]] += it.count;
         else if (charmIcons.includes(it.icon)) materials.charms[charmIcons.indexOf(it.icon)] += it.count;
-      } else if (it.type === "weapon" || it.type === "armor" || it.type === "outfit") gear.push(score(it));
+      } else if (it.type === "weapon" || it.type === "armor" || it.type === "outfit") gear.push(score(displayPickup(it)));
     }
     return {materials, embers, gear, salvaged};
   }
@@ -229,6 +241,6 @@ const MapRewards = (() => {
     return {ore:most(top("clear.ore")), fiber:most(dropTables.maxOver("clear.fiber", tier)), shards:most(top("clear.shards")), seals:most(top("clear.seals")),
       charms:most(top("clear.charm")), embers:most(dropTables.maxOver("clear.ember", tier % 5 === 0 ? "fifth" : "normal")) + 4};
   }
-  return {credit,pickup,summary,ember,describe,fieldDrops,bossCredit,spoils,spoilsMax};
+  return {credit,pickup,sealPickup,displayPickup,summary,ember,describe,fieldDrops,bossCredit,spoils,spoilsMax};
 })();
 if (typeof module !== "undefined") module.exports = MapRewards;

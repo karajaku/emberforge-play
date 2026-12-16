@@ -184,6 +184,17 @@ const DropTables = (() => {
     }
     return Object.freeze(odds);
   }
+  // A three-line piece rolled in the magic bucket is shown as rare. The roll still uses mapOdds.
+  function threeLineMagicShare(p) {
+    const weights = p["lines.magic"];
+    return weights[2] / weights.reduce((sum, weight) => sum + weight, 0);
+  }
+  function displayMapOdds(p, odds) {
+    const promotedShare = p["map.gear.magicShare"] * threeLineMagicShare(p);
+    return Object.freeze(Object.fromEntries(Object.entries(odds).map(([grade, o]) =>
+      [grade, Object.freeze({...o, rarePlus: o.rarePlus + (o.gear - o.rarePlus) * promotedShare})],
+    )));
+  }
   // The rarity of a piece that dropped (p: the roll on the same % scale as odds.gear, already below it).
   function pickRarity(p, odds, roll) {
     return roll < odds.unique ? "unique" : roll < odds.rarePlus ? "rare" :
@@ -252,7 +263,7 @@ const DropTables = (() => {
     error = "게임 자료 확인 필요 · " + e.message;
   }
 
-  return Object.freeze({KEYS, validate, revision, revisionEntry, latest, legacy, forRun, maxOver, mapOdds, pickRarity, gradeThresholds, pickType,
+  return Object.freeze({KEYS, validate, revision, revisionEntry, latest, legacy, forRun, maxOver, mapOdds, displayMapOdds, threeLineMagicShare, pickRarity, gradeThresholds, pickType,
     baseGradeWeights, fiber, get error() { return error; }, get data() { if (error) fail(error); return data; }, testReplace});
 })();
 if (typeof module !== "undefined") module.exports = DropTables;

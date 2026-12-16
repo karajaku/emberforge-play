@@ -30,7 +30,7 @@ const HuntBag = (() => {
     return rows;
   }
   function mapItems(run,clear=[]) {
-    return collect([...(run.pickups || []),
+    return collect([...(run.pickups || []).map(rewards.displayPickup),
       run.delivery?.emberPaid && rewards.ember(run.delivery.emberN),
       run.foodPaid && material("food",1),...clear]);
   }

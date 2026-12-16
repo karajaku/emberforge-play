@@ -248,7 +248,7 @@ const MapExpedition = (() => {
       deps.ensureWallet(s);
       pickups = drops.map(drop => deps.rewards.pickup(s, next, drop, random));
     }
-    next.pickups = run.pickups.concat(pickups);
+    next.pickups = run.pickups.concat(pickups.map((item,i) => deps.rewards.sealPickup(item,drops[i])));
     const ledger = field ? {...run.delivery, paidIds:[...run.delivery.paidIds]} : {...run.delivery};
     next.delivery = ledger;
     const mapDrops = [];
@@ -259,7 +259,7 @@ const MapExpedition = (() => {
         ledger.paid += amount; s.gold += amount; ledger.paidIds.push(h.enemyId);
         items.push({type:"gold", rarity:"normal", name:"골드", count:amount, icon:"coins"});
       }
-      if (Number.isInteger(h.lootIndex)) items.push(next.pickups[h.lootIndex]);
+      if (Number.isInteger(h.lootIndex)) items.push(pickups[h.lootIndex - run.pickups.length]);
       if (field) {
         if (ledger.emberN && !ledger.emberPaid && ledger.paidIds.length === ledger.emberAt) {
           deps.ensureWallet(s).fit = 1;
@@ -537,7 +537,7 @@ const MapExpedition = (() => {
       deps.ensureWallet(s);
       pickups = drops.map(drop => deps.rewards.pickup(s,next,drop,random));
     }
-    next.pickups = (run.pickups || []).concat(pickups);
+    next.pickups = (run.pickups || []).concat(pickups.map((item,i) => deps.rewards.sealPickup(item,drops[i])));
     // Only newly confirmed kills publish effects. Catch-up equipment from old saves
     // remains owned, but must never appear to drop from a different living monster.
     const ledger={...(run.delivery || delivery.create(run,deps.bladePrizeGold(run.tier,t)))};
@@ -553,7 +553,7 @@ const MapExpedition = (() => {
         const items=[{type:"gold",rarity:"normal",name:"골드",count:amount,icon:"coins"}];
         ledger.paid+=amount;s.gold+=amount;
         if(ledger.version>=2)ledger.paidIds.push(h.enemyId);
-        if(Number.isInteger(h.lootIndex))items.push(next.pickups[h.lootIndex]);
+        if(Number.isInteger(h.lootIndex))items.push(pickups[h.lootIndex-first]);
         if(ledger.emberN && !ledger.emberPaid && ledger.startCount+k===ledger.emberAt) {
           // v3.4 §9.2: the guarantee map pays the fitted ember (kind chosen when it is used), never a counted ember 1.
           const wallet=deps.ensureWallet(s);

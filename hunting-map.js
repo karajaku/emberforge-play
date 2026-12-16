@@ -188,7 +188,10 @@ const HuntingMap = (() => {
     const params=drops.revision(rev);
     let plans=planCache.get(params);
     if (!plans) {
-      plans=effectSets.map(({effects,risk})=>Object.freeze({name:"이끼숲",element:"땅",effects,risk,odds:drops.mapOdds(params,risk)}));
+      plans=effectSets.map(({effects,risk})=>{
+        const odds=drops.mapOdds(params,risk);
+        return Object.freeze({name:"이끼숲",element:"땅",effects,risk,odds,displayOdds:drops.displayMapOdds(params,odds)});
+      });
       planCache.set(params,plans);
     }
     return plans;

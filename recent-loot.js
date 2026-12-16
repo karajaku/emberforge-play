@@ -4,6 +4,7 @@
 // only. It reads settled state (run.pickups, last.bagItems) instead of loot effects,
 // because effects are skipped while the page is hidden. Nothing here is saved.
 const RecentLoot = (() => {
+  const rewards = typeof module !== "undefined" ? require("./map-rewards.js") : MapRewards;
   const categories = Object.freeze(["unique", "rare", "ember", "magic", "material"]);
   const defaults = Object.freeze(["unique", "rare", "ember"]);
   const capacity = 60;
@@ -107,7 +108,7 @@ const RecentLoot = (() => {
       }
       const pickups = Array.isArray(run.pickups) ? run.pickups : [];
       if (pickups.length > log.length) {
-        const fresh = pickups.slice(log.length);
+        const fresh = pickups.slice(log.length).map(rewards.displayPickup);
         add(log, fresh, on);
         log.seen.push(...fresh);
         log.length = pickups.length;

@@ -6,7 +6,7 @@ const HuntLoot = (() => {
     return Number.isSafeInteger(level) && level >= 1 ? "Lv." + level.toLocaleString("ko-KR") : "";
   }
   const itemRarities = [
-    {key:"rare", name:"레어", minLines:4},
+    {key:"rare", name:"레어", minLines:3},
     {key:"magic", name:"매직", minLines:1},
     {key:"normal", name:"일반", minLines:0},
   ];

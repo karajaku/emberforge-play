@@ -146,6 +146,8 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    // The old build cannot resume a paid offer opened under the new rare promotion rules.
+    if (state?.affixWallet?.pending?.lineRules === 1) return 54;
     if (state?.firstJourney?.growth!==undefined) return 53;
     // 52: MUD-R1's sealed field roster or the defeat screen's new enemy. Old builds see a future save.
     if (state?.mapHunt?.version === game.mapRules.rosterVersion) return 52;
@@ -490,6 +492,8 @@ const SaveStore = (() => {
             !r.pickups.every((item,i) => object(item) && ["ore",r.loot[i].type].includes(item.type) &&
               typeof item.name === "string" && item.name.length > 0 && item.name.length <= 180 &&
               item.rarity === (item.type === "ore" ? "normal" : r.loot[i].rarity) &&
+              (item.rareByLines === undefined || (item.rareByLines === 1 && item.type !== "ore" &&
+                item.rarity === "magic" && item.name.startsWith("매직 · "))) &&
               item.itemLevel === (item.type !== "ore" && r.itemLevelRules === 1 ? r.tier : undefined) &&
               Number.isSafeInteger(item.count) && item.count > 0 && (item.type === "ore" || item.count === 1)))
           throw fault("corrupt");

@@ -4,6 +4,7 @@ const AffixCraft = (() => {
   const balance = typeof module !== "undefined" ? require("./equipment-balance.js") : EquipmentBalance;
   const live = typeof module !== "undefined" ? require("./live-affixes.js") : LiveAffixes;
   const dropTables = typeof module !== "undefined" ? require("./drop-tables.js") : DropTables;
+  const loot = typeof module !== "undefined" ? require("./hunt-loot.js") : HuntLoot;
   const kinds = ["weapon", "armor", "helm", "shoulder", "legs", "gloves", "neck", "ring", "cloak"];
   const prefixes = [
     "날카로운",
@@ -122,8 +123,7 @@ const AffixCraft = (() => {
   const sideOf = (mod) => defs[mod.key]?.side || (mod.key === "bracing" ? "P" : mod.key === "lastWard" ? "S" : familyOf(mod)[0]);
   const kindOf = (item) => item.kind || item.type || "weapon";
   const lines = (item) => item.mods || [];
-  const rarity = (item) =>
-    item.unique ? "unique" : lines(item).length >= 4 ? "rare" : lines(item).length ? "magic" : "normal";
+  const rarity = item => loot.itemRarity(item).key;
   function integer(rng, min, max) {
     const r = rng();
     if (!(r >= 0 && r < 1)) throw new RangeError("Invalid random draw");
@@ -193,7 +193,7 @@ const AffixCraft = (() => {
     if (mod.ascended || !legacyDefs?.[mod.key]) return null;
     return [...legacyDefs[mod.key].ranges[mod.tier - 1], 1];
   }
-  function eligible(item, n, legacyDefs) {
+  function eligible(item, n, legacyDefs, legacyOffer = false) {
     if (
       !item ||
       item.corrupted ||
@@ -217,9 +217,9 @@ const AffixCraft = (() => {
       case 2:
         return k === 1;
       case 3:
-        return k === 3;
+        return k === (legacyOffer ? 3 : 2);
       case 5:
-        return k === 4 || k === 5;
+        return k >= (legacyOffer ? 4 : 3) && k <= 5;
       case 6:
         return k >= 4 && k <= 6;
       case 7:

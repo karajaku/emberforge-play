@@ -82,19 +82,18 @@ function createAffixForge({
     return entries;
   }
   // OB1-B v3.4/v3.5 §9.2: the fitted ember (affixWallet.fit 1 = held, 2 = used) is the one ember of the chapter 1 guarantee
-  // map. It has no kind until it is used, and then works as one existing ember with the same random draws, so its result is
-  // exactly that ember's. Plan (A): on the worn weapon it fits any line count — 0 lines ember 1, 1 line ember 2, 2 lines
-  // ember 2's action (a card, one more line: the only action no ember has, allowed here alone; rules.eligible is unchanged),
-  // 3 lines ember 3, 4~5 lines ember 5, 6 lines ember 6 — but never a unique. Anything else (chest, bag) takes 0~1 lines only.
+  // map. It uses the ember suited to the worn weapon's line count. On other gear it only adds the first or second line.
+  // An already paid offer without a lineRules mark uses its original ember mapping.
   const fitKinds = [1, 2, 3, 5, 6];
   const wornWeapon = entry => !!entry.worn && rules.kindOf(entry.item) === "weapon";
-  function fitted(entry) {
+  function fitted(entry, legacyOffer = false) {
     const item = entry.item;
     if (!wornWeapon(entry)) return [1, 2].find(k => rules.eligible(item, k, blades.modDefs)) || 0;
-    if (item.unique || item.corrupted) return 0;
-    const k = (item.mods || []).length, n = k === 0 ? 1 : k <= 2 ? 2 : k === 3 ? 3 : k <= 5 ? 5 : k === 6 ? 6 : 0;
-    const probe = k === 2 ? { ...item, mods: item.mods.slice(0, 1) } : item;
-    return n && rules.eligible(probe, n, blades.modDefs) ? n : 0;
+    const k = (item.mods || []).length;
+    const kinds = legacyOffer ? [1, 2, 2, 3, 5, 5, 6] : [1, 2, 3, 5, 5, 5, 6];
+    const n = kinds[k];
+    const probe = legacyOffer && k === 2 ? { ...item, mods: item.mods.slice(0, 1) } : item;
+    return n && rules.eligible(probe, n, blades.modDefs, legacyOffer) ? n : 0;
   }
   // The first journey's ember (docs/first-journey-craft/plan.md §5.1): held in firstJourney.ember (1), never in the wallet.
   // It is spent first whenever ember 1 is asked for, by every path (the ember bench, the rail's 옵션 제작, affix:item:<id>).
@@ -182,6 +181,7 @@ function createAffixForge({
     const removedIndex = q.n === 6 ? Math.floor(rng() * q.item.mods.length) : null;
     const operationId = [s._save?.generation || s.created, q.id, w.revision + 1].join(":");
     const pending = { id:q.id, n:q.n, operationId, removedIndex, cards:[], ...(q.fit === 1 ? { fit:1 } : {}) };
+    if (q.n === 3 || (q.n === 5 && q.item.mods.length === 3)) pending.lineRules = 1;
     const size = rng() < fourthCardChance ? 4 : 3;
     while (pending.cards.length < size) {
       pending.cards.push({ mod:rollCard(q.item, pending, rng, s.bladeForge.style), used:false });
@@ -195,7 +195,9 @@ function createAffixForge({
   }
   function validPending(s) {
     const w = s.affixWallet, offer = w.pending;
-    // A fitted-ember offer (v3.4 §9.2) resolved to ember 1 or 2, and the fitted ember is spent.
+    // Already paid offers keep their valid target and cards under the line rules at the time of purchase.
+    if (offer?.lineRules !== undefined && offer.lineRules !== 1) return false;
+    const legacyOffer = offer?.lineRules === undefined;
     if (offer?.fit !== undefined && (offer.fit !== 1 || w.fit !== 2 || !fitKinds.includes(offer.n))) return false;
     const fitEntry = offer?.fit === 1 ? list(s).find(e => e.id === offer.id) : null;
     if (!offer || !cardEmbers.includes(offer.n) || typeof offer.operationId !== "string" ||
@@ -203,7 +205,8 @@ function createAffixForge({
     const item = list(s).find(e => e.id === offer.id)?.item;
     // A fitted offer is checked against the plan (A) table for the item it was opened on (the worn weapon stays worn: every
     // other command is refused while an offer is open).
-    if (!item || (fitEntry ? fitted(fitEntry) !== offer.n : !rules.eligible(item, offer.n, blades.modDefs))) return false;
+    if (!item || (fitEntry ? fitted(fitEntry, legacyOffer) !== offer.n :
+        !rules.eligible(item, offer.n, blades.modDefs, legacyOffer))) return false;
     const index = offer.removedIndex;
     if (offer.n === 6 ? !Number.isInteger(index) || index < 0 || index >= item.mods.length : index !== null) return false;
     const {base, excluded} = cardBase(item, index);
