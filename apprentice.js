@@ -579,7 +579,10 @@ const Apprentice = (() => {
       emberBench: bench,
       emberPick: late || (bench && in2),
       affixRail: bench,
-      style: late || (!!rack.style && rack.style !== "heavy"),
+      // 검술 버튼은 대장간에 세우지 않는다(2026-12-16 사용자 요청; 2026-12-03 검술 폐기 결정). 기존 검술 창은 가방의 '기술' → 전투 기술 창 →
+      // '기존 검술'(기술 기록이 있는 저장, 11스테이지 이후)과 메뉴 → 플레이 안내 → '검술 고르기'로 연다. 버튼 자리는 숨긴 채 남겨
+      // 다른 버튼의 자리가 바뀌지 않는다(game-ui.js reveal).
+      style: false,
       guards: late || risky || guardsOn,
       guardsRisk: risky,
       dailyBlade: late,

@@ -88,8 +88,8 @@ const GameUI = (() => {
           openBtn(armor ? "bladeArmorCollection" : "bladeCollection",icon(armor ? "shield" : "sword") + "<span>" + (armor ? "방어구함" : "무기함") + "</span>");
         const styles = stage.parentElement.querySelector('.forge-actions [data-open="bladeStyles"]');
         styles.insertAdjacentHTML("beforebegin",ForgeItemView.equipButton(q));
-        styles.innerHTML = icon("swords") + "<span>검술</span>";
-        rail.append(styles);
+        // 검술 버튼은 세우지 않는다(2026-12-16). 작업 줄로 옮기면 숨긴 칸이 줄 맨 위에 빈 자리로 남으므로 여기서 뺀다.
+        styles.remove();
         rail.insertAdjacentHTML("beforeend",collection + go("forge/orders",icon("scroll-text") + "<span>의뢰</span>"));
       } else if (forgeOutfitSlot) {
         rail.innerHTML = openBtn('outfit:forgeEquip:' + forgeOutfitSlot,icon('backpack')+'<span>장비 선택</span>') +
