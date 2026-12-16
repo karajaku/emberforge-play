@@ -44,7 +44,7 @@ const EquipmentDraw = (() => {
       tickets:available(s),
       // Diamonds pay for a draw the tickets cannot cover (docs/diamond-draw/plan.md §5.3).
       diamonds:gems.balance, diamondOwned:gems.owned, diamondOpen:gems.open, openStage:gems.openStage,
-      price:gems.price, counts:gems.counts,
+      price:gems.price, counts:gems.counts, testFree:gems.free,
       remaining:kills < first ? first - kills : interval - ((kills - first) % interval),
       supplyStage:minStage, supplyOpen:frontier(s) >= minStage,
       maxBase:balance.dropBase(Math.min(60, frontier(s))),
@@ -74,7 +74,10 @@ const EquipmentDraw = (() => {
   function quote(s, input, count = 1) {
     const stock = status(s), {maxBase,tickets} = stock, selection = normalSelection(input,maxBase);
     const byTicket = tickets >= count || !stock.diamondOwned;
-    const cost = byTicket ? {currency:"ticket", amount:count} : {currency:"diamond", amount:count * stock.price};
+    // Test switch (diamond-data.js draw.free): the draw goes out for nothing, whatever the save holds.
+    const gratis = stock.testFree;
+    const cost = gratis ? {currency:"ticket", amount:0} :
+      byTicket ? {currency:"ticket", amount:count} : {currency:"diamond", amount:count * stock.price};
     const bases = [];
     let free = 0;
     const refuse = message => ({ok:false,message,token:null,tickets,bases,selection,count,cost,free});
@@ -85,9 +88,9 @@ const EquipmentDraw = (() => {
     if (s.affixWallet?.pending) return refuse("대장간에서 새길 카드를 먼저 선택하세요.");
     const {owner,list,sequence,capacity,initialSerial = 0} = rack(s,selection.type);
     free = Math.max(0, capacity - (owner?.[list]?.length ?? 0));
-    if (byTicket && tickets < count) return refuse(tickets ? "장비 뽑기권이 " + (count - tickets) + "장 모자랍니다." : "장비 뽑기권이 없습니다.");
-    if (!byTicket && !stock.diamondOpen) return refuse("다이아 뽑기는 " + stock.openStage + "단계부터 열립니다.");
-    if (!byTicket && stock.diamonds < cost.amount) return refuse("다이아가 " + (cost.amount - stock.diamonds) + " 모자랍니다.");
+    if (!gratis && byTicket && tickets < count) return refuse(tickets ? "장비 뽑기권이 " + (count - tickets) + "장 모자랍니다." : "장비 뽑기권이 없습니다.");
+    if (!gratis && !byTicket && !stock.diamondOpen) return refuse("다이아 뽑기는 " + stock.openStage + "단계부터 열립니다.");
+    if (!gratis && !byTicket && stock.diamonds < cost.amount) return refuse("다이아가 " + (cost.amount - stock.diamonds) + " 모자랍니다.");
     if (free < count) return refuse(count === 1 ? "해당 장비 보관함이 가득 찼습니다." :
       "보관함 빈칸 " + free + " · " + count + "회는 " + count + "칸이 필요합니다");
     const serial = owner?.[sequence] ?? initialSerial;
@@ -125,9 +128,12 @@ const EquipmentDraw = (() => {
     const {type,weaponKind,kind,element,mode} = offer.selection;
     // Tickets and diamonds keep separate streams: a diamond draw never moves the ticket seed or its order.
     const wallet = progress(s), paid = offer.cost.currency, gems = s.diamond;
-    const [seed, order] = paid === "ticket" ? [wallet.seed, wallet.spent] : [gems.seed, gems.draws];
     const target = rack(s, type);
     const first = (target.owner?.[target.sequence] ?? target.initialSerial ?? 0) + 1;
+    // A free test draw spends nothing, so it rolls from the rack's own serial: no saved counter of its own.
+    const gratis = offer.cost.amount === 0;
+    const [seed, order] = gratis ? [(wallet?.seed ?? diamond.status(s).seed) ^ types.indexOf(type) ^ 0x51ed270b, first - 1] :
+      paid === "ticket" ? [wallet.seed, wallet.spent] : [gems.seed, gems.draws];
     // All or nothing: every result is made before anything in the save changes.
     const made = [];
     for (let n = 0; n < count; n++) {
@@ -147,11 +153,12 @@ const EquipmentDraw = (() => {
     const items = type === "armor" ? blades.armors(s) : owner[target.list];
     for (const {item} of made) items.push(item);
     owner[target.sequence] = first + count - 1;
-    if (paid === "ticket") wallet.spent += count;
+    if (gratis) {}
+    else if (paid === "ticket") wallet.spent += count;
     else diamond.charge(s, offer.cost.amount, count);
     const {item, draw} = made[0], itemId = item.id;
     // The draw guide follows a single ticket draw only (plan §5.7).
-    if (paid === "ticket" && count === 1 && !wallet.reviewed) wallet.guideId=itemId;
+    if (!gratis && paid === "ticket" && count === 1 && !wallet.reviewed) wallet.guideId=itemId;
     const label = type === "outfit" ? outfit.name(item) : blades.name(item);
     const {paid:_, ...single} = draw;
     return {ok:true,message:count === 1 ? label + " 획득" : "장비 " + count + "개 획득",itemId,draw:single,

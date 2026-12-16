@@ -26,7 +26,8 @@ const Diamond = (() => {
   function status(s) {
     const a = s.diamond;
     return {owned:!!a, balance:a ? a.earned - a.spent : 0, earned:a?.earned ?? 0, spent:a?.spent ?? 0, draws:a?.draws ?? 0,
-      cap:wallet.cap, price:draw.price, counts:[...draw.counts], openStage:draw.openStage, open:frontier(s) >= draw.openStage};
+      cap:wallet.cap, price:draw.price, counts:[...draw.counts], openStage:draw.openStage, open:frontier(s) >= draw.openStage,
+      free:draw.free === 1, seed:a?.seed ?? seedOf(s)};
   }
   // Guides that can be claimed now, in the table's order.
   const claimable = s => grants().filter(row => facts[row.id](s) && !claimed(s).includes(row.id));
