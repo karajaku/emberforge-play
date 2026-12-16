@@ -273,6 +273,7 @@ const FirstForestView = (() => {
     reward:[{flip:true,from:"rewardTop",dy:10}],
     slot:[{flip:false,from:"artTop",dy:0}],
     boss:[{flip:false,from:"bottom",dy:-2}],
+    stageBoss:[{flip:true,from:"art",dy:4}],
     // 새기기 on the first craft's cards: the fingertip just right of the word, level with the hammer, the hand hanging
     // over the button's own right half, clear of the cards and the detail line above (first-craft-cards mock-ups 02~05).
     // The fingertip stands 12px past the word, so the ring (21px) round it leaves the word clear.
@@ -284,7 +285,8 @@ const FirstForestView = (() => {
     return target.closest("#mobileNav")?"tab":
       target.matches("[data-journey-card] button") && target.querySelector("[data-guide-reward]")?"reward":
       target.matches('[data-journey-card] button,.forge-strike,[data-forge-action="forgeItemEnhance"]')?"press":
-      target.closest("#screen .bag-slot")?"slot":target.matches(".journey-boss-button")?"boss":
+      target.closest("#screen .bag-slot")?"slot":target.matches('[data-map-action="stage-boss"]')?"stageBoss":
+      target.matches(".journey-boss-button")?"boss":
       target.matches("[data-ember-journey-choose],[data-growth-confirm]")?"choose":"else";
   }
 
@@ -510,7 +512,8 @@ const FirstForestView = (() => {
     if(id==="forest"){
       // The card rests with the bag and the detail windows; so does its hand. A side page of the forest has no card.
       if(resting || !guidePanel?.isConnected){cue(null);return;}
-      if(lesson.hand==="card")point(guidePanel.querySelector("button"),"능력표를 여세요");
+      if(lesson.hand==="card")point(guidePanel.querySelector("button"),lesson.press==="main-bag"?"보관함을 여세요":"능력표를 여세요");
+      else if(lesson.hand==="boss")point(pick('[data-map-action="stage-boss"]'),"보스 도전");
       else if(lesson.hand==="tab")point(tab(lesson.place),lesson.place==="bag"?"보관함을 여세요":"대장간을 여세요");
       else cue(null);
       return;
@@ -545,6 +548,8 @@ const FirstForestView = (() => {
     const mark='<img src="'+art[lesson.mark==="map"?"mapicon":"coin"]+'" alt="">';
     const lines=mark+'<span class="journey-guide-copy"><b>'+escapeHtml(lesson.bold)+'</b>'+
       (lesson.fact?'<small class="journey-guide-fact">'+escapeHtml(lesson.fact)+'</small>':'')+'</span>';
+    if(lesson.press==="main-bag")
+      return '<button type="button" data-go="bag/gear" data-guide-open="bag">'+lines+'<strong>열기</strong></button>';
     return pressable?'<button type="button" data-map-action="hero-sheet" data-guide-open="sheet">'+lines+'<strong>열기</strong></button>':
       '<span class="journey-guide-progress">'+lines+'</span>';
   }

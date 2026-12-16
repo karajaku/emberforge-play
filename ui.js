@@ -11,16 +11,16 @@ function isOfficialPlay() {
   return location.origin === "https://karajaku.github.io" &&
     ["/emberforge-play/", "/emberforge-play/index.html"].includes(location.pathname);
 }
-// A local development address starts a new player on the first journey, as the published game does.
+// A local development address starts in the same main adventure as the published game.
 function isLocalPlay() { return ["localhost","127.0.0.1","[::1]"].includes(location.hostname); }
 function readState() { return store.load({ guardArchived: isOfficialPlay() }); }
-function startsInFirstJourney() {
+function startsInMainAdventure() {
   return store.currentKey === SaveStore.keys.current && (isOfficialPlay() || isLocalPlay());
 }
 function newPlayerState() {
-  if (!startsInFirstJourney()) return Game.freshJourney();
+  if (!startsInMainAdventure()) return Game.freshJourney();
   history.replaceState(null, "", "#world");
-  return Game.firstJourney.startGrowth(Game);
+  return Game.freshMain();
 }
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const motionEnabled = () => prefs.motion && (prefs.motionOverride || !reducedMotion.matches);
@@ -95,7 +95,7 @@ function sync() {
   return completed !== state.autoMine?.completed;
 }
 let queue = Promise.resolve();
-let restarting = false, firstJourneyResetPending = false, lastLiningPress = -Infinity;
+let restarting = false, newGameResetPending = false, lastLiningPress = -Infinity;
 const autoCombat = AutoCombat.create({
   game: Game, hunt: () => state?.hunt,
   allowed: () => ready && !storageError && !restarting && !document.hidden,
@@ -138,7 +138,7 @@ function reloadNewGame() {
   repeatHunting.stop("초기화");
   autoCombat.stop();
   restarting = true;
-  history.replaceState(null, "", state.firstJourney ? "#world" : "#forge");
+  history.replaceState(null, "", (state.mainEntry || state.firstJourney) ? "#world" : "#forge");
   location.reload();
 }
 function startNewGame() {
@@ -147,9 +147,9 @@ function startNewGame() {
   autoCombat.stop();
   return locked(() => {
     if (modal !== "confirmNewGame") return;
-    const startFirstJourney = startsInFirstJourney();
-    state = Game.resetProgress(state, Date.now(), { startFirstJourney });
-    firstJourneyResetPending = startFirstJourney;
+    const startMain = startsInMainAdventure();
+    state = Game.resetProgress(state, Date.now(), { startMain });
+    newGameResetPending = startMain;
     save("reset");
     reloadNewGame();
   });
@@ -227,9 +227,9 @@ function storageAction(action) {
     if (action === "recover") state = store.recover();
     else if (store.pending) {
       save();
-      if (firstJourneyResetPending) return reloadNewGame();
+      if (newGameResetPending) return reloadNewGame();
     } else {
-      firstJourneyResetPending = false;
+      newGameResetPending = false;
       state = readState();
       if (!state) { state = newPlayerState(); save(); }
       else if (store.needsMigration) save();

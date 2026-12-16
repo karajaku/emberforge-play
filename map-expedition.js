@@ -267,6 +267,7 @@ const MapExpedition = (() => {
         }
         // The material dice read the map's sealed drop revision (map-rewards.js, run.drops).
         items.push(...deps.rewards.fieldDrops(s, next, random, {ensureWallet:deps.ensureWallet}));
+        items.push(...deps.rewards.entryGear(s, next, random, deps.ensureWallet));
       }
       mapDrops.push({mapId:next.id, enemyId:h.enemyId, at:h.at, cell:h.cell, kind:h.enemyKind, grade:h.enemyGrade, items});
     }

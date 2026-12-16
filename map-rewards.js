@@ -60,6 +60,20 @@ const MapRewards = (() => {
     return describe(item,drop.type);
   }
 
+  const entryMilestones = Object.freeze({weapon:3, armor:5});
+
+  function entryGear(s, run, rng, ensureWallet) {
+    const entry = s.mainEntry;
+    if (!entry || run.tier !== 1 || entry.kills >= entryMilestones.armor) return [];
+    entry.kills++;
+    const type = entry.kills === entryMilestones.weapon ? "weapon" : entry.kills === entryMilestones.armor ? "armor" : null;
+    if (!type || Object.hasOwn(entry, type)) return [];
+    ensureWallet(s);
+    const receipt = {gear:[], overflow:[], clearPickups:[]};
+    entry[type] = grantEquipment(s, run, {type}, true, rng, receipt)?.id ?? null;
+    return receipt.clearPickups;
+  }
+
   // Active runs still record the roll's bucket so earlier builds can read the same hunt.
   function sealPickup(item, drop) {
     if (drop.rarity !== "magic" || item.rarity !== "rare") return item;
@@ -194,7 +208,12 @@ const MapRewards = (() => {
       s.gold += receipt.gold;
       if (receipt.gold) receipt.clearPickups.push({type:"gold", rarity:"normal", name:"골드", count:receipt.gold, icon:"coins"});
       receipt.firstGift = run.tier === 1 && Math.max(forge.cleared, s.huntBest) === 0;
-      if (receipt.firstGift) for (const type of ["weapon", "armor", "outfit"]) grantEquipment(s, run, {type}, true, rng, receipt);
+      if (receipt.firstGift) for (const type of ["weapon", "armor", "outfit"]) {
+        const entry = type !== "outfit" ? s.mainEntry : null;
+        if (entry && Object.hasOwn(entry, type)) continue;
+        const item = grantEquipment(s, run, {type}, true, rng, receipt);
+        if (entry) entry[type] = item?.id ?? null;
+      }
       const clearEmbers = grantEmbers(s, run.tier, rng, []);
       receipt.embers = clearEmbers.map(drop => drop.n);
       receipt.clearPickups.push(...clearEmbers.map(drop => ember(drop.n)));
@@ -241,6 +260,6 @@ const MapRewards = (() => {
     return {ore:most(top("clear.ore")), fiber:most(dropTables.maxOver("clear.fiber", tier)), shards:most(top("clear.shards")), seals:most(top("clear.seals")),
       charms:most(top("clear.charm")), embers:most(dropTables.maxOver("clear.ember", tier % 5 === 0 ? "fifth" : "normal")) + 4};
   }
-  return {credit,pickup,sealPickup,displayPickup,summary,ember,describe,fieldDrops,bossCredit,spoils,spoilsMax};
+  return {credit,pickup,sealPickup,displayPickup,summary,ember,describe,entryMilestones,entryGear,fieldDrops,bossCredit,spoils,spoilsMax};
 })();
 if (typeof module !== "undefined") module.exports = MapRewards;

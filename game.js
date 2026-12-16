@@ -469,9 +469,9 @@ const Game = (() => {
     return { ...w, remaining: w.rechargeAt === null ? null :
       Math.max(0, w.rechargeAt + hunting.interval - w.observedAt) };
   }
-  function resetProgress(s, t = Date.now(), { keepFood = false, startFirstJourney = false } = {}) {
+  function resetProgress(s, t = Date.now(), { keepFood = false, startFirstJourney = false, startMain = false } = {}) {
     const wallet = settleHunting(s, t);
-    const next = startFirstJourney ? firstJourney.startGrowth({freshJourney, blades}, t) :
+    const next = startMain ? freshMain(t) : startFirstJourney ? firstJourney.startGrowth({freshJourney, blades}, t) :
       s.journeyEconomy ? freshJourney(t) : fresh(t);
     next.hunting = { ...wallet, lastStart: wallet.lastStart && { ...wallet.lastStart } };
     // The exploration food ledger survives resets so a new run cannot re-earn its allowance.
@@ -516,6 +516,14 @@ const Game = (() => {
   function freshJourney(t = Date.now()) {
     const s = fresh(t);
     enableJourney(s, true);
+    return s;
+  }
+  function freshMain(t = Date.now()) {
+    const s = freshJourney(t);
+    s.gold = 0;
+    s.mainEntry = {version:1, kills:0};
+    blades.current(s).firstJourneyEmpty = true;
+    blades.currentArmor(s).firstJourneyEmpty = true;
     return s;
   }
   function isJourneyGear(s, g) {
@@ -1522,6 +1530,12 @@ const Game = (() => {
     }
     if (result.ok && pack && pack===s.mapHunt?.run && !String(rest[0]).startsWith("map"))
       mapRules.rearmField(pack,mapSnapshot(s,{armorRule:2,heroLevel:heroLevel.BASE}));
+    // Keep a placeholder while a sealed encounter still refers to it.
+    if (result.ok && s.mainEntry && ["bladeEquip", "bladeArmorEquip", "forgeItemEquip", "mapStep", "mapRetreat", "mapStage"].includes(rest[0])) {
+      const rack = blades.state(s), hero = s.mapHunt?.run?.hero;
+      if (rack.equipped !== "b1" && hero?.bladeId !== "b1" && rack.items[0]?.firstJourneyEmpty) rack.items.shift();
+      if (rack.armorEquipped !== "a1" && hero?.armorId !== "a1" && rack.armors[0]?.firstJourneyEmpty) rack.armors.shift();
+    }
     if (result.ok && activeField && activeField===s.mapHunt?.run && (before[0]!==blades.current(s).id ||
         before[1]!==blades.currentArmor(s).id || ["forgeItemEnhance","firstJourneyTrain","affixUse"].includes(rest[0])))
       mapRules.rearmFirstField(activeField,mapSnapshot(s,{armorRule:2,heroLevel:heroLevel.BASE}));
@@ -3107,7 +3121,7 @@ const Game = (() => {
     mapSpoilsMax:tier=>mapRewards.spoilsMax(tier, mapBalance.definitions.find(d => d.key === "boss.firstShare").range[1]),
     mapGauge:s=>expeditions.gauge(s,mapRules), mapResult:s=>expeditions.result(s,mapRules),
     monsters,affixes,validEmberOffer:af.validPending,affixQuote:af.quote,affixHeld:af.heldCount,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladeDuel, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,
-    startSwordRecord, freshJourney, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold, goldShopItems, goldShopPrice, diveOxygen, journeyMineDepth, tankOutlook,
+    startSwordRecord, freshJourney, freshMain, mainEntryMilestones:mapRewards.entryMilestones, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold, goldShopItems, goldShopPrice, diveOxygen, journeyMineDepth, tankOutlook,
     journeyProcessOptions: i => journey.processOptions[i],
     huntArea: journey.area, journeyTraits: journey.bladeTraits,
     migrateTraining,

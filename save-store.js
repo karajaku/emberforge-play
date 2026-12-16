@@ -146,6 +146,7 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.mainEntry !== undefined) return 55;
     // The old build cannot resume a paid offer opened under the new rare promotion rules.
     if (state?.affixWallet?.pending?.lineRules === 1) return 54;
     if (state?.firstJourney?.growth!==undefined) return 53;
@@ -603,6 +604,14 @@ const SaveStore = (() => {
     if (data?.firstJourney !== undefined &&
         (!game.firstJourney.valid(data.firstJourney) || !game.firstJourney.validRack(data) ||
           data._save?.format !== saveFormat(data) || !data.bladeForge?.armors))
+      throw fault("corrupt");
+    const entry = data?.mainEntry, milestones = game.mainEntryMilestones;
+    if (entry?.version > 1) throw fault("future");
+    if (entry !== undefined && (!object(entry) || entry.version !== 1 || data.firstJourney !== undefined ||
+        !Number.isInteger(entry.kills) || entry.kills < 0 || entry.kills > milestones.armor ||
+        (entry.kills >= milestones.weapon && !Object.hasOwn(entry, "weapon")) || (entry.kills >= milestones.armor && !Object.hasOwn(entry, "armor")) ||
+        (Object.hasOwn(entry, "weapon") && entry.weapon !== null && (typeof entry.weapon !== "string" || !/^b[1-9]\d*$/.test(entry.weapon))) ||
+        (Object.hasOwn(entry, "armor") && entry.armor !== null && (typeof entry.armor !== "string" || !/^a[1-9]\d*$/.test(entry.armor)))))
       throw fault("corrupt");
     if (data?.itemLevelVersion > 1) throw fault("future");
     if (data?.itemLevelVersion !== undefined && data.itemLevelVersion !== 1) throw fault("corrupt");

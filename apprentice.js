@@ -344,8 +344,32 @@ const Apprentice = (() => {
   // The card says the task (bold) and its number (fact) only: no companion speaks (2026-12-08 user decision).
   // ctx: choose()'s forest and afterRescue; auto (apprentice.auto !== false).
   const FORGE_TIPS = new Set(["c1.craft", "c1.weapon", "c1.chest", "q.order", "q.sell", "q.craft", "q.enhance"]);
+  function mainEntryCard(s) {
+    const entry = s.mainEntry;
+    if (!entry || highest(s) >= 1) return null;
+    const gauge = G().mapGauge(s);
+    const notice = (id, bold, fact) => ({id, bold, fact, voice:bold, mark:"map", place:"forest", tip:{id}});
+    if (map(s).run?.stage === "boss") return notice("main.boss", "1단계 보스와 전투 중", "");
+    if (gauge?.open) return {...notice("main.boss", "1단계 보스에 도전하기", gauge.kills + " / " + gauge.need), hand:"boss"};
+
+    const equipment = (slot, name, items, worn) => {
+      if (worn && !worn.firstJourneyEmpty) return null;
+      const item = items?.find(one => one.id === entry[slot]) ?? items?.find(one => !one.firstJourneyEmpty);
+      if (!item) return Object.hasOwn(entry, slot) ? null :
+        notice("main.drop." + slot, "첫 " + name + " 획득하기", entry.kills + " / " + G().mainEntryMilestones[slot]);
+      const id = "main.equip." + slot, bold = name + " 비교 후 착용";
+      return {id, bold, fact:G().blades.name(item), voice:bold,
+        mark:"map", place:"bag", press:"main-bag", hand:"card", tip:{id, item:item.id}};
+    };
+    const rack = s.bladeForge;
+    return equipment("weapon", "무기", rack?.items, blade(s)) ??
+      equipment("armor", "흉갑", rack?.armors, chest(s)) ??
+      notice("main.gauge", "사냥하며 보스 게이지 채우기", gauge ? gauge.kills + " / " + gauge.need : "");
+  }
   function card(s, ctx = {}, now = Date.now()) {
     if (ctx.auto === false) return null;
+    const main = mainEntryCard(s);
+    if (main) return main;
     const t = target(s, now, ctx);
     // Nothing to do by hand: the old hunt screen, a map that enters by itself, income (its card waits for a screen check).
     if (!t || !t.id || ["cart", "hunt", "q.hunt", "q.enter", "q.collect", "c1.ember"].includes(t.id)) return null;
