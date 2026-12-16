@@ -83,6 +83,15 @@ const EquipmentDraw = (() => {
     return {ok:true,message:"",token,tickets,bases,selection};
   }
 
+  function defaultSelection(s, requireAvailable = false) {
+    const stock = status(s);
+    const selection = {type:"weapon",base:stock.maxBase,weaponKind:stock.weaponKinds[0],
+      kind:stock.outfitKinds[0],element:stock.elements[0],mode:stock.modes[0]};
+    if (!requireAvailable) return selection;
+    const type = stock.types.find(part => quote(s, {...selection, type:part}).ok);
+    return type ? {...selection, type} : null;
+  }
+
   function random(seed, order) {
     // Mix the saved stream with the full draw index, then use an independent PRNG for this draw.
     let n = (seed ^ Math.imul(order >>> 0, 0x9e3779b9) ^ Math.imul(Math.floor(order / 4294967296), 0x27d4eb2d)) >>> 0;
@@ -135,7 +144,7 @@ const EquipmentDraw = (() => {
     wallet.reviewed=true;
     return {ok:true,message:""};
   }
-  return {status,quote,perform,valid,reaches,reward,receipt,guide,review};
+  return {status,quote,defaultSelection,perform,valid,reaches,reward,receipt,guide,review};
 })();
 
 if (typeof module !== "undefined") module.exports = EquipmentDraw;

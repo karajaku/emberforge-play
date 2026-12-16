@@ -375,7 +375,7 @@ const Apprentice = (() => {
     const game = G(), growth = game.fieldGrowth;
     if (!s.mainEntry || !growth) return null;
     const history = growth.history(s);
-    let id, bold, fact;
+    let id, bold, fact, slot;
     if (mode === "train") {
       const q = growth.quote(s, "attack");
       if (history.trained || !q || q.blocked) return null;
@@ -384,14 +384,15 @@ const Apprentice = (() => {
       if (history.enhanced || !game.mainCraftGuide?.history(s).engraved) return null;
       const q = ["weapon", "armor"].map(kind => growth.quote(s, kind)).find(quote => quote && !quote.blocked);
       if (!q) return null;
-      id = "main.enhance"; bold = "착용 장비 강화하기"; fact = "무기 · 흉갑";
+      id = "main.enhance"; bold = "착용 장비 강화하기"; slot = q.slot;
+      fact = slot === "armor" ? "흉갑" : "무기";
     }
     return {id, bold, fact, voice:bold, mark:"coin", place:"forest", hand:"card",
-      press:"main-growth", tip:{id, mode}};
+      press:"main-growth", tip:{id, mode, slot}};
   }
   const mainCraftLessons = [
     {id:"main.craft.first", n:1, bold:"첫불씨 새기기"},
-    {id:"main.craft.second", n:2, bold:"좋은 첫 줄에 겹불씨 쓰기"},
+    {id:"main.craft.second", n:2, bold:"겹불씨로 한 줄 추가"},
     {id:"main.craft.rare", n:3, bold:"첫 희귀 장비 만들기"},
   ];
   function mainCraftCard(s, ctx) {
@@ -468,7 +469,7 @@ const Apprentice = (() => {
     if (!offer.ok && !reviewing) return null;
     const bold = reviewing ? "뽑은 기술 쓰임 비교하기" : "기술 뽑기권 사용하기";
     const fact = reviewing ? game.skillLoadout.skills[result.id].name : "보유 1장";
-    return {id,bold,fact,voice:bold,mark:"coin",place:"forest",hand:"card",press:"main-skill-draw",tip:{id}};
+    return {id,bold,fact,voice:bold,mark:"coin",place:"forest",hand:"card",press:"main-skill-draw",tip:{id,reviewing}};
   }
   function card(s, ctx = {}, now = Date.now()) {
     if (ctx.auto === false) return null;
@@ -478,6 +479,7 @@ const Apprentice = (() => {
       return {id, bold, fact:ctx.craftReview, voice:bold + " · " + ctx.craftReview, mark:"coin", place:"forest", tip:{id}};
     }
     if (entry && entry.id !== "main.gauge") return entry;
+    if (s.mainEntry && map(s).run?.stage === "boss") return null;
     const skillDraw = skillDrawCard(s, ctx);
     if (skillDraw) return skillCard(s, ctx) ?? skillDraw;
     if (ctx.forest && ctx.otherGearClear) {
@@ -495,12 +497,16 @@ const Apprentice = (() => {
       const first = awakeningCard(s);
       if (first) return first;
     }
-    if (ctx.forest && ctx.otherGearClear && firstRareWorn && !game.mapGauge(s)?.open && map(s).run?.stage==="field") {
-      const draw=game.equipmentDraw.guide(s), tickets=game.equipmentDraw.status(s).tickets;
-      if (!draw.done && (draw.id || tickets)) {
-        const id="main.gear.draw", bold=draw.id?"뽑은 장비 비교하기":"장비 뽑기권 사용하기";
-        return {id,bold,fact:draw.id?"획득 장비": "보유 "+tickets+"장",voice:bold,mark:"coin",place:"forest",
-          hand:"card",press:"main-draw",tip:{id,item:draw.id}};
+    if (ctx.forest && ctx.otherGearClear && firstRareWorn && !game.mapGauge(s)?.open &&
+        map(s).run?.stage === "field" && !s.affixWallet?.pending) {
+      const draw = game.equipmentDraw.guide(s), tickets = game.equipmentDraw.status(s).tickets;
+      if (!draw.done && (draw.id || tickets && game.equipmentDraw.defaultSelection(s, true))) {
+        const id = "main.gear.draw", bold = draw.id ? "뽑은 장비" : "장비 뽑기권 사용하기";
+        const gear = draw.id && game.forgeItems.list(s).find(entry => entry.id === draw.id);
+        const fact = gear ? (gear.type === "outfit" ? game.outfit : game.blades).name(gear.item) :
+          "보유 " + tickets + "장";
+        const voice = draw.id ? "뽑은 장비 비교하기" : bold;
+        return {id,bold,fact,voice,mark:"coin",place:"forest",hand:"card",press:"main-draw",tip:{id,item:draw.id}};
       }
     }
     if (ctx.forest && ctx.otherGearClear && firstRareWorn && !s.essences?.used && !game.mapGauge(s)?.open &&
@@ -518,8 +524,13 @@ const Apprentice = (() => {
       const sources=game.essence.sources(s), selected=game.essence.status(s).source;
       const goal=sources.find(source=>source.id===selected);
       if (sources.length && (!selected || goal)) {
-        const id="main.essence.source", bold=goal?goal.name+" 얻기":"에센스 획득처 고르기";
-        return {id,bold,fact:goal?goal.detail:"현재 스테이지",voice:bold,mark:"map",place:"forest",
+        if (goal) {
+          const skill = skillCard(s, ctx);
+          if (skill?.press) return skill;
+        }
+        const id = "main.essence.source", bold = goal ? goal.name + " 얻기" : "에센스 획득처 고르기";
+        const fact = goal ? goal.detail : map(s).run.tier + "단계";
+        return {id,bold,fact,voice:bold,mark:"map",place:"forest",
           ...(goal ? {} : {press:"main-essence-source",hand:"card"}),tip:{id}};
       }
     }
@@ -531,6 +542,7 @@ const Apprentice = (() => {
       const extra = awakeningCard(s, true);
       if (extra) return extra;
     }
+    if (s.mainEntry && s.affixWallet?.pending) return null;
     const t = target(s, now, ctx);
     if (s.mainEntry && t?.id === "q.craft") return null;
     // Nothing to do by hand: the old hunt screen, a map that enters by itself, income (its card waits for a screen check).

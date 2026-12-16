@@ -5,12 +5,10 @@ const EquipmentDrawView = (() => {
   const modes = {infuse:"깃든",expose:"침식"};
   let host = null, selection = null, receipt = "", pending = "", notice = "", sending = false;
 
-  function enter(s) {
-    const stock = Game.equipmentDraw.status(s);
-    selection = {type:"weapon",base:stock.maxBase,weaponKind:stock.weaponKinds[0],
-      kind:stock.outfitKinds[0],element:stock.elements[0],mode:stock.modes[0]};
-    const guide = Game.equipmentDraw.guide?.(s);
-    receipt = guide?.done ? "" : guide?.id || "";
+  function enter(s, guided = false) {
+    const guide = Game.equipmentDraw.guide(s);
+    receipt = guide.done ? "" : guide.id || "";
+    selection = (guided && !receipt && Game.equipmentDraw.defaultSelection(s,true)) || Game.equipmentDraw.defaultSelection(s);
     notice = "";
   }
   const roman = base => "베이스 " + ["","I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII"][base];

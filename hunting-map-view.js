@@ -2760,12 +2760,21 @@ const HuntingMapView = (() => {
   function growthRoom(){
     return allowed() && !modal && !menuOpen() && !sheet && !fieldBagOpen && !bossQueued;
   }
-  function openFieldGrowth(mode='train', otherGear=''){
+  function openFieldGrowth(mode='train', otherGear='', guidedSlot=''){
     const quote=Game.fieldGrowth.quote(state,'attack');
     if(!growthRoom() || !quote)return false;
     const offer=otherGear && Game.nextGearGuide.candidate(state);
     if(otherGear && (offer?.id!==otherGear || offer.mode!=="enhance"))return false;
-    const slot=offer?.slot||"weapon";
+    let slot=offer?.slot || "weapon";
+    if(!otherGear && mode==='gear' && Object.hasOwn(growthSlots,guidedSlot)){
+      const otherSlot=guidedSlot==='weapon'?'armor':'weapon';
+      const available=[guidedSlot,otherSlot].find(kind=>{
+        const current=Game.fieldGrowth.quote(state,kind);
+        return current && !current.blocked;
+      });
+      if(!available)return false;
+      slot=available;
+    }
     fieldGrowthView={mode:mode==='gear'?'gear':'train',slot,tier:quote.tier,notice:'',riskKey:'',readyAt:0,confirmedAt:0,otherGear};
     fieldGrowthFocus=fieldGrowthView.mode==='gear'?'growth-slot-'+slot:'growth-apply-attack';
     render();
@@ -2886,7 +2895,10 @@ const HuntingMapView = (() => {
     if(!storageError)render();
   }
   function pressFieldGrowth(button,action){
-    if(action==='growth-open'){openFieldGrowth(button.dataset.growthMode,button.dataset.otherGear);return;}
+    if(action==='growth-open'){
+      openFieldGrowth(button.dataset.growthMode,button.dataset.otherGear,button.dataset.growthSlot);
+      return;
+    }
     if(!fieldGrowthView)return;
     if(action==='growth-close'){
       const id=fieldGrowthView.otherGear;

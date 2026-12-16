@@ -1188,7 +1188,7 @@ function lessonContext() {
     craftReview:fieldCraftReview.read(state, cleanField, performance.now()),
     craftItem:current() === "forge" ? mainCraftSelection : "" };
 }
-// The menu's "now" line: the same reading as the card's (one order, web/apprentice.js).
+// The legacy menu summarizes the old chapter; the main journey uses its forest guide.
 function lessonMenuTarget() {
   return Apprentice.target(state, Date.now(), lessonContext() || {});
 }
@@ -1211,17 +1211,22 @@ function lessonButton(action, label) {
   return '<button class="mini" data-lesson="' + action + '">' + label + "</button>";
 }
 function lessonMenu() {
+  const automatic = state.apprentice.auto !== false;
+  const toggle = lessonButton("auto", automatic ? "자동 안내 끄기" : "자동 안내 켜기");
+  if (state.mainEntry) {
+    const hint = automatic ? "모험에서 현재 가이드를 확인하세요." : "자동 안내를 켜면 모험에 가이드가 표시됩니다.";
+    return ["튜토리얼", desc(hint) + toggle];
+  }
   const tip = lessonMenuTarget();
   const progress = Apprentice.progress(state);
   const done = Apprentice.completed(state);
-  const automatic = state.apprentice.auto !== false;
   const chapter = Apprentice.chapters[0];
   const verb = tip ? (current() === "forest" ? tip.verbHunt : tip.verb) : "";
   return [
     "튜토리얼",
     (tip ? row("지금 할 일 · " + verb, tip.text, "") : "") +
     desc(automatic ? "게임 화면에서 현재 목표의 조작을 표시합니다." : "자동 목표 표시를 껐습니다. 여기서 현재 목표를 읽을 수 있습니다.") +
-    lessonButton("auto", automatic ? "자동 안내 끄기" : "자동 안내 켜기") +
+    toggle +
     "<details" + (progress.finished ? "" : " open") + "><summary>" + chapter.no + "장 " + chapter.title + " · " +
       progress.done + "/" + progress.total + "</summary>" +
       Apprentice.lessons.map(([id, label], i) => row(label, "", done[i] ? icon("check") : "")).join("") +
@@ -1801,7 +1806,7 @@ function showModal(key, trigger = document.activeElement) {
     act("temperStart");
     return;
   }
-  if (key === "equipmentDraw") EquipmentDrawView.enter(state);
+  if (key === "equipmentDraw") EquipmentDrawView.enter(state, trigger?.hasAttribute("data-equipment-draw-guide"));
   if (key === "skillDraw") SkillDrawView.enter(modal);
   if (key!==modal && GearAwakeningView.routeId(key))
     GearAwakeningView.enter(key, modal, trigger?.hasAttribute("data-awakening-guide"));

@@ -486,6 +486,7 @@ const FirstForestView = (() => {
       return hit && node.contains(hit);
     })||null;
   }
+  const lessonHints = {"main-bag":"보관함을 여세요","main-craft":"대장간을 여세요",sheet:"능력표를 여세요"};
   // The hand of a chapter goal: its control when it is on this screen, else the bottom tab that leads there. The
   // words are left to screen readers: the control carries its own name.
   function lessonTarget(s,id,modalOpen,resting) {
@@ -517,8 +518,10 @@ const FirstForestView = (() => {
         point(HuntingMapView.fieldGrowthOpen?null:guidePanel.querySelector("button"),lesson.bold);
         return;
       }
-      if(lesson.hand==="card")point(guidePanel.querySelector("button"),
-        lesson.press==="main-bag"?"보관함을 여세요":mainCraft?"대장간을 여세요":lesson.press==="main-skill"?lesson.bold:"능력표를 여세요");
+      if(lesson.hand==="card"){
+        const hint=lesson.press==="main-draw"?lesson.voice:lessonHints[lesson.press]||lesson.bold;
+        point(guidePanel.querySelector("button"),hint);
+      }
       else if(lesson.hand==="boss")point(pick('[data-map-action="stage-boss"]'),"보스 도전");
       else if(lesson.hand==="tab")point(tab(lesson.place),lesson.place==="bag"?"보관함을 여세요":"대장간을 여세요");
       else cue(null);
@@ -552,7 +555,7 @@ const FirstForestView = (() => {
     else if(t.id==="q.order")point(pick('[data-go="forge/orders"]'),"의뢰를 여세요");
     else point(pick(t.selector),t.id==="q.sell"?"판매":"강화");
   }
-  // The chapter card: a mark, what to do, the fact, and "열기" when the card opens the sheet.
+  // The card names the task and the action or destination when it can be pressed.
   function lessonLines(lesson) {
     const sheet=document.querySelector("#screen [data-hero-sheet]");
     const pressable=lesson.press==="sheet" && !!sheet && sheet.getAttribute("aria-disabled")!=="true";
@@ -563,26 +566,29 @@ const FirstForestView = (() => {
       return '<button type="button" data-go="bag/gear" data-guide-open="bag">'+lines+'<strong>보관함</strong></button>';
     if(lesson.press==="main-craft")
       return '<button type="button" data-guide-open="craft" data-forge-item="'+escapeHtml(lesson.tip.item)+
-        '" data-ember-preselect="'+lesson.tip.n+'">'+lines+'<strong>열기</strong></button>';
+        '" data-ember-preselect="'+lesson.tip.n+'">'+lines+'<strong>대장간</strong></button>';
     if(lesson.press==="main-awakening")
-      return '<button type="button" data-awakening-guide data-open="awakening:'+escapeHtml(lesson.tip.item)+'">'+lines+'<strong>열기</strong></button>';
+      return '<button type="button" data-awakening-guide data-open="awakening:'+escapeHtml(lesson.tip.item)+'">'+lines+'<strong>각성</strong></button>';
     if(lesson.press==="main-draw")
-      return '<button type="button" data-open="equipmentDraw"'+(lesson.tip.item?
-        ' data-draw-review="'+escapeHtml(lesson.tip.item)+'"':'')+'>'+lines+'<strong>열기</strong></button>';
+      return '<button type="button" data-open="equipmentDraw" data-equipment-draw-guide>'+lines+
+        '<strong>'+(lesson.tip.item?"비교":"뽑기")+'</strong></button>';
     if(lesson.press==="main-essence-source")
-      return '<button type="button" data-map-action="stage-sheet">'+lines+'<strong>열기</strong></button>';
+      return '<button type="button" data-map-action="stage-sheet">'+lines+'<strong>획득처</strong></button>';
     if(lesson.press==="main-essence")
-      return '<button type="button" data-open="affix:essence:'+escapeHtml(lesson.tip.item)+'">'+lines+'<strong>열기</strong></button>';
+      return '<button type="button" data-open="affix:essence:'+escapeHtml(lesson.tip.item)+'">'+lines+'<strong>지정</strong></button>';
     if(lesson.press==="main-skill-draw")
-      return '<button type="button" data-open="skillDraw">'+lines+'<strong>열기</strong></button>';
+      return '<button type="button" data-open="skillDraw">'+lines+'<strong>'+(lesson.tip.reviewing?"비교":"뽑기")+'</strong></button>';
     if(lesson.press==="main-skill")
-      return '<button type="button" data-open="skillLoadout" data-skill-focus="'+escapeHtml(lesson.tip.id)+'">'+lines+'<strong>열기</strong></button>';
+      return '<button type="button" data-open="skillLoadout" data-skill-focus="'+escapeHtml(lesson.tip.id)+'">'+lines+'<strong>기술</strong></button>';
     if(lesson.press==="main-other-compare")
-      return '<button type="button" data-other-gear="'+escapeHtml(lesson.tip.id)+'" data-guide-open="other-gear">'+lines+'<strong>열기</strong></button>';
+      return '<button type="button" data-other-gear="'+escapeHtml(lesson.tip.id)+'" data-guide-open="other-gear">'+lines+'<strong>비교</strong></button>';
     if(lesson.press==="main-growth"){
-      const target=lesson.tip.guide==="main.gear.next"?' data-other-gear="'+escapeHtml(lesson.tip.id)+'"':'';
-      return '<button type="button" data-map-action="growth-open" data-growth-mode="'+(target?"gear":lesson.tip.mode)+
-        '" data-guide-open="growth"'+target+'>'+lines+'<strong>열기</strong></button>';
+      const other=lesson.tip.guide==="main.gear.next";
+      const mode=other?"gear":lesson.tip.mode;
+      const target=other?' data-other-gear="'+escapeHtml(lesson.tip.id)+'"':
+        lesson.tip.slot?' data-growth-slot="'+escapeHtml(lesson.tip.slot)+'"':'';
+      return '<button type="button" data-map-action="growth-open" data-growth-mode="'+mode+
+        '" data-guide-open="growth"'+target+'>'+lines+'<strong>'+(mode==="gear"?"강화":"수련")+'</strong></button>';
     }
     return pressable?'<button type="button" data-map-action="hero-sheet" data-guide-open="sheet">'+lines+'<strong>열기</strong></button>':
       '<span class="journey-guide-progress">'+lines+'</span>';
@@ -767,7 +773,8 @@ const FirstForestView = (() => {
         });
       }
       if(lesson){
-        const signature=["lesson",lesson.id,lesson.bold,lesson.fact,lesson.press,lesson.tip.item,lesson.tip.n,lesson.tip.id,
+        const signature=["lesson",lesson.id,lesson.bold,lesson.fact,lesson.press,lesson.tip.item,lesson.tip.n,
+          lesson.tip.id,lesson.tip.slot,lesson.tip.reviewing,
           document.querySelector("#screen [data-hero-sheet]")?.getAttribute("aria-disabled")||""].join("|");
         delete guidePanel.dataset.step;
         guidePanel.dataset.goal=lesson.id;
