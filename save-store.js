@@ -146,6 +146,7 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    if (state?.essences !== undefined || state?.mapHunt?.run?.essenceSupply !== undefined) return 61;
     if (state?.skillLoadout !== undefined || state?.mapHunt?.run?.skillSupply !== undefined ||
         state?.mapHunt?.run?.loadoutSkill !== undefined) return 60;
 
@@ -645,6 +646,12 @@ const SaveStore = (() => {
     const sealed = skillRun?.loadoutSkill;
     if (sealed !== undefined && (!game.mapRules.validLoadoutSkill(sealed) ||
         (data.skillLoadout?.[sealed.id]?.rank ?? 0) < sealed.rank)) throw fault("corrupt");
+    const essences = data?.essences;
+    if (essences?.version > 1) throw fault("future");
+    if (essences !== undefined && !game.essence.valid(essences,data.mapHunt?.highest ?? 0)) throw fault("corrupt");
+    const active = data.mapHunt?.run;
+    if (active?.essenceSupply !== undefined && (active.essenceSupply!==1 ||
+        !game.essence.sealed(active.stage,active.tier,data.mapHunt.highest))) throw fault("corrupt");
     const baseCopies = data?.baseCopies;
     if (baseCopies?.version > 1) throw fault("future");
     if (baseCopies !== undefined &&

@@ -171,6 +171,16 @@ const InventoryView = (() => {
     }
     // OB1-B §9.2 (T-f6): the fitted ember, ember 1's picture, used at the forge bench where the worn gear is.
     stack("affix-fit","맞춤 불씨",s.affixWallet?.fit===1?1:0,EmberView.art(1),"착용 무기에 맞춰 쓰이는 불씨입니다. 일반·1옵션 매직 장비에도 쓸 수 있습니다(유니크 제외).",go("forge","대장간 세공대로","action"));
+    const essence=Game.essence?.status(s);
+    if (essence) {
+      for (const [type,name,mark,source,overflow] of [
+        ["attack","공격 에센스","zap","5·9·13단계부터 4단계마다 보스 첫 승리에서 얻습니다.",essence.overflowAttack],
+        ["guard","수호 에센스","shield","6단계 이상 아직 넘지 않은 최고 단계에서 매직 이상 적을 처치해 얻습니다.",essence.overflowGuard],
+      ]) {
+        const note=source+(overflow ? " 수납 대기 "+fmt(overflow)+"개." : "");
+        stack(type+"-essence",name,essence[type],icon(mark),note,go("forge","대장간 세공대로","action"));
+      }
+    }
     Game.affixes?.currency.forEach((name,i)=>stack("affix-"+(i+1),name,s.affixWallet?.counts?.[i] || 0,EmberView.art(i+1),AffixView.effects[i],openBtn("affix:list|"+(i+1),"세공할 장비 선택")));
     Game.blessings.forEach((name, i) => {
       const equipped = s.enabled[i], shortName = ["정령 가호", "대장장이 가호", "신의 가호"][i];

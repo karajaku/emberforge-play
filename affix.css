@@ -1389,3 +1389,43 @@ body:has(#emberStage[data-ember-cards]:not([hidden])) #mobileNav { visibility: h
 .ember-journey-hit em {font-style:normal; font-size:20px; color:#8ff08f; font-variant-numeric:tabular-nums; text-shadow:0 1px 2px #071007}
 #emberStage[data-ember-journey] .ember-scene-info small {font-size:11px}
 .ember-journey-deferred {color:#ffd58a}
+
+/* 지정 세공은 기존 작업장에서 장비와 실제 비용을 읽고 한 번 확정한다. */
+.ui-game .forge-bench-home .ember-home-essence {
+  position:absolute;right:9px;bottom:84px;z-index:5;min-width:79px;min-height:44px;
+  padding:4px 9px;border:1px solid #af7444;border-radius:6px;background:#223932;
+  color:#fff0cf;font-weight:800;text-shadow:0 2px 2px #1e160c;
+}
+#emberStage[data-ember-essence] {
+  grid-template-rows:52px 48px minmax(100px,1fr) minmax(56px,auto) 70px 76px;
+}
+#emberStage[data-ember-essence] .ember-scene-header button {min-height:44px;}
+#emberStage[data-ember-essence] .ember-scene-centre {
+  display:grid;grid-template-rows:minmax(65px,1fr) auto;justify-items:center;padding:0 8px 8px;
+}
+#emberStage[data-ember-essence] .ember-scene-gear {
+  position:relative;inset:auto;width:100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;
+}
+#emberStage[data-ember-essence] .ember-scene-gear :is(canvas,.gear-portrait) {
+  max-height:100%;width:auto;max-width:100%;object-fit:contain;
+}
+.ember-essence-kept {align-self:end;color:#f3e4bc;display:grid;text-align:center;gap:3px;font-size:13px;line-height:1.15;}
+.ember-essence-kept b {font-size:11px;color:#dbc792;}
+#emberStage .ember-essence-cost {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;justify-items:center;}
+#emberStage .ember-essence-cost small {display:grid;color:#f8e9c6;line-height:1.12;font-size:12px;}
+.ember-essence-cost span {font-size:11px;color:#dbc792;}
+.ember-essence-cost p {grid-column:1/-1;margin:0;color:#ffdf99;font-size:12px;}
+#emberStage[data-ember-essence] .ember-scene-tray {
+  display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);
+  align-items:stretch;gap:8px;padding:0 4px 6px;overflow:visible;
+}
+#emberStage .ember-essence-option {
+  flex-direction:column;min-height:52px;font-size:14px;min-width:0;padding:4px;
+}
+.ember-essence-option small {font-size:11px;}
+#emberStage .ember-essence-option[aria-pressed=true] {
+  box-shadow:0 0 0 2px #b98a42 inset;color:#ffdf8b;background:#5e4527a6;
+}
+#emberStage[data-ember-essence] .ember-scene-footer {
+  grid-template-columns:minmax(60px,.6fr) minmax(112px,1fr);padding:0 4px 10px;
+}

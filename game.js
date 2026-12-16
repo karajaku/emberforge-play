@@ -25,6 +25,8 @@ const Game = (() => {
   const dropTables=typeof module!=="undefined"?require("./drop-tables.js"):DropTables;
   const makeAffixForge=typeof module!=="undefined"?require("./affix-forge.js"):createAffixForge;
   const af=makeAffixForge({rules:affixes,blades,outfit,forgeItems,journeyForge,name,pay:payForgeFee,weaponAttack});
+  const makeEssence = typeof module !== "undefined" ? require("./essence.js") : createEssence;
+  const essence = makeEssence(af, affixes);
   const compareGear = compare({blades, outfit, endgame, craft, dice, stats, battleWeapon:af.battleWeapon});
   const grades = blades.baseGradeNames;
   const live = typeof module !== "undefined" ? require("./live-data.js") : LiveData;
@@ -1662,6 +1664,8 @@ const Game = (() => {
     };
     if (act === "affixReroll" || act === "affixChoose") return af.cardAction(s, act, arg, random);
     if (s.affixWallet?.pending) return fail("대장간에서 새길 카드를 먼저 선택하세요.");
+    if (act === "essenceSource") return essence.choose(s,arg?.kind);
+    if (act === "essenceCraft") return essence.craft(s, arg, random);
     if (act === "nextGearDefer") return nextGear().defer(s, arg);
     if (act === "firstJourneyNotice") {
       const result = firstJourney.confirmNotice(s,arg);
@@ -1714,7 +1718,7 @@ const Game = (() => {
     if (skillLoadout.actions.includes(act)) return skillLoadout.act(s, act, arg);
     if (expeditions.actions.includes(act)) {
       const result = expeditions.perform(s, act, arg, t, random, {
-        rules:mapRules, rewards:mapRewards, skillLoadout, snapshot:mapSnapshot, routeTask, blades,
+        rules:mapRules, rewards:mapRewards, skillLoadout, essence, snapshot:mapSnapshot, routeTask, blades,
         grantEmbers:af.grant, bladePrizeGold, forestYield, foodCap:hunting.cap,
         goldMultiplier:time=>live.forestMultiplier(time)*live.current.balance.journeyForestGold/1400,
         exploration: explore, foodAvailable: () => false, ensureWallet:af.wallet,
@@ -3250,7 +3254,7 @@ const Game = (() => {
   const api = {
     firstJourney, fieldGrowth, baseCopySupply: mapRewards.baseCopySupply,
     profileRules, entryHero, profilePower,
-    monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, skillLoadout, mapBalance, mapFoodAvailable, huntGoldTally, huntBag,
+    monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, skillLoadout, essence, mapBalance, mapFoodAvailable, huntGoldTally, huntBag,
     foodRetired, validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status, mapStage:s=>expeditions.stageOf(expeditions.status(s)),
     mapSpoilsMax:tier=>mapRewards.spoilsMax(tier, mapBalance.definitions.find(d => d.key === "boss.firstShare").range[1]),
     mapGauge:s=>expeditions.gauge(s,mapRules), mapResult:s=>expeditions.result(s,mapRules),

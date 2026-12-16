@@ -6,6 +6,7 @@ const EmberScene = (() => {
     selectedId = "",
     selectedN = 0,
     detail = "",
+    essenceChoice = "",
     receipt = null,
     cardOperation = "",
     cardIndex = -1,
@@ -441,6 +442,51 @@ const EmberScene = (() => {
     EmberView.afterRender();
     syncToast();
   }
+  const essenceEffects = {
+    PN01:"한 대가 강해짐", SN01:"공격 간격이 줄어듦",
+    PN05:"최대 체력이 늘어남", SN08:"적에게 받는 피해가 줄어듦",
+  };
+  const essenceNames = {attack:"공격 에센스",guard:"수호 에센스"};
+  function essenceEntry(s, id, home = false) {
+    const quote = Game.essence?.quote(s,id);
+    if (!quote?.options.length) return "";
+    return button('data-open="affix:essence:'+escapeHtml(id)+(home?"|home":"")+'"',
+      "지정 세공", home ? "ember-home-essence" : "ember-scene-essence");
+  }
+  function displayEssence(s, key) {
+    if (currentKey !== key) essenceChoice = "";
+    currentKey = key;
+    detail = "";
+    const [id, origin] = key.slice("affix:essence:".length).split("|");
+    const item = Game.affixList(s).find(entry => entry.id === id)?.item;
+    const q = Game.essence.quote(s,id);
+    if (!q.options.some(option => option.key === essenceChoice)) essenceChoice = "";
+    const candidates = q.options.map(({key,name}) => button(
+      'data-essence-option="'+escapeHtml(key)+'" aria-pressed="'+(key===essenceChoice)+'"',
+      '<b>'+escapeHtml(name)+'</b><small>'+escapeHtml(essenceEffects[key] || "")+'</small>', "ember-essence-option")).join("");
+    const own = (item?.mods || []).map(mod=>'<span>'+escapeHtml(AffixView.summary(mod,item))+'</span>').join("");
+    const back = origin === "home" ? 'data-close' : 'data-open="affix:item:'+escapeHtml(id)+'|3"';
+    host.dataset.emberEssence = "";
+    host.dataset.emberResult = "false";
+    host.dataset.emberRisk = "false";
+    host.classList.remove("ember-result-destroyed");
+    host.removeAttribute("data-ember-journey");
+    host.innerHTML = '<header class="ember-scene-header"><span>'+EmberView.art(3,28)+'</span><b>지정 세공</b>'+
+      button('data-close aria-label="세공대 닫기"',icon("x"))+'</header>'+
+      '<div class="ember-scene-name"><strong>'+(item?ItemDisplay.name(item):"장비가 없습니다")+
+      '</strong><span>'+(item?.mods?.length===2?"매직 · 2줄 → 희귀 · 3줄":"")+'</span></div>'+
+      '<div class="ember-scene-centre">'+(item?'<div class="ember-scene-gear">'+equipment(item,true)+'</div>':"")+
+      (own?'<div class="ember-essence-kept"><b>기존 두 줄 유지</b>'+own+'</div>':"")+'</div>'+
+      '<div class="ember-scene-info ember-essence-cost" role="status">'+
+      '<small><b>도약 불씨 1개</b><span>보유 '+fmt(q.emberCount || 0)+'</span></small>'+
+      (q.kind?'<small><b>'+escapeHtml(essenceNames[q.kind])+' 1개</b><span>보유 '+fmt(q.balance || 0)+'</span></small>':"")+
+      (q.reason?'<p>'+escapeHtml(q.reason)+'</p>':"")+'</div>'+
+      '<div class="ember-scene-tray" aria-label="세 번째 옵션">'+candidates+'</div>'+
+      '<footer class="ember-scene-footer">'+button(back,"뒤로")+
+      action("essenceCraft",{id,key:essenceChoice,token:q.token},controlArt("hammer")+"<b>새기기</b>",!essenceChoice || !!q.reason || !q.token)+'</footer>';
+    EmberView.afterRender();
+    syncToast();
+  }
   function display(s, key) {
     ensure();
     if (timing && key !== currentKey) cancelTiming();
@@ -449,11 +495,13 @@ const EmberScene = (() => {
     if (!timing) host.removeAttribute("data-timing");
     el("screen").inert = true;
     document.body.dataset.emberScene = "on";
+    delete host.dataset.emberEssence;
     if (s.affixWallet?.pending) return displayCards(s,s.affixWallet.pending);
     if (journeyPickValid(s, key)) return displayJourneyCards(s);
     journeyPick = null;
     delete host.dataset.emberCards;
     delete host.dataset.emberJourneyCards;
+    if (key.startsWith("affix:essence:")) return displayEssence(s,key);
     const p = parse(s, key),
       item = p.result ? receipt?.item || receipt?.before : p.entry?.item;
     const name = item ? ItemDisplay.label(item) + (p.result && !receipt?.item ? " · 영구 소실" : "") :
@@ -495,6 +543,8 @@ const EmberScene = (() => {
     const journeyResult = p.result && receipt?.journey === 1;
     const info = journeyResult
       ? journeyResultInfo(s)
+      : p.result && receipt?.essence
+      ? '<b>희귀 · 3줄</b><small>'+escapeHtml(AffixView.summary(item.mods.at(-1),item))+' 새김</small>'
       : p.result
       ? escapeHtml(receipt?.message || "세공 결과") +
         "<small>" +
@@ -620,6 +670,7 @@ const EmberScene = (() => {
       button('data-ember-detail="options"', icon("circle-help") + "옵션") +
       button('data-ember-detail="growth"', controlArt("hammer") + "승급") +
       button('data-ember-detail="process"', icon("anvil") + "공정") +
+      (!p.choosing && !p.result && !detail && selectedN===3 ? essenceEntry(s,selectedId) : "") +
       (p.entry && (selectedId.startsWith("j:") || selectedId.startsWith("b"))
         ? action(
             "affixEquip",
@@ -706,6 +757,8 @@ const EmberScene = (() => {
   }
   function focus() {
     (
+      host?.querySelector('[data-essence-option][aria-pressed="true"]') ||
+      host?.querySelector('[data-essence-option]') ||
       host?.querySelector('[data-ember-card][aria-pressed="true"]') ||
       host?.querySelector("[data-ember-card]") ||
       host?.querySelector(".ember-game-detail button:not(:disabled)") ||
@@ -780,6 +833,7 @@ const EmberScene = (() => {
       previous.before(main.content);
       previous.classList.add("ember-home-forge");
       previous.dataset.homeForge = "";
+      if (homeN===3) layout.querySelector(".forge-console").insertAdjacentHTML("beforeend",essenceEntry(s,q.id,true));
     }
   }
 
@@ -967,7 +1021,11 @@ const EmberScene = (() => {
     const b = e.target.closest("#emberStage button");
     if (!b || b.disabled) return;
     const d = b.dataset;
-    if ("emberCard" in d && journeyPick && !state.affixWallet?.pending) {
+    if (d.essenceOption && host.hasAttribute("data-ember-essence")) {
+      essenceChoice = d.essenceOption;
+      display(state,modal);
+      host.querySelector('[data-essence-option][aria-pressed="true"]')?.focus({preventScroll:true});
+    } else if ("emberCard" in d && journeyPick && !state.affixWallet?.pending) {
       journeyPick.index = Number(d.emberCard);
       display(state, modal);
       FirstForestView.selectGuideTarget();

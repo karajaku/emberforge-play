@@ -1887,12 +1887,16 @@ const HuntingMapView = (() => {
         ' aria-label="'+i+'단계'+(tag?' · '+tag:'')+'"><b>'+i+'</b>'+(tag?'<small>'+tag+'</small>':'')+'</button>');
     }
     const off=fighting || pick===now || startPending;
+    const essence=Game.essence?.status(s), sources=fighting || pick!==now ? [] : Game.essence?.sources(s) ?? [];
+    const sourceButtons=sources.length ? '<div class="hm-row hm-essence-goals" role="group" aria-label="에센스 획득처">'+
+      sources.map(e=>'<button type="button" data-map-action="essence-source" data-essence-kind="'+html(e.id)+
+        '" aria-pressed="'+(essence.source===e.id)+'"><b>'+html(e.name)+'</b><small>'+html(e.detail)+'</small></button>').join('')+'</div>' : '';
     return '<section class="hm-details hm-auto-sheet hm-stage-sheet" data-stage-sheet role="dialog" aria-labelledby="hm-stage-title"><header class="hm-auto-head"><h2 id="hm-stage-title">스테이지</h2></header>'+
       '<p class="hm-stage-boss"><img alt="" src="assets/hunt/boss-'+kind+'.webp"><b>'+pick+'단계 보스 · '+html(boss)+'</b></p>'+
       '<div class="hm-auto-detail" tabindex="0" role="group" aria-label="스테이지 상세">'+effects+
       '<button type="button" class="hm-stage-more-toggle" data-map-action="stage-more" aria-expanded="'+stageMore+'" aria-controls="hm-stage-more">'+(stageMore?'접기':'자세히')+'</button>'+more+'</div>'+
       '<div class="hm-stage-list" role="group" aria-label="스테이지 목록">'+cells.join('')+'</div>'+
-      (fighting?'<p class="hm-stage-why" data-stage-lock>'+stageLockWhy+'</p>':'')+
+      (fighting?'<p class="hm-stage-why" data-stage-lock>'+stageLockWhy+'</p>':'')+sourceButtons+
       '<div class="hm-row hm-auto-go">'+btn('close','닫기')+'<button type="button" data-map-action="stage-move" class="hm-primary"'+(off?' disabled':'')+'>이동</button></div></section>';
   }
   // The stage sheet (plan §2.5, design-map-select.md §1): where to hunt and how. Opening it holds the hunt; `이동` makes
@@ -2384,6 +2388,7 @@ const HuntingMapView = (() => {
   // §6: the title of a stage boss won stays over the next pack while it walks in, and goes with the first blow (the
   // forest's centre never carries words and blow numbers at once) or after wonLingerFor.
   const copyReward=count=>count?'<small data-base-copy-reward>원형 여분 교환권 '+fmt(count)+'장 획득</small>':'';
+  const attackEssenceReward = won => won ? '<small data-attack-essence>공격 에센스 1개 획득</small>' : "";
   function lingerTitle(r){
     const w=wonLinger;
     if(!w || !r || r.id===w.id || r.stage!=='field')return '';
@@ -2391,7 +2396,7 @@ const HuntingMapView = (() => {
     if(!w.run){w.run=r.id;w.at=now;setTimeout(()=>{if(wonLinger===w){wonLinger=null;render();}},wonLingerFor+20);}
     if(w.run!==r.id || now-w.at>=wonLingerFor || signalMapId===r.id || r.kills>0){wonLinger=null;return '';}
     return '<div class="hm-stage hm-trophy hm-won-linger" data-stage-won data-linger aria-hidden="true" style="--linger-age:-'+Math.round(now-w.at)+'ms"><h3>'+w.tier+'단계 보스 처치</h3>'+
-      copyReward(w.copy)+(w.next>w.tier?'<b>'+w.next+'단계로 이동</b>':'')+'</div>';
+      copyReward(w.copy)+attackEssenceReward(w.essence)+(w.next>w.tier?'<b>'+w.next+'단계로 이동</b>':'')+'</div>';
   }
   function receipt(last,m) {
     if(!last)return '';
@@ -2403,7 +2408,7 @@ const HuntingMapView = (() => {
     // line (autoLines) still stands: the auto hunt's rest is timed on it.
     if(last.stage==='boss' && last.won){
       const next=Game.mapStage(state);
-      return '<div class="hm-stage hm-trophy" data-stage-won><h3>'+last.tier+'단계 보스 처치</h3>'+copyReward(last.spoils?.baseCopyVoucher)+
+      return '<div class="hm-stage hm-trophy" data-stage-won><h3>'+last.tier+'단계 보스 처치</h3>'+copyReward(last.spoils?.baseCopyVoucher)+attackEssenceReward(last.first===1 && state.essences?.claimed.includes(last.tier))+
         (next>last.tier?'<b>'+next+'단계로 이동</b>':'')+(last.gear?.length?'<small>획득 장비 '+last.gear.length+'개</small>':'')+levelReceipt(last.level)+autoLines(m,last)+'</div>';
     }
     // OB1-B §7.2: a rally names itself.
@@ -3113,7 +3118,7 @@ const HuntingMapView = (() => {
         // §6: a stage boss won keeps its title over the next pack's approach.
         const l=Game.mapStatus(state).last;
         if(stagedRules(state) && l?.stage==='boss' && l.won && wonLinger?.id!==l.id)
-          wonLinger={id:l.id,tier:l.tier,next:Game.mapStage(state),run:'',at:0,copy:l.spoils?.baseCopyVoucher};
+          wonLinger={id:l.id,tier:l.tier,next:Game.mapStage(state),run:'',at:0,copy:l.spoils?.baseCopyVoucher,essence:l.first===1 && state.essences?.claimed.includes(l.tier)};
         void enter(next.enter.tier,next.enter.stage==='field'?{stageRules:1}:next.enter.rally?{rally:1}:{},false);
       }else autoAttempt='';
     });
@@ -3491,6 +3496,14 @@ const HuntingMapView = (() => {
         if(!stagedRules(state))return;
         pause();panel='stage';stagePick=Game.mapStage(state);stageMore=false;stageScroll=true;stageFocus='';
         render();return;
+      case 'essence-source':{
+        const kind=button.dataset.essenceKind;
+        if(panel!=='stage' || busy || startPending || stageFighting(r) ||
+            !Game.essence.sources(state).some(source=>source.id===kind))return;
+        await act('essenceSource',{kind});
+        if(Game.essence.status(state).source===kind){panel='';render();}
+        return;
+      }
       case 'stage-pick':{
         const n=Number(button.dataset.stage);
         if(panel!=='stage' || !Number.isInteger(n))return;

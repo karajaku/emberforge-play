@@ -601,6 +601,11 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
       if(!result.ok) { render(); return; }
     }
     EmberView.observe(state,result);
+    if (action === "essenceCraft" && result.ok) {
+      dismissToast();
+      AffixView.result(result,{id:arg.id,n:3});
+      modal = "affix:result";
+    }
     if (result.ok && (action === "affixUse" || action === "affixChoose")) {
       if (result.pending) modal = "affix:cards";
       else {
@@ -689,7 +694,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
         const mapBehindDetail = action.startsWith("map") && HuntingMapView.railDetail(modal);
         if (modal !== "firstJourneyNotice" &&
             (!(automaticGuard || repeatGuard) || !HuntLootView.isReader(modal)) && !mapBehindDetail) displayModal();
-        if (result.ok && ["affixUse","affixReroll","affixChoose"].includes(action)) EmberScene.focus();
+        if (result.ok && ["affixUse","affixReroll","affixChoose","essenceCraft"].includes(action)) EmberScene.focus();
         if (action === "guard" && (modal === "forgeGuards" || modal === "guards")) {
           el("modalBody").querySelector('[data-act="guard"][data-arg="' + arg + '"]')?.focus({preventScroll:true});
         }
@@ -734,7 +739,7 @@ function act(action, arg = "", pressedAt, automaticGuard, repeatGuard, expectedS
       (["firstJourneyGuide","firstJourneyOpen"].includes(action) && !!Game.firstJourney.notice(state)));
     // The profile sheet shows a name, title or picture that was set: no notice repeats it.
     const profileReceipt = result.ok && ProfileView.owns(modal) && action.startsWith("profile");
-    if (!repeatGuard && (!["affixUse","affixChoose","affixReroll"].includes(action) || !result.ok) && action !== "temperStart" && !sceneReceipt && !journeyReceipt && !profileReceipt && !(result.ok && ["openChest", "openTowerChests"].includes(action)) && !result.battle && !result.impact && result.message)
+    if (!repeatGuard && (!["affixUse","affixChoose","affixReroll","essenceCraft"].includes(action) || !result.ok) && action !== "temperStart" && !sceneReceipt && !journeyReceipt && !profileReceipt && !(result.ok && ["openChest", "openTowerChests"].includes(action)) && !result.battle && !result.impact && result.message)
     {
       // The rule's log line ends with the result's name; the notice titles it and says what is gone and what is worn now.
       const text = !destroyed ? result.message : result.message.replace(/ · 강화 파괴$/, "") +

@@ -450,6 +450,27 @@ const Apprentice = (() => {
           press:other.mode === "compare" ? "main-other-compare" : "main-growth", tip:{...other, guide:id}};
       }
     }
+    const game = G(), firstRareWorn = s.mainEntry?.nextGear || game.mainCraftGuide.history(s).rareWorn;
+    if (ctx.forest && ctx.otherGearClear && firstRareWorn && !s.essences?.used && !game.mapGauge(s)?.open &&
+        map(s).run?.stage === "field" && !s.affixWallet?.pending) {
+      const target = game.forgeItems.list(s).find(e => ["blade","chest"].includes(e.type) && e.item.mods?.length === 2 &&
+        !game.essence.quote(s,e.id).reason);
+      if (target) {
+        const id="main.essence.craft", bold="세 번째 옵션 지정하기";
+        return {id,bold,fact:game.blades.name(target.item),voice:bold,mark:"coin",place:"forge",hand:"card",
+          press:"main-essence",tip:{id,item:target.id}};
+      }
+    }
+    if (ctx.forest && ctx.otherGearClear && firstRareWorn && map(s).run?.stage === "field" &&
+        !game.mapGauge(s)?.open) {
+      const sources=game.essence.sources(s), selected=game.essence.status(s).source;
+      const goal=sources.find(source=>source.id===selected);
+      if (sources.length && (!selected || goal)) {
+        const id="main.essence.source", bold=goal?goal.name+" 얻기":"에센스 획득처 고르기";
+        return {id,bold,fact:goal?goal.detail:"현재 스테이지",voice:bold,mark:"map",place:"forest",
+          ...(goal ? {} : {press:"main-essence-source",hand:"card"}),tip:{id}};
+      }
+    }
     const growth = entry ?? mainCraftCard(s, ctx) ?? mainFieldCard(s, "gear");
     if (growth) return growth;
     const skill = skillCard(s, ctx);

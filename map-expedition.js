@@ -187,6 +187,7 @@ const MapExpedition = (() => {
       // GD1 R2: the map seals the latest drop revision at entry; every drop roll and save check of it reads that one.
       {stage:boss ? "boss" : "field", ...(first ? {first:1} : {}), drops:dropTables.latest(), rosterRevision, ...(loadoutSkill ? {loadoutSkill} : {})});
     if (!boss && deps.skillLoadout?.sourceAt(stage)) run.skillSupply = 1;
+    if (deps.essence?.sealed(run.stage,stage,map.highest)) run.essenceSupply = 1;
     // The first-ember guarantee stays (plan §5.2): a stage 1 pack of a save that never held an ember.
     const aw = s.affixWallet, guarantee = !boss && stage === 1 &&
       (!aw || (aw.counts.every(n => !n) && !aw.claimed.length && !aw.revision && !aw.pending && aw.fit === undefined));
@@ -272,6 +273,8 @@ const MapExpedition = (() => {
         items.push(...deps.rewards.entryGear(s, next, random, deps.ensureWallet));
         const learned = deps.skillLoadout?.reward(s, run);
         if (learned) items.push(learned);
+        const received = deps.essence?.payField(s,run,map.highest,h.enemyGrade);
+        if (received) items.push(received);
       }
       mapDrops.push({mapId:next.id, enemyId:h.enemyId, at:h.at, cell:h.cell, kind:h.enemyKind, grade:h.enemyGrade, items});
     }
@@ -306,6 +309,8 @@ const MapExpedition = (() => {
     let reward = {gold:0, ...deps.rewards.summary(next.pickups), embers:[]};
     if (won) {
       reward = deps.rewards.bossCredit(s, next, random, deps);
+      const received = deps.essence?.payBoss(s,run,map.highest);
+      if (received) reward.clearPickups.push(received);
       ledger.paid = reward.gold;
       const passed = next.tier > map.highest;
       map.highest = Math.max(map.highest, next.tier);

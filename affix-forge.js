@@ -239,6 +239,18 @@ function createAffixForge({
     return {ok:true, id:offer.id, n:offer.n, operationId:offer.operationId, consumed:0, before, item,
       outcome:craftOutcomes[offer.n] || "added", kind:"win", message:"선택한 옵션을 새겼습니다."};
   }
+  function designate(s, id, key, rng) {
+    const entry = list(s).find(e => e.id === id);
+    const w = s.affixWallet, q = quote(s,id,3);
+    if (!entry || q.reason || w?.pending || !Number.isSafeInteger(w?.revision + 1) ||
+        !rules.candidates(entry.item).includes(key)) return {ok:false,message:"지정 세공할 장비를 다시 확인하세요."};
+    const before = structuredClone(entry.item), item = {...before, mods:[...before.mods, rules.rollMod(before,key,rng)]};
+    if (!rules.validLines(item,blades.modDefs)) return {ok:false,message:"현재 옵션 구성에는 새길 수 없습니다."};
+    writeItem(entry.source,id,item);
+    w.counts[2]--;
+    w.revision++;
+    return {ok:true,id,n:3,consumed:1,before,item,kind:"win",outcome:"added",message:"세 번째 옵션을 새겼습니다."};
+  }
   function use(s, arg, rng) {
     const { id, n, token, fit } = arg || {}, q = quote(s, id, n, fit);
     if (fit !== undefined && (fit !== 1 || (n !== undefined && n !== q.n)))
@@ -386,7 +398,7 @@ function createAffixForge({
     if (j && s.affixWallet?.journeyId === j.id) return { ...j.item, boundAttack: weaponAttack(s.weapon) };
     return blades.current(s);
   }
-  return { list, quote, use, cardAction, validPending, growth, grow, grant, battleWeapon, wallet, heldCount };
+  return { list, quote, use, designate, cardAction, validPending, growth, grow, grant, battleWeapon, wallet, heldCount };
 }
 
 if (typeof module !== "undefined") module.exports = createAffixForge;
