@@ -416,8 +416,17 @@ const Apprentice = (() => {
       const id = "main.craft.effect", bold = "새긴 효과 확인";
       return {id, bold, fact:ctx.craftReview, voice:bold + " · " + ctx.craftReview, mark:"coin", place:"forest", tip:{id}};
     }
-    const main = entry ?? mainCraftCard(s, ctx) ?? mainFieldCard(s, "gear");
-    if (main) return main;
+    if (entry && entry.id !== "main.gauge") return entry;
+    if (ctx.forest && ctx.otherGearClear) {
+      const other = G().nextGearGuide.candidate(s);
+      if (other) {
+        const id = "main.gear.next", bold = other.mode === "compare" ? other.label + " 비교하기" : other.label + " 강화하기";
+        return {id, bold, fact:other.fact, voice:bold + " · " + other.fact, mark:"coin", place:"forest", hand:"card",
+          press:other.mode === "compare" ? "main-other-compare" : "main-growth", tip:{...other, guide:id}};
+      }
+    }
+    const growth = entry ?? mainCraftCard(s, ctx) ?? mainFieldCard(s, "gear");
+    if (growth) return growth;
     const t = target(s, now, ctx);
     if (s.mainEntry && t?.id === "q.craft") return null;
     // Nothing to do by hand: the old hunt screen, a map that enters by itself, income (its card waits for a screen check).

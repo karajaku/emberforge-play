@@ -1566,6 +1566,8 @@ const Game = (() => {
       delete next.waitFor;
     }
   }
+  const nextGear = () => nextGearGuide ??= (typeof module !== "undefined" ? require("./next-gear-guide.js") : createNextGearGuide)(api);
+  let nextGearGuide;
   function perform(s, ...rest) {
     if (!firstJourney.growthAllowed(s,rest[0],rest[1]))
       return {ok:false,message:"첫 여정의 안내를 먼저 완료하세요."};
@@ -1579,7 +1581,9 @@ const Game = (() => {
     // A pre-guide save can already be wearing a rare item when the first command removes it.
     const woreRare = !!s.mainEntry && !s.mainEntry.craft?.rare &&
       !s.mainEntry.craft?.rareWorn && wearsCraftRare(s);
+    const otherPartBefore = s.mainEntry && nextGear().before(s, rest[0], rest[1]);
     const result = performAction(s, ...rest);
+    if (s.mainEntry) nextGear().record(s, rest[0], otherPartBefore, result, pack);
     noteMainCraft(s, rest[0], result, pack, woreRare);
     if (result.ok && firstJourney.growing(s)) firstJourney.growthChanged(s,rest[0]);
     if (result.ok && titlesBefore && s.profile) {
@@ -1657,6 +1661,7 @@ const Game = (() => {
     };
     if (act === "affixReroll" || act === "affixChoose") return af.cardAction(s, act, arg, random);
     if (s.affixWallet?.pending) return fail("대장간에서 새길 카드를 먼저 선택하세요.");
+    if (act === "nextGearDefer") return nextGear().defer(s, arg);
     if (act === "firstJourneyNotice") {
       const result = firstJourney.confirmNotice(s,arg);
       return result.ok ? {ok:true,message:""} : fail(result.message);
@@ -3239,7 +3244,7 @@ const Game = (() => {
     mapSpoilsMax:tier=>mapRewards.spoilsMax(tier, mapBalance.definitions.find(d => d.key === "boss.firstShare").range[1]),
     mapGauge:s=>expeditions.gauge(s,mapRules), mapResult:s=>expeditions.result(s,mapRules),
     monsters,affixes,validEmberOffer:af.validPending,affixQuote:af.quote,affixHeld:af.heldCount,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladeDuel, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,
-    mainCraftGuide, startSwordRecord, freshJourney, freshMain, mainEntryMilestones:mapRewards.entryMilestones, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold, goldShopItems, goldShopPrice, diveOxygen, journeyMineDepth, tankOutlook,
+    mainCraftGuide, get nextGearGuide() { return nextGear(); }, startSwordRecord, freshJourney, freshMain, mainEntryMilestones:mapRewards.entryMilestones, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold, goldShopItems, goldShopPrice, diveOxygen, journeyMineDepth, tankOutlook,
     journeyProcessOptions: i => journey.processOptions[i],
     huntArea: journey.area, journeyTraits: journey.bladeTraits,
     migrateTraining,

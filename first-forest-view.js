@@ -564,9 +564,13 @@ const FirstForestView = (() => {
     if(lesson.press==="main-craft")
       return '<button type="button" data-guide-open="craft" data-forge-item="'+escapeHtml(lesson.tip.item)+
         '" data-ember-preselect="'+lesson.tip.n+'">'+lines+'<strong>열기</strong></button>';
-    if(lesson.press==="main-growth")
-      return '<button type="button" data-map-action="growth-open" data-growth-mode="'+lesson.tip.mode+
-        '" data-guide-open="growth">'+lines+'<strong>열기</strong></button>';
+    if(lesson.press==="main-other-compare")
+      return '<button type="button" data-other-gear="'+escapeHtml(lesson.tip.id)+'" data-guide-open="other-gear">'+lines+'<strong>열기</strong></button>';
+    if(lesson.press==="main-growth"){
+      const target=lesson.tip.guide==="main.gear.next"?' data-other-gear="'+escapeHtml(lesson.tip.id)+'"':'';
+      return '<button type="button" data-map-action="growth-open" data-growth-mode="'+(target?"gear":lesson.tip.mode)+
+        '" data-guide-open="growth"'+target+'>'+lines+'<strong>열기</strong></button>';
+    }
     return pressable?'<button type="button" data-map-action="hero-sheet" data-guide-open="sheet">'+lines+'<strong>열기</strong></button>':
       '<span class="journey-guide-progress">'+lines+'</span>';
   }
@@ -750,7 +754,7 @@ const FirstForestView = (() => {
         });
       }
       if(lesson){
-        const signature=["lesson",lesson.id,lesson.bold,lesson.fact,lesson.press,lesson.tip.item,lesson.tip.n,
+        const signature=["lesson",lesson.id,lesson.bold,lesson.fact,lesson.press,lesson.tip.item,lesson.tip.n,lesson.tip.id,
           document.querySelector("#screen [data-hero-sheet]")?.getAttribute("aria-disabled")||""].join("|");
         delete guidePanel.dataset.step;
         guidePanel.dataset.goal=lesson.id;

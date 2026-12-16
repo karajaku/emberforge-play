@@ -147,6 +147,7 @@ const SaveStore = (() => {
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
 
+    if (state?.mainEntry?.nextGear !== undefined) return 58;
     if (state?.mainEntry?.craft !== undefined) return 57;
     // The growth record owns paid training and the operation sequence for an unchanged enhancement quote.
     if (state?.fieldGrowth !== undefined) return 56;
@@ -617,6 +618,9 @@ const SaveStore = (() => {
         (Object.hasOwn(entry, "weapon") && entry.weapon !== null && (typeof entry.weapon !== "string" || !/^b[1-9]\d*$/.test(entry.weapon))) ||
         (Object.hasOwn(entry, "armor") && entry.armor !== null && (typeof entry.armor !== "string" || !/^a[1-9]\d*$/.test(entry.armor)))))
       throw fault("corrupt");
+    const nextGear = entry?.nextGear;
+    if (nextGear !== undefined && (!object(nextGear) || !["weapon", "armor", ...game.outfit.slots.map(slot => slot.key)].includes(nextGear.slot) ||
+        typeof nextGear.ready !== "boolean" || !["", "improved", "deferred"].includes(nextGear.end))) throw fault("corrupt");
     const mainCraft = entry?.craft;
     if (mainCraft?.version > 1) throw fault("future");
     if (mainCraft !== undefined) {

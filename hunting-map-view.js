@@ -2710,11 +2710,14 @@ const HuntingMapView = (() => {
   function growthRoom(){
     return allowed() && !modal && !menuOpen() && !sheet && !fieldBagOpen && !bossQueued;
   }
-  function openFieldGrowth(mode='train'){
+  function openFieldGrowth(mode='train', otherGear=''){
     const quote=Game.fieldGrowth.quote(state,'attack');
     if(!growthRoom() || !quote)return false;
-    fieldGrowthView={mode:mode==='gear'?'gear':'train',slot:'weapon',tier:quote.tier,notice:'',riskKey:'',readyAt:0,confirmedAt:0};
-    fieldGrowthFocus=fieldGrowthView.mode==='gear'?'growth-slot-weapon':'growth-apply-attack';
+    const offer=otherGear && Game.nextGearGuide.candidate(state);
+    if(otherGear && (offer?.id!==otherGear || offer.mode!=="enhance"))return false;
+    const slot=offer?.slot||"weapon";
+    fieldGrowthView={mode:mode==='gear'?'gear':'train',slot,tier:quote.tier,notice:'',riskKey:'',readyAt:0,confirmedAt:0,otherGear};
+    fieldGrowthFocus=fieldGrowthView.mode==='gear'?'growth-slot-'+slot:'growth-apply-attack';
     render();
     return true;
   }
@@ -2833,9 +2836,14 @@ const HuntingMapView = (() => {
     if(!storageError)render();
   }
   function pressFieldGrowth(button,action){
-    if(action==='growth-open'){openFieldGrowth(button.dataset.growthMode);return;}
+    if(action==='growth-open'){openFieldGrowth(button.dataset.growthMode,button.dataset.otherGear);return;}
     if(!fieldGrowthView)return;
-    if(action==='growth-close'){closeFieldGrowth(true);render();return;}
+    if(action==='growth-close'){
+      const id=fieldGrowthView.otherGear;
+      closeFieldGrowth(true);render();
+      if(id)void deferNextGear(id);
+      return;
+    }
     if(action==='growth-train' || action==='growth-gear'){
       fieldGrowthView.mode=action==='growth-train'?'train':'gear';
       fieldGrowthView.notice='';render();return;

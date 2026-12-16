@@ -1170,7 +1170,7 @@ function lessonContext() {
   const cleanField = !!fight && !modal && !HuntingMapView.fieldGrowthOpen &&
     !fight.matches("[data-sheet-mode],[data-level-mode],[data-discovery-mode],[data-field-bag-open=true]") &&
     !fight.querySelector(".hm-details,[data-defeat-guide]") && !Game.mapGauge(state)?.open;
-  return { forest, afterRescue, auto: state.apprentice?.auto !== false,
+  return { forest, afterRescue, otherGearClear:cleanField, auto: state.apprentice?.auto !== false,
     craftReview:fieldCraftReview.read(state, cleanField, performance.now()),
     craftItem:current() === "forge" ? mainCraftSelection : "" };
 }
@@ -1735,6 +1735,7 @@ function closeModal(focus = true) {
   ForgeItemView.invalidate();
   const provisionDialog = modal === "huntWallet" || modal === "daily";
   modal = "";
+  guidedGearDialog = null;
   HuntingMapView.railDetail(modal);
   storyScene = null;
   battle = null;
@@ -1763,8 +1764,22 @@ function closeModal(focus = true) {
   targets.find(node => node && node !== document.body && !node.disabled && node.getClientRects().length)
     ?.focus({ preventScroll: true });
 }
+let guidedGearDialog;
+function deferNextGear(id) {
+  if (!id) return;
+  return act("nextGearDefer",{id});
+}
+function openNextGear(id, trigger) {
+  const quote = Game.nextGearGuide.candidate(state);
+  if (!quote || quote.mode !== "compare" || quote.id !== id) return;
+  const key = "inventory-" + (quote.slot === "armor" ? "huntarmor-" : "blade-") + id;
+  guidedGearDialog = {id, key};
+  showModal(key, trigger);
+}
 function dismissModal() {
   if (modal === "firstJourneyNotice") return;
+  const postponed = guidedGearDialog?.key === modal ? guidedGearDialog.id : "";
+  guidedGearDialog = null;
   if(EmberScene.closeDetail())return;
   Feedback.clear();
   GameSound.stop();
@@ -1773,6 +1788,7 @@ function dismissModal() {
   else if (ProfileView.sub(modal)) ProfileView.back(); // a name, title or picture window closes back to the sheet
   else {
     closeModal();
+    if (postponed) void deferNextGear(postponed);
     autoStory(); // the closed dialog was the only blocker; check once
   }
 }
@@ -1951,6 +1967,7 @@ document.addEventListener("click", (e) => {
     }
     return;
   }
+  if (d.guideOpen === "other-gear") return openNextGear(d.otherGear,b);
   if ("newGame" in d) return startNewGame();
   if (d.affixAct === "affixUse") return EmberScene.startTiming(JSON.parse(d.affixArg));
   if (d.affixAct) {
