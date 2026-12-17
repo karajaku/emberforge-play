@@ -426,7 +426,7 @@ const BladeRules = (() => {
       // A map that sealed the spare slots (run.salvage): judged as it would be kept, its lines cut first. options.incoming
       // gathers what was taken apart.
       if (options.incoming) {
-        if (options.awakeningDrops === 1 && awakening.managed(item) && item.mods.length > 3) item.mods.length = 3;
+        awakening.trimDrop(item, options.awakeningDrops);
         const taken = salvage.incoming(s, item, {type, name:name(item), count:rack.length, capacity:rackCapacity,
           ore:salvageOre(item), keep:options.keep});
         if (taken) { options.incoming.push({...taken, type, name:name(item)}); continue; }
@@ -436,7 +436,7 @@ const BladeRules = (() => {
         overflow.push((type==="armor"?"흉갑":"무기")+" 보관함 가득 참 · "+name(item)+" ("+loot.itemRarity(item).name+") 자동 분해 · 각인석 +"+ore);
         continue;
       }
-      if (options.awakeningDrops === 1 && awakening.managed(item) && item.mods.length > 3) item.mods.length = 3;
+      awakening.trimDrop(item, options.awakeningDrops);
       rack.push(item);
       gearDrops.push({id:item.id,type,base,grade:item.grade,lines:item.mods.length,
         ...(item.itemLevel!==undefined?{itemLevel:item.itemLevel}:{}),

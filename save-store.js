@@ -4,6 +4,7 @@
 // nothing deletes the old current value before its replacement succeeds.
 const SaveStore = (() => {
   const game = typeof module !== "undefined" ? require("./game.js") : Game;
+  const awakening = typeof module !== "undefined" ? require("./gear-awakening.js") : GearAwakening;
   const dice = typeof module !== "undefined" ? require("./dice-combat.js") : DiceCombat;
   const apprentice = typeof module !== "undefined" ? require("./apprentice.js") : Apprentice;
   const story = typeof module !== "undefined" ? require("./charcoal-story.js") : CharcoalStory;
@@ -146,6 +147,12 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    // 72: awakening reaches every weapon kind and base 0 (docs/awaken-early/plan.md §3.6) — a hunt sealed under the new line
+    // rule, a mark on gear that could not hold one, or an offer paid for such gear. Anything else keeps its old number.
+    const gear = [state?.bladeForge?.items, state?.bladeForge?.armors].flatMap(items => Array.isArray(items) ? items : []);
+    const offer = state?.affixWallet?.pending;
+    if (state?.mapHunt?.run?.awakeningWide !== undefined || gear.some(item => awakening.widened(item) && awakening.marked(item)) ||
+        offer?.awakeningRules !== undefined && gear.some(item => item?.id === offer.id && awakening.widened(item))) return 72;
     // 71: retired records, preserved for old battles and the original saved gear.
     if (state?.recordGearRetirement !== undefined) return 71;
     // 68: awakening stones, gear locks and craft marks (docs/salvage-awakening/plan.md §6).
@@ -683,6 +690,7 @@ const SaveStore = (() => {
     const drawRun = data.mapHunt?.run;
     if (drawRun?.awakeningDrops !== undefined && (drawRun.awakeningDrops !== 1 || drawRun.firstJourney ||
         drawRun.version < game.mapRules.stageVersion)) throw fault("corrupt");
+    if (drawRun?.awakeningWide !== undefined && (drawRun.awakeningWide !== 1 || drawRun.awakeningDrops !== 1)) throw fault("corrupt");
     if (drawRun?.drawSupply !== undefined && (drawRun.drawSupply !== 1 || drawRun.stage !== "field" ||
         drawRun.version < game.mapRules.stageVersion || !game.equipmentDraw.reaches(drawRun.tier, data.mapHunt.highest)))
       throw fault("corrupt");

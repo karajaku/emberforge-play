@@ -8,7 +8,8 @@ const GearAwakeningView = (() => {
   let pending = null, receipt = null;
   const routeId = key => /^awakening:([ab][1-9]\d*)$/.exec(key)?.[1] || "";
   const number = value => Number(value).toLocaleString("ko-KR", {maximumFractionDigits:3});
-  const art = item => '<canvas width="128" height="144" data-sprite="' +
+  // Wooden gear has its own picture, the one the forge shows.
+  const art = item => item.firstForestItem ? BladeView.sceneArt(item) : '<canvas width="128" height="144" data-sprite="' +
     escapeHtml(BladeView.sprite(item)) + '" aria-hidden="true"></canvas>';
   const title = item => escapeHtml(Game.blades.name(item)) + " +" + fmt(item.level);
 
@@ -47,7 +48,7 @@ const GearAwakeningView = (() => {
   function price(q) {
     const n = Game.salvage.format, short = q.cost - q.held;
     return '<div class="awakening-price">' + InventoryView.stoneArt(44) + '<span>각성석</span><strong data-awaken-price' + (short > 0 ? ' data-short' : '') + '>' +
-      n(q.held) + ' / ' + n(q.cost) + '</strong><span>' + (short > 0 ? n(short) + '개 부족' : '쓰고 나면 ' + n(-short)) + '</span></div>';
+      n(q.held) + ' / ' + n(q.cost) + '</strong><span>' + (short > 0 ? n(short) + '개 부족' : '쓰고 나면 ' + n(q.held - q.cost)) + '</span></div>';
   }
 
   function stats(q) {
@@ -55,19 +56,25 @@ const GearAwakeningView = (() => {
       (q.nextStat > q.currentStat ? ' → ' + number(q.nextStat) : '') + '</strong>';
   }
 
+  // Fewer than three lines cannot use a slot past the third yet, so a slot is not told as a prize (docs/awaken-early/plan.md §4.2).
+  const few = q => q.lines < 3;
+  const slots = (q, limit = q.limit) => "세공 옵션 " + fmt(q.lines) + " / 3줄 · " +
+    (limit > 3 ? "3줄을 채우면 " + fmt(limit) + "번째 칸까지 열림" : "불씨로 채우기");
+  const bold = text => text ? '<b>' + escapeHtml(text) + '</b>' : "";
   function nextUnlock(q) {
+    if (few(q) && q.rank < q.maxRank) return q.goal ? fmt(q.goal.rank) + "회까지 하면 " + number(q.goal.stat) : "";
     if (q.nextLimit > q.limit) return fmt(q.nextRank) + "회에 " + fmt(q.nextLimit) + "번째 세공 칸 해금";
     return q.unlockAt ? "다음 해금 " + fmt(q.unlockAt) + "회" : "이후 각성은 기본 성능 상승";
   }
 
   function scene(q) {
     if (receipt) {
-      const unlocked = receipt.nextLimit > receipt.limit;
+      const opened = receipt.nextLimit > receipt.limit, unlocked = opened && !few(receipt);
       const info = unlocked ? fmt(receipt.nextLimit) + "번째 세공 칸 해금" : "각성 " + fmt(receipt.nextRank) + "회 완료";
       const again = !!q.stat && q.rank < q.maxRank;
       return head() + '<div class="awakening-field result">' + body(q.item ?? receipt.item, receipt.nextRank) +
         '<div class="awakening-readout" role="status">' + stats(receipt) +
-        '<b>' + info + '</b><p>각성석 ' + Game.salvage.format(receipt.cost) + '개 사용 · 보유 ' + Game.salvage.format(q.held) + '</p><p>' +
+        '<b>' + info + '</b>' + (opened && !unlocked ? '<p>' + slots(receipt, receipt.nextLimit) + '</p>' : '') + '<p>각성석 ' + Game.salvage.format(receipt.cost) + '개 사용 · 보유 ' + Game.salvage.format(q.held) + '</p><p>' +
         nextUnlock(q.stat ? q : {...receipt, rank:receipt.nextRank, limit:receipt.nextLimit}) +
         '</p></div></div><div class="awakening-footer"' + (again ? ' data-pair' : '') + '>' +
         button(origin ? "장비로 돌아가기" : "모험으로 돌아가기", "finish", {primary:!again}) +
@@ -80,14 +87,14 @@ const GearAwakeningView = (() => {
     const complete = q.rank >= q.maxRank;
     const n = q.nextLimit > q.limit ? fmt(q.limit) + " → " + fmt(q.nextLimit) : fmt(q.limit);
     const note = notice || (q.short ? "안 쓰는 장비를 분해하면 얻습니다." : q.reason);
-    const limit = complete ? "세공 한도 " + fmt(q.limit) + "줄" : "세공 한도 " + n + "줄";
+    const limit = few(q) ? slots(q) : complete ? "세공 한도 " + fmt(q.limit) + "줄" : "세공 한도 " + n + "줄";
     const strike = button(fmt(q.nextRank) + "회 각성", "confirm", {primary:!q.short, disabled:sending || !q.ok, sub:"각성석 " + Game.salvage.format(q.cost) + "개"});
     const left = fromGuide ? button("나중에", "defer", {disabled:sending}) : "";
     const footer = complete ? button("돌아가기", "close", {primary:true}) :
       left + strike + (q.short ? button("장비 정리", "salvage", {primary:true, disabled:sending}) : "");
     return head() + '<div class="awakening-field' + (complete ? ' complete' : '') + '">' + body(q.item, q.rank) + (complete ? "" : price(q)) +
-      '<div class="awakening-readout">' + stats(q) + '<b>' + escapeHtml(complete ? "최고 각성" : nextUnlock(q)) +
-      '</b><p data-awaken-limit>' + limit + '</p>' +
+      '<div class="awakening-readout">' + (q.seals ? '<p class="awakening-seals" data-awaken-seals>각성하면 이 장비에 전설 불씨를 못 씁니다.</p>' : '') +
+      stats(q) + bold(complete ? "최고 각성" : nextUnlock(q)) + '<p data-awaken-limit>' + limit + '</p>' +
       '<p class="awakening-notice" role="status" tabindex="-1">' + escapeHtml(note || "") +
       '</p></div></div><div class="awakening-footer"' + (q.short && !complete ? ' data-pair' : '') + '>' + footer + '</div>';
   }
@@ -183,5 +190,7 @@ const GearAwakeningView = (() => {
   }
 
   return {routeId, enter, fromBag, display, hide, press, focus, back, saved,
+    // Opened by a guide and not awakened yet: the guide's hand stands on its button.
+    get guided() { return fromGuide && !receipt && !sending && !!host && !host.hidden; },
     get host() { return host; }, get visible() { return !!host && !host.hidden; }};
 })();

@@ -7,6 +7,7 @@ const MapExpedition = (() => {
   const heroLevel = typeof module !== "undefined" ? require("./hero-level.js") : HeroLevel;
   const journey = typeof module !== "undefined" ? require("./first-journey.js") : FirstJourney;
   const dropTables = typeof module !== "undefined" ? require("./drop-tables.js") : DropTables;
+  const awakening = typeof module !== "undefined" ? require("./gear-awakening.js") : GearAwakening;
   const actions = ["mapStart","mapFirstBoss","mapBoss","mapStage","mapStep","mapEvent","mapRetreat","mapHeal","mapLevel","heroLevelPick"];
   const positive = n => Number.isSafeInteger(n) && n > 0;
   const fail = message => ({ok:false,message});
@@ -192,7 +193,7 @@ const MapExpedition = (() => {
     if (!boss && deps.skillLoadout?.sourceAt(stage)) run.skillSupply = 1;
     if (!boss && deps.equipmentDraw?.reaches(stage, map.highest)) run.drawSupply = 1;
     if (deps.essence?.sealed(run.stage,stage,map.highest)) run.essenceSupply = 1;
-    run.awakeningDrops = 1;
+    Object.assign(run, awakening.dropSeal);
     deps.salvage.seal(s, run);
     // The first-ember guarantee stays (plan §5.2): a stage 1 pack of a save that never held an ember.
     const aw = s.affixWallet, guarantee = !boss && stage === 1 &&

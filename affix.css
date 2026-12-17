@@ -1321,6 +1321,9 @@ body:has(#emberStage[data-ember-cards]:not([hidden])) #mobileNav { visibility: h
   line-height: 1.3;
 }
 #emberStage .ember-card-context { font-size: 12px; }
+/* This work shuts the legendary ember out of the piece (docs/awaken-early/plan.md §3.4). */
+small.ember-seals { color: #ffb08f; }
+[data-ember-seals] { word-break: keep-all; }
 #emberStage[data-ember-cards] .ember-scene-footer {
   width: min(100%, 440px);
   justify-self: center;

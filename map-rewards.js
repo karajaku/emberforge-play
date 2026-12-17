@@ -10,6 +10,7 @@ const MapRewards = (() => {
   const endgame = node ? require("./blade-endgame.js") : BladeEndgame;
   const affixes = node ? require("./affix-craft.js") : AffixCraft;
   const dropTables = node ? require("./drop-tables.js") : DropTables;
+  const awakening = node ? require("./gear-awakening.js") : GearAwakening;
   const salvage = node ? require("./salvage-rules.js") : Salvage;
   const equipment = node ? require("./equipment-balance.js") : EquipmentBalance;
   const copyStages = salvage.voucherStages;
@@ -119,7 +120,7 @@ const MapRewards = (() => {
     } else {
       [item] = blades.rollGear(s, monsters.itemLevel(run.tier), null, rng, [drop.type], gift,
         100, true, receipt.overflow, {rarity: drop.rarity, monsterRules: true,
-          itemLevel: run.itemLevelRules === 1 ? run.tier : undefined, drops: dropTables.forRun(run), awakeningDrops: run.awakeningDrops, incoming, keep});
+          itemLevel: run.itemLevelRules === 1 ? run.tier : undefined, drops: dropTables.forRun(run), awakeningDrops: awakening.sealOf(run), incoming, keep});
     }
     if (incoming?.length) {
       const row = takenApart(incoming[0], drop);

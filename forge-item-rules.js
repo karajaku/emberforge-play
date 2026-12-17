@@ -4,6 +4,7 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
   const economy = blades.economy;
   const salvage = typeof module !== "undefined" ? require("./salvage-rules.js") : Salvage;
   const journey = typeof module !== "undefined" ? require("./first-journey.js") : FirstJourney;
+  const awakening = typeof module !== "undefined" ? require("./gear-awakening.js") : GearAwakening;
   const salvageOre = (type, item) => type === "outfit" ? outfit.salvageOre(item) : blades.salvageOre(item);
   function list(s) {
     const rack = blades.state(s), kit = outfit.state(s);
@@ -234,18 +235,29 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     return "";
   }
 
-  // Stronger than what is worn now, or at the worn piece's enhancement level; an empty slot counts as weaker.
+  // The piece as it would be with the worn one's enhancement and awakening, where it has less; null when nothing would change
+  // (docs/awaken-early/plan.md §3.7). Awakening is evened only between two pieces that can awaken. The bag, the forge and
+  // automatic salvage all compare with this one copy.
+  const awakens = item => awakening.managed(item) && !item.corrupted;
+  function evened(worn, item) {
+    if (!worn || worn.growthLevel !== undefined || item.growthLevel !== undefined) return null;
+    const level = Math.max(worn.level, item.level), own = awakening.rankOf(item);
+    const rank = awakens(worn) && awakens(item) ? Math.max(awakening.rankOf(worn), own) : own;
+    return level === item.level && rank === own ? null : {...item, level, ...(rank ? {awakening:rank} : {})};
+  }
+
+  // Stronger than what is worn now, or once evened with it; an empty slot counts as weaker.
   function better(s, {item, type}) {
     const now = compareGear(s, item, type), worn = now.current;
     if (!worn || now.delta > 0) return true;
-    if (!(worn.level > item.level) || worn.growthLevel !== undefined || item.growthLevel !== undefined) return false;
-    return compareGear(s, {...item, level:worn.level}, type).delta > 0;
+    const even = evened(worn, item);
+    return !!even && compareGear(s, even, type).delta > 0;
   }
 
   // Whether the bag already holds as many pieces this good as the part has places (rings two, the rest one): a plain new piece
   // is then no longer kept for being better than the worn one (docs/salvage-awakening/auto-duplicates.md §2). Both sides are
-  // rated at the level better() used. Worn, deployed and record gear and gear that cannot share a level are not counted.
-  // others: the kept pieces of its kind, oldest first. rated: scores already worked out, by piece and level.
+  // rated at the level and awakening better() used. Worn, deployed and record gear and gear that cannot share a level are not counted.
+  // others: the kept pieces of its kind, oldest first. rated: scores already worked out, by piece, level and awakening.
   const kindOf = ({item, type, kind}) => type === "blade" ? item.weaponKind || "sword" : kind;
   const places = kind => Math.max(1, outfit.slots.filter(slot => slot.kind === kind).length);
   function keptByKind(s) {
@@ -261,10 +273,10 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
   }
   function repeated(s, entry, others, rated = new Map()) {
     const {item, type} = entry, worn = compareGear(s, item, type).current;
-    const level = worn && worn.growthLevel === undefined && item.growthLevel === undefined && worn.level > item.level ? worn.level : item.level;
+    const {level, awakening:rank} = evened(worn, item) || item;
     const score = one => {
-      const key = one.id + ":" + level;
-      if (one === item || !rated.has(key)) rated.set(key, compareGear(s, {...one, level}, type).score);
+      const key = one.id + ":" + level + ":" + (rank || 0);
+      if (one === item || !rated.has(key)) rated.set(key, compareGear(s, {...one, level, awakening:awakens(one) ? rank : one.awakening}, type).score);
       return rated.get(key);
     };
     const mine = score(item);
@@ -377,7 +389,8 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
       message:ids.size.toLocaleString("ko-KR") + "개 분해 · " + salvage.gains(q.stones, q.ore)};
   }
 
-  const lockable = (s, item) => !item.recordId && !item.firstForestItem && !item.firstJourneyEmpty && !journey.requiredItem(s, item);
+  const lockable = (s, item) => !item.recordId && !item.firstJourneyEmpty && !journey.requiredItem(s, item) &&
+    !(item.firstForestItem && journey.fieldOpen(s));
   function lock(s, {id, on} = {}) {
     const item = list(s).find(entry => entry.id === id)?.item;
     if (!item || typeof on !== "boolean" || !lockable(s, item)) return {ok:false, message:"잠글 장비를 확인하세요."};
@@ -386,6 +399,6 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     else delete item.locked;
     return {ok:true, kind:"info", message:on ? "장비를 잠갔습니다." : "잠금을 풀었습니다."};
   }
-  return {list, quote, act, successor, destroy, hasPermitTarget, bulkEntries, bulkScan, bulkPick, bulkAny, bulkQuote, bulkSalvage, lockable, lock, judge};
+  return {list, quote, act, successor, destroy, hasPermitTarget, bulkEntries, bulkScan, bulkPick, bulkAny, bulkQuote, bulkSalvage, evened, lockable, lock, judge};
 }
 if (typeof module !== "undefined") module.exports = createForgeItems;

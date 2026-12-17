@@ -130,4 +130,6 @@
 
 /* BC1 (design-boss-challenge.md 확인 4, 안 A): the same piece at the worn piece's level, under the score. */
 .equipment-same-level { margin:2px 0 0; font-size:13px; color:#e7dfcb; text-align:center; }
+/* A narrow sheet breaks between the two phrases, never inside one. */
+.equipment-same-level span { display:inline-block; }
 .equipment-same-level i { font-style:normal; color:#a1edbd; }

@@ -1697,7 +1697,7 @@ const Game = (() => {
   const guideDeps = {
     room:rackRoom,
     grant:mapRewards.grantEquipment, ensureWallet:s => af.wallet(s),
-    conditions:tier => ({tier, itemLevelRules:1, drops:dropTables.latest(), awakeningDrops:1, salvage:1}),
+    conditions:tier => ({tier, itemLevelRules:1, drops:dropTables.latest(), ...awakeningRules.dropSeal, salvage:1}),
     stage:s => expeditions.stageOf(expeditions.status(s)), gauge:s => expeditions.gauge(s, mapRules),
   };
   // GA1 materials "장비 분해" and "각성": whether there is a piece to do it with. Too few stones is not a missing piece.
@@ -3460,7 +3460,7 @@ const Game = (() => {
     validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status, mapStage:s=>expeditions.stageOf(expeditions.status(s)),
     mapSpoilsMax:tier=>mapRewards.spoilsMax(tier, mapBalance.definitions.find(d => d.key === "boss.firstShare").range[1]),
     mapGauge:s=>expeditions.gauge(s,mapRules), mapResult:s=>expeditions.result(s,mapRules),
-    monsters,affixes,validEmberOffer:af.validPending,affixQuote:af.quote,affixHeld:af.heldCount,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladeDuel, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,
+    monsters,affixes,validEmberOffer:af.validPending,affixQuote:af.quote,affixPendingSeals:af.pendingSeals,affixHeld:af.heldCount,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladeDuel, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,
     mainCraftGuide, get nextGearGuide() { return nextGear(); }, startSwordRecord, freshJourney, freshMain, guideEngine, guideDeps, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold, goldShopItems, goldShopPrice, diveOxygen, journeyMineDepth, tankOutlook,
     journeyProcessOptions: i => journey.processOptions[i],
     huntArea: journey.area, journeyTraits: journey.bladeTraits,

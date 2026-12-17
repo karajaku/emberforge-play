@@ -104,6 +104,12 @@ function createAffixForge({
   const journeyEmber = (s, n, fit) => fit !== 1 && n === 1 && s.firstJourney?.ember === 1;
   // How many of ember n a save holds, the first journey's ember with the wallet's first embers. Every screen counts with this.
   const heldCount = (s, n) => (s.affixWallet?.counts?.[n - 1] || 0) + (n === 1 && s.firstJourney?.ember === 1 ? 1 : 0);
+  const linesAfter = (item, n) => (item.mods || []).length + ([1, 2, 3, 5].includes(n) ? 1 : 0);
+  // The same for an offer already paid for: its card screen is the first place left to say it.
+  function pendingSeals(s) {
+    const offer = s.affixWallet?.pending, item = offer && list(s).find(entry => entry.id === offer.id)?.item;
+    return !!item && awakening.firstMark(item, linesAfter(item, offer.n));
+  }
   function quote(s, id, n, fit) {
     const entry = list(s).find((i) => i.id === id);
     if (!entry) return { id, n, reason: "대상 장비가 없습니다.", count: 0 };
@@ -144,7 +150,7 @@ function createAffixForge({
     else if (n === 9 && worn) reason = "파괴될 수 있어 착용 해제 후 사용할 수 있습니다.";
     else if (journeyCraft && (entry.source.firstForestItem !== journey.craft.item || (item.mods || []).length))
       reason = "첫불씨는 나무검에 새깁니다.";
-    else if ((n === 5 || (fit === 1 && !fitKind)) && item.mods?.length >= 3 && item.mods.length < 6 && awakening.full(item))
+    else if ((n === 5 || (fit === 1 && !fitKind && wornWeapon(entry))) && item.mods?.length >= 3 && item.mods.length < 6 && awakening.full(item))
       reason = awakening.fullMessage;
     else if (fit === 1 && !fitKind)
       reason = item.unique && wornWeapon(entry) ? "유니크에는 쓸 수 없습니다." : "맞춤 불씨는 착용 무기나, 일반·1옵션 매직에 씁니다.";
@@ -167,6 +173,8 @@ function createAffixForge({
     // one command that carries it (docs/first-craft-cards/plan.md §6.2): nothing is stored while the player picks.
     // deferred 1: a boss fight is on, bound before this craft; the line counts from the next fight (plan §7).
     return { id, item, n, count, reason, token, cardChoice:cardEmbers.includes(n), ...(fit === 1 ? { fit: 1 } : {}),
+      // seals: this work leaves the piece its first slot mark, which shuts ember 9 out (docs/awaken-early/plan.md §3.4).
+      ...(!reason && awakening.firstMark(item, Math.max((item.mods || []).length, linesAfter(item, n))) ? { seals: 1 } : {}),
       ...(journeyCraft ? { journey: 1, cards: [...journey.craft.cards],
         ...(s.mapHunt?.run?.firstJourney === "boss" ? { deferred: 1 } : {}) } : {}) };
   }
@@ -436,7 +444,7 @@ function createAffixForge({
     }
     return blades.current(s);
   }
-  return { list, quote, use, designate, cardAction, validPending, growth, grow, grant, battleWeapon, wallet, heldCount,
+  return { list, quote, pendingSeals, use, designate, cardAction, validPending, growth, grow, grant, battleWeapon, wallet, heldCount,
     retireRecordOffer, releaseRetiredEmber };
 }
 

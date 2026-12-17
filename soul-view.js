@@ -91,7 +91,9 @@ const SoulView = (() => {
   }
   function craft(s,item) {
     const g=Game.endgame.info(s), b=Game.blades.state(s);
-    if(item.soulChoice) return ["남길 옵션 선택",line(kind(item),identity(item)) + item.soulChoice.mods.map((m,i)=>
+    if(item.soulChoice) return ["남길 옵션 선택",line(kind(item),identity(item)) +
+      // A line chosen here may leave the first slot mark, like an ember's (docs/awaken-early/plan.md §3.4).
+      (item.soulChoice.type==="luck" && GearAwakening.firstMark(item,item.mods.length+1) ? '<p class="affix-warning" data-ember-seals>세공하면 이 장비에 전설 불씨를 못 씁니다.</p>' : "") + item.soulChoice.mods.map((m,i)=>
       choice(m,item,item.soulChoice.type==="lung"?(i?"새 연마 수치":"기존 실효값"):"각인 후보 "+(i+1),soulAction("soulChoose",{id:item.id,index:i},"선택",false,"mini"),item.soulChoice.type==="lung" && !i ? "current" : "candidate")).join("")];
     const mods=normMods(item).filter(m=>m.value<AffixView.compatibility(m.key).ranges[m.tier-1][1]);
     return ["영혼 제작",AffixView.options(item)+line("장비 ID",escapeHtml(item.id.toUpperCase()))+line("각인석",fmt(b.ore)+"개") +

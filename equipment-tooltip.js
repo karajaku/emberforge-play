@@ -47,11 +47,11 @@ const EquipmentTooltip = (() => {
     }).join("<br>"));
     return body;
   }
-  // BC1 (design-boss-challenge.md 확인 4, 안 A): the same piece at the worn piece's enhancement level, by the game's comparison.
+  // BC1 (design-boss-challenge.md 확인 4, 안 A): the same piece with the worn piece's enhancement and awakening, by the game's comparison.
   function sameLevel(s, item, type) {
     const found = GearCompareView.sameLevel(s,item,type);
-    return found ? '<p class="equipment-same-level" data-same-level>같은 +' + found.level + '이면 장비 점수 ' + found.score.toLocaleString("ko-KR",{maximumFractionDigits:2}) +
-      ' <i aria-hidden="true">▲</i> · 착용보다 +' + found.gain.toLocaleString("ko-KR",{maximumFractionDigits:2}) + '</p>' : "";
+    return found ? '<p class="equipment-same-level" data-same-level><span>같은 ' + GearCompareView.evenedWords(found) + ' 장비 점수 ' + found.score.toLocaleString("ko-KR",{maximumFractionDigits:2}) +
+      ' <i aria-hidden="true">▲</i></span> <span>착용보다 +' + found.gain.toLocaleString("ko-KR",{maximumFractionDigits:2}) + '</span></p>' : "";
   }
   // A lock keeps a piece from every way it can disappear (docs/salvage-awakening/plan.md §5.5). Only gear in storage has one.
   const lockIcon = '<svg class="gear-lock-mark" viewBox="0 0 24 24" aria-hidden="true">' + ICONS["lock-keyhole"] + '</svg>';
@@ -75,7 +75,7 @@ const EquipmentTooltip = (() => {
     const kind = type === "blade" ? Game.blades.weaponProfile(item).name : type === "chest" || type === "legacyArmor" ? "흉갑" :
       type === "legacyWeapon" ? (Game.recordGearRetired(s) ? "보조 무기" : "기록 무기") :
         Game.outfit.slots.find(slot => slot.kind === item.kind)?.name.replace(/ [12]$/, "") || "장비";
-    const meta = [kind,ItemDisplay.metadata(item,{detail:true})].filter(Boolean).join(" · ");
+    const meta = [kind,ItemDisplay.metadata(item,{detail:true}),type === "outfit" && Game.awakening.open(s) ? "각성 불가" : ""].filter(Boolean).join(" · ");
     // ID1 (docs/item-detail-trim.md): the sheet keeps only the board's rows — no art, map attack, weapon trait,
     // situation notes or folded details. The corrupted warning stays (it changes what the player may do).
     const lesson=Game.firstJourney.growing(s) && Game.firstJourney.lesson(s) && item.firstForestItem;

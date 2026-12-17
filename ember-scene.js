@@ -390,6 +390,8 @@ const EmberScene = (() => {
     host.querySelectorAll("button").forEach((b) => (b.disabled = true));
     Promise.resolve(act("affixUse", { id: journeyPick.id, n: 1, card, token: q.token })).finally(() => (sending = false));
   }
+  // docs/awaken-early/plan.md §3.4: said before the ember is spent, and on an offer already paid for as its last chance.
+  const sealsNote = seals => seals ? '<small class="ember-seals" data-ember-seals>세공하면 이 장비에 전설 불씨를 못 씁니다.</small>' : "";
   function displayCards(s, offer) {
     const item = Game.affixList(s).find(entry => entry.id === offer.id)?.item;
     selectedId = offer.id;
@@ -432,7 +434,7 @@ const EmberScene = (() => {
       '</strong>' + itemNotes + '</div><div class="ember-scene-centre"><div class="ember-scene-gear">' +
       (item ? equipment(item,true) : "") + '</div></div><div class="ember-option-grid">' + cards +
       '</div><div class="ember-scene-info" id="emberCardDetail" role="status">' +
-      (chosen ? cardDetail(chosen.mod) : '새길 옵션 한 장을 고르세요') +
+      (chosen ? cardDetail(chosen.mod) : '새길 옵션 한 장을 고르세요') + sealsNote(Game.affixPendingSeals(s)) +
       '</div><footer class="ember-scene-footer">' +
       action("affixReroll",request,icon("refresh-cw") + '<b>' + (chosen?.used ? "리롤 완료" : "다시 뽑기") +
         '</b><small>' + (chosen?.used ? "남은 횟수 0" : "이 카드만 · 1회") + '</small>',!chosen || chosen.used) +
@@ -564,7 +566,7 @@ const EmberScene = (() => {
             fmt(q.count || 0) +
             "개 · 소모 1개" +
             (q.reason ? " · " + escapeHtml(q.reason) : "") +
-            "</small>"
+            "</small>" + sealsNote(q.seals)
           : "✓ 표시된 불씨로 세공할 수 있습니다";
     const tray = risk
       ? '<div class="ember-risk-copy"><strong>' +
@@ -806,7 +808,7 @@ const EmberScene = (() => {
         fmt(quote.count || 0) +
         "개 · 소모1개" +
         (quote.reason ? " · " + escapeHtml(quote.reason) : "") +
-        "</small>";
+        "</small>" + sealsNote(quote.seals);
       const summary = layout.querySelector(".forge-item-summary");
       if (summary) {
         summary.className = "forge-item-summary ember-home-info";

@@ -14,24 +14,29 @@ const GearCompareView = (() => {
   }
 
   // BC1 (design-boss-challenge.md 확인 4, 안 A): a piece weaker than the worn one now, that the game's own comparison says
-  // would be stronger at the worn piece's enhancement level. Only the level changes in the copy; the score is the game's.
+  // would be stronger with the worn piece's enhancement and awakening. The copy and the score are the game's.
   function sameLevel(s, item, type) {
     if (!item || (type !== "blade" && type !== "chest") || Game.firstJourney?.fieldOpen?.(s)) return null;
     const worn = type === "blade" ? Game.blades.current(s) : Game.blades.currentArmor(s);
-    if (!worn || worn.id === item.id || worn.growthLevel !== undefined || item.growthLevel !== undefined) return null;
-    const level = worn.level;
-    if (!(level > item.level)) return null;
+    const even = worn && worn.id !== item.id && Game.forgeItems.evened(worn, item);
+    if (!even) return null;
     const now = Game.compareGear(s, item, type);
     if (!now || now.delta >= 0) return null;
-    const then = Game.compareGear(s, {...item, level}, type);
-    return then && then.delta > 0 ? {level, score:then.score, gain:then.delta} : null;
+    const then = Game.compareGear(s, even, type);
+    // level and awakening: the ones that had to be evened, 0 for one that already matched.
+    return then && then.delta > 0 ? {level:even.level > item.level ? even.level : 0,
+      awakening:(even.awakening || 0) > (item.awakening || 0) ? even.awakening : 0, score:then.score, gain:then.delta} : null;
   }
+  // What was evened, in words: `+11이면`, `각성 30회면`, `+11·각성 30회면`. The narrow places say `맞추면` once awakening is in it.
+  const evenedWords = found => [found.level && "+" + number(found.level), found.awakening && "각성 " + number(found.awakening) + "회"].filter(Boolean).join("·") +
+    (found.awakening ? "면" : "이면");
+  const evenedShort = found => found.awakening ? "맞추면" : evenedWords(found);
   function sameLevelMark(found) {
     if (!found) return "";
-    return '<small class="bag-compare-label" data-same-level>+' + number(found.level) + '이면 ' + number(found.score) +
+    return '<small class="bag-compare-label" data-same-level>' + evenedShort(found) + ' ' + number(found.score) +
       ' <i data-tone="up" aria-hidden="true">▲</i></small>';
   }
-  const sameLevelText = found => found ? "+" + number(found.level) + "이면 장비 점수 " + number(found.score) + ", 착용보다 " + number(found.gain) + " 높음" : "";
+  const sameLevelText = found => found ? evenedWords(found) + " 장비 점수 " + number(found.score) + ", 착용보다 " + number(found.gain) + " 높음" : "";
 
   function accessible(comparison) {
     const {score, delta} = comparison;
@@ -101,7 +106,7 @@ const GearCompareView = (() => {
       (current ? ItemDisplay.meta(current) : "") + '</div>' + body + '</section>';
 
   }
-  return {score, accessible, detail, sameLevel, sameLevelMark, sameLevelText};
+  return {score, accessible, detail, sameLevel, sameLevelMark, sameLevelText, evenedWords, evenedShort};
 })();
 
 const InventoryView = (() => {
@@ -179,7 +184,7 @@ const InventoryView = (() => {
     // OB1-B §9.2 (T-f6): the fitted ember, ember 1's picture, used at the forge bench where the worn gear is.
     stack("affix-fit","맞춤 불씨",s.affixWallet?.fit===1?1:0,EmberView.art(1),"착용 무기에 맞춰 쓰이는 불씨입니다. 일반·1옵션 매직 장비에도 쓸 수 있습니다(유니크 제외).",go("forge","대장간 세공대로","action"));
     // Awakening stones (docs/salvage-awakening/plan.md): what the cleanup pays and the awakening asks.
-    stack("awakening-stone","각성석",Game.salvage.held(s),stoneArt(40),"장비를 분해하면 얻습니다. 세공 옵션이 3개 이상인 희귀 한손검과 흉갑의 각성에 씁니다.",go("bag/gear","장비 보기","action"));
+    stack("awakening-stone","각성석",Game.salvage.held(s),stoneArt(40),"장비를 분해하면 얻습니다. 무기와 흉갑의 각성에 씁니다.",go("bag/gear","장비 보기","action"));
     const essence=Game.essence?.status(s);
     if (essence) {
       for (const [type,name,mark,source,overflow] of [
@@ -548,7 +553,10 @@ const InventoryView = (() => {
     const {gearItem:item, comparison, rarity} = entry;
     const type = key.startsWith("blade-") ? "blade" : key.startsWith("huntarmor-") ? "chest" : "outfit";
     const q = Game.forgeItems.quote(s,item.id);
-    return [entry.name + " " + entry.mark, EquipmentTooltip.render(s,item,type,{comparison,lock:false,status:q ? "분해하면 " + EquipmentTooltip.salvageGain(q) : ""}), rarity];
+    // This window only compares; where the piece is worked on is said in one line (docs/awaken-early/plan.md §4.1).
+    const acts = "장착·세공" + (type !== "outfit" && Game.awakening.open(s) ? "·각성은" : "은");
+    return [entry.name + " " + entry.mark, EquipmentTooltip.render(s,item,type,{comparison,lock:false,status:q ? "분해하면 " + EquipmentTooltip.salvageGain(q) : "",
+      actions:'<p class="equipment-same-level" data-cleanup-where>' + acts + ' 보관함에서 합니다.</p>'}), rarity];
   }
 
   // Counts, totals and the cells' own marks, without moving a cell.
@@ -580,7 +588,7 @@ const InventoryView = (() => {
 
   // The gear the player can awaken now: the one the trip started from, then worn gear, then the rest.
   function awakenTarget(s) {
-    const list = Game.forgeItems.list(s).filter(entry => entry.type !== "outfit" && entry.item.mods?.length >= 3)
+    const list = Game.forgeItems.list(s).filter(entry => entry.type !== "outfit")
       .sort((a,b) => (b.id === cleanup.from) - (a.id === cleanup.from) || !!b.wornSlot - !!a.wornSlot);
     return list.find(entry => Game.awakening.quote(s,entry.id).ok)?.id || "";
   }

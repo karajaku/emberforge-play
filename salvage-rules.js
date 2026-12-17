@@ -67,11 +67,12 @@ const Salvage = (() => {
     return Math.floor((unit(item.base) + levelShare(item.itemLevel)) * percent / 100);
   }
   const stones = item => ownStones(item) + refund(item);
-  // The price of the rank-th awakening of this base (rank 1 is the first).
+  // The price of the rank-th awakening of this base (rank 1 is the first). Never free: base 0 pays the starting value though
+  // it gives no stones itself, and the board may set that value to 0 (docs/awaken-early/plan.md §3.2).
   function awakenCost(base, rank) {
     let step = 0;
     while (step + 1 < awaken.from.length && rank >= awaken.from[step + 1]) step++;
-    return unit(base) * awaken.units[step];
+    return Math.max(1, stone.start + stone.perBase * base) * awaken.units[step];
   }
 
   const state = s => s.salvage ??= {version:1, stones:0};

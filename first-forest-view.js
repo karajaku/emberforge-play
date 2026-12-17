@@ -282,6 +282,9 @@ const FirstForestView = (() => {
     // over the button's own right half, clear of the cards and the detail line above (first-craft-cards mock-ups 02~05).
     // The fingertip stands 12px past the word, so the ring (21px) round it leaves the word clear.
     choose:[{flip:false,from:"art",dy:0}],
+    // docs/awaken-early/plan.md §4.2: in the awakening window the turned hand comes down on the button's upper right corner,
+    // clear of the warning, the numbers and the button's own words.
+    awaken:[{flip:true,from:"top",dy:2,inset:12,keep:true}],
     else:[{flip:true,from:"top",dy:2},{flip:false,from:"bottom",dy:-2}],
     // GT1 §6.2 H2 (measured at 320, 390 and 414): on a training card the turned hand comes down on the upper edge, the
     // fingertip at 85% of the card's width, so it stands right of the `성장 기록` button over the panel and covers the
@@ -298,7 +301,7 @@ const FirstForestView = (() => {
     return target.closest("#mobileNav")?"tab":
       target.matches("[data-journey-card] button") && target.querySelector("[data-guide-reward]")?"reward":
       target.matches('[data-journey-card] button,.forge-strike,[data-forge-action="forgeItemEnhance"]')?"press":
-      target.closest("#screen .bag-slot")?"slot":target.matches('[data-map-action="stage-boss"]')?"stageBoss":
+      target.closest("#awakeningStage")?"awaken":target.closest("#screen .bag-slot")?"slot":target.matches('[data-map-action="stage-boss"]')?"stageBoss":
       target.matches(".journey-boss-button")?"boss":
       target.matches('.hm-growth [data-map-action^="growth-apply-"]')?"growthCard":
       target.matches('.hm-growth :is([data-map-action="growth-enhance"],[data-map-action="growth-risk-ack"],[data-map-action="growth-unlock"])')?"growthPress":
@@ -314,8 +317,8 @@ const FirstForestView = (() => {
     const word=reward || card && guideTarget.querySelector("strong")?.getBoundingClientRect();
     const chooseWord=guideTarget.matches("[data-ember-journey-choose],[data-growth-confirm]") && guideTarget.querySelector("b")?.getBoundingClientRect();
     const equip=guideContext?.g?.growth && guideTarget.matches('[data-act="bladeEquip"],[data-act="bladeArmorEquip"]');
-    const share=cueContact[cueKind(guideTarget)][0].at;
-    const point=chooseWord?chooseWord.right+12:word?word.left+word.width/2:box.left+box.width*(share ?? (equip ? .82 : .5));
+    const {at:share,inset}=cueContact[cueKind(guideTarget)][0];
+    const point=chooseWord?chooseWord.right+12:word?word.left+word.width/2:inset?box.right-inset:box.left+box.width*(share ?? (equip ? .82 : .5));
     const phone=document.querySelector("#mobileNav")?.getBoundingClientRect();
     const viewport=window.visualViewport;
     const viewLeft=viewport?.offsetLeft??0, viewTop=viewport?.offsetTop??0;
@@ -611,7 +614,7 @@ const FirstForestView = (() => {
       "bag.cleanup":()=>!blocked && id==="bag"?find('[data-bag-cleanup="start"]') || (["all","gear"].includes(phonePage(id))?null:find('#pageNav [data-go="bag/gear"]')):null,
       // The piece's window leads to the awakening, whose own button ends it; short of stones, its way to the cleanup.
       "sheet.awaken":()=>!blocked || !item?null:opened==="awakening:"+e.target.item?
-        find('#awakeningStage [data-awaken-act="confirm"]:not(:disabled)') || find('#awakeningStage [data-awaken-act="salvage"]'):
+        awakenControl():
         find('#modalBody [data-open="awakening:'+item+'"]'),
       "boss.button":()=>!blocked && forest?available('[data-map-action="stage-boss"]',document.getElementById("screen")):null,
       "card":()=>!blocked && forest?guidePanel.querySelector("button"):null,
@@ -637,12 +640,20 @@ const FirstForestView = (() => {
     // No step of this guide is here: the forest's task leads back to the forest.
     if(!forest && lesson.place==="forest")home();else cue(null);
   }
+  const awakenControl=()=>document.querySelector('#awakeningStage [data-awaken-act="confirm"]:not(:disabled)') ||
+    document.querySelector('#awakeningStage [data-awaken-act="salvage"]');
   function lessonTarget(s,id,modalOpen,resting) {
     const lesson=guideContext.lesson;
     // GT1 §6.2 H2: the panel opened for the guide's other-gear offer keeps the hand on its enhance button. The offer's
     // own card stands on a clear field only, so it is not the lesson while the panel is drawn.
     const offered=id==="forest" && !modalOpen && !InventoryView.cleanupActive && growthDrawn() && HuntingMapView.growthPanel.otherGear;
     if(offered && !growthAsk()){cue(growthControl("enhance",HuntingMapView.growthPanel.slot),"강화",false,"silent");return;}
+    // The awakening window opened by the first awakening's card (GearAwakeningView.guided): its own button, or short of
+    // stones the way to the cleanup. The card under the window may already be another one.
+    if(!lesson?.engine && GearAwakeningView.guided){
+      cue(awakenControl(),"각성",false,"silent");
+      return;
+    }
     if(!lesson || InventoryView.cleanupActive){cue(null);return;}
     if(lesson.engine){engineTarget(s,id,modalOpen,resting);return;}
     const find=selector=>document.querySelector(selector);

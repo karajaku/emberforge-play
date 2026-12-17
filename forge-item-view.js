@@ -306,10 +306,11 @@ const ForgeItemView = (() => {
     slide.setAttribute("aria-hidden","true");
     slide.style.transform = "translateX(" + direction * 100 + "%)";
   }
-  // BC1 (design-boss-challenge.md 확인 4, 안 A): `· +13이면 +26` beside a weaker piece that wins at the worn piece's level.
+  // BC1 (design-boss-challenge.md 확인 4, 안 A): `· +13이면 +26` beside a weaker piece that wins at the worn piece's level
+  // (`· 맞추면 +97` when awakening was evened too).
   function sameLevel(s,q) {
     const found = GearCompareView.sameLevel(s,q.item,q.type);
-    return found ? ' <i data-tone="up" data-same-level>· +' + fmt(found.level) + '이면 +' + fmt(found.gain) + '</i>' : '';
+    return found ? ' <i data-tone="up" data-same-level>· ' + GearCompareView.evenedShort(found) + ' +' + fmt(found.gain) + '</i>' : '';
   }
   function summary(s,q) {
     const c = Game.compareGear(s,q.item,q.type);
@@ -567,13 +568,16 @@ const ForgeItemView = (() => {
   function copyDetailId(key) {
     return /^(?:inventory-(?:blade|huntarmor)-|outfit:item:)([abg]\d+)(?::[a-z0-9]+)?$/.exec(key)?.[1] || '';
   }
+  // docs/awaken-early/plan.md §4.1: every weapon and chest piece has the button in the same place; one that cannot awaken
+  // keeps it unpressable with the reason. The other reasons are told in the awakening window.
   function awakeningDetail(s,key,content) {
     const id=copyDetailId(key), row=/(<div class="equipment-action-row">.*?)<\/div>/s;
-    if(!/^[ab]/.test(id) || !row.test(content[1]))return content;
-    const q=Game.awakening.quote(s,id);
-    if(!q.stat || q.item.mods.length<3 || Game.blades.itemRarity(q.item).key!=="rare")return content;
-    const action='<button type="button" class="action awakening-entry" data-open="awakening:'+escapeHtml(id)+
-      '"><span>각성</span><small>'+fmt(q.rank)+'회</small></button>';
+    if(!/^[ab]/.test(id) || !row.test(content[1]) || !Game.awakening.open(s))return content;
+    const q=Game.awakening.quote(s,id), item=q.item;
+    if(!item || !item.unique && !Game.awakening.managed(item))return content;
+    const why=item.unique ? "유니크 불가" : !q.stat ? "보호 장비" : item.corrupted && !q.rank ? "타락 불가" : "";
+    const action='<button type="button" class="action awakening-entry"'+(why ? " disabled" : ' data-open="awakening:'+escapeHtml(id)+'"')+
+      '><span>각성</span><small>'+(why || fmt(q.rank)+'회')+'</small></button>';
     return [content[0],content[1].replace(row,(_,actions)=>actions+action+'</div>'),...content.slice(2)];
   }
   function copyDetail(s,key,content,receipt) {

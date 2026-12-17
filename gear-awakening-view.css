@@ -19,10 +19,12 @@
   overscroll-behavior:contain;
 }
 .awakening-field p,.awakening-field h3,.awakening-empty { margin:0; }
-.awakening-field canvas {
+.awakening-field canvas,.awakening-field .ff-forge-equipment {
   display:block; width:min(100%,224px); height:auto; max-height:min(36dvh,290px); margin:auto;
   object-fit:contain; image-rendering:pixelated; filter:drop-shadow(2px 4px 2px #151611);
 }
+.awakening-field .ff-forge-equipment { width:auto; max-width:100%; height:30dvh; max-height:250px; }
+.awakening-readout .awakening-seals { color:#ffb08f; }
 .awakening-body h3 { color:#ffdc7e; font-size:15px; overflow-wrap:anywhere; }
 .awakening-body p,.awakening-readout p {
   color:#f5dca8; font-size:12px; line-height:1.24;
