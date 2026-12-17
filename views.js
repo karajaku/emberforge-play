@@ -181,11 +181,11 @@ function scene(id, heading, english, loc, sprite = "", grade = 0, enemy = null, 
 function adventureMap(s) {
   const details = {
     forest: s.hunt ? s.hunt.rank + (s.hunt.exploration ? "단계 보상 선택" : "구역 전투 중") : Math.min(60, s.huntBest + 1) + "구역 사냥",
-    mine: s.autoMine ? "자동 탐사 " + s.autoMine.completed + " / " + s.autoMine.limit : s.dive ? fmt(s.dive.depth) + " m 탐사 중" : Game.canDive(s.weapon) ? "산소통 " + fmt(s.tanks) + "개" : "+19 또는 승급 II 이상 필요",
+    mine: s.autoMine ? "자동 탐사 " + s.autoMine.completed + " / " + s.autoMine.limit : s.dive ? fmt(s.dive.depth) + " m 탐사 중" : Game.canExploreMine(s) ? "산소통 " + fmt(s.tanks) + "개" : Game.mineEntryRequirement(s),
     tower: "무한의 탑 " + fmt(s.tower) + "층",
     altar: "별의 파편 " + fmt(s.shards) + "개",
   };
-  return '<div class="adventure-map">' + Object.entries(zones).map(([id, zone]) =>
+  return '<div class="adventure-map">' + Object.entries(zones).filter(([id]) => id !== "altar" || !Game.recordGearRetired(s)).map(([id, zone]) =>
     go(id, icon(id === "mine" ? "pickaxe" : zone[2]) + "<span>" + zone[0] + "<small>" +
       details[id] + "</small></span>", "map-pin pin-" + id)
   ).join("") + "</div>";
@@ -387,7 +387,9 @@ function forgeView(s) {
     desc("검 +7부터 칼날 연마를 시작할 수 있습니다."), "anvil");
   if (page === "training") {
     const w = s.weapon, recover = Game.midRecovery(w);
-    const notebook = plan ? card('재련 수첩', journeyDetails(s, gear, plan), 'anvil') + (legacyView(s) || '') :
+    const retired = Game.recordGearRetired(s);
+    const notebook = retired && (Game.isJourneyGear(s, w) || !Game.canStoreWeapon(w)) ? "" :
+      plan ? card('재련 수첩', journeyDetails(s, gear, plan), 'anvil') + (legacyView(s) || '') :
       card("단조 수첩 · 전승 수련", [recover ? recoveryView(s, recover) : "",
       notebookView(s, Game.enhancementCost(s, w), recover), legacyView(s)].filter(Boolean).join("") ||
       desc("검 +17부터 단조 수첩 · 첫 환생 이후 전승 수련"), "anvil");
@@ -396,10 +398,10 @@ function forgeView(s) {
     if (s.firstJourney && s.firstJourney.claimed >= 5) {
       const drill = Game.firstJourney.training(s, Game, BladeView.artPath);
       if (drill.drill || Game.firstJourney.fieldOpen(s)) return FirstForestView.training(drill) +
-        '<details class="ff-drill-notebook"><summary>재련 수첩</summary>' + notebook + '</details>';
+        (notebook ? '<details class="ff-drill-notebook"><summary>재련 수첩</summary>' + notebook + '</details>' : "");
       return FirstForestView.trainedValues(drill) + notebook;
     }
-    return notebook;
+    return notebook || ForgeItemView.view(s);
   }
   const stat = Game.stats(s), next = Game.nextEnhancementStats(s, gear);
   const finalChoice = !plan && weapon && g.level === 19 && Breakthrough.choices(g, Game.price).length > 0;
@@ -682,6 +684,7 @@ function huntChoices(h) {
 }
 function fieldView(s) {
   const rack = Game.blades.state(s), progress = Game.endgame.info(s);
+  const retired = Game.recordGearRetired(s);
   const held = progress.deployed.map(id=>rack.items.find(item=>item.id===id)).filter(Boolean);
   const bladeSlot = line("무기 배치",held.length+" / "+(progress.unlocked.land?2:1)) +
     held.map(item=>row(ItemDisplay.name(item),ItemDisplay.meta(item)+fmt(Game.blades.income(item))+" G / 분",btn("bladeRecall","회수",item.id,"mini"))).join("") +
@@ -697,18 +700,19 @@ function fieldView(s) {
         : "",
     )
     .filter(Boolean);
-  const deployed = s.field.map((g, i) =>
+  const deployed = s.field.flatMap((g, i) => retired && Game.isJourneyGear(s, g) ? [] : [
     row(ItemDisplay.name(g), ItemDisplay.meta(g) + (Game.isJourneyGear(s, g) ? "기록 검 · 회수 후 재련" : fmt(Game.perMinute(g) / 6) + " G / 10초"),
-      btn("recall", "회수", i, "mini"), "", gearPortrait(g,"weapon")));
+      btn("recall", "회수", i, "mini"), "", gearPortrait(g,"weapon"))]);
+  const legacyIncome = s.field.reduce((n, g) => retired && Game.isJourneyGear(s, g) ? n : n + Game.perMinute(g), 0);
   return (
     metrics(
-      gaugeMetric("배치 무기", s.field.length, 2 + s.imprints.land, "mint"),
-      metric("10초당 골드", brief((s.field.reduce((n,g)=>n+Game.perMinute(g),0) + held.reduce((n,item)=>n+Game.blades.income(item),0))/6)),
+      gaugeMetric("배치 무기", deployed.length, 2 + s.imprints.land, "mint"),
+      metric("10초당 골드", brief((legacyIncome + held.reduce((n,item)=>n+Game.blades.income(item),0))/6)),
       metric("누적 배치 수익", '<span id="yield">' + brief(s.unclaimed) + "</span>"),
     ) +
     btn("collect", "배치 수익 수령", "", "primary") + bladeSlot +
-    (!s.field.length && !candidates.length ? line("배치 조건", "+13 이상 보조 검") : "") +
-    '<div class="field-slots">' + deployed.join("") + Array.from({length:Math.max(0,2+s.imprints.land-s.field.length)},() => '<div class="field-empty">빈자리</div>').join("") + '</div>' + (candidates.length ? section("배치할 무기") + '<div class="field-slots">' + candidates.join("") + '</div>' : "") +
+    (!deployed.length && !candidates.length ? line("배치 조건", "+13 이상 보조 검") : "") +
+    '<div class="field-slots">' + deployed.join("") + Array.from({length:Math.max(0,2+s.imprints.land-deployed.length)},() => '<div class="field-empty">빈자리</div>').join("") + '</div>' + (candidates.length ? section("배치할 무기") + '<div class="field-slots">' + candidates.join("") + '</div>' : "") +
     (candidates.length ? "" : go("bag/stored", "무기 보관함 " + icon("arrow-right"), "action"))
   );
 }
@@ -722,7 +726,7 @@ function mineView(s) {
 }
 function miningStatus(s) {
   const d = s.dive, job = s.autoMine, rules = Game.mining;
-  const allowed = Game.canDive(s.weapon);
+  const allowed = Game.canExploreMine(s);
   const fever = (s.fever || 0);
   const feverBar = '<div class="mine-fever' + (fever >= rules.feverCost ? ' ready' : '') + '">' +
     line(icon("flame") + " 피버", fmt(fever) + " / " + rules.feverCost) +
@@ -743,7 +747,7 @@ function miningStatus(s) {
       d.oxygen <= 20 ? "red" : "mint") : "—")) + feverBar +
     (d ? btn("mine", icon("pickaxe") + (d.fever ? "피버 ×10 · " : "") + "50 m 하강 · " + Math.ceil(d.oxygen / 10) + "회 남음", "", "primary")
       : btn("dive", fever >= rules.feverCost ? "피버 탐사 ×10 · 산소통 1개 + 피버 100" : "직접 탐사 · 산소통 1개", "", "primary", !allowed || !s.tanks)) +
-    (!allowed && !d ? line("입장 조건", "무기 +19 또는 승급 II 이상") : "") +
+    (!allowed && !d ? line("입장", Game.mineEntryRequirement(s)) : "") +
     '<div class="actions">' +
     (d ? (s.journeyEconomy ? "" : btn("air", "산소 보충", "", "action", d.fever || !s.tanks)) + btn("surface", "지상 복귀")
       : openBtn("autoMineSetup", "자동 탐사 예약")) +

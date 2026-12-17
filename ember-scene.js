@@ -27,6 +27,7 @@ const EmberScene = (() => {
   }
   function route(s, key) {
     if (s.affixWallet?.pending) return "affix:cards";
+    if (Game.recordGearRetired(s) && /^affix:(?:item|growth):j:/.test(key)) return "affix:list";
     if (/^inventory-affix-\d+$/.test(key)) return "affix:list|" + Number(key.split("-").at(-1));
     if (key === "bladeCraft" || key === "bladeArmorCraft")
       return (

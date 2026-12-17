@@ -87,7 +87,7 @@ const ShopView = (() => {
       lines.push("기대 광물 약 " + fmt(Math.round(o.ore)) + " G · 가호 약 " + fmt(Math.round(o.charms * 10) / 10) + "개");
     } else lines.push("광물과 정령·대장장이 가호를 캡니다");
     const text = lines.join(" · ");
-    return Game.canDive(s.weapon) ? {text} : {text, entry:"광산 입장: 기록 검 +19 또는 승급 II"};
+    return Game.canExploreMine(s) ? {text} : {text, entry:"광산 입장: " + Game.mineEntryRequirement(s)};
   }
 
   function tag(e) {

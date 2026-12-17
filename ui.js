@@ -188,8 +188,12 @@ function showSaveGuard() {
   el("saveGuardTime").textContent = "마지막 정상 저장: " + time(store.lastSavedAt);
   if (repeatHunting.summary?.unconfirmed) el("saveGuardPending").textContent +=
     " 반복 요약은 정상 저장된 소비·결과만 집계합니다. 미확정 입장·결과·보물은 같은 후보의 저장 재시도 성공 후 한 번 반영하며 반복은 재개하지 않습니다.";
+  const rack = backup?.bladeForge;
+  const worn = rack?.items.find(item => item.id === rack.equipped && !item.firstJourneyEmpty);
+  const weapon = backup && Game.recordGearRetired(backup) ? worn : backup?.weapon;
+  const weaponNote = weapon ? " · 무기 +" + (weapon.growthLevel ?? weapon.level) : "";
   el("saveBackupInfo").textContent = backup?.firstForest ? "직전 정상본: 첫 여정 · 완료한 가이드 " + backup.firstForest.claimed + "개 · " + fmt(backup.gold) + " G" : backup ? "직전 정상본: " + time(backup._save?.savedAt || backup.last) +
-    " · 무기 +" + backup.weapon.level + " · " + fmt(backup.gold) + " G · 환생 " + backup.rebirths + "회" : "복구 가능한 직전 정상본 없음";
+    weaponNote + " · " + fmt(backup.gold) + " G · 환생 " + backup.rebirths + "회" : "복구 가능한 직전 정상본 없음";
   el("saveRetry").hidden = storageError === "future" || storageError === "conflict";
   el("saveRecover").hidden = !backup || storageError === "future" || store.pending || storageError === "conflict";
   // An unreadable wallet cannot safely be replaced with a new first grant.
@@ -1066,6 +1070,11 @@ function render() {
   const towerRulesOpen=!!document.querySelector(".tower-rules[open]");
   // ST1: the board page left the adventure tab; its old address opens the shop (plan §8).
   if (location.hash === "#world/board") history.replaceState(history.state, "", "#shop");
+  if (Game.recordGearRetired(state)) {
+    const [route, page] = location.hash.slice(1).split("/");
+    if (route === "forge" && page === "craft") history.replaceState(history.state, "", "#forge");
+    if (route === "altar") history.replaceState(history.state, "", "#bag/relics");
+  }
   const step = growthLesson();
   const destination = lessonRoute(location.hash.slice(1), step);
   if (step && destination !== location.hash.slice(1)) history.replaceState(history.state, "", "#"+destination);
@@ -1082,6 +1091,13 @@ function render() {
   document.body.dataset.place = id;
   document.body.dataset.page = phonePage(id);
   phonePageNav(id);
+  const forgeCraftTab = id === "forge" && Game.recordGearRetired(state) &&
+    el("pageNav").querySelector('[data-go="forge/craft"]');
+  if (forgeCraftTab) {
+    delete forgeCraftTab.dataset.go;
+    const item = gear === "armor" ? Game.blades.currentArmor(state) : Game.blades.current(state);
+    forgeCraftTab.dataset.open = "affix:item:" + item.id;
+  }
   if (step || InventoryView.cleanupActive) el("pageNav").hidden = true;
   renderMobileNav(parent,step);
   drawGold();
@@ -1132,7 +1148,9 @@ function render() {
       metrics(
         metric("최고 진행", state.huntBest ? state.huntBest + "단계" : "첫 도전"),
         metric("탑 입장권", fmt(state.tickets) + "장"),
-        metric("배치한 검", state.field.length + "자루"),
+        metric("배치한 검", (Game.recordGearRetired(state)
+          ? state.field.filter(item => !Game.isJourneyGear(state, item)).length + Game.endgame.info(state).deployed.length
+          : state.field.length) + "자루"),
       );
   const screen = el("screen");
   const huntButtonFocused = document.activeElement?.matches(".watch-start");
@@ -1357,9 +1375,9 @@ function modalDataContent() {
           metric("성공", fmt(s.hits)),
           metric("파괴", fmt(s.breaks)),
         ) +
-          swordJournal(s) + (s.previousSwordRecord ? swordJournal(s, s.previousSwordRecord) : "") +
-          (Game.canAdoptSword(s) ? desc("이전 검이 사라졌습니다. 장착한 검으로 새 여정을 시작할 수 있습니다.") +
-            btn("adoptSword", "현재 검의 기록 시작", "", "action") : "") + section("최근 활동") +
+          (Game.recordGearRetired(s) ? "" : swordJournal(s) + (s.previousSwordRecord ? swordJournal(s, s.previousSwordRecord) : "") +
+            (Game.canAdoptSword(s) ? desc("이전 검이 사라졌습니다. 장착한 검으로 새 여정을 시작할 수 있습니다.") +
+              btn("adoptSword", "현재 검의 기록 시작", "", "action") : "")) + section("최근 활동") +
           (s.log
             .map(
               (l) =>
@@ -1594,7 +1612,8 @@ function modalDataContent() {
         '<input id="autoTankCount" type="number" inputmode="numeric" min="1" max="' + max + '" step="1" value="' + Math.min(10, max) + '">' +
         desc("화면을 닫아도 탐사가 이어집니다. 예약한 산소통을 먼저 맡기며, 중단하면 현재 산소통까지 마치고 남은 예약분을 돌려받습니다.") +
         desc("피버 100을 모은 뒤 직접 탐사를 시작하면 그 산소통의 드롭 보상이 10배가 됩니다.") +
-        btn("autoMine", "자동 탐사 시작", "", "primary", !max || !Game.canDive(s.weapon) || !!s.dive || !!s.autoMine)];
+        (!Game.canExploreMine(s) ? line("입장", Game.mineEntryRequirement(s)) : "") +
+        btn("autoMine", "자동 탐사 시작", "", "primary", !max || !Game.canExploreMine(s) || !!s.dive || !!s.autoMine)];
     }
     case "miningResult":
       return ["자동 탐사 정산", miningResult(s)];
@@ -1824,6 +1843,9 @@ function showModal(key, trigger = document.activeElement) {
   if (key!==modal) baseCopyReceipt=null;
   if (!ready || storageError || (modal === "firstJourneyNotice" && key !== modal)) return;
   if (key === "testMenu" && !testMenuAvailable()) return;
+  if (Game.recordGearRetired(state) && ["craft", "final", "swordPromotion", "swordTrait"].includes(key)) {
+    key = gear === "armor" ? "bladeArmorCraft" : "bladeCraft";
+  }
   key=EmberScene.route(state,key);
   ForgeItemView.cancelSwipe();
   HuntLootView.open(state,key,modal);
@@ -2153,7 +2175,13 @@ document.addEventListener("click", (e) => {
     displayModal();
     el("modalBody").querySelector('[data-lesson="auto"]')?.focus({ preventScroll: true });
   });
-  if ("archiveBlade" in d) { archiveBlade = true; forgeOutfitSlot = ""; gear = d.archiveBlade === "armor" ? "armor" : "weapon"; return nav("forge"); }
+  if ("archiveBlade" in d) {
+    if (Game.recordGearRetired(state)) return;
+    archiveBlade = true;
+    forgeOutfitSlot = "";
+    gear = d.archiveBlade === "armor" ? "armor" : "weapon";
+    return nav("forge");
+  }
   if ("bladeTarget" in d) return act(d.bladeTarget, el("bladeTarget").value);
   if ("bladeHome" in d) { archiveBlade = false; ForgeItemView.selectSlot(state,d.bladeHome === "armor" ? "chest" : "weapon"); return nav("forge"); }
   if (d.forgeSlot) {

@@ -73,7 +73,8 @@ const EquipmentTooltip = (() => {
   function render(s, item, type, options = {}) {
     const comparison = options.comparison || Game.compareGear(s,item,type);
     const kind = type === "blade" ? Game.blades.weaponProfile(item).name : type === "chest" || type === "legacyArmor" ? "흉갑" :
-      type === "legacyWeapon" ? "기록 무기" : Game.outfit.slots.find(slot => slot.kind === item.kind)?.name.replace(/ [12]$/, "") || "장비";
+      type === "legacyWeapon" ? (Game.recordGearRetired(s) ? "보조 무기" : "기록 무기") :
+        Game.outfit.slots.find(slot => slot.kind === item.kind)?.name.replace(/ [12]$/, "") || "장비";
     const meta = [kind,ItemDisplay.metadata(item,{detail:true})].filter(Boolean).join(" · ");
     // ID1 (docs/item-detail-trim.md): the sheet keeps only the board's rows — no art, map attack, weapon trait,
     // situation notes or folded details. The corrupted warning stays (it changes what the player may do).

@@ -27,7 +27,7 @@ const Game = (() => {
   const affixes=typeof module!=="undefined"?require("./affix-craft.js"):AffixCraft;
   const dropTables=typeof module!=="undefined"?require("./drop-tables.js"):DropTables;
   const makeAffixForge=typeof module!=="undefined"?require("./affix-forge.js"):createAffixForge;
-  const af=makeAffixForge({rules:affixes,blades,outfit,forgeItems,journeyForge,name,pay:payForgeFee,weaponAttack});
+  const af=makeAffixForge({rules:affixes,blades,outfit,forgeItems,journeyForge,name,pay:payForgeFee,weaponAttack,recordGearRetired});
   const makeEssence = typeof module !== "undefined" ? require("./essence.js") : createEssence;
   const essence = makeEssence(af, affixes);
   const compareGear = compare({blades, outfit, endgame, craft, dice, stats, battleWeapon:af.battleWeapon});
@@ -58,6 +58,11 @@ const Game = (() => {
   // boss retry included: bosses of stage 60 and up pay the ascension seals). The save fields stay and are only never written.
   // One switch with the stage rules, so the published path keeps its food until the rules are published.
   const foodRetired = () => mapRules.stageAdmissible();
+  // The browser publishes the retirement. Historical rule fixtures can opt in explicitly.
+  let recordGearRetirementEnabled = typeof module === "undefined";
+  function recordGearRetired(s) {
+    return recordGearRetirementEnabled || !!s?.recordGearRetirement;
+  }
   const mapFoodAvailable = s => explore.foodPossible(s.hunting?.exploration,s.hunting?.free,hunting.cap);
   function huntBag(s, legacy = false) {
     const bag=bagReceipts.read(s,legacy), run=s.mapHunt?.run;
@@ -497,10 +502,10 @@ const Game = (() => {
     next.day = s.day; // Resetting progress does not grant another daily supply.
     return next;
   }
-  function startSwordRecord(s, origin) {
+  function startSwordRecord(s, origin, attach = true) {
     // A historical save can identify today's equipped blade, but not its original owner.
     const id = origin === "equipped" ? (s._save?.generation || s.hunting.id) : globalThis.crypto.randomUUID();
-    s.weapon.recordId = id;
+    if (attach) s.weapon.recordId = id;
     s.swordRecord = { id, origin, startLevel: s.weapon.level, hits: 0, recent: [], promotionVersion: 1 };
   }
   function enableJourney(s, newGame = false) {
@@ -524,8 +529,10 @@ const Game = (() => {
     if (newGame) s.gold = 1000;
   }
   function freshJourney(t = Date.now()) {
-    const s = fresh(t);
+    const retiring = recordGearRetired();
+    const s = fresh(t, !retiring);
     enableJourney(s, true);
+    if (retiring) s.recordGearRetirement = {version:1, weapons:[]};
     return s;
   }
   function freshMain(t = Date.now()) {
@@ -540,8 +547,35 @@ const Game = (() => {
   function isJourneyGear(s, g) {
     return !!(s.journeyEconomy && g && (g.journeyArmor || (g.recordId && g.recordId === s.swordRecord?.id)));
   }
+  function retireRecordGear(s, t = Date.now()) {
+    if (!recordGearRetired(s)) return;
+    if (!s.recordGearRetirement) blades.currentArmor(s);
+    const retirement = s.recordGearRetirement ??= {version:1, weapons:[]};
+    const retired = g => isJourneyGear(s, g);
+
+    // A running old hunt can still read its equipped gear. Pack snapshots already
+    // contain their combat stats and do not need these slots.
+    if (!s.hunt) {
+      if (retired(s.weapon)) {
+        retirement.weapons.push(s.weapon);
+        s.weapon = freshGear();
+      }
+      if (retired(s.armor) || s.armor.level || s.armor.grade || s.armor.star) {
+        retirement.armor = s.armor;
+        s.armor = freshGear();
+      }
+    }
+    if (s.field.some(retired)) settleDeployment(s, t);
+    for (const key of ["bag", "field"]) {
+      if (!s[key].some(retired)) continue;
+      retirement.weapons.push(...s[key].filter(retired));
+      s[key] = s[key].filter(g => !retired(g));
+    }
+
+    af.retireRecordOffer(s);
+  }
   function canAdoptSword(s) {
-    return !!s.journeyEconomy && !s.firstJourney && ![s.weapon, ...s.bag, ...s.field].some(g => g.recordId === s.swordRecord.id);
+    return !recordGearRetired(s) && !!s.journeyEconomy && !s.firstJourney && ![s.weapon, ...s.bag, ...s.field].some(g => g.recordId === s.swordRecord.id);
   }
   function journeySmith(s) {
     const { xp } = s.journeyEconomy;
@@ -556,7 +590,7 @@ const Game = (() => {
     earnSmithXp(s, amount);
   }
   function journeyForge(s, type) {
-    if (!s.journeyEconomy || !["weapon", "armor"].includes(type)) return null;
+    if (recordGearRetired(s) || !s.journeyEconomy || !["weapon", "armor"].includes(type)) return null;
     const g = s[type], weapon = type === "weapon";
     if (weapon && !isJourneyGear(s, g)) return null;
     const processIndex = weapon ? craft.stageIndex(g) : -1;
@@ -618,7 +652,7 @@ const Game = (() => {
   function dailyGold(s) {
     return s.journeyEconomy ? live.current.balance.journeyDailyGold + 10 * Math.min(s.best, journey.limit) : live.current.balance.dailyGold;
   }
-  function fresh(t = Date.now()) {
+  function fresh(t = Date.now(), attachRecord = true) {
     const s = {
       version: 2,
       forestFiber: 0,
@@ -683,7 +717,7 @@ const Game = (() => {
       created: t,
       log: [],
     };
-    startSwordRecord(s, "starter");
+    startSwordRecord(s, "starter", attachRecord);
     return s;
   }
   function gradeForLevel(level) {
@@ -708,7 +742,8 @@ const Game = (() => {
     return { attack: base.attack, hp: Math.round(base.hp * (100 + 4 * s.huntLining) / 100) };
   }
   function boundHuntWeapon(s, key) {
-    return key && [s.weapon, ...s.bag, ...s.field].find(gear => (gear.recordId || gear.huntKey) === key);
+    return key && [s.weapon, ...s.bag, ...s.field, ...(s.recordGearRetirement?.weapons || [])]
+      .find(gear => (gear.recordId || gear.huntKey) === key);
   }
   function huntBladeState(s, encounter) {
     if (encounter?.blade) return encounter.blade;
@@ -927,6 +962,14 @@ const Game = (() => {
   function canDive(w) {
     return w.level >= 19 || w.grade > 0;
   }
+  function mineEntryRequirement(s) {
+    return recordGearRetired(s) ? "착용 무기 +19 또는 승급 1등급 이상" : "무기 +19 또는 승급 II 이상";
+  }
+  function canExploreMine(s) {
+    if (!recordGearRetired(s)) return canDive(s.weapon);
+    const weapon = blades.current(s);
+    return !weapon.firstJourneyEmpty && (weapon.level >= 19 || weapon.promotionGrade >= 1);
+  }
   function huntHealth({ number, hp, maxHp, enemyHp, enemyMax }) {
     return { number, hp, maxHp, enemyHp, enemyMax };
   }
@@ -944,8 +987,7 @@ const Game = (() => {
       momentum: heavy ? 0 : Math.min(2, momentum + (block && !charge ? 0 : 1)),
     };
   }
-  function settle(s, t = Date.now()) {
-    settleHunting(s, t);
+  function settleDeployment(s, t) {
     if (t > s.last) {
       // Settle pre-update time at the old rate before switching existing saves.
       const divisor = s.fieldIncomeVersion === 2 ? 1 : 6;
@@ -956,6 +998,10 @@ const Game = (() => {
       s.last = t;
     }
     s.fieldIncomeVersion = 2;
+  }
+  function settle(s, t = Date.now()) {
+    settleHunting(s, t);
+    settleDeployment(s, t);
     s.fever ??= 0;
     settleAutoMine(s, t);
     if (s.week !== week(t)) {
@@ -1527,7 +1573,7 @@ const Game = (() => {
   const isCraftRare = item => item?.mods?.length >= 3 && affixes.rarity(item) === "rare";
   function wearsCraftRare(s) {
     const rack = s.bladeForge, kit = rack?.outfit;
-    const blade = s.affixWallet?.journeyId && s.affixWallet.journeyId === "j:" + s.weapon?.recordId
+    const blade = !recordGearRetired(s) && s.affixWallet?.journeyId && s.affixWallet.journeyId === "j:" + s.weapon?.recordId
       ? s.weapon : rack?.items.find(item => item.id === rack.equipped);
     const armor = rack?.armors?.find(item => item.id === rack.armorEquipped);
     return isCraftRare(blade) || isCraftRare(armor) ||
@@ -1593,7 +1639,12 @@ const Game = (() => {
     const woreRare = !!s.mainEntry && !s.mainEntry.craft?.rare &&
       !s.mainEntry.craft?.rareWorn && wearsCraftRare(s);
     const otherPartBefore = s.mainEntry && nextGear().before(s, rest[0], rest[1]);
+    const hadLegacyHunt = !!s.recordGearRetirement && !!s.hunt;
     const result = performAction(s, ...rest);
+    if (result.ok) {
+      af.releaseRetiredEmber(s);
+      if (hadLegacyHunt && !s.hunt) retireRecordGear(s, rest[2]);
+    }
     if (result.ok && guideEngine.active(s)) guideAfter(s, rest, result);
     if (s.mainEntry) nextGear().record(s, rest[0], otherPartBefore, result, pack);
     noteMainCraft(s, rest[0], result, pack, woreRare);
@@ -1602,8 +1653,12 @@ const Game = (() => {
       const got = profileRules.collect(s, firstJourney.graduated(s)).filter(id => !titlesBefore.includes(id));
       if (got.length && !firstJourney.active(s)) result.titles = got.map(id => profileRules.titleOf(id).name);
     }
-    if (result.ok && pack && pack===s.mapHunt?.run && !String(rest[0]).startsWith("map"))
-      mapRules.rearmField(pack,mapSnapshot(s,{armorRule:2,heroLevel:heroLevel.BASE}));
+    if (result.ok && pack && s.mapHunt?.run?.id === pack.id) {
+      const sealedRecordWeapon = recordGearRetired(s) && pack.hero?.bladeId?.startsWith("j:");
+      // Let the first encounter saved with the retired weapon finish before the pack switches gear.
+      if (sealedRecordWeapon ? result.mapDrops?.length : pack === s.mapHunt.run && !String(rest[0]).startsWith("map"))
+        mapRules.rearmField(s.mapHunt.run,mapSnapshot(s,{armorRule:2,heroLevel:heroLevel.BASE}));
+    }
     // Keep a placeholder while a sealed encounter still refers to it.
     if (result.ok && s.mainEntry && ["bladeEquip", "bladeArmorEquip", "forgeItemEquip", "mapStep", "mapRetreat", "mapStage"].includes(rest[0])) {
       const rack = blades.state(s), hero = s.mapHunt?.run?.hero;
@@ -1707,9 +1762,18 @@ const Game = (() => {
     history:s => ({trained:Object.values(firstJourney.trainingSteps(s)).some(n => n > 0), enhanced:s.fieldGrowth?.enhanced ?? false}),
   };
 
+  const recordGearActions = new Set(["adoptSword", "journeyForge", "journeyBulk", "promoteSword", "altar"]);
+  const legacyForgeActions = new Set(["beginPath", "routeSupply", "routeFinish", "reforge", "attune", "breathForge",
+    "hireEscort", "finalStart", "finalMove", "craftStart", "craftMove", "craftInherit", "craftFinish", "recoverEdge",
+    "restorePeak", "focusEnhance", "doubleStrike", "enhance", "temperStart", "temper", "sell", "keep", "rebirth", "fuse"]);
   function performAction(s, act, arg, t = Date.now(), random = Math.random, pressedAt = t) {
     settle(s, t);
     const fail = (message) => ({ ok: false, message });
+    if (recordGearRetired(s) && (recordGearActions.has(act) ||
+        (typeof act === "string" && act.startsWith("affix") && typeof arg?.id === "string" && arg.id.startsWith("j:")) ||
+        (legacyForgeActions.has(act) && (arg === "armor" || isJourneyGear(s, s.weapon))))) {
+      return fail("기록 장비와 전용 작업이 종료되었습니다.");
+    }
     if (act === "soulRebirth" &&
         [...blades.state(s).items,...blades.armors(s)].some(item=>item.id===arg?.id&&firstJourney.requiredItem(s,item)))
       return fail(firstJourney.protectedReason);
@@ -2257,9 +2321,9 @@ const Game = (() => {
         if (rolled === "success") {
           const previousStage = bladeStage(g);
           const from = g.level;
-          if (type === "weapon" && !s.swordRecord) startSwordRecord(s, "equipped");
+          if (type === "weapon" && !s.swordRecord && !recordGearRetired(s)) startSwordRecord(s, "equipped");
           g.level += double ? 2 : 1;
-          if (type === "weapon" && g.recordId === s.swordRecord.id) {
+          if (type === "weapon" && g.recordId && g.recordId === s.swordRecord?.id) {
             const record = s.swordRecord;
             record.hits++;
             record.recent.unshift({ from, to: g.level, at: t });
@@ -2416,6 +2480,8 @@ const Game = (() => {
         const i = Number(arg);
         if (!validIndex(s.bag, i)) return fail("무기를 선택하세요.");
         const previous = s.weapon;
+        if (recordGearRetired(s) && (isJourneyGear(s, s.bag[i]) || isJourneyGear(s, previous)))
+          return fail("진행 중인 옛 사냥을 마친 뒤 무기를 바꾸세요.");
         s.weapon = s.bag.splice(i, 1)[0];
         if (s.affixWallet) delete s.affixWallet.journeyId;
         if (isJourneyGear(s, previous) || previous.level || previous.grade || previous.route || previous.seal || previous.pattern)
@@ -2434,7 +2500,7 @@ const Game = (() => {
       }
       case "recall": {
         const i = Number(arg);
-        if (!validIndex(s.field, i) || s.bag.length >= 20)
+        if (!validIndex(s.field, i) || s.bag.length >= 20 || (recordGearRetired(s) && isJourneyGear(s, s.field[i])))
           return fail("회수할 무기와 빈 보관함 칸이 필요합니다.");
         s.bag.push(s.field.splice(i, 1)[0]);
         return success("보관함으로 무기를 회수했습니다.");
@@ -2965,8 +3031,7 @@ const Game = (() => {
         return success("채굴한 광물을 가지고 복귀했습니다.");
       case "dive": {
         if (s.dive || s.autoMine) return fail("진행 중인 탐사를 먼저 마치세요.");
-        if (!canDive(s.weapon))
-          return fail("무기를 +19 이상 강화하거나 " + grades[1] + " 이상 무기를 장착하세요.");
+        if (!canExploreMine(s)) return fail("광산 입장: " + mineEntryRequirement(s));
         if (!s.tanks) return fail("산소통이 필요합니다.");
         s.tanks--;
         const oxygen = diveOxygen(s);
@@ -3003,7 +3068,7 @@ const Game = (() => {
       }
       case "autoMine": {
         if (s.dive || s.autoMine) return fail("진행 중인 탐사를 먼저 마치세요.");
-        if (!canDive(s.weapon)) return fail("무기를 +19 이상 강화하거나 " + grades[1] + " 이상 무기를 장착하세요.");
+        if (!canExploreMine(s)) return fail("광산 입장: " + mineEntryRequirement(s));
         const count = Number(arg);
         if (!Number.isInteger(count) || count < 1 || count > mining.maxTanks || count > s.tanks)
           return fail("보유 산소통 안에서 1~500개를 선택하세요.");
@@ -3372,7 +3437,9 @@ const Game = (() => {
     bossCrowded:s => { const map = expeditions.status(s), stage = expeditions.stageOf(map); return stage > map.highest ? crowded(s, stage) : ""; },
     profileRules, entryHero, profilePower,
     monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, skillLoadout, skillDraw, essence, mapBalance, mapFoodAvailable, huntGoldTally, huntBag,
-    foodRetired, validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status, mapStage:s=>expeditions.stageOf(expeditions.status(s)),
+    foodRetired, recordGearRetired, retireRecordGear, canExploreMine, mineEntryRequirement,
+    enableRecordGearRetirement: flag => { recordGearRetirementEnabled = !!flag; },
+    validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status, mapStage:s=>expeditions.stageOf(expeditions.status(s)),
     mapSpoilsMax:tier=>mapRewards.spoilsMax(tier, mapBalance.definitions.find(d => d.key === "boss.firstShare").range[1]),
     mapGauge:s=>expeditions.gauge(s,mapRules), mapResult:s=>expeditions.result(s,mapRules),
     monsters,affixes,validEmberOffer:af.validPending,affixQuote:af.quote,affixHeld:af.heldCount,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladeDuel, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,

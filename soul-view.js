@@ -48,7 +48,8 @@ const SoulView = (() => {
     }
     // HL1: the hero level's lasting bonuses, one line over every growth page (views.js heroLevelLine).
     const hero = typeof heroLevelLine === "function" ? heroLevelLine(s) : "";
-    return mark() + '<div class="soul-growth">' + hero + body + open("archive","기록 검 성장","mini soul-archive") + "</div>";
+    const archive = Game.recordGearRetired(s) ? "" : open("archive","기록 검 성장","mini soul-archive");
+    return mark() + '<div class="soul-growth">' + hero + body + archive + "</div>";
   }
   function skillLearn(s) {
     const g = Game.endgame.info(s);
@@ -139,6 +140,7 @@ const SoulView = (() => {
     const item=gear(s).find(it=>it.id===id);
     if(view==="lessons") return skillLearn(s);
     if(view==="archive") {
+      if (Game.recordGearRetired(s)) return ["성장 기록", growth(s, "rebirth")];
       const page=["rebirth","imprint","fusion"].includes(id)?id:"rebirth";
       return ["기록 검 성장",["rebirth","imprint","fusion"].map((p,i)=>open("archive:"+p,["환생","영혼각인","초월"][i],"mini",page===p)).join("")+growthView(s,page)];
     }

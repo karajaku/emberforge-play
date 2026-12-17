@@ -117,9 +117,10 @@ const InventoryView = (() => {
     const stored = key.startsWith("stored-");
     const deployed = key.startsWith("field-");
     const comparison = Game.compareGear(s, g, type === "weapon" ? "legacyWeapon" : "legacyArmor");
-    const status = stored ? "" : deployed ? "배치" : type === "weapon" ? "기록 검" : "기록";
+    const retired = Game.recordGearRetired(s);
+    const status = stored ? "" : deployed ? "배치" : retired ? "보조" : type === "weapon" ? "기록 검" : "기록";
     return {
-      key, comparison, gearItem:g, legacy:true, itemType:type, compareLabel:stored || deployed ? "기록 검 기준" : "", rarity:Game.blades.itemRarity(g), equipmentMeta:ItemDisplay.metadata(g), group: "gear", name: Game.name(g, type), mark: "+" + fmt(g.level),
+      key, comparison:retired ? null : comparison, gearItem:g, legacy:true, itemType:type, compareLabel:!retired && (stored || deployed) ? "기록 검 기준" : "", rarity:Game.blades.itemRarity(g), equipmentMeta:ItemDisplay.metadata(g), group: "gear", name: Game.name(g, type), mark: "+" + fmt(g.level),
       art: gearPortrait(g, type), status,
       detail() {
         const weapon = type === "weapon", journey = Game.isJourneyGear(s, g);
@@ -127,13 +128,14 @@ const InventoryView = (() => {
         if (deployed) {
           actions = btn("recall", s.bag.length >= 20 ? "보관 무기 20칸 가득 참" : "보관함으로 회수", index, "primary", s.bag.length >= 20);
         } else if (stored) {
-          actions = btn("equip", "장착", index, "primary");
+          const locked = retired && Game.isJourneyGear(s, s.weapon);
+          actions = btn("equip", locked ? "사냥 종료 후 장착" : "장착", index, "primary", locked);
           if (g.level >= 13 && !journey) {
             const full = s.field.length >= 2 + s.imprints.land;
             actions += btn("deploy", full ? "배치 공간 가득 참" : "사냥터 배치", index, "action", full);
           }
         } else {
-          actions = weapon ? '<button class="action" data-archive-blade>기록 검 대장간</button>' : '<button class="action" data-archive-blade="armor">기록 방어구 대장간</button>';
+          actions = retired ? "" : weapon ? '<button class="action" data-archive-blade>기록 검 대장간</button>' : '<button class="action" data-archive-blade="armor">기록 방어구 대장간</button>';
           if (weapon && (Game.canStoreWeapon(g) || journey)) {
             actions += btn("keep", s.bag.length >= 20 ? "보관 무기 20칸 가득 참" : "무기 보관", "", "action", s.bag.length >= 20);
           }
@@ -148,6 +150,10 @@ const InventoryView = (() => {
 
   function entries(s) {
     const bladeId = Game.blades.current(s).id, armorId = Game.blades.currentArmor(s).id;
+    const retired = Game.recordGearRetired(s);
+    const legacyWorn = retired ? (Game.canStoreWeapon(s.weapon) && !Game.isJourneyGear(s, s.weapon)
+      ? [equipment(s, s.weapon, "weapon", "auxiliary-weapon")] : []) :
+      [equipment(s, s.weapon, "weapon", "weapon"), equipment(s, s.armor, "armor", "armor")];
     const items = [
       ...Game.blades.state(s).items.filter(item=>!item.firstJourneyEmpty).map(item => ({gearItem:item, comparison:Game.compareGear(s,item,"blade"), sameLevel:GearCompareView.sameLevel(s,item,"blade"), key: "blade-"+item.id, group: "gear", name: Game.blades.name(item), rarity:Game.blades.itemRarity(item), equipmentMeta:ItemDisplay.metadata(item), mark: "+"+(item.growthLevel ?? item.level),
         wornSlot:item.id === bladeId ? "weapon" : "", id:item.id,
@@ -156,9 +162,9 @@ const InventoryView = (() => {
         wornSlot:item.id === armorId ? "chest" : "", id:item.id,
         art:BladeView.artwork(item), status:item.id===armorId?"장착":"", detail:()=>BladeView.armorDetail(s,item)})),
       ...OutfitView.entries(s),
-      ...(s.firstJourney ? [] : [equipment(s, s.weapon, "weapon", "weapon"), equipment(s, s.armor, "armor", "armor")]),
-      ...s.bag.map((g, i) => equipment(s, g, "weapon", "stored-" + i, i)),
-      ...s.field.map((g, i) => equipment(s, g, "weapon", "field-" + i, i)),
+      ...(s.firstJourney ? [] : legacyWorn),
+      ...s.bag.flatMap((g, i) => retired && Game.isJourneyGear(s, g) ? [] : [equipment(s, g, "weapon", "stored-" + i, i)]),
+      ...s.field.flatMap((g, i) => retired && Game.isJourneyGear(s, g) ? [] : [equipment(s, g, "weapon", "field-" + i, i)]),
     ];
     for (const chest of s.chests) {
       const name = chest.name || ["나무 상자", "은장 상자", "황금 상자"][chest.tier] || "보물상자";
@@ -193,8 +199,8 @@ const InventoryView = (() => {
     stack("scrolls", "10% 주문서", s.scrolls, icon("scroll-text"), "강화 시 기본 성공률 ×1.1",
       btn("scroll", s.scrollOn ? "장착 해제" : "장착", "", "primary"), s.scrollOn ? "장착" : "");
     stack("tanks", "산소통", s.tanks, icon("waves"), "심해 광산 탐사에 사용합니다.", go("mine", "광산으로", "action"));
-    stack("shards", "별의 파편", s.shards, icon("sparkles"), "별의 제단에서 장비를 각성하거나 대표 유물을 강화합니다.",
-      go("altar", "별의 제단으로", "action") + openBtn("relicWorkshop", "유물 강화"));
+    stack("shards", "별의 파편", s.shards, icon("sparkles"), retired ? "대표 유물을 강화할 때 사용합니다." : "별의 제단에서 장비를 각성하거나 대표 유물을 강화합니다.",
+      (retired ? "" : go("altar", "별의 제단으로", "action")) + openBtn("relicWorkshop", "유물 강화"));
     stack("fiber", "숲결 섬유", s.forestFiber, icon("trees"), "방어구의 숲 방호 안감을 제작하고 보강합니다.", openBtn("bladeArmorLining","안감 제작"));
     (s.towerFragments || [0,0,0]).forEach((count,i)=>stack("tower-fragment-"+i,["희미한","반짝이는","찬란한"][i]+" 탑 파편",count,icon("gem"),"탑 상자에서 얻은 "+["희미","반짝","찬란"][i]+" 등급 파편입니다. 사용처는 아직 없습니다.",go("tower","탑으로","action"),["희미","반짝","찬란"][i]+" 등급"));
     stack("tickets", "탑 입장권", s.tickets, icon("ticket"), "무한의 탑 1층에서 새 등반을 시작할 때 1장을 사용합니다. 2층 이상 이어가기는 무료입니다.", go("tower", "도전의 탑으로", "action"));
@@ -334,7 +340,7 @@ const InventoryView = (() => {
       (page === "stored" && item.key.startsWith("stored-")));
     let html = list.length ? grid(list) :
       desc(({stored: "보관 중인 무기가 없습니다.", items: "보유한 소지품이 없습니다.", relics: "보유한 유물이 없습니다."})[page]);
-    if (page === "stored") html += line("보관 무기", s.bag.length + " / 20") + go("bag", "전체 보기", "action");
+    if (page === "stored") html += line("보관 무기", list.length + " / 20") + go("bag", "전체 보기", "action");
     if (page === "relics") html += line("보관 유물", s.relics.length + " / 20") + go("shop/points", "포인트 진열대", "action");
     return html;
   }

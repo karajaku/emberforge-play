@@ -146,6 +146,8 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    // 71: retired records, preserved for old battles and the original saved gear.
+    if (state?.recordGearRetirement !== undefined) return 71;
     // 68: awakening stones, gear locks and craft marks (docs/salvage-awakening/plan.md §6).
     // 69: pieces taken apart as they arrive, and the spare slots a map sealed (§6).
     // 70: a boss's first win that pays stones, sealed on its fight or kept in its result (§8).
@@ -773,7 +775,15 @@ const SaveStore = (() => {
         // ember 1, 2, 3, 5 or 6 (plan (A)); validEmberOffer below matches it with the item's line count.
         (wallet.fit!==undefined && (![1,2].includes(wallet.fit) || data?.lootDelivery?.version!==3)) ||
         (wallet.pending?.fit!==undefined && (wallet.pending.fit!==1 || wallet.fit!==2 || ![1,2,3,5,6].includes(wallet.pending.n))))) throw fault("corrupt");
-    const owned=[data?.weapon,...(Array.isArray(data?.bag)?data.bag:[]),...(Array.isArray(data?.field)?data.field:[])];
+    const retired = data?.recordGearRetirement;
+    if (retired?.version > 1) throw fault("future");
+    if (retired !== undefined && (!object(retired) || retired.version !== 1 || !Array.isArray(retired.weapons) ||
+        Object.keys(retired).some(key => !["version", "weapons", "armor", "refundEmber"].includes(key)) ||
+        retired.weapons.some(gear => gear?.journeyArmor !== true && (!gear?.recordId || gear.recordId !== data.swordRecord?.id)) ||
+        (retired.refundEmber !== undefined && (![1, 2, 3, 5, 6].includes(retired.refundEmber) ||
+          wallet?.counts[retired.refundEmber - 1] !== Number.MAX_SAFE_INTEGER)))) throw fault("corrupt");
+    const owned=[data?.weapon, ...(Array.isArray(data?.bag) ? data.bag : []),
+      ...(Array.isArray(data?.field) ? data.field : []), ...(retired?.weapons ?? [])];
     for (const item of owned.filter(i=>i?.affixVersion!==undefined)) {
       if (!wallet || !Number.isInteger(item.affixRank) || item.affixRank<1 || item.affixRank>60 ||
           !game.affixes.validState({...item,rank:item.affixRank,promotionGrade:item.grade})) throw fault("corrupt");
@@ -873,7 +883,7 @@ const SaveStore = (() => {
             (h.bladeCombat.ascension !== undefined && !Object.hasOwn(game.blades.styles,h.bladeCombat.ascension)) ||
             !object(h.bladeCombat.mods) || !["attack","hp","defense","heavy","counter","rupture","strike","opening","finish"].every(k=>Number.isFinite(h.bladeCombat[k]) && h.bladeCombat[k]>=0) ||
             (h.armorId!==undefined && (typeof h.armorId!=="string" || !/^a[1-9]\d*$/.test(h.armorId) || (h===data.hunt && !data.bladeForge.armors?.some(i=>i.id===h.armorId)))) ||
-            (h===data.hunt && !data.bladeForge.items.some(i=>i.id===h.bladeId) && !(h.bladeId?.startsWith("j:") && [data.weapon,...data.bag,...data.field].some(i=>"j:"+i.recordId===h.bladeId))) ||
+            (h===data.hunt && !data.bladeForge.items.some(i=>i.id===h.bladeId) && !(h.bladeId?.startsWith("j:") && [data.weapon,...data.bag,...data.field,...(retired?.weapons ?? [])].some(i=>"j:"+i.recordId===h.bladeId))) ||
             !Number.isInteger(h.wounds) || h.wounds<0 || h.wounds>(timed ? h.bladeCombat.ruptureAt + 1 : 4))) throw fault("corrupt");
         const pack = modernHunt(h) ? game.trail.pack(h) : game.trail.lineup(h.territoryRank || h.rank, h.bonusEncounter);
         if (h.wave < 0 || h.wave >= pack.length || pack[h.wave] !== h.enemyKind) throw fault("corrupt");
@@ -991,7 +1001,9 @@ const SaveStore = (() => {
           r.recent.some(e => !object(e) || !level(e.from) || !level(e.to) ||
             (e.safe === true ? (r.promotionVersion !== 2 || e.to <= e.from || e.to > 9999) : (e.to !== e.from + 1 && e.to !== e.from + 2)) || !Number.isFinite(e.at))) throw fault("corrupt");
     }
-    for (const gear of [data.weapon, data.armor ?? defaults.armor, ...(data.bag || []), ...data.field]) {
+    const retiredArmor = retired?.armor === undefined ? [] : [retired.armor];
+    for (const gear of [data.weapon, data.armor ?? defaults.armor, ...(data.bag || []), ...data.field,
+      ...(retired?.weapons ?? []), ...retiredArmor]) {
       if (gear?.journeyWork !== undefined && !validWork(gear.journeyWork)) throw fault("corrupt");
       if (gear?.journeyTrait !== undefined && ![0,1,2,3].includes(gear.journeyTrait)) throw fault("corrupt");
       if (gear?.journeyArmor !== undefined && gear.journeyArmor !== true) throw fault("corrupt");
@@ -1115,11 +1127,12 @@ const SaveStore = (() => {
     }
     restored.story = story.restore({ ...restored, story: data.story });
     try { game.migrateTraining(restored); } catch { throw fault("corrupt"); }
-    if (data.swordRecord === undefined) game.startSwordRecord(restored, "equipped");
+    if (data.swordRecord === undefined) game.startSwordRecord(restored, "equipped", !game.recordGearRetired(restored));
     game.enableJourney(restored);
     game.restoreHuntWeapon(restored);
     game.migrateJourneyOpponent(restored);
     if (wallet?.pending !== undefined && (wallet.version !== 2 || !game.validEmberOffer(restored))) throw fault("corrupt");
+    game.retireRecordGear(restored);
     return restored;
   }
   function storageFault(error, writing = false) {
@@ -1187,7 +1200,9 @@ const SaveStore = (() => {
       }
       const state = decode(expected);
       const before = JSON.parse(expected);
-      needsMigration = !state.firstForest && (before.version === 1 || !before._save || !before.hunting || before.journeyEconomy?.version !== 2 || !!(before.hunt && !before.hunt.id));
+      needsMigration = !state.firstForest && (before.version === 1 || !before._save || !before.hunting ||
+        before.journeyEconomy?.version !== 2 || !!(before.hunt && !before.hunt.id) ||
+        (!!state.recordGearRetirement && !before.recordGearRetirement));
       lastSavedAt = state._save?.savedAt ?? state.last ?? null;
       return state;
     }
@@ -1213,7 +1228,8 @@ const SaveStore = (() => {
           generation, savedAt: Date.now() } };
         const raw = JSON.stringify(value);
         decode(raw);
-        pending = { raw, mode, affixFormat:!!state.affixWallet, archive: key + ".preserved." + id() };
+        pending = { raw, mode, affixFormat:!!state.affixWallet, recordGearRetirement:!!state.recordGearRetirement,
+          archive: key + ".preserved." + id() };
       }
       check();
       const { mode: operation, archive } = pending;
@@ -1227,8 +1243,11 @@ const SaveStore = (() => {
         try { decode(expected); valid = true; } catch (e) {
           if (e.code === "future" || operation === "normal") throw e;
         }
-        const migrating = valid && JSON.parse(expected).version === 1;
-        if (operation !== "normal" || migrating || (valid && pending.affixFormat && !JSON.parse(expected).affixWallet)) write(archive, expected);
+        const prior = valid ? JSON.parse(expected) : null;
+        const migrating = prior?.version === 1;
+        if (operation !== "normal" || migrating ||
+            (prior && ((pending.affixFormat && !prior.affixWallet) || (pending.recordGearRetirement && !prior.recordGearRetirement))))
+          write(archive, expected);
         if (migrating) {
           const previous = read(keys.previous);
           if (previous !== null && read(archive + ".previous") === null) write(archive + ".previous", previous);

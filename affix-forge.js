@@ -9,6 +9,7 @@ function createAffixForge({
   name,
   pay,
   weaponAttack,
+  recordGearRetired = () => false,
 }) {
   const journey = typeof module !== "undefined" ? require("./first-journey.js") : FirstJourney;
   // GD1: the old hunt's repeating ember (no map revision to seal) reads drop revision 1.
@@ -67,7 +68,7 @@ function createAffixForge({
       deployed: s.field.includes(source),
     };
   }
-  function list(s) {
+  function list(s, includeRecordGear = !recordGearRetired(s)) {
     const entries = forgeItems
       .list(s)
       .map(({ id, item, type, wornSlot }) => ({
@@ -77,7 +78,8 @@ function createAffixForge({
         label: type === "outfit" ? outfit.name(item) : blades.name(item),
         worn: !!wornSlot,
       }));
-    for (const source of [s.weapon, ...s.bag, ...s.field]) {
+    if (!includeRecordGear) return entries;
+    for (const source of [s.weapon, ...s.bag, ...s.field, ...(s.recordGearRetirement?.weapons || [])]) {
       const entry = journeyEntry(s, source);
       if (entry) entries.push(entry);
     }
@@ -207,10 +209,11 @@ function createAffixForge({
     const paidBeforeAwakening = offer?.awakeningRules === undefined;
     if (!paidBeforeAwakening && (offer.awakeningRules !== 1 || offer.n !== 5)) return false;
     if (offer?.fit !== undefined && (offer.fit !== 1 || w.fit !== 2 || !fitKinds.includes(offer.n))) return false;
-    const fitEntry = offer?.fit === 1 ? list(s).find(e => e.id === offer.id) : null;
+    const entry = list(s, true).find(e => e.id === offer.id);
+    const fitEntry = offer?.fit === 1 ? entry : null;
     if (!offer || !cardEmbers.includes(offer.n) || typeof offer.operationId !== "string" ||
         !Array.isArray(offer.cards) || ![3,4].includes(offer.cards.length)) return false;
-    const item = list(s).find(e => e.id === offer.id)?.item;
+    const item = entry?.item;
     // A fitted offer is checked against the plan (A) table for the item it was opened on (the worn weapon stays worn: every
     // other command is refused while an offer is open).
     if (!item || (!paidBeforeAwakening && !awakening.managed(item)) ||
@@ -408,12 +411,33 @@ function createAffixForge({
         " · 전투 수치 변화 0",
     };
   }
+  function retireRecordOffer(s) {
+    const w = s.affixWallet;
+    if (!w) return;
+    delete w.journeyId;
+    const offer = w.pending;
+    if (!offer?.id.startsWith("j:")) return;
+    if (offer.fit === 1) w.fit = 1;
+    else if (w.counts[offer.n - 1] < Number.MAX_SAFE_INTEGER) w.counts[offer.n - 1]++;
+    else s.recordGearRetirement.refundEmber = offer.n;
+    delete w.pending;
+  }
+  function releaseRetiredEmber(s) {
+    const retirement = s.recordGearRetirement, n = retirement?.refundEmber;
+    if (n && s.affixWallet.counts[n - 1] < Number.MAX_SAFE_INTEGER) {
+      s.affixWallet.counts[n - 1]++;
+      delete retirement.refundEmber;
+    }
+  }
   function battleWeapon(s) {
-    const j = journeyEntry(s, s.weapon);
-    if (j && s.affixWallet?.journeyId === j.id) return { ...j.item, boundAttack: weaponAttack(s.weapon) };
+    if (!recordGearRetired(s)) {
+      const j = journeyEntry(s, s.weapon);
+      if (j && s.affixWallet?.journeyId === j.id) return { ...j.item, boundAttack: weaponAttack(s.weapon) };
+    }
     return blades.current(s);
   }
-  return { list, quote, use, designate, cardAction, validPending, growth, grow, grant, battleWeapon, wallet, heldCount };
+  return { list, quote, use, designate, cardAction, validPending, growth, grow, grant, battleWeapon, wallet, heldCount,
+    retireRecordOffer, releaseRetiredEmber };
 }
 
 if (typeof module !== "undefined") module.exports = createAffixForge;
