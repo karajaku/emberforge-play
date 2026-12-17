@@ -147,6 +147,8 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    // 73: an early field pack whose first attacks use the new opening schedule.
+    if (state?.mapHunt?.run?.openingRevision !== undefined) return 73;
     // 72: awakening reaches every weapon kind and base 0 (docs/awaken-early/plan.md §3.6) — a hunt sealed under the new line
     // rule, a mark on gear that could not hold one, or an offer paid for such gear. Anything else keeps its old number.
     const gear = [state?.bladeForge?.items, state?.bladeForge?.armors].flatMap(items => Array.isArray(items) ? items : []);

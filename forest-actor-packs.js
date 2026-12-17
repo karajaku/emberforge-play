@@ -100,7 +100,8 @@ window.ForestActorPacks = (() => {
         cue.contact <= reaction.contact && reaction.contact < cue.contact + holdContact);
       const started = simultaneous ? simultaneous.contact + holdContact : reaction.contact;
       const atAttackContact = attack && now >= attack.contact && now < attack.contact + holdContact;
-      if (now >= started && now < started + hurtDuration && !atAttackContact) {
+      const preparingOpening = attack?.openingStrike && now < attack.contact;
+      if (now >= started && now < started + hurtDuration && !atAttackContact && !preparingOpening) {
         action = "hurt";
         age = now - started;
         event = reaction;

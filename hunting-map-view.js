@@ -917,30 +917,40 @@ const HuntingMapView = (() => {
     if(seam){if(!frames.length)shownRun=null;}
     else if(signalMapId!==id)clearHits();
     signalMapId=id;
-    let start=Math.max(performance.now(),frames.at(-1)?.time || 0,signals.at(-1)?.start || 0);
-    const windup=motionEnabled()?windupFor:0, first=hits[0].at;
+    const windup=motionEnabled()?windupFor:0;
     let before=beforeRun?.id===id?Game.mapRules.holdFormation(beforeRun):null;
     if(!frames.length)shownRun=before;
     else if(seam)frames.push({time:frames.at(-1).time,run:before});
-    // The first blow on a new row is shown once the player has walked up to it; only its display waits. The whole
-    // walk is kept while that shows the blow within 700ms of receiving it, otherwise the walk shortens to 450ms.
-    // A blow (135), a fall (220) and that walk fit in the rules' 820ms between rows, so the display does not fall
-    // further behind; past 1200ms of delay the walk shortens to 250ms and catches up.
-    const ahead=fixedApproach(before);
-    if(ahead && window.ForestEncounter){
-      const now=performance.now(),walk=ForestEncounter.arrival(id,ahead.row,ahead.distance,signals,start);
-      const behind=start-now;
-      // A new wave is met from far down the path: its walk is longer and may hold its first blow longer,
-      // and gives that time back little by little as the display falls behind.
-      const least=walk?.far?Math.min(900,Math.max(250,1300-.8*behind)):behind>1200?250:450,hold=walk?.far?1300:700;
-      if(walk)start=Math.max(start,Math.min(walk.from+walk.left,Math.max(now+hold,walk.from+Math.min(walk.left,least))));
-    }
+    const quick=windup && before?.openingRevision===1;
+    let contactShift=0, arrival, distance;
     // Rules and saves settle immediately. Hold the previous formation on screen through contact:
     // a fallen unit receives its own blow before the next one can take its place.
     for(let i=0;i<hits.length;){
-      const at=hits[i].at, contact=start+at-first+windup;
+      const at=hits[i].at, approach=fixedApproach(before);
       const enemies=before?.enemies.map(e=>({...e}));
-      const approach=fixedApproach(before);
+      if(i===0 || (quick && distance!==approach?.distance)){
+        const now=performance.now(), tail=frames.at(-1);
+        let start=Math.max(now,tail?.time || 0,signals.at(-1)?.start || 0);
+        const opening=quick && approach && enemies.some(e=>e.front && e.attacks===0);
+        const prior=opening && signals.findLast(c=>c.runId===id && c.distance===approach.distance);
+        const walk=approach && !prior && window.ForestEncounter?.arrival(id,approach.row,approach.distance,signals,start);
+        if(walk){
+          // Keep the last fall visible before walking. Shorten the walk to catch up with queued contacts.
+          const behind=start-now, hold=walk.far?1300:700;
+          const least=walk.far?Math.min(900,Math.max(250,1300-.8*behind)):behind>1200?250:450;
+          start=Math.max(start,Math.min(walk.from+walk.left,Math.max(now+hold,walk.from+Math.min(walk.left,least))));
+        }
+        const startAt=opening ? Math.min(at,...enemies.filter(e=>e.front && e.attacks===0).map(e=>e.readyAt)) : at-windup;
+        if(prior){
+          contactShift=Math.max(now+windup-at,prior.contact-prior.hit.at);
+          // Once a closer contact is queued, end the previous batch's last hold at that contact.
+          if(tail && tail.time>at+contactShift)tail.time=at+contactShift;
+        }else contactShift=start-startAt;
+        distance=approach?.distance;
+        // The first intended strike, not the player's preceding windup, sets where the walk ends.
+        arrival=opening ? startAt+contactShift : undefined;
+      }
+      const contact=at+contactShift;
       let lostUnit=false;
       do {
         const h=hits[i++], key=[id,h.at,h.side,h.enemyId].join(':');
@@ -962,7 +972,7 @@ const HuntingMapView = (() => {
         const interval=run?.lesson && (bare || wood)?Game.firstJourney.lessonStats(run.lesson).beat:run?.hero.intervalMs;
         const swing=own?Math.min(lungeFor,Math.round(.4*(interval || lungeFor/.4))):lungeFor;
         const lead=windup?Math.round(swing*windupFor/lungeFor):0;
-        signals.push({key,bare,wood,runId:id,row:approach?.row,hit:e!==original?{...h,enemyName:e.name}:h,start:contact-(own?lead:windup),contact,swing,form:own&&!wood?nextForm():undefined,lead:own?lead:windup,shown:shownAmount(h,combat),pose,kind:e?.kind,grade:e?.grade,planted:!!approach,bleedOnly,motionEpoch:MonsterMotion.epoch,sounded:false});
+        signals.push({key,bare,wood,runId:id,row:approach?.row,distance:approach?.distance,arrival,openingStrike:!!quick && h.side==='enemy' && original?.attacks===0,hit:e!==original?{...h,enemyName:e.name}:h,start:contact-(own?lead:windup),contact,swing,form:own&&!wood?nextForm():undefined,lead:own?lead:windup,shown:shownAmount(h,combat),pose,kind:e?.kind,grade:e?.grade,planted:!!approach,bleedOnly,motionEpoch:MonsterMotion.epoch,sounded:false});
         if(original && h.side==='player'){original.hp=Math.max(0,original.hp-h.damage);lostUnit ||= h.defeated;}
       } while(i<hits.length && hits[i].at===at);
       if(before){

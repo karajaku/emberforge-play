@@ -6,4 +6,4 @@
    and the first journey keeps its version 12 maps on the same numbers as revision 6.
    Turning the rules off again is removing this one script line from index.html. */
 HuntingMap.allowDraftBalance(true);
-HuntingMap.enterDraftRevision(true);
+HuntingMap.enterDraftRevision(true, {quickOpening:true});

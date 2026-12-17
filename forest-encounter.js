@@ -232,7 +232,9 @@ window.ForestEncounter=(()=>{
   function march(state,now){
     const {scene,view,active,motion,stamp,run,signals,row}=state;
     const nearest=view.filter(v=>v.row===0);
-    const key=run+':'+row+':'+scene.dataset.pathDistance;
+    const distance=Number(scene.dataset.pathDistance);
+    const opening=signals.some(c=>c.runId===run && c.distance===distance && c.arrival!==undefined);
+    const key=run+':'+row+':'+distance;
     if(camera.group!==key){
       const previous=camera.run===run&&camera.row<row;
       if(camera.run!==run)posts=new Map();
@@ -243,21 +245,23 @@ window.ForestEncounter=(()=>{
       // 새로고침으로 교전 중간에 돌아오면 이미 도착한 자리에서 잇는다.
       const landed=signals.some(c=>c.runId===run&&c.contact<=now);
       const next=camera.run===run||camera.run!==undefined&&+scene.dataset.pathKills===0&&!landed;
-      const phase=motion&&(wait>0||next)?0:1;
+
+      const phase=motion&&(wait>0||next||opening)?0:1;
       const duration=Math.max(previous?Game.mapRules.approachMs:entry.ms,wait);
       const first=Math.min(...signals.filter(c=>c.runId===run&&c.contact>now&&
-        nearest.some(v=>v.id===String(c.hit.enemyId))).map(c=>c.start));
+        nearest.some(v=>v.id===String(c.hit.enemyId))).map(c=>c.arrival ?? c.start));
       const stopAt=phase?camera.distance:(previous?camera.stopAt+spacing*(row-camera.row):camera.distance+reach(state.box,Math.max(0,Math.min(duration,first-now))));
       Object.assign(camera,{group:key,run,row,previous,duration,phase,stopAt,left:duration,tick:now,begin:now,
         steps:stopAt-camera.distance});
     }
-    const closing=signals.some(c=>c.hit.defeated&&c.contact<=now&&now<c.contact+MonsterMotion.duration.death);
+    const closing=signals.some(c=>c.hit.defeated && c.contact<=now && now<c.contact+MonsterMotion.duration.death &&
+      (!opening || c.runId!==run || c.distance!==distance));
     const dt=Math.min(100,Math.max(0,now-camera.tick));
     camera.tick=now;
     if(!motion)camera.phase=1;
     else if(active&&!closing&&camera.phase<1){
       const next=Math.min(...signals.filter(c=>c.runId===run&&c.contact>camera.begin&&
-        nearest.some(v=>v.id===String(c.hit.enemyId))).map(c=>c.start));
+        nearest.some(v=>v.id===String(c.hit.enemyId))).map(c=>c.arrival ?? c.start));
       camera.left=Math.min(camera.left,next-now+dt);
       camera.phase=dt>=camera.left?1:camera.phase+(1-camera.phase)*dt/camera.left;
       camera.left-=dt;

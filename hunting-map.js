@@ -53,6 +53,8 @@ const HuntingMap = (() => {
   const stageKinds = Object.freeze(["tusk","alpha","wyrm","elder"]);
   const stageBossKind = tier => stageKinds[(tier-1)%stageKinds.length];
   const isField = run => run.stage==="field", isStageBoss = run => run.stage==="boss";
+  const openingLeadMs = 135;
+  const hasQuickOpening = run => run.version >= stageVersion && isField(run) && !run.firstJourney && run.tier <= 5;
   let equations = null;
   const useEquations = provider => { equations = provider; };
   // A draft revision (web/map-balance.js) may be played by the balance tool and the tests — and, since 2026-12-09, by the game
@@ -63,7 +65,11 @@ const HuntingMap = (() => {
   // OB1-B: a draft revision on top of the published ones is entered by the measurement tool and the tests only (revision 4 was
   // the first, published 2026-12-03). Only the game page's switch (web/stage-rules-live.js) turns it on; Node never loads that file.
   let draftEntry = false;
-  const enterDraftRevision = on => { draftEntry = !!on; };
+  let quickOpening = false;
+  const enterDraftRevision = (on, options) => {
+    draftEntry = !!on;
+    quickOpening = draftEntry && options?.quickOpening === true;
+  };
   // OB1-B (docs/onboarding-story/plan.md §7, §9): the first revision with the rally map, the first-ember guarantee and
   // the first-fall refund (all sealed with ledger version 3).
   const rallyRevision = 4;
@@ -549,10 +555,14 @@ const HuntingMap = (() => {
   // HT1 D8: regular monsters wind up longer, so a fast kill is a hit not taken.
   // Version 10: a regular's first wind-up is the sealed time, spread over the same ±20% draw.
   // The first journey's boss swings its sealed interval after it steps in, then every interval (plan §6.2).
-  const firstAttackAt = (run,e) => e.grade==="boss"&&run.journeyBoss ? e.readyAt+run.journeyBoss.interval : hasUnits(run)&&e.grade!=="boss" ?
-    e.readyAt+Math.round(run.threat.windupMs*(1850+randomAt(run.seed,e.id,9)*950)/2325*fx(run,"ambush")) :
-    e.readyAt+Math.round(enemyBeat(run)*(hasThreat(run)&&e.grade!=="boss"?run.threat.windup:1)*
-    (1850+randomAt(run.seed,e.id,9)*950)*fx(run,"ambush"));
+  const firstAttackAt = (run,e) => {
+    if (run.openingRevision === 1) return e.readyAt + openingLeadMs;
+    if (e.grade==="boss" && run.journeyBoss) return e.readyAt + run.journeyBoss.interval;
+    const windup = 1850 + randomAt(run.seed,e.id,9) * 950;
+    const duration = hasUnits(run) && e.grade!=="boss" ? run.threat.windupMs * windup / 2325 :
+      enemyBeat(run) * (hasThreat(run) && e.grade!=="boss" ? run.threat.windup : 1) * windup;
+    return e.readyAt + Math.round(duration * fx(run,"ambush"));
+  };
   const currentVersion = 4;
   // options.rally: OB1-B §7.2, the stage 1 third boss alone (version 11, revision 4 on). Kills and boss wins start at 0.
   // options.bossSet: OB1-B v3.4 §8.2, "first" or "rally" (a rally map is always "rally"); the admission decides it.
@@ -617,6 +627,8 @@ const HuntingMap = (() => {
     }
     if (journeyBoss) run.journeyBoss={...options.journeyBoss};
     if (staged) { run.stage=stage; if (options.first===1) run.first=1; }
+    // Each new early field pack seals its opener so a save resumes with the same timing.
+    if (quickOpening && hasQuickOpening(run)) run.openingRevision = 1;
     if (loadout) {
       run.loadoutSkill = {...loadout};
       run.loadoutSkillState = {energy:combat.loadoutTiming.capacity, readyAt:0, at:0};
@@ -1096,6 +1108,7 @@ const HuntingMap = (() => {
         !int(r.supplies,0,1)||!int(r.chests,0,1)||!Array.isArray(r.loot)||r.loot.length>r.kills+r.bossWins||
         !r.loot.every(l=>obj(l)&&types.includes(l.type)&&rarities.includes(l.rarity))||
         !Array.isArray(r.enemies)||r.enemies.length>8||!Array.isArray(r.hits)||r.hits.length>20) return false;
+    if (r.openingRevision !== undefined && (r.openingRevision !== 1 || !hasQuickOpening(r))) return false;
     const st=r.hero.bladeCombat, kit=r.hero.fieldKit;
     if (r.loadoutSkill!==undefined) {
       const state=r.loadoutSkillState, timing=combat.loadoutTiming;
@@ -1259,6 +1272,7 @@ const HuntingMap = (() => {
       if(!obj(e)||!int(e.id,1,63)||!grades.includes(e.grade)||e.level!==r.tier||!int(e.hp,1)||!int(e.maxHp,e.hp)||
          !Number.isFinite(e.attack)||e.attack<=0||e.front!==(i<2 && (!formationRun || row(e.cell)===near))||!int(e.readyAt,0)||
          (e.front?!int(e.nextAttack,r.elapsed):e.nextAttack!==null)||!int(e.attacks,0)||!int(e.skillIn,1,8) ||
+         (r.openingRevision===1 && e.front && e.attacks===0 && e.nextAttack!==e.readyAt+openingLeadMs)||
          !(e.lastAttackAt===null||int(e.lastAttackAt,0,r.elapsed))||!int(e.wounds,0,6)||
          !["firstHit","ruptured","usedAffixSkill"].every(k=>typeof e[k]==="boolean"))return false;
       if(isBoss && (e.id!==61+r.bossWins || r.enemies.length!==1)) return false;
@@ -1296,6 +1310,6 @@ const HuntingMap = (() => {
     loadoutSkills:combat.loadoutSkills, validLoadoutSkill:combat.validLoadoutSkill, loadoutSkillStatus,
     levelVersion,pointsVersion,stageVersion,rosterVersion,stageAdmissible,stageGauge,stageBossKind,stageKinds,stageRosterRevision,lastVersion,rallyRevision,gradRevision,enterDraftRevision,levelOf,pickLevel,foodHeld,revisionFor,useEquations,allowDraftBalance,unitAdmissible,approachMs,entryDelay,unitHero,gradeHp,gradeProfiles,threatAt,strikeFor,heal,hasFixedFormation,holdFormation,approach,create,fitJourneyBoss,journeyBossBlows,preview,step,choose,validRun,rollGear,formation,weaponArea,rearmFirstField,
     discovery,discoveryTable,discoveryRewardTable,discoveryTiers,discoveryTiersAt,rewardProfiles,goldReferenceProfiles,
-    gradeFor,stageBossGear,randomAt,stageOdds};
+    gradeFor,stageBossGear,randomAt,stageOdds,openingLeadMs};
 })();
 if(typeof module!=="undefined")module.exports=HuntingMap;
