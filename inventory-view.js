@@ -323,11 +323,6 @@ const InventoryView = (() => {
   }
 
   function view(s) {
-    if (cleanupPlan) {
-      const plan = cleanupPlan;
-      cleanupPlan = null;
-      openCleanup(s,plan);
-    }
     if (cleanup) return cleanupView(s);
     const page = phonePage("bag");
     const all = entries(s);
@@ -597,6 +592,12 @@ const InventoryView = (() => {
     const scroller = document.querySelector('[data-cleanup-view="select"],[data-cleanup-view="auto"]');
     if (cleanup && scroller) cleanup.scrollTop = scroller.scrollTop;
     if (cleanup && !cleanupFocus && !modal) cleanupFocus = focusKey(document.activeElement);
+    // Before the page's title and tabs are drawn, so they are the cleanup's own from the first frame.
+    if (cleanupPlan && current() === "bag") {
+      const plan = cleanupPlan;
+      cleanupPlan = null;
+      openCleanup(state,plan);
+    }
   }
   // A redraw replaces the cells and buttons; focus goes to the same one again.
   function focusKey(node) {
@@ -606,6 +607,7 @@ const InventoryView = (() => {
       .map(name => '[data-' + name.replace(/[A-Z]/g,c => "-" + c.toLowerCase()) + '="' + CSS.escape(d[name]) + '"]').join("");
   }
 
+  const guideCard = s => s.apprentice?.auto === false ? null : Game.guideEngine.card(s, Game.guideDeps);
   function afterRender(s) {
     let footer = document.querySelector("[data-bag-cleanup-footer]");
     const bag = !Game.firstJourney.growing(s) && current() === "bag" && ["all","gear"].includes(phonePage("bag"));
@@ -620,7 +622,8 @@ const InventoryView = (() => {
     let buttons = cleanupButton("start",controlArt("bag") + "정리"), above = "";
     if (cleanup) {
       if (cleanup.result) {
-        const target = cleanup.from ? "" : awakenTarget(s);
+        // A guide's reward still to be taken comes first: an awakening done before it would pass the awakening guide by unpaid.
+        const target = cleanup.from || guideCard(s)?.ready ? "" : awakenTarget(s);
         buttons = cleanupButton("back",cleanup.from ? "각성으로" : cleanup.guide || cleanup.hunt ? "모험으로" : "보관함으로",target ? "action" : "primary") +
           (target ? cleanupButton("awaken","각성하러 가기","primary",' data-cleanup-id="' + target + '"') : "");
       } else if (cleanup.request) {
@@ -681,18 +684,18 @@ const InventoryView = (() => {
     } else {
       const {from, guide, hunt} = cleanup;
       closeCleanup();
-      if (guide || hunt) return nav("world");
       if (from) return awaken(from);
+      if (guide || hunt) return nav("world");
       cleanupFocus = '[data-bag-cleanup="start"]';
     }
     render();
     if (!cleanup) el("screen").scrollTop = cleanupReturnScroll;
   }
   // The awakening scene over the bag; closing it comes back to that piece's own detail.
-  function awaken(id, guide = false) {
+  function awaken(id) {
     closeCleanup();
     render();
-    GearAwakeningView.fromBag(id,guide);
+    GearAwakeningView.fromBag(id);
   }
 
   // The guide's cleanup starts from the guide's own conditions and leaves the saved ones alone.
@@ -728,12 +731,15 @@ const InventoryView = (() => {
 
   function cleanupAction(s,action,data = {}) {
     if (action === "start") {
-      openCleanup(s);
+      // While a board guide asks to take gear apart, the cleanup starts from the guide's own conditions (plain gear only)
+      // and leads back to the hunt, where its card waits (docs/awaken-early/plan.md §3.8).
+      const card = guideCard(s);
+      openCleanup(s,{guide:card?.closing === "bag.cleanup"});
       return render();
     }
     if (!cleanup || cleanup.sending) return;
     if (action === "back") return backCleanup();
-    if (action === "awaken") return awaken(data.cleanupId,cleanup.guide);
+    if (action === "awaken") return awaken(data.cleanupId);
     if (action === "review") {
       const quote = Game.forgeItems.bulkQuote(s,picked().map(entry => entry.id));
       if (!quote.ok) {

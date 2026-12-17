@@ -611,7 +611,7 @@ const FirstForestView = (() => {
       // The sheet scrolls its equip button into view for the hand (cue), as on the first journey's steps 3 and 5.
       "sheet.equip":()=>blocked && item?find('#modalBody [data-act="bladeEquip"][data-arg="'+item+'"],#modalBody [data-act="bladeArmorEquip"][data-arg="'+item+'"]'):null,
       // The bag's own 정리. Inside the cleanup nothing is pointed at: which pieces go is the player's choice.
-      "bag.cleanup":()=>!blocked && id==="bag"?find('[data-bag-cleanup="start"]') || (["all","gear"].includes(phonePage(id))?null:find('#pageNav [data-go="bag/gear"]')):null,
+      "bag.cleanup":()=>opened.startsWith("awakening:")?find('#awakeningStage [data-awaken-act="salvage"]'):!blocked && id==="bag"?find('[data-bag-cleanup="start"]') || (["all","gear"].includes(phonePage(id))?null:find('#pageNav [data-go="bag/gear"]')):null,
       // The piece's window leads to the awakening, whose own button ends it; short of stones, its way to the cleanup.
       "sheet.awaken":()=>!blocked || !item?null:opened==="awakening:"+e.target.item?
         awakenControl():
@@ -648,12 +648,6 @@ const FirstForestView = (() => {
     // own card stands on a clear field only, so it is not the lesson while the panel is drawn.
     const offered=id==="forest" && !modalOpen && !InventoryView.cleanupActive && growthDrawn() && HuntingMapView.growthPanel.otherGear;
     if(offered && !growthAsk()){cue(growthControl("enhance",HuntingMapView.growthPanel.slot),"강화",false,"silent");return;}
-    // The awakening window opened by the first awakening's card (GearAwakeningView.guided): its own button, or short of
-    // stones the way to the cleanup. The card under the window may already be another one.
-    if(!lesson?.engine && GearAwakeningView.guided){
-      cue(awakenControl(),"각성",false,"silent");
-      return;
-    }
     if(!lesson || InventoryView.cleanupActive){cue(null);return;}
     if(lesson.engine){engineTarget(s,id,modalOpen,resting);return;}
     const find=selector=>document.querySelector(selector);
@@ -697,7 +691,7 @@ const FirstForestView = (() => {
       else cue(null);
       return;
     }
-    if(lesson.place==="forest" || lesson.press==="main-salvage" || lesson.press==="main-awakening"){point(tab("world"),"모험으로 돌아가세요");return;}
+    if(lesson.place==="forest"){point(tab("world"),"모험으로 돌아가세요");return;}
     if(lesson.place==="bag"){
       if(id!=="bag"){point(tab("bag"),"보관함을 여세요");return;}
       const item=CSS.escape(t.item||"");
@@ -771,10 +765,6 @@ const FirstForestView = (() => {
     if(lesson.press==="main-craft")
       return '<button type="button" data-guide-open="craft" data-forge-item="'+escapeHtml(lesson.tip.item)+
         '" data-ember-preselect="'+lesson.tip.n+'">'+lines+'<strong>대장간</strong></button>';
-    if(lesson.press==="main-salvage")
-      return '<button type="button" data-salvage-guide>'+lines+'<strong>정리</strong></button>';
-    if(lesson.press==="main-awakening")
-      return '<button type="button" data-awakening-guide data-open="awakening:'+escapeHtml(lesson.tip.item)+'">'+lines+'<strong>각성</strong></button>';
     if(lesson.press==="main-draw")
       return '<button type="button" data-open="equipmentDraw" data-equipment-draw-guide>'+lines+
         '<strong>'+(lesson.tip.item?"비교":"뽑기")+'</strong></button>';

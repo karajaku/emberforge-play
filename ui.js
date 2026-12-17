@@ -1896,7 +1896,7 @@ function showModal(key, trigger = document.activeElement) {
   if (key === "equipmentDraw") EquipmentDrawView.enter(state, trigger?.hasAttribute("data-equipment-draw-guide"));
   if (key === "skillDraw") SkillDrawView.enter(modal);
   if (key!==modal && GearAwakeningView.routeId(key))
-    GearAwakeningView.enter(key, modal, trigger?.hasAttribute("data-awakening-guide"));
+    GearAwakeningView.enter(key, modal);
   if (key === "skillLoadout") SkillLoadoutView.enter(trigger?.dataset.skillFocus,
     trigger?.closest('[data-journey-card]')?.dataset.goal === "main.skill.merge");
   modal = key;
@@ -2168,7 +2168,6 @@ document.addEventListener("click", (e) => {
     return;
   }
   if (d.bagCleanup && current() === "bag") return InventoryView.cleanupAction(state,d.bagCleanup,d);
-  if ("salvageGuide" in d) return InventoryView.visitCleanup({guide:true});
   if ("salvageHunt" in d) return InventoryView.visitCleanup({hunt:true});
   if (d.gearLock) return toggleGearLock(b);
   if ("duel" in d) {

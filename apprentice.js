@@ -399,26 +399,12 @@ const Apprentice = (() => {
     }
     return null;
   }
-  function awakeningCard(s, extra = false) {
+  // The first salvage and the first awakening are the board's guides (docs/awaken-early/plan.md §3.8); this is the later
+  // card for the craft slot an awakening opened.
+  function awakeningCraftCard(s) {
     const game = G();
-    if (!s.mainEntry || (extra ? s.mainEntry.extraAwakeningCraft : s.mainEntry.awakeningGuide) ||
-        s.affixWallet?.pending || (extra && !s.affixWallet?.counts?.[4])) return null;
-    const gear = game.forgeItems.list(s).filter(({item}) => item.mods?.length >= 3);
-    if (!extra && gear.some(({item}) => item.awakening)) return null;
-    const id = extra ? "main.awakening.craft" : "main.awakening.first";
-    if (!extra) {
-      // docs/salvage-awakening/plan.md §8: take spare gear apart for stones, then awaken — one card, worn gear first.
-      const offers = [...gear.filter(entry => entry.wornSlot), ...gear.filter(entry => !entry.wornSlot)]
-        .map(entry => ({entry, offer:game.awakening.quote(s, entry.id)})).filter(({offer}) => offer.ok || offer.short);
-      const body = offers.find(({offer}) => offer.ok) ?? offers[0];
-      if (!body) return null;
-      const {offer, entry} = body;
-      if (!offer.ok && !game.forgeItems.bulkAny(s, game.salvage.defaults.guide)) return null;
-      const bold = offer.ok ? "각성하기" : "장비 분해하기";
-      const fact = "각성석 " + game.salvage.format(offer.held) + " / " + game.salvage.format(offer.cost);
-      return {id, bold, fact, voice:bold + " · " + fact, mark:"stone", place:"forge", hand:"card",
-        press:offer.ok ? "main-awakening" : "main-salvage", tip:{id, item:entry.id}};
-    }
+    if (!s.mainEntry || s.mainEntry.extraAwakeningCraft || s.affixWallet?.pending || !s.affixWallet?.counts?.[4]) return null;
+    const gear = game.forgeItems.list(s).filter(({item}) => item.mods?.length >= 3), id = "main.awakening.craft";
     const choice = gear.find(({id, item}) => (item.awakening >= 5 || item.awakeningFloor >= 4) && !game.affixQuote(s, id, 5).reason);
     if (!choice) return null;
     const bold = "열린 세공 칸에 별금 쓰기";
@@ -489,6 +475,8 @@ const Apprentice = (() => {
     if (ctx.auto === false) return null;
     // A boss fight or a craft card that waits rests the engine's card; the code below says what stands (plan §4.5-1).
     const guide = s.affixWallet?.pending || map(s).run?.stage === "boss" ? null : engineCard(s);
+    // The short look at a craft that has just landed comes before the next task.
+    if (guide && !guide.engine.ready && ctx.craftReview) return codeCard(s, ctx, now);
     if (guide && !guide.engine.yield) return guide;
     const coded = codeCard(s, ctx, now);
     // While a guide waits for its preparation number and gives way, a card of the code stands first; the gauge notice
@@ -524,10 +512,6 @@ const Apprentice = (() => {
     const game=G(), craftHistory=s.mainEntry && game.mainCraftGuide.history(s);
     const firstRareWorn=s.mainEntry?.nextGear || craftHistory?.rareWorn || craftHistory?.rare;
     const canGuideAwakening = ctx.forest && ctx.otherGearClear && firstRareWorn && map(s).run?.stage === "field";
-    if (canGuideAwakening) {
-      const first = awakeningCard(s);
-      if (first) return first;
-    }
     if (ctx.forest && ctx.otherGearClear && firstRareWorn && !game.mapGauge(s)?.open &&
         map(s).run?.stage === "field" && !s.affixWallet?.pending) {
       const draw = game.equipmentDraw.guide(s), tickets = game.equipmentDraw.status(s).tickets;
@@ -570,7 +554,7 @@ const Apprentice = (() => {
     const skill = skillCard(s, ctx);
     if (skill) return skill;
     if (canGuideAwakening) {
-      const extra = awakeningCard(s, true);
+      const extra = awakeningCraftCard(s);
       if (extra) return extra;
     }
     if (s.mainEntry && s.affixWallet?.pending) return null;

@@ -8,7 +8,7 @@ const GuideData = /*JSON*/{
  "source": {
   "board": "docs/ui-structure/board.json",
   "note": "판의 '게임에 적용'이 쓴다. 손으로 고치지 않는다",
-  "economy": "0df88e46940a19d7"
+  "economy": "9b0bf8bbeb5155a8"
  },
  "definitions": [
   {
@@ -87,10 +87,34 @@ const GuideData = /*JSON*/{
   },
   {
    "key": "guides[].stuck",
-   "meaning": "할 수 없을 때(입을 장비가 없음): wait = 기다림, skip = 보상 없이 지나감",
+   "meaning": "할 수 없을 때(입을 장비가 없음): wait = 카드를 세우고 기다림, give = 카드를 세우지 않고 자리를 내주며 기다림, skip = 보상 없이 지나감",
    "values": [
     "wait",
+    "give",
     "skip"
+   ]
+  },
+  {
+   "key": "guides[].after",
+   "meaning": "앞선 일. 그 일이 끝날 때까지 카드를 세우지 않고 횟수도 세지 않는다. 뒤에 놓인 가이드도 함께 기다린다",
+   "values": [
+    "firstEmber"
+   ]
+  },
+  {
+   "key": "guides[].passIf",
+   "meaning": "보상 없이 지나가는 조건(하나라도 맞으면). 한 번이라도 진행했으면 보지 않는다",
+   "values": [
+    "awakened",
+    "stones"
+   ]
+  },
+  {
+   "key": "guides[].later",
+   "meaning": "참이면 안내로 연 각성 창에 '나중에'가 있고, 누르면 보상 없이 끝난다",
+   "values": [
+    true,
+    false
    ]
   },
   {
@@ -131,7 +155,8 @@ const GuideData = /*JSON*/{
   },
   "words": {
    "prep": {
-    "bossChallenge": "보스 게이지"
+    "bossChallenge": "보스 게이지",
+    "awaken": "각성석"
    },
    "claimBubble": "가이드 완료 보상을 받으세요"
   },
@@ -358,6 +383,73 @@ const GuideData = /*JSON*/{
     "steps": [],
     "yield": true,
     "stuck": "wait"
+   },
+   {
+    "id": "awaken.salvage",
+    "title": "장비 분해하기",
+    "doing": "",
+    "done": "장비 분해 1회. 이미 각성했거나 첫 각성 비용이 있으면 보상 없이 생략",
+    "open": "보관함",
+    "claim": true,
+    "objective": {
+     "action": "salvage",
+     "total": 1
+    },
+    "rewards": [
+     {
+      "type": "골드",
+      "amount": 100,
+      "icon": "assets/first-forest/coin.png",
+      "pay": "guide"
+     }
+    ],
+    "grants": [],
+    "steps": [
+     {
+      "target": "t01",
+      "bubble": ""
+     }
+    ],
+    "yield": false,
+    "stuck": "give",
+    "after": "firstEmber",
+    "passIf": [
+     "awakened",
+     "stones"
+    ]
+   },
+   {
+    "id": "awaken.first",
+    "title": "장비 각성하기",
+    "doing": "",
+    "done": "각성 1회. 이미 각성했으면 생략. 각성 창의 '나중에'를 누르면 보상 없이 끝남",
+    "open": "보관함",
+    "claim": true,
+    "objective": {
+     "action": "awaken",
+     "total": 1
+    },
+    "rewards": [
+     {
+      "type": "골드",
+      "amount": 100,
+      "icon": "assets/first-forest/coin.png",
+      "pay": "guide"
+     }
+    ],
+    "grants": [],
+    "steps": [
+     {
+      "target": "t01",
+      "bubble": ""
+     }
+    ],
+    "yield": false,
+    "stuck": "give",
+    "passIf": [
+     "awakened"
+    ],
+    "later": true
    }
   ]
  }

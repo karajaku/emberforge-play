@@ -3,7 +3,7 @@
 // Awakening, paid in stones (docs/salvage-awakening/plan.md §3.2; layout: mockup 7). Short of stones, the scene leads
 // to the bag's cleanup and that cleanup comes back here.
 const GearAwakeningView = (() => {
-  let host, id = "", origin = "", fromGuide = false;
+  let host, id = "", origin = "";
   let sending = false, notice = "";
   let pending = null, receipt = null;
   const routeId = key => /^awakening:([ab][1-9]\d*)$/.exec(key)?.[1] || "";
@@ -19,17 +19,22 @@ const GearAwakeningView = (() => {
       '>' + escapeHtml(label) + (sub ? "<small>" + escapeHtml(sub) + "</small>" : "") + '</button>';
   }
 
-  function enter(key, previous, guide) {
+  // docs/awaken-early/plan.md §3.8: the board's awakening guide stands now, may be put off, and is about this piece.
+  // Whatever way the window was opened by, it then shows `나중에`.
+  function laterGuide() {
+    const guide = state.apprentice?.auto === false ? "" : Game.guideEngine.later(state);
+    return guide && Game.guideDeps.able(state, "awaken", Game.guideEngine.card(state, Game.guideDeps)?.slot)?.item === id ? guide : "";
+  }
+  function enter(key, previous) {
     id = routeId(key);
     origin = ForgeItemView.copyDetailId(previous) === id ? previous : "";
-    fromGuide = guide;
     notice = "";
     pending = receipt = null;
   }
   // Opened by the bag's cleanup: closing leads to that piece's own detail.
-  function fromBag(target, guide) {
+  function fromBag(target) {
     const previous = "inventory-" + (target.startsWith("a") ? "huntarmor-" : "blade-") + target;
-    enter("awakening:" + target, previous, guide);
+    enter("awakening:" + target, previous);
     modal = "awakening:" + target;
     displayModal();
     focus("confirm");
@@ -89,7 +94,7 @@ const GearAwakeningView = (() => {
     const note = notice || (q.short ? "안 쓰는 장비를 분해하면 얻습니다." : q.reason);
     const limit = few(q) ? slots(q) : complete ? "세공 한도 " + fmt(q.limit) + "줄" : "세공 한도 " + n + "줄";
     const strike = button(fmt(q.nextRank) + "회 각성", "confirm", {primary:!q.short, disabled:sending || !q.ok, sub:"각성석 " + Game.salvage.format(q.cost) + "개"});
-    const left = fromGuide ? button("나중에", "defer", {disabled:sending}) : "";
+    const left = laterGuide() ? button("나중에", "defer", {disabled:sending}) : "";
     const footer = complete ? button("돌아가기", "close", {primary:true}) :
       left + strike + (q.short ? button("장비 정리", "salvage", {primary:true, disabled:sending}) : "");
     return head() + '<div class="awakening-field' + (complete ? ' complete' : '') + '">' + body(q.item, q.rank) + (complete ? "" : price(q)) +
@@ -157,7 +162,7 @@ const GearAwakeningView = (() => {
     return locked(() => {
       if (modal !== key) return;
       const result = action === "defer" ?
-        Game.perform(state, "awakeningDefer", {id}) :
+        Game.perform(state, "guideLater", laterGuide()) :
         Game.perform(state, "equipmentAwaken", {id, token:q.token});
       if (result.ok) {
         if (action === "confirm") pending = q;
@@ -178,11 +183,10 @@ const GearAwakeningView = (() => {
     if (!routeId(modal) || !host?.contains(b) || sending || storageError) return;
     const action = b.dataset.awakenAct;
     if (action === "close" || action === "finish") return leave();
-    if (action === "salvage") return InventoryView.visitCleanup({from:id});
+    if (action === "salvage") return InventoryView.visitCleanup({from:id, guide:!!laterGuide()});
     if (action === "confirm" || action === "defer") return submit(b, action);
     if (action === "again") {
       receipt = null;
-      fromGuide = false;
       notice = "";
       display(state);
       focus("confirm");
@@ -190,7 +194,5 @@ const GearAwakeningView = (() => {
   }
 
   return {routeId, enter, fromBag, display, hide, press, focus, back, saved,
-    // Opened by a guide and not awakened yet: the guide's hand stands on its button.
-    get guided() { return fromGuide && !receipt && !sending && !!host && !host.hidden; },
     get host() { return host; }, get visible() { return !!host && !host.hidden; }};
 })();

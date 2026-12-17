@@ -1700,16 +1700,32 @@ const Game = (() => {
     conditions:tier => ({tier, itemLevelRules:1, drops:dropTables.latest(), ...awakeningRules.dropSeal, salvage:1}),
     stage:s => expeditions.stageOf(expeditions.status(s)), gauge:s => expeditions.gauge(s, mapRules),
   };
-  // GA1 materials "장비 분해" and "각성": whether there is a piece to do it with. Too few stones is not a missing piece.
+  // GA1 materials "장비 분해" and "각성": whether there is a piece to do it with (docs/awaken-early/plan.md §3.8). Taking
+  // apart asks for the plain gear the guide's own cleanup picks; awakening looks at the worn weapon, then the worn chest.
+  // Too few stones is not a missing piece while there is gear to take apart: {short, held, cost} says how many.
   guideDeps.able = (s, action, slot) => {
-    if (action === "salvage") return forgeItems.bulkEntries(s).some(entry => !entry.blocked && entry.stones > 0) || null;
+    const spare = () => forgeItems.bulkAny(s, salvage.defaults.guide);
+    if (action === "salvage") return spare() || null;
     if (action !== "awaken") return null;
-    const found = forgeItems.list(s).filter(({type}) => type === "blade" || type === "chest").map(entry =>
+    const found = forgeItems.list(s).filter(({type, wornSlot}) => wornSlot && (type === "blade" || type === "chest")).map(entry =>
       ({entry, slot:entry.type === "blade" ? "weapon" : "armor", offer:awakening.quote(s, entry.id)}))
-      .filter(one => (!slot || slot === one.slot) && (one.offer.ok || one.offer.short));
-    const best = found.find(one => one.offer.ok && one.entry.wornSlot) ?? found.find(one => one.offer.ok) ??
-      found.find(one => one.entry.wornSlot) ?? found[0];
-    return best ? {slot:best.slot, item:best.entry.id} : null;
+      .filter(one => (!slot || slot === one.slot) && (one.offer.ok || one.offer.short))
+      .sort((a, b) => Number(b.slot === "weapon") - Number(a.slot === "weapon"));
+    const best = found.find(one => one.offer.ok) ?? (found.length && spare() ? found[0] : null);
+    if (!best) return null;
+    const {ok, held, cost} = best.offer;
+    return {slot:best.slot, item:best.entry.id, ...(ok ? {} : {short:true, held, cost})};
+  };
+  // What a guide stands after and what passes it (GuideEngine.materials waits and passes).
+  guideDeps.met = (s, key) => {
+    if (key === "firstEmber") {
+      if (!((s.mapHunt?.highest ?? 0) >= 1) || s.affixWallet?.pending) return false;
+      return mainCraftHistory(s).engraved || !s.affixWallet?.counts?.[0] ||
+        !af.list(s).some(entry => !entry.id.startsWith("j:") && !(entry.item.mods || []).length && !af.quote(s, entry.id, 1).reason);
+    }
+    if (key === "awakened") return s.mainEntry?.awakeningGuide === "done" || forgeItems.list(s).some(({item}) => item.awakening > 0);
+    if (key === "stones") { const body = guideDeps.able(s, "awaken", ""); return !!body && !body.short; }
+    return false;
   };
   const guideEnv = (s, random) => ({deps:guideDeps, random, auto:s.apprentice?.auto !== false});
   const gearSlot = id => ({b:"weapon", a:"armor"})[String(id ?? "")[0]] ?? "";
@@ -1863,13 +1879,9 @@ const Game = (() => {
       }
       return result;
     }
-    if (act === "awakeningDefer") {
-      const offer = awakening.quote(s, arg?.id);
-      if (!s.mainEntry || s.mainEntry.awakeningGuide || !offer.ok && !offer.short)
-        return fail("각성 안내 대상이 바뀌었습니다.");
-      s.mainEntry.awakeningGuide = "deferred";
-      return {ok:true, message:""};
-    }
+    // The guide's own "나중에": it ends without its reward, in the engine's ledger only.
+    if (act === "guideLater")
+      return guideEngine.putOff(s, typeof arg === "string" ? arg : arg?.id).ok ? {ok:true, message:""} : fail("안내가 바뀌었습니다.");
     if (act === "equipmentAwaken") {
       const result = awakening.perform(s, arg);
       if (result.ok) {

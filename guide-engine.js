@@ -29,7 +29,7 @@ const GuideEngine = (() => {
       {key:"skillEquip", name:"기술 장착", total:1, kind:"event", ready:false},
       {key:"draw", name:"뽑기", total:1, kind:"event", ready:false},
       {key:"salvage", name:"장비 분해", total:1, kind:"event", ready:true},
-      {key:"awaken", name:"각성", total:1, kind:"event", target:true, ready:true},
+      {key:"awaken", name:"각성", total:1, kind:"event", prep:"stones", target:true, settings:["later"], ready:true},
       {key:"inspect", name:"콘텐츠 확인", kind:"event", ready:false},
     ].map(Object.freeze)),
     // Target slots a guide can name, and the reward kinds a guide can pay (a reward's type, or its slot).
@@ -43,8 +43,12 @@ const GuideEngine = (() => {
     // and enhance button. Where each stands on the screen is the view's (first-forest-view.js engineTarget).
     controls: Object.freeze(["tab.bag", "tab.forge", "tab.world", "bag.item", "sheet.equip", "bag.cleanup", "sheet.awaken", "boss.button", "card",
       "tab.growth", "growth.train", "growth.gear", "growth.enhance"]),
-    settings: Object.freeze({pay:Object.freeze(["guide", "show"]), stuck:Object.freeze(["wait", "skip"]),
+    settings: Object.freeze({pay:Object.freeze(["guide", "show"]), stuck:Object.freeze(["wait", "give", "skip"]),
       offClaims:Object.freeze(["auto", "hold"])}),
+    // docs/awaken-early/plan.md §3.8: what a guide stands after (its `after`), and what passes it without its rewards
+    // (its `passIf`, any one of them). The rules answer each by its key (deps.met).
+    waits: Object.freeze([{key:"firstEmber", name:"첫불씨를 새긴 뒤 (새길 첫불씨가 없으면 바로)"}].map(Object.freeze)),
+    passes: Object.freeze([{key:"awakened", name:"이미 각성한 적이 있음"}, {key:"stones", name:"첫 각성 비용이 이미 있음"}].map(Object.freeze)),
     // The save's own bounds (plan §5.1): the format's, not the data's current values.
     idPattern: "^[A-Za-z0-9_.-]{1,64}$",
   });
@@ -93,7 +97,9 @@ const GuideEngine = (() => {
       guides.push({id:g.id, title:String(g.title ?? ""), doing:String(g.doing ?? ""), done:String(g.done ?? ""), open:String(g.open ?? ""),
         claim, action:row?.key ?? "", total, counted, label:word(goal?.label) || word(p.objectiveNames?.[row?.key]) || row?.name || "",
         slot:target?.slot ?? "", stage:stageOf(goal?.stage), stuck:materials.settings.stuck.includes(g.stuck) ? g.stuck : materials.settings.stuck[0],
-        yield:g.yield === true, rewards, grants, steps});
+        yield:g.yield === true, after:materials.waits.some(one => one.key === g.after) ? g.after : "",
+        passIf:(Array.isArray(g.passIf) ? g.passIf : []).filter(key => materials.passes.some(one => one.key === key)),
+        later:g.later === true && !!row?.settings?.includes("later"), rewards, grants, steps});
     }
     const prep = {};
     for (const row of materials.objectives) if (row.prep) prep[row.key] = word(p.words?.prep?.[row.key]);
@@ -140,6 +146,10 @@ const GuideEngine = (() => {
   // deps.able(s, action, slot): the rules' own answer for taking gear apart and for awakening.
   const needsGear = ["equip", "salvage", "awaken"];
   const subject = (s, g, deps) => g.action === "equip" ? wearable(s, g) : deps.able ? deps.able(s, g.action, g.slot) : null;
+  // What the guide stands after has not happened yet: no card, and its events are not counted.
+  const waiting = (s, g, deps) => !!g.after && !deps.met?.(s, g.after);
+  // A guide the player has started is not taken away from them by what its own steps bring in.
+  const passes = (s, g, deps) => !!g.passIf.length && !progress(s, g) && g.passIf.some(key => deps.met?.(s, key));
   const payable = g => g.rewards.filter(r => r.pay === "guide");
 
   // The racks these pieces go to still have their spare slots; a reward waits rather than being taken apart (salvage §6).
@@ -181,7 +191,9 @@ const GuideEngine = (() => {
   }
   // Moves the run as far as it goes without a press: latches a met state, pays what is paid by itself, passes guides
   // already met (plan §4.3). Returns what was put into the save, as loot rows. env.auto false: the guide is switched off.
-  function settle(s, env) {
+  // fired: the objective an event is about to count. Its guide is neither passed nor skipped before the count: the save
+  // already shows what the event did (docs/awaken-early/plan.md §3.8).
+  function settle(s, env, fired = "") {
     const out = [];
     if (!active(s)) return out;
     const run = s.guideRun;
@@ -191,6 +203,8 @@ const GuideEngine = (() => {
       if (run.at?.id !== g.id) run.at = {id:g.id, n:0};
       if (holds(s, g)) run.at.n = g.total;
       if (run.at.n < g.total) {
+        if (waiting(s, g, env.deps) || g.action && g.action === fired) break;
+        if (passes(s, g, env.deps)) { finish(s, g); continue; }
         // Nothing to wear, take apart or awaken and the guide says to pass: it ends without its rewards.
         if (g.stuck === "skip" && needsGear.includes(g.action) && !subject(s, g, env.deps)) { finish(s, g); continue; }
         break;
@@ -206,8 +220,8 @@ const GuideEngine = (() => {
   // one command did several (gear taken apart together); what goes past the total is not carried to the next guide.
   function event(s, name, info, env) {
     if (!active(s)) return [];
-    const out = settle(s, env), g = current(s), run = s.guideRun;
-    if (g && g.action === name && g.counted && run.at.n < g.total &&
+    const out = settle(s, env, name), g = current(s), run = s.guideRun;
+    if (g && g.action === name && g.counted && run.at.n < g.total && !waiting(s, g, env.deps) &&
         (g.stage === null || g.stage === info?.stage) && (!g.slot || !info?.slot || g.slot === info.slot)) {
       // A mid-way piece without room waits: the event is not counted until there is a slot.
       const from = run.at.n, next = Math.min(g.total, from + (info?.count ?? 1)), due = g.grants.filter(grant => grant.at > from && grant.at <= next && !run.paid.includes(g.id + "@" + grant.at));
@@ -233,26 +247,38 @@ const GuideEngine = (() => {
     paid.push(...settle(s, env));
     return {ok:true, id, paid, message:paid.map(item => item.name + (item.count > 1 ? " " + item.count : "")).join(", ")};
   }
+  // The guide that may be put off now (the awakening window it opened shows the button): it ends without its rewards.
+  const later = s => { const g = active(s) ? current(s) : null; return g?.later && progress(s, g) < g.total ? g.id : ""; };
+  function putOff(s, id) {
+    if (typeof id !== "string" || !id || later(s) !== id) return {ok:false};
+    finish(s, current(s));
+    return {ok:true, id};
+  }
   // plan §5.4: a guide hands this slot's piece over (a reward it pays or a mid-way grant), so the first boss's gift leaves it out.
   const covers = slot => table.guides.some(g => payable(g).some(r => r.slot === slot) || g.grants.some(grant => grant.rewards.some(r => r.slot === slot)));
 
   // ---------- the card (plan §4.4): data only, the screen draws it ----------
-  // deps.gauge(s): the boss gauge {kills, need} or null.
+  // deps.gauge(s): the boss gauge {kills, need} or null. Null too while the guide gives its place to the code's cards:
+  // what it stands after has not happened, or (stuck "give") there is nothing to do it with yet.
   function card(s, deps) {
     if (!active(s)) return null;
     const g = current(s);
     if (!g) return null;
     const n = progress(s, g), complete = n >= g.total, due = payable(g), ready = complete && g.claim && due.length > 0;
+    const found = !complete && needsGear.includes(g.action) ? subject(s, g, deps) : null;
+    if (!complete && (waiting(s, g, deps) || passes(s, g, deps) || g.stuck === "give" && needsGear.includes(g.action) && !found)) return null;
     let prep = null;
     if (!complete && objectiveOf(g.action)?.prep === "gauge") {
       const gauge = deps.gauge(s);
       if (gauge && gauge.kills < gauge.need) prep = {n:gauge.kills, total:gauge.need, label:table.prep[g.action] || g.label};
     }
+    // Too few stones for the piece: the card counts the stones and leads to the cleanup.
+    if (found?.short) prep = {n:found.held, total:found.cost, label:table.prep[g.action] || g.label};
     const count = prep ?? (g.action ? {n, total:g.total, label:g.label} : null);
     const fact = count ? (count.label ? count.label + " " : "") + count.n + "/" + count.total : complete && g.done ? g.done : g.doing;
-    const found = !complete && needsGear.includes(g.action) ? subject(s, g, deps) : null, target = found?.item ? found : null;
+    const target = found?.item && !found.short ? {slot:found.slot, item:found.item} : null;
     // The control that ends the objective is pointed at even when no step names it.
-    const closing = complete || prep ? "" : g.action === "equip" ? "sheet.equip" : g.action === "bossChallenge" ? "boss.button" :
+    const closing = found?.short ? "bag.cleanup" : complete || prep ? "" : g.action === "equip" ? "sheet.equip" : g.action === "bossChallenge" ? "boss.button" :
       g.action === "salvage" && found ? "bag.cleanup" : g.action === "awaken" && found ? "sheet.awaken" : "";
     return {id:g.id, title:g.title, fact, claim:g.claim && due.length > 0, ready, action:g.action, progress:count, prep:!!prep,
       yield:g.yield && !!prep, rewards:g.rewards.map(({type, amount, icon, pay, slot}) => ({type, amount, icon, pay, slot})),
@@ -295,7 +321,7 @@ const GuideEngine = (() => {
           !(slot === "weapon" ? /^b[1-9]\d*$/ : /^a[1-9]\d*$/).test(id))) return "corrupt";
     return "ok";
   }
-  return {materials, load, fresh, active, settle, event, owns, claim, covers, card, adopt, check,
+  return {materials, load, fresh, active, settle, event, owns, claim, later, putOff, covers, card, adopt, check,
     get guides() { return table.guides; }, get data() { return shipped; }};
 })();
 
