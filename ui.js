@@ -1014,9 +1014,9 @@ function swapContent(host, html) {
 function renderScreen(screen, view) {
   if (keepPressedControl(screen, view)) return;
   const map = screen.firstElementChild;
-  const card = !modal && map?.matches(".hunt-map") &&
-    map.querySelector(":scope > .journey-guide");
-  const reward = card && card.querySelector("button[data-act=guideRewardClaim],button[data-act=firstJourneyGuide],button[data-act=firstJourneyClaim],button[data-act=firstJourneyOpen]");
+  const card = !modal && map?.matches(".hunt-map") ?
+    map.querySelector(":scope > .journey-guide") : null;
+  const reward = card?.querySelector("button[data-act=guideRewardClaim],button[data-act=firstJourneyGuide],button[data-act=firstJourneyClaim],button[data-act=firstJourneyOpen]");
   const mainClaim = reward?.dataset.act === "guideRewardClaim";
   const nextReward = reward && !mainClaim && Game.firstJourney.guide(state);
   const sameJourneyReward = (nextReward?.claimable || nextReward?.kind === "open") &&
