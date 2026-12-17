@@ -7,7 +7,7 @@
 const DropTables = (() => {
   const node = typeof module !== "undefined";
   // The keys the formulas read (format 1). The data's definitions must name exactly these.
-  const KEYS = Object.freeze(["monster.gradeShare", "map.gear.chance", "map.gear.bossChance", "map.gear.rarePlus", "map.gear.unique",
+  const KEYS = Object.freeze(["monster.gradeShare", "monster.gradeHp", "monster.gradeAttack", "monster.gradeGold", "monster.gradeXp", "map.gear.chance", "map.gear.bossChance", "map.gear.rarePlus", "map.gear.unique",
     "map.gear.riskRarePlus", "map.gear.riskUnique", "map.gear.riskMax", "map.gear.magicShare", "map.gear.typeWeights",
     "clear.ore", "clear.shards", "clear.seals", "clear.charm", "clear.fiber", "clear.ember", "charm.kindWeights", "ember.kindWeights",
     "baseGrade.rare", "baseGrade.epic", "baseGrade.legend", "baseGrade.bossBonus", "baseGrade.legacyItemPercent",
@@ -97,6 +97,16 @@ const DropTables = (() => {
       if (def.sum.min !== undefined && total < def.sum.min) fail(def.name + "의 합은 " + fmt(def.sum.min) + " 이상이어야 합니다(지금 " + fmt(total) + ").");
     }
   }
+  // monster.grades: the normal grade is the 1 the others are measured from, and no grade is below the one before it.
+  const GRADE_RATIOS = ["monster.gradeHp", "monster.gradeAttack", "monster.gradeGold", "monster.gradeXp"];
+  function checkGrades(p, defs) {
+    for (const key of GRADE_RATIOS) {
+      const v = p[key], name = defs[key].name;
+      if (v.normal !== 1) fail(name + ": 일반은 기준이라 1이어야 합니다(입력 " + fmt(v.normal) + ").");
+      for (const [low, high] of [["normal", "magic"], ["magic", "rare"], ["rare", "unique"]]) if (v[high] < v[low])
+        fail(name + ": " + josa(PART_NAMES[high] + "(" + fmt(v[high]) + ")", "이/가") + " " + PART_NAMES[low] + "(" + fmt(v[low]) + ")보다 작을 수 없습니다.");
+    }
+  }
   // map.order: every grade at risk 0 and at the highest risk — unique% ≤ rare-or-better% ≤ 100.
   function checkOrder(p) {
     for (const risk of [0, p["map.gear.riskMax"]]) for (const g of GRADES) {
@@ -155,7 +165,7 @@ const DropTables = (() => {
       // locked: a locked value is the same as revision 1's.
       for (const k of KEYS) if (defs[k].group === "locked" && i && !same(rev.params[k], data.revisions[0].params[k]))
         fail("개정판 " + rev.id + " · " + josa(defs[k].name, "은/는") + " 잠긴 값이라 바꿀 수 없습니다(이유: " + defs[k].reason + ").");
-      try { checkOrder(rev.params); checkBaseGrade(rev.params); } catch (e) { fail("개정판 " + rev.id + " · " + e.message); }
+      try { checkGrades(rev.params, defs); checkOrder(rev.params); checkBaseGrade(rev.params); } catch (e) { fail("개정판 " + rev.id + " · " + e.message); }
     });
     if (previous !== undefined) {
       if (!obj(previous) || !Array.isArray(previous.revisions) || !Array.isArray(previous.definitions)) fail("이전 자료를 읽을 수 없습니다.");

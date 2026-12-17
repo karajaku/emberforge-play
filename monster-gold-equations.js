@@ -76,7 +76,7 @@ const MonsterGoldEquations = (() => {
     // BC1: a version 13 pack pays its twenty regulars the shipped quote times the sealed γ(t) (web/map-equations.js stage()).
     const factor=run.version>=maps.stageVersion&&run.stage==="field"?run.threat.goldFactor:1;
     for(const enemy of maps.rewardProfiles(run)){
-      const gold=Math.max(1,Math.round(unit*weight(enemy,base)*bonus*multiplier*factor));
+      const gold=Math.max(1,Math.round(unit*weight(enemy,base)*bonus*multiplier*factor*(enemy.pay??1)));
       if(!Number.isSafeInteger(gold))throw RangeError("Gold quote exceeds safe integer");
       goldById[enemy.id]=gold;
     }

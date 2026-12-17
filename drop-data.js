@@ -36,6 +36,103 @@ const DropData = /*JSON*/{
    ]
   },
   {
+   "key": "monster.gradeHp",
+   "group": "tune",
+   "name": "등급별 체력",
+   "unit": "배",
+   "meaning": "일반 몬스터의 체력을 1로 본 배율. 새 묶음부터 적용. 개정판 1로 들어간 판은 이 값을 읽지 않고 옛 식으로 계산한다. 허용 범위 안이라도 패배율이 안전하다는 뜻은 아니다.",
+   "basis": "docs/monster-grade-power/plan.md (임시). 디아블로 2 확장판의 챔피언 체력 2~3배·피해 1.66~1.9배·경험치 3배, 유니크 체력 2~4배·경험치 5배(팬 위키)를 참고. 정상 진행 영웅의 패배율 0.1% 이하에서 고른 값",
+   "shape": "byKey",
+   "parts": [
+    "normal",
+    "magic",
+    "rare",
+    "unique"
+   ],
+   "range": [
+    1,
+    5
+   ],
+   "integer": false,
+   "decimals": 2,
+   "used": [
+    "hunting-map.js monster"
+   ]
+  },
+  {
+   "key": "monster.gradeAttack",
+   "group": "tune",
+   "name": "등급별 공격",
+   "unit": "배",
+   "meaning": "일반 몬스터의 공격을 1로 본 배율(기술 포함). 새 묶음부터 적용. 개정판 1로 들어간 판은 이 값을 읽지 않고 옛 식으로 계산한다. 허용 범위 안이라도 패배율이 안전하다는 뜻은 아니다.",
+   "basis": "docs/monster-grade-power/plan.md (임시). 디아블로 2 확장판의 챔피언 체력 2~3배·피해 1.66~1.9배·경험치 3배, 유니크 체력 2~4배·경험치 5배(팬 위키)를 참고. 피할 수 없는 자동 전투라 낮춘 값",
+   "shape": "byKey",
+   "parts": [
+    "normal",
+    "magic",
+    "rare",
+    "unique"
+   ],
+   "range": [
+    1,
+    2
+   ],
+   "integer": false,
+   "decimals": 2,
+   "used": [
+    "hunting-map.js monster"
+   ]
+  },
+  {
+   "key": "monster.gradeGold",
+   "group": "tune",
+   "name": "등급별 골드",
+   "unit": "배",
+   "meaning": "일반 몬스터의 골드를 1로 본 배율. 체력·공격 배율과 따로 정한다. 새 묶음부터 적용. 개정판 1로 들어간 판은 이 값을 읽지 않고 옛 식으로 계산한다. 개정판 1의 골드는 옛 식의 근삿값",
+   "basis": "docs/monster-grade-power/plan.md (임시). 체력 배율보다 크게 주는 자체 값. 방치형의 보스 골드 10배(클리커 히어로즈, 검색 요약)보다 낮춤",
+   "shape": "byKey",
+   "parts": [
+    "normal",
+    "magic",
+    "rare",
+    "unique"
+   ],
+   "range": [
+    1,
+    20
+   ],
+   "integer": false,
+   "decimals": 2,
+   "used": [
+    "hunting-map.js rewardProfiles",
+    "monster-gold-equations.js amounts"
+   ]
+  },
+  {
+   "key": "monster.gradeXp",
+   "group": "tune",
+   "name": "등급별 경험치",
+   "unit": "배",
+   "meaning": "일반 몬스터의 경험치를 1로 본 배율. 새 묶음부터 적용. 개정판 1로 들어간 판은 이 값을 읽지 않고 옛 식으로 계산한다.",
+   "basis": "docs/monster-grade-power/plan.md (임시). 디아블로 2 확장판의 챔피언 체력 2~3배·피해 1.66~1.9배·경험치 3배, 유니크 체력 2~4배·경험치 5배(팬 위키)를 참고",
+   "shape": "byKey",
+   "parts": [
+    "normal",
+    "magic",
+    "rare",
+    "unique"
+   ],
+   "range": [
+    1,
+    20
+   ],
+   "integer": false,
+   "decimals": 2,
+   "used": [
+    "hunting-map.js fieldXp"
+   ]
+  },
+  {
    "key": "map.gear.chance",
    "group": "tune",
    "name": "처치 1마리당 장비 확률",
@@ -699,6 +796,179 @@ const DropData = /*JSON*/{
      "magic": 2000,
      "rare": 800,
      "unique": 200
+    },
+    "monster.gradeHp": {
+     "normal": 1,
+     "magic": 1.18,
+     "rare": 1.4,
+     "unique": 2.2
+    },
+    "monster.gradeAttack": {
+     "normal": 1,
+     "magic": 1.08,
+     "rare": 1.16,
+     "unique": 1.24
+    },
+    "monster.gradeGold": {
+     "normal": 1,
+     "magic": 1.27,
+     "rare": 1.62,
+     "unique": 2.73
+    },
+    "monster.gradeXp": {
+     "normal": 1,
+     "magic": 1,
+     "rare": 1,
+     "unique": 1
+    },
+    "map.gear.chance": {
+     "normal": 3,
+     "magic": 6,
+     "rare": 15,
+     "unique": 40
+    },
+    "map.gear.bossChance": 60,
+    "map.gear.rarePlus": {
+     "normal": 6,
+     "magic": 15,
+     "rare": 38,
+     "unique": 65,
+     "boss": 60
+    },
+    "map.gear.unique": {
+     "normal": 0.12,
+     "magic": 0.3,
+     "rare": 1,
+     "unique": 3,
+     "boss": 4
+    },
+    "map.gear.riskRarePlus": 0.85,
+    "map.gear.riskUnique": 0.08,
+    "map.gear.riskMax": 19,
+    "map.gear.magicShare": 0.45,
+    "map.gear.typeWeights": {
+     "weapon": 1,
+     "armor": 1,
+     "outfit": 1
+    },
+    "clear.ore": 1.35,
+    "clear.shards": 0.65,
+    "clear.seals": 1,
+    "clear.charm": 0.05,
+    "clear.fiber": [
+     {
+      "from": 1,
+      "count": 1
+     },
+     {
+      "from": 6,
+      "count": 2
+     },
+     {
+      "from": 16,
+      "count": 3
+     }
+    ],
+    "clear.ember": {
+     "normal": 0.2,
+     "fifth": 0.4
+    },
+    "charm.kindWeights": {
+     "spirit": 60,
+     "smith": 30,
+     "god": 10
+    },
+    "ember.kindWeights": [
+     2200,
+     1700,
+     800,
+     600,
+     2500,
+     600,
+     100,
+     800,
+     100,
+     600
+    ],
+    "baseGrade.rare": {
+     "base": 400,
+     "slope": 20,
+     "from": 1
+    },
+    "baseGrade.epic": {
+     "base": 50,
+     "slope": 10,
+     "from": 11
+    },
+    "baseGrade.legend": {
+     "base": 2,
+     "slope": 2,
+     "from": 31
+    },
+    "baseGrade.bossBonus": {
+     "rare": 1.5,
+     "epic": 2,
+     "legend": 2.5
+    },
+    "baseGrade.legacyItemPercent": {
+     "normal": 20,
+     "bossOrFirst": 100
+    },
+    "lines.magic": [
+     50,
+     35,
+     15
+    ],
+    "lines.rare": [
+     70,
+     25,
+     5
+    ],
+    "lines.unrated": [
+     5000,
+     2100,
+     1400,
+     900,
+     450,
+     135,
+     15
+    ]
+   }
+  },
+  {
+   "id": 2,
+   "date": "2026-12-18",
+   "note": "임시: 매직·레어·유니크를 더 세게, 보상은 그보다 더 크게",
+   "params": {
+    "monster.gradeShare": {
+     "normal": 7000,
+     "magic": 2000,
+     "rare": 800,
+     "unique": 200
+    },
+    "monster.gradeHp": {
+     "normal": 1,
+     "magic": 1.3,
+     "rare": 1.7,
+     "unique": 2.8
+    },
+    "monster.gradeAttack": {
+     "normal": 1,
+     "magic": 1.1,
+     "rare": 1.25,
+     "unique": 1.5
+    },
+    "monster.gradeGold": {
+     "normal": 1,
+     "magic": 2,
+     "rare": 4,
+     "unique": 8
+    },
+    "monster.gradeXp": {
+     "normal": 1,
+     "magic": 2,
+     "rare": 3,
+     "unique": 5
     },
     "map.gear.chance": {
      "normal": 3,

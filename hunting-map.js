@@ -276,6 +276,23 @@ const HuntingMap = (() => {
     const [normal,magic,rare]=drops.gradeThresholds(params);
     return roll<normal?"normal":roll<magic?"magic":roll<rare?"rare":"unique";
   }
+  // docs/monster-grade-power/plan.md §3: a version 13 pack that sealed drop revision 2 or later reads its grades' health,
+  // attack, gold and experience from that revision. null: the rules before it (gradeHp, 1 + g × .08, the weight, one flat share).
+  const gradeRatioRevision = 2;
+  function gradeRatios(run) {
+    if (run.version<stageVersion || !isField(run) || run.firstJourney || runDrops(run)<gradeRatioRevision) return null;
+    const p=drops.forRun(run);
+    return {hp:p["monster.gradeHp"],attack:p["monster.gradeAttack"],gold:p["monster.gradeGold"],xp:p["monster.gradeXp"]};
+  }
+  // The experience a pack has paid: one sealed share a kill, times the ratio of the grade of each enemy that really fell.
+  // The save check asks for the level before it has checked the list, so a broken one counts nothing here and is refused there.
+  function fieldXp(run) {
+    const ratio=gradeRatios(run);
+    if (!ratio) return run.threat.killXp*run.kills;
+    if (!Array.isArray(run.defeatedIds)) return 0;
+    const params=drops.forRun(run);
+    return run.defeatedIds.reduce((sum,id)=>sum+Math.round(run.threat.killXp*ratio.xp[gradeFor(randomAt(run.seed,id,1),params)]),0);
+  }
   function depth(tier) {
     return 1 + .038 * Math.min(tier-1,59) + .6 * Math.log2(1+Math.max(0,tier-60)/20);
   }
@@ -342,7 +359,8 @@ const HuntingMap = (() => {
       grade==="normal" && id===mudPersonId(run)?"mud-person":packs[Math.floor(roll(2)*packs.length)];
     const def=trail.enemy(1,kind);
     const base=boss?[445,540,670][bossIndex]:52 * (run.version>=2?1.20:1);
-    const factor=boss?1:gradeHp[g];
+    const ratio=boss || run.lesson ? null : gradeRatios(run);
+    const factor=boss?1:ratio?ratio.hp[grade]:gradeHp[g];
     // Version 10: the sealed formula gives the stage's regular and boss health; grade and effects multiply it.
     // Version 13: the stage boss has its own sealed health; a regular's base health is capped at maxHits basic hits of the
     // gear the pack is built on now (the level-free hero, so ability points do not move the cap; plan-boss.md §5.3).
@@ -357,7 +375,7 @@ const HuntingMap = (() => {
     const strikePower = run.version >= 3 ? 0.88 : 1;
     const earlyStrikeScale=1+(boss ? .10 : 1.5)*earlyDamageWeight(run);
     // OB1-B §8.2: the stage 1 third boss's own multiplier (revision 4 on, its sealed set) scales its basic hit and, through it, its skill.
-    const attack=fitted ? fitted.attack : run.lesson ? journey.lessonStats(run.lesson).taken : hasThreat(run) ? (boss?run.threat.boss:run.threat.normal)*(1+g*.08)*fx(run,"might")*(bossIndex===2?run.threat.finalBossHit ?? 1:1)*(stageBoss?run.threat.stageBossHit:1)*(staged&&!boss&&isField(run)?run.threat.fieldHit ?? 1:1)
+    const attack=fitted ? fitted.attack : run.lesson ? journey.lessonStats(run.lesson).taken : hasThreat(run) ? (boss?run.threat.boss:run.threat.normal)*(ratio?ratio.attack[grade]:1+g*.08)*fx(run,"might")*(bossIndex===2?run.threat.finalBossHit ?? 1:1)*(stageBoss?run.threat.stageBossHit:1)*(staged&&!boss&&isField(run)?run.threat.fieldHit ?? 1:1)
       : strikePower*(boss?2.45:1.15)*depth(run.tier)*(1+g*.08)*(run.pressure?.attack ?? 1)*fx(run,"might")*earlyStrikeScale;
     return {id,kind,grade,level:run.tier,element:kind==="moth"?"바람":"땅",name:boss&&!stageBoss?bosses[bossIndex][1]:def.name,
       hp:maxHp,maxHp,attack,front:false,readyAt:run.elapsed+entryDelay.base+Math.floor(roll(3)*entryDelay.spread),
@@ -456,8 +474,15 @@ const HuntingMap = (() => {
   }
   const goldProfile = (run,e) => ({id:e.id,grade:e.grade,maxHp:e.maxHp,attack:goldAttack(run,e),interval:attackInterval(run,e)});
   function rewardProfiles(origin) {
-    const run=hasUnits(origin) ? {...origin,version:threatVersion} : origin;
-    return Array.from({length:isField(origin)&&origin.version>=stageVersion?20:63},(_,i)=>goldProfile(run,i<60?monster(run,i+1):monster(run,0,i-60)));
+    const run=hasUnits(origin) ? {...origin,version:threatVersion} : origin, ratio=gradeRatios(origin);
+    return Array.from({length:isField(origin)&&origin.version>=stageVersion?20:63},(_,i)=>{
+      const e=i<60?monster(run,i+1):monster(run,0,i-60), profile=goldProfile(run,e);
+      if (!ratio) return profile;
+      // The gold ratio stands on the normal grade of the same stage, so a stronger grade is not paid for its health and attack
+      // a second time. The elite effect on magic and above stays in the price.
+      const plain=goldProfile(run,monster(run,i+1,-1,"normal"));
+      return {...plain,grade:e.grade,pay:ratio.gold[e.grade]*(e.grade==="normal"?1:fx(run,"elite"))};
+    });
   }
   // The v8 gold profiles of one stage per grade, for the reference gear's expected income (web/map-equations.js).
   function gradeProfiles(tier) {
@@ -646,7 +671,7 @@ const HuntingMap = (() => {
     if (!run || run.version<levelVersion) return null;
     // Version 13: a pack pays the sealed e(t) a kill; the boss map pays the sealed first-win share once, on the win.
     // A first-journey map keeps the lesson's own experience (the version 12 sum) on either version.
-    const paid=run.version>=stageVersion && !run.firstJourney ? (isField(run) ? run.threat.killXp*run.kills : run.first===1 && run.bossWins ? run.threat.bossXp : 0) :
+    const paid=run.version>=stageVersion && !run.firstJourney ? (isField(run) ? fieldXp(run) : run.first===1 && run.bossWins ? run.threat.bossXp : 0) :
       heroLevel.runXp(run.tier,run.kills,run.bossWins);
     const start=run.levelStart, now=heroLevel.advance(start.level,start.xp,paid);
     const ups=heroLevel.picksAt(now.level)-heroLevel.picksAt(start.level), counts={...start.counts};
