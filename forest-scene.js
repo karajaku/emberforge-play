@@ -10,14 +10,14 @@ window.PathScene=(()=>{
   // 나무별 원화(46×336)의 갈림점과 가지 방향. 맨 위에는 줄기 끝의 좌우 접점이 있다.
   // MW20 · 줄기의 단면을 덮는 윗갈래(그림, x, y, 기울기, 배율)와
   // 곁가지가 왼쪽·오른쪽으로 뻗는 갈림점(x,y 두 쌍).
-  const tops=[[0,22,60,-.55,1],[3,36,49,.7,1],[1,34,35,0,1.05],[4,19,51,-.55,1.15]];
+  const tops=[[0,23,52,-0.65,1.2],[3,23,50,0.55,1.3],[1,23,50,0.85,1.3],[4,23,50,-0.55,1.3]];
   // 윗잎 아래로 숨길 줄기 끝의 길이(원화 픽셀). 이보다 아래의 껍질은 가지 앞에 온다.
-  const underLeaves=[10,17,13,11];
+  const underLeaves=[44,43,44,45];
   const joints=[
-    [[22,44,33,74], [16,122,21,141], [27,180,36,165]],
-    [[13,66,35,75], [22,129,20,147], [19,180,24,180]],
-    [[21,68,27,72], [19,124,27,119], [16,174,27,174]],
-    [[20,81,26,66], [23,140,27,136], [18,184,25,184]]
+    [[19,65,23,74],[15,122,24,141],[16,180,28,165]],
+    [[20,66,25,75],[18,129,28,147],[16,180,27,180]],
+    [[20,68,26,72],[17,124,28,119],[16,174,28,174]],
+    [[20,81,24,66],[17,140,28,136],[16,184,28,184]]
   ];
 
   function create(assets,variation){
@@ -202,11 +202,13 @@ window.PathScene=(()=>{
     return ((n^(n>>>16))>>>0)/4294967296;
   }
 
+  const assetUrl=name=>'assets/hunt/forest/'+name+'.png?v=3.67.0';
+
   // 현재 숲을 구성하는 그림을 모두 읽은 뒤 한 캔버스에 합성한다.
   async function mount(host){
     async function load(name){
       const image=new Image();
-      image.src='assets/hunt/forest/'+name+'.png';
+      image.src=assetUrl(name);
       await image.decode();
       return image;
     }
@@ -227,5 +229,5 @@ window.PathScene=(()=>{
       if(width&&height)draw(ctx,distance,width*2,height*2);
     };
   }
-  return {mount,get frame(){return frame;}};
+  return {mount,assetUrl,get frame(){return frame;}};
 })();

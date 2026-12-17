@@ -83,9 +83,9 @@ window.ForestPath=(()=>{
       vec3 colour=mix(path,verge,edge);
       // 먼 길에서 한 화면 행이 원화의 여러 행을 덮을 때에만 평균을 낸다.
       float fade=smoothstep(.002,.011,footprint);
-      colour=mix(colour,mix(avg,vec3(.16,.32,.27),edge),fade*.62);
+      colour=mix(colour,mix(avg,vec3(.0902,.1765,.1490),edge),fade*.62);
       float fog=1.-smoothstep(.065,.305,t);
-      colour=mix(colour,vec3(.47,.65,.55),.84*fog);
+      colour=mix(colour,vec3(.1255,.2863,.2863),.84*fog);
       float alpha=smoothstep(0.,.125,t);
       gl_FragColor=vec4(colour*alpha,alpha);
     }
@@ -211,9 +211,9 @@ window.ForestPath=(()=>{
           const vergeU=mirror(across*195/180+.5);
           const vergePixel=4*(vergeRow+Math.min(verge.width-1,Math.floor(vergeU*verge.width)));
           const offset=4*(y*w+x);
-          pixels[offset]=(road.data[roadPixel]*(1-edge)+verge.data[vergePixel]*edge)*(1-fog)+120*fog;
-          pixels[offset+1]=(road.data[roadPixel+1]*(1-edge)+verge.data[vergePixel+1]*edge)*(1-fog)+166*fog;
-          pixels[offset+2]=(road.data[roadPixel+2]*(1-edge)+verge.data[vergePixel+2]*edge)*(1-fog)+140*fog;
+          pixels[offset]=(road.data[roadPixel]*(1-edge)+verge.data[vergePixel]*edge)*(1-fog)+32*fog;
+          pixels[offset+1]=(road.data[roadPixel+1]*(1-edge)+verge.data[vergePixel+1]*edge)*(1-fog)+73*fog;
+          pixels[offset+2]=(road.data[roadPixel+2]*(1-edge)+verge.data[vergePixel+2]*edge)*(1-fog)+73*fog;
           pixels[offset+3]=alpha;
         }
       }

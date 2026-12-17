@@ -163,7 +163,7 @@ window.ForestEncounter=(()=>{
     }
     if(images.length){
       // 가림의 바탕은 불투명한 기존 땅 그림의 알파를 써서 첫 합성 때의 그라데이션 연산을 피한다.
-      style.maskImage='url("assets/hunt/forest/ground.png"),'+images.join(',');
+      style.maskImage='url("'+PathScene.assetUrl('ground')+'"),'+images.join(',');
       style.maskComposite='subtract'+',add'.repeat(images.length);
       style.maskPosition='center,'+positions.join(',');
       style.maskSize='300% 300%,'+sizes.join(',');
