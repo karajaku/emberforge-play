@@ -154,7 +154,7 @@ const Salvage = (() => {
     earn(s, paid);
     return paid;
   }
-  // How a piece compares with what is worn: forge-item-rules.js knows, and binds it here. {better(), facts()}
+  // How a piece compares with what is worn: forge-item-rules.js knows, and binds it here. {better(), repeated(), facts()}
   let judge = null;
   const bindJudge = fn => { judge = fn; };
   const room = (count, capacity) => Math.max(0, capacity + rack.spare - count);
@@ -163,9 +163,12 @@ const Salvage = (() => {
   // take it (a boss's first gear, a guide's piece); only a rack past its spare slots does, and its giver checks room() first.
   function incoming(s, item, {type, name, count, capacity, ore, keep = false}) {
     const view = judge(s, item, type), auto = s.salvage?.auto, worth = stones(item);
-    const important = () => ["rare", "unique"].includes(rarityOf(item)) || view.better();
+    // Better than the worn piece, unless it is a plain one the bag already holds the like of (docs/salvage-awakening/auto-duplicates.md).
+    let kept;
+    const better = () => kept ??= view.better() && !(rarityOf(item) === "normal" && view.repeated());
+    const important = () => ["rare", "unique"].includes(rarityOf(item)) || better();
     let reason = "";
-    if (!keep && auto?.on && fits(s, worth) && !filterReason(auto.filter, view.facts()) && !view.better()) reason = "auto";
+    if (!keep && auto?.on && fits(s, worth) && !filterReason(auto.filter, view.facts()) && !better()) reason = "auto";
     else if (count >= capacity && (!room(count, capacity) || !keep && !important())) reason = "full";
     if (!reason) return null;
     const paid = Math.min(worth, stone.cap - held(s)), rarity = rarityOf(item), pouch = upgrade(s);

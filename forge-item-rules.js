@@ -242,6 +242,37 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     return compareGear(s, {...item, level:worn.level}, type).delta > 0;
   }
 
+  // Whether the bag already holds as many pieces this good as the part has places (rings two, the rest one): a plain new piece
+  // is then no longer kept for being better than the worn one (docs/salvage-awakening/auto-duplicates.md §2). Both sides are
+  // rated at the level better() used. Worn, deployed and record gear and gear that cannot share a level are not counted.
+  // others: the kept pieces of its kind, oldest first. rated: scores already worked out, by piece and level.
+  const kindOf = ({item, type, kind}) => type === "blade" ? item.weaponKind || "sword" : kind;
+  const places = kind => Math.max(1, outfit.slots.filter(slot => slot.kind === kind).length);
+  function keptByKind(s) {
+    const rack = blades.state(s), groups = new Map();
+    for (const entry of list(s)) {
+      const {id, item, wornSlot} = entry;
+      if (wornSlot || id === rack.deployed || id === rack.extraDeployed || item.recordId || item.growthLevel !== undefined) continue;
+      const kind = kindOf(entry);
+      if (groups.has(kind)) groups.get(kind).push(entry);
+      else groups.set(kind, [entry]);
+    }
+    return groups;
+  }
+  function repeated(s, entry, others, rated = new Map()) {
+    const {item, type} = entry, worn = compareGear(s, item, type).current;
+    const level = worn && worn.growthLevel === undefined && item.growthLevel === undefined && worn.level > item.level ? worn.level : item.level;
+    const score = one => {
+      const key = one.id + ":" + level;
+      if (one === item || !rated.has(key)) rated.set(key, compareGear(s, {...one, level}, type).score);
+      return rated.get(key);
+    };
+    const mine = score(item);
+    let need = places(kindOf(entry));
+    for (let i = others.length - 1; i >= 0 && need; i--) if (others[i].item !== item && score(others[i].item) >= mine) need--;
+    return !need;
+  }
+
   // The base "lower than worn" compares with; null when the slot is empty or a record sword fights (plan §5.1).
   function wornBases(s) {
     const rack = blades.state(s), kit = outfit.state(s), result = {};
@@ -273,20 +304,25 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     });
   }
 
-  const factsOf = ({item, type, kind}, worn) => ({rarity:salvage.rarityOf(item), kind:type === "blade" ? item.weaponKind || "sword" : kind,
+  const factsOf = ({item, type, kind}, worn) => ({rarity:salvage.rarityOf(item), kind:kindOf({item, type, kind}),
     base:item.base, wornBase:worn[type === "outfit" ? kind : type] ?? null, tier:salvage.topTier(item)});
 
-  salvage.bindJudge((s, item, type) => {
+  const judge = (s, item, type) => {
     const slot = {weapon:"blade", armor:"chest"}[type] ?? type, entry = {item, type:slot, kind:slot === "chest" ? "chest" : item.kind};
-    return {better:() => better(s, entry), facts:() => factsOf(entry, wornBases(s))};
-  });
+    return {better:() => better(s, entry), repeated:() => repeated(s, entry, keptByKind(s).get(kindOf(entry)) || []), facts:() => factsOf(entry, wornBases(s))};
+  };
+  salvage.bindJudge(judge);
 
   // The facts a filter reads, worked out once per bag; changing a condition only re-reads them (bulkPick).
   function bulkScan(s) {
-    const worn = wornBases(s);
+    const worn = wornBases(s), kept = keptByKind(s), rated = new Map(), serial = id => Number(id.replace(/^\D+/, ""));
+    for (const group of kept.values()) group.sort((a, b) => serial(a.id) - serial(b.id));
     return bulkEntries(s).map(entry => {
-      const {item, blocked} = entry;
-      return {...entry, rarity:salvage.rarityOf(item), invested:investment(item), better:!blocked && better(s, entry), facts:factsOf(entry, worn)};
+      const {id, item, blocked} = entry, rarity = salvage.rarityOf(item), ahead = !blocked && better(s, entry);
+      // repeat: the automatic setting would have taken it, had it been on while this bag filled up.
+      const repeat = ahead && rarity === "normal" &&
+        repeated(s, entry, (kept.get(kindOf(entry)) || []).filter(one => serial(one.id) < serial(id)), rated);
+      return {...entry, rarity, invested:investment(item), better:ahead, repeat, facts:factsOf(entry, worn)};
     });
   }
   // Whether a filter would take anything that gives stones: the comparison with worn gear is worked out last and stops at the first hit.
@@ -297,11 +333,11 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
   }
 
   // Which pieces go, and the one reason each of the others stays (plan §5.3). invested: take worked-on gear too.
-  // put and out are the pieces pressed in or out by hand; nothing puts in a blocked one.
-  function bulkPick(scan, filter, {invested = false, put = new Set(), out = new Set()} = {}) {
+  // put and out are the pieces pressed in or out by hand; nothing puts in a blocked one. auto: judge as the automatic setting does.
+  function bulkPick(scan, filter, {invested = false, put = new Set(), out = new Set(), auto = false} = {}) {
     return scan.map(entry => {
       const {id} = entry;
-      const reason = entry.mark || (put.has(id) ? "" : !invested && entry.invested || (entry.better ? "더 좋음" : "") ||
+      const reason = entry.mark || (put.has(id) ? "" : !invested && entry.invested || (entry.better && !(auto && entry.repeat) ? "더 좋음" : "") ||
         salvage.filterReason(filter, entry.facts) || (out.has(id) ? "뺐음" : ""));
       return {...entry, pick:!reason, reason};
     });
@@ -350,6 +386,6 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     else delete item.locked;
     return {ok:true, kind:"info", message:on ? "장비를 잠갔습니다." : "잠금을 풀었습니다."};
   }
-  return {list, quote, act, successor, destroy, hasPermitTarget, bulkEntries, bulkScan, bulkPick, bulkAny, bulkQuote, bulkSalvage, lockable, lock};
+  return {list, quote, act, successor, destroy, hasPermitTarget, bulkEntries, bulkScan, bulkPick, bulkAny, bulkQuote, bulkSalvage, lockable, lock, judge};
 }
 if (typeof module !== "undefined") module.exports = createForgeItems;

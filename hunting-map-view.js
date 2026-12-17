@@ -341,7 +341,7 @@ const HuntingMapView = (() => {
     const full=Game.rackStatus(state).filter(row=>row.count>=row.capacity);
     const over=full.filter(row=>row.used>=row.spare),rest=full.filter(row=>row.used<row.spare);
     const names=(rows,tail)=>rows.length?'<small>'+(over.length?rows.map(row=>row.name).join('·')+': ':'')+tail+'</small>':'';
-    return names(over,'<b>레어·유니크도 모두 분해</b>')+names(rest,'일반·매직은 분해 · 레어·유니크·더 좋은 장비는 예비 칸');
+    return names(over,'<b>레어·유니크도 모두 분해</b>')+names(rest,'일반·매직은 분해 · 레어·유니크·더 좋은 장비는 예비 칸(겹치는 일반 제외)');
   }
   // A rack at its number (plan §6): the words under the boss gauge, and what stops a first challenge.
   function rackWords(s){

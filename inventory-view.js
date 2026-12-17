@@ -376,7 +376,7 @@ const InventoryView = (() => {
   }
 
   const auto = () => cleanup.mode === "auto";
-  const judged = filter => Game.forgeItems.bulkPick(cleanup.scan,filter ?? cleanup.filter,auto() ? {} : cleanup);
+  const judged = filter => Game.forgeItems.bulkPick(cleanup.scan,filter ?? cleanup.filter,auto() ? {auto:true} : cleanup);
   function rescan(s) {
     const key = JSON.stringify([s.bladeForge?.items,s.bladeForge?.armors,s.bladeForge?.outfit,s.bladeForge?.equipped,s.bladeForge?.armorEquipped]);
     if (cleanup.key === key) return;
@@ -526,7 +526,7 @@ const InventoryView = (() => {
         ' aria-label="' + (i + 1) + '티어 이하"' + (i + 1 < value ? " data-within" : ""))).join("") + '</div>';
     if (cleanup.ask) return '<p class="ask"><b>유니크도 새로 얻는 즉시 분해할까요?</b> 분해한 장비는 되돌릴 수 없습니다.</p><div class="salvage-options two">' +
       cleanupButton("unique","유니크는 남기기","salvage-option",' data-cleanup-value="keep"') + cleanupButton("unique","유니크도 분해","salvage-option",' data-cleanup-value="take"') + '</div>';
-    return '<p>' + (auto() ? "착용 장비보다 좋은 장비는 늘 남깁니다." : "여러 개를 고를 수 있습니다.") + '</p><div class="salvage-options five">' + all + Game.salvage.rarities.map(name =>
+    return '<p>' + (auto() ? "착용 장비보다 좋으면 남깁니다. 일반은 그만한 장비가 이미 있으면 분해합니다." : "여러 개를 고를 수 있습니다.") + '</p><div class="salvage-options five">' + all + Game.salvage.rarities.map(name =>
       option(key,name,Game.salvage.rarityNames[name],has(name),' data-rarity="' + name + '"')).join("") + '</div>' + (auto() ? "" : '<div class="salvage-options">' +
       option("invested","on","강화·각성·세공한 장비도 포함",cleanup.invested) + '</div>');
   }
