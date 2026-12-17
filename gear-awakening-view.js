@@ -111,10 +111,13 @@ const GearAwakeningView = (() => {
     panel.awakeningQuote = q;
     swapContent(panel, scene(q));
     if (target && !target.isConnected) focus(target.dataset.awakenAct);
+    queueMicrotask(() => FirstForestView.selectGuideTarget());
   }
 
   function hide() {
-    if (host) host.hidden = true;
+    if (!host || host.hidden) return;
+    host.hidden = true;
+    queueMicrotask(() => FirstForestView.selectGuideTarget());
   }
 
   function leave() {

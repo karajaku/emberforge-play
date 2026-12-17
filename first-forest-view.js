@@ -544,7 +544,7 @@ const FirstForestView = (() => {
     }
     // Nothing to wear: the card waits at 0/1 without a hand (plan §6-3).
     if(e.closing==="sheet.equip" && !e.target){cue(null);return;}
-    const item=CSS.escape(e.target?.item||"");
+    const item=CSS.escape(e.target?.item||""), opened=typeof modal==="string"?modal:"";
     const controls={
       "tab.bag":()=>!blocked && id!=="bag" && tab("bag"),
       "tab.forge":()=>!blocked && id!=="forge" && tab("forge"),
@@ -556,10 +556,20 @@ const FirstForestView = (() => {
       },
       // The sheet scrolls its equip button into view for the hand (cue), as on the first journey's steps 3 and 5.
       "sheet.equip":()=>blocked && item?find('#modalBody [data-act="bladeEquip"][data-arg="'+item+'"],#modalBody [data-act="bladeArmorEquip"][data-arg="'+item+'"]'):null,
+      // The bag's own 정리. Inside the cleanup nothing is pointed at: which pieces go is the player's choice.
+      "bag.cleanup":()=>!blocked && id==="bag"?find('[data-bag-cleanup="start"]') || (["all","gear"].includes(phonePage(id))?null:find('#pageNav [data-go="bag/gear"]')):null,
+      // The piece's window leads to the awakening, whose own button ends it; short of stones, its way to the cleanup.
+      "sheet.awaken":()=>!blocked || !item?null:opened==="awakening:"+e.target.item?
+        find('#awakeningStage [data-awaken-act="confirm"]:not(:disabled)') || find('#awakeningStage [data-awaken-act="salvage"]'):
+        find('#modalBody [data-open="awakening:'+item+'"]'),
       "boss.button":()=>!blocked && forest?available('[data-map-action="stage-boss"]',document.getElementById("screen")):null,
       "card":()=>!blocked && forest?guidePanel.querySelector("button"):null,
     };
-    const steps=!e.closing || e.steps.some(step=>step.control===e.closing)?e.steps:[...e.steps,{control:e.closing,bubble:""}];
+    // Taking apart and awakening are in the bag: their way there is pointed at even when the board named no step.
+    const way=e.closing==="bag.cleanup"?["tab.bag"]:e.closing==="sheet.awaken"?["tab.bag","bag.item"]:[];
+    const unnamed=control=>control && !e.steps.some(step=>step.control===control);
+    const steps=[...way.filter(unnamed).map(control=>({control,bubble:""})),...e.steps,
+      ...[e.closing].filter(unnamed).map(control=>({control,bubble:""}))];
     for(let i=steps.length-1;i>=0;i--){
       const target=controls[steps[i].control]?.();
       if(!target)continue;

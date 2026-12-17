@@ -6,8 +6,9 @@ const Salvage = (() => {
   const node = typeof module !== "undefined";
   const data = node ? require("./salvage-data.js") : SalvageData;
   const affixes = node ? require("./affix-craft.js") : AffixCraft;
+  const balance = node ? require("./equipment-balance.js") : EquipmentBalance;
   const loot = node ? require("./hunt-loot.js") : HuntLoot;
-  const {stone, awaken, rack, filter:defaults} = data.params;
+  const {stone, awaken, boss:bossPay, rack, filter:defaults} = data.params;
   const rarities = ["normal", "magic", "rare", "unique"];
   const rarityNames = {normal:"일반", magic:"매직", rare:"레어", unique:"유니크"};
   const kindNames = {sword:"한손검", axe:"도끼", mace:"철퇴", dagger:"단검", chest:"흉갑", helm:"투구", shoulder:"어깨",
@@ -20,20 +21,33 @@ const Salvage = (() => {
   const format = n => n.toLocaleString("ko-KR");
 
   // What the values must never allow: a loop that pays, or a range the plan did not weigh (plan §3.4, §4).
+  // Answers with the keys that are wrong and never throws: the board sends values by hand (tools/salvage-data-check.cjs).
   function dataErrors({params, definitions}) {
-    const errors = [];
-    for (const {key, range} of definitions) {
-      if (!range) continue;
+    const errors = [], leaves = new Set(definitions.map(def => def.key));
+    const walk = (node, path) => {
+      for (const key of Object.keys(node)) {
+        const full = path + key;
+        if (leaves.has(full)) continue;
+        if (object(node[key]) && definitions.some(def => def.key.startsWith(full + "."))) walk(node[key], full + ".");
+        else errors.push(full);
+      }
+    };
+    if (!object(params)) return ["params"];
+    walk(params, "");
+    for (const {key, range, parts} of definitions) {
       const value = key.split(".").reduce((node, part) => node?.[part], params);
+      if (!range) { if (!validFilter(value)) errors.push(key); continue; }
+      if (parts ? !Array.isArray(value) || value.length !== parts.length : Array.isArray(value)) { errors.push(key); continue; }
       for (const n of [value].flat()) if (!int(n, ...range)) errors.push(key);
     }
-    const {stone, awaken, filter} = params, rising = list => list.every((n, i) => !i || n >= list[i - 1]);
-    if (stone.rarity.length !== 4 || !rising(stone.rarity) || stone.rarity[3] > 10 * stone.rarity[0]) errors.push("stone.rarity");
-    if (stone.legacyTiers.length !== 4 || !rising(stone.legacyTiers)) errors.push("stone.legacyTiers");
-    if (awaken.from[0] !== 1 || awaken.from.length !== awaken.units.length || !rising(awaken.units) ||
-        awaken.from.some((n, i) => i && n <= awaken.from[i - 1])) errors.push("awaken");
-    for (const key of ["bulk", "auto", "guide"]) if (!validFilter(filter[key])) errors.push("filter." + key);
-    return [...new Set(errors)];
+    if (errors.length) return [...new Set(errors)];
+    const {stone, awaken, boss} = params, rising = list => list.every((n, i) => !i || n >= list[i - 1]);
+    if (!rising(stone.rarity) || stone.rarity[3] > 10 * stone.rarity[0]) errors.push("stone.rarity");
+    if (!rising(stone.legacyTiers)) errors.push("stone.legacyTiers");
+    if (awaken.from[0] !== 1 || awaken.from.some((n, i) => i && n <= awaken.from[i - 1])) errors.push("awaken.from");
+    if (!rising(awaken.units)) errors.push("awaken.units");
+    if (boss.stages.some((n, i) => i && n <= boss.stages[i - 1])) errors.push("boss.stages");
+    return errors;
   }
 
   const unit = base => base > 0 ? stone.start + stone.perBase * base : 0;
@@ -122,9 +136,23 @@ const Salvage = (() => {
   }
   const emptyTally = () => ({count:[0, 0, 0, 0], stones:0, ore:0});
   const logOf = s => s.salvage?.log ?? {auto:emptyTally(), full:emptyTally(), recent:[]};
+  // The stages whose first win paid a copy voucher before this rule. Frozen: saved wallets are checked against it,
+  // and the board's boss.stages may differ from it.
+  const voucherStages = Object.freeze([2, 4, 6, 8, 10]);
   function seal(s, run) {
     upgrade(s);
     run.salvage = 1;
+    // A boss's first win pays stones where it used to pay a copy voucher (plan §8). The number is sealed as the fight opens;
+    // a fight opened before this rule carries none and still pays the voucher, so an old voucher stage the data no longer lists seals 0.
+    if (run.first !== 1 || run.tier <= Math.max(s.huntBest, s.bladeForge.cleared)) return;
+    if (bossPay.stages.includes(run.tier)) run.firstStones = bossPay.gear * unit(balance.dropBase(run.tier));
+    else if (voucherStages.includes(run.tier)) run.firstStones = 0;
+  }
+  // What the sealed number really put in the pouch: never past its cap.
+  function payFirst(s, run) {
+    const paid = Math.min(run.firstStones, stone.cap - held(s));
+    earn(s, paid);
+    return paid;
   }
   // How a piece compares with what is worn: forge-item-rules.js knows, and binds it here. {better(), facts()}
   let judge = null;
@@ -181,6 +209,7 @@ const Salvage = (() => {
     const forge = s.bladeForge, items = [forge?.items, forge?.armors, forge?.outfit?.items].flatMap(list => Array.isArray(list) ? list : []);
     if (!items.every(item => object(item) && validItem(item))) return "corrupt";
     const run = s.mapHunt?.run, sealed = run?.salvage;
+    if (run?.firstStones !== undefined && (sealed !== 1 || run.stage !== "boss" || run.first !== 1 || !int(run.firstStones, 0, stone.cap))) return "corrupt";
     if (sealed !== undefined && (sealed !== 1 || pouch?.version !== 2 || run.stage === undefined)) return "corrupt";
     if (pouch === undefined) return items.some(item => item.crafted || item.locked || item.awakeningSpent) ? "corrupt" : "ok";
     return object(pouch) && int(pouch.version, 1, 2) && int(pouch.stones, 0, stone.cap) &&
@@ -189,7 +218,7 @@ const Salvage = (() => {
       (pouch.log === undefined || validLog(pouch.log)) ? "ok" : "corrupt";
   }
 
-  return {params:data.params, defaults, rarities, rarityNames, kinds, kindNames, baseName, spare:rack.spare, dataErrors, unit, topTier, rarityOf,
+  return {params:data.params, payFirst, voucherStages, defaults, rarities, rarityNames, kinds, kindNames, baseName, spare:rack.spare, dataErrors, unit, topTier, rarityOf,
     spentOn, refund, ownStones, stones, awakenCost, state, held, fits, fullMessage, lockedMessage, lockedRisk, gains, dismantle, earn, spend, markCrafted, validFilter, filterOf,
     saveFilter, filterReason, autoOf, saveAuto, logOf, seal, bindJudge, incoming, room, check, format};
 })();

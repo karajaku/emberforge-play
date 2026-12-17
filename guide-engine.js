@@ -28,7 +28,8 @@ const GuideEngine = (() => {
       {key:"craft", name:"세공", total:1, kind:"event", target:true, ready:false},
       {key:"skillEquip", name:"기술 장착", total:1, kind:"event", ready:false},
       {key:"draw", name:"뽑기", total:1, kind:"event", ready:false},
-      {key:"awaken", name:"각성", total:1, kind:"event", target:true, ready:false},
+      {key:"salvage", name:"장비 분해", total:1, kind:"event", ready:true},
+      {key:"awaken", name:"각성", total:1, kind:"event", target:true, ready:true},
       {key:"inspect", name:"콘텐츠 확인", kind:"event", ready:false},
     ].map(Object.freeze)),
     // Target slots a guide can name, and the reward kinds a guide can pay (a reward's type, or its slot).
@@ -38,7 +39,7 @@ const GuideEngine = (() => {
       {type:"무기", pay:"gear", slot:"weapon"},
       {type:"흉갑", pay:"gear", slot:"armor"},
     ].map(Object.freeze)),
-    controls: Object.freeze(["tab.bag", "tab.forge", "tab.world", "bag.item", "sheet.equip", "boss.button", "card"]),
+    controls: Object.freeze(["tab.bag", "tab.forge", "tab.world", "bag.item", "sheet.equip", "bag.cleanup", "sheet.awaken", "boss.button", "card"]),
     settings: Object.freeze({pay:Object.freeze(["guide", "show"]), stuck:Object.freeze(["wait", "skip"]),
       offClaims:Object.freeze(["auto", "hold"])}),
     // The save's own bounds (plan §5.1): the format's, not the data's current values.
@@ -132,6 +133,10 @@ const GuideEngine = (() => {
     }
     return null;
   }
+  // What the objective acts on now: {slot, item} of a piece, true (there is something, no one piece to name) or null.
+  // deps.able(s, action, slot): the rules' own answer for taking gear apart and for awakening.
+  const needsGear = ["equip", "salvage", "awaken"];
+  const subject = (s, g, deps) => g.action === "equip" ? wearable(s, g) : deps.able ? deps.able(s, g.action, g.slot) : null;
   const payable = g => g.rewards.filter(r => r.pay === "guide");
 
   // The racks these pieces go to still have their spare slots; a reward waits rather than being taken apart (salvage §6).
@@ -183,8 +188,8 @@ const GuideEngine = (() => {
       if (run.at?.id !== g.id) run.at = {id:g.id, n:0};
       if (holds(s, g)) run.at.n = g.total;
       if (run.at.n < g.total) {
-        // Nothing to wear and the guide says to pass: it ends without its rewards.
-        if (g.stuck === "skip" && g.action === "equip" && !wearable(s, g)) { finish(s, g); continue; }
+        // Nothing to wear, take apart or awaken and the guide says to pass: it ends without its rewards.
+        if (g.stuck === "skip" && needsGear.includes(g.action) && !subject(s, g, env.deps)) { finish(s, g); continue; }
         break;
       }
       const due = payable(g);
@@ -194,19 +199,20 @@ const GuideEngine = (() => {
     }
     return out;
   }
-  // One event of an objective. info: {stage} for a kill, {slot} for an equip or an enhancement.
+  // One event of an objective. info: {stage} for a kill, {slot} for an equip, an enhancement or an awakening, {count} when
+  // one command did several (gear taken apart together); what goes past the total is not carried to the next guide.
   function event(s, name, info, env) {
     if (!active(s)) return [];
     const out = settle(s, env), g = current(s), run = s.guideRun;
     if (g && g.action === name && g.counted && run.at.n < g.total &&
         (g.stage === null || g.stage === info?.stage) && (!g.slot || !info?.slot || g.slot === info.slot)) {
       // A mid-way piece without room waits: the event is not counted until there is a slot.
-      const next = run.at.n + 1, due = g.grants.filter(grant => grant.at === next && !run.paid.includes(g.id + "@" + grant.at));
+      const from = run.at.n, next = Math.min(g.total, from + (info?.count ?? 1)), due = g.grants.filter(grant => grant.at > from && grant.at <= next && !run.paid.includes(g.id + "@" + grant.at));
       if (!hasRoom(s, due.flatMap(grant => grant.rewards), env)) return out;
-      run.at.n++;
+      run.at.n = next;
       for (const grant of g.grants) {
         const key = g.id + "@" + grant.at;
-        if (grant.at !== run.at.n || run.paid.includes(key) || run.paid.length >= 256) continue;
+        if (grant.at <= from || grant.at > next || run.paid.includes(key) || run.paid.length >= 256) continue;
         if (pay(s, grant.rewards, env, out)) run.paid.push(key);
       }
     }
@@ -241,9 +247,10 @@ const GuideEngine = (() => {
     }
     const count = prep ?? (g.action ? {n, total:g.total, label:g.label} : null);
     const fact = count ? (count.label ? count.label + " " : "") + count.n + "/" + count.total : complete && g.done ? g.done : g.doing;
-    const target = !complete && g.action === "equip" ? wearable(s, g) : null;
+    const found = !complete && needsGear.includes(g.action) ? subject(s, g, deps) : null, target = found?.item ? found : null;
     // The control that ends the objective is pointed at even when no step names it.
-    const closing = complete || prep ? "" : g.action === "equip" ? "sheet.equip" : g.action === "bossChallenge" ? "boss.button" : "";
+    const closing = complete || prep ? "" : g.action === "equip" ? "sheet.equip" : g.action === "bossChallenge" ? "boss.button" :
+      g.action === "salvage" && found ? "bag.cleanup" : g.action === "awaken" && found ? "sheet.awaken" : "";
     return {id:g.id, title:g.title, fact, claim:g.claim && due.length > 0, ready, action:g.action, progress:count, prep:!!prep,
       yield:g.yield && !!prep, rewards:g.rewards.map(({type, amount, icon, pay, slot}) => ({type, amount, icon, pay, slot})),
       open:g.open, steps:complete ? [] : g.steps.map(step => ({...step})), closing, target,

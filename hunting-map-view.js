@@ -84,7 +84,7 @@ const HuntingMapView = (() => {
     return ' data-loot-family="'+family+'" data-loot-rank="'+rank+'" data-loot-focus="'+focus+'" data-loot-reduced="'+!motion+'"';
   }
   // A piece taken apart as it arrived flies and is heard as the stones it paid, not as the gear it was.
-  const flown=item=>item.type==='stone'?{type:'material',icon:'stone',name:'각성석',rarity:'normal',count:item.count}:item;
+  const flown=item=>item.type==='stone'?{type:'material',icon:'stone',name:'각성석',rarity:'normal',count:item.count,salvaged:true}:item;
   const gearPickup = item => ['gear','weapon','armor','outfit'].includes(item.type);
   const gearRarity = {normal:'일반',magic:'매직',rare:'레어',unique:'유니크'};
   function pickupLabel(item, compact=false){
@@ -732,7 +732,7 @@ const HuntingMapView = (() => {
           effects.push(rarityFx(item,layout,age,[x,y],focus,motion,d.enemyId,protectedHealth));
         }
         else effects.push(rarityFx(item,layout,age,receiver,focus,motion,d.enemyId,protectedHealth));
-        if(((motion?age>=dropFor:age>=0)||item.type==='gold')&&item.icon!=='stone'){
+        if(((motion?age>=dropFor:age>=0)||item.type==='gold')&&!item.salvaged){
           const received=age>=pickupAt;
           if(d.finale&&!major){
             materialNotes.push('<span class="hunt-loot-note hunt-loot-material-note" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(d.enemyId)+'" data-received="'+received+'" data-rarity="'+html(item.rarity)+'"'+data+' aria-label="'+html(pickupLabel(item)+' 획득')+'">'+html(pickupLabel(item,true))+'</span>');
@@ -770,7 +770,7 @@ const HuntingMapView = (() => {
     if(!labels.length&&!captions.length)return;
     const final=root.dataset.lootFinale==='true';
     const scene=host.getBoundingClientRect(),placed=[];
-    const obstacles=[...root.querySelectorAll('[data-hit-at],.hm-player,.hm-base button,.hm-choice button,.hm-discovery-heading,.hm-discovery-slot,.watch-readout,.watch-start,.watch-home-actions>button,.watch-recent-loot,.watch-defeat,.field-bag-button,[data-field-bag-gold]')].map(el=>el.getBoundingClientRect());
+    const obstacles=[...root.querySelectorAll('.recent-loot-note:not([hidden]),[data-hit-at],.hm-player,.hm-base button,.hm-choice button,.hm-discovery-heading,.hm-discovery-slot,.watch-readout,.watch-start,.watch-home-actions>button,.watch-recent-loot,.watch-defeat,.field-bag-button,[data-field-bag-gold]')].map(el=>el.getBoundingClientRect());
     const overlaps=(a,b)=>Math.min(a.right,b.right)>Math.max(a.left,b.left)+1&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+1;
     labels.sort((a,b)=>Number(important({type:b.dataset.pickup}))-Number(important({type:a.dataset.pickup})));
     const offsets=final?[0]:[0,-18,-36,-54,18,36,-72,-90,-108,-126];
@@ -2444,7 +2444,9 @@ const HuntingMapView = (() => {
   }
   // §6: the title of a stage boss won stays over the next pack while it walks in, and goes with the first blow (the
   // forest's centre never carries words and blow numbers at once) or after wonLingerFor.
-  const copyReward=count=>count?'<small data-base-copy-reward>원형 여분 교환권 '+fmt(count)+'장 획득</small>':'';
+  // The stage's own first-win pay: stones, or the copy voucher of a fight opened before them (docs/salvage-awakening/plan.md §8).
+  const firstPay=spoils=>spoils?.stones?'<small data-first-stones><img src="assets/draw/stone-96.png" alt="" aria-hidden="true">각성석 '+fmt(spoils.stones)+'개 획득</small>':
+    spoils?.baseCopyVoucher?'<small data-base-copy-reward>원형 여분 교환권 '+fmt(spoils.baseCopyVoucher)+'장 획득</small>':'';
   const attackEssenceReward = won => won ? '<small data-attack-essence>공격 에센스 1개 획득</small>' : "";
   function lingerTitle(r){
     const w=wonLinger;
@@ -2453,7 +2455,7 @@ const HuntingMapView = (() => {
     if(!w.run){w.run=r.id;w.at=now;setTimeout(()=>{if(wonLinger===w){wonLinger=null;render();}},wonLingerFor+20);}
     if(w.run!==r.id || now-w.at>=wonLingerFor || signalMapId===r.id || r.kills>0){wonLinger=null;return '';}
     return '<div class="hm-stage hm-trophy hm-won-linger" data-stage-won data-linger aria-hidden="true" style="--linger-age:-'+Math.round(now-w.at)+'ms"><h3>'+w.tier+'단계 보스 처치</h3>'+
-      copyReward(w.copy)+attackEssenceReward(w.essence)+(w.next>w.tier?'<b>'+w.next+'단계로 이동</b>':'')+'</div>';
+      firstPay(w.spoils)+attackEssenceReward(w.essence)+(w.next>w.tier?'<b>'+w.next+'단계로 이동</b>':'')+'</div>';
   }
   function receipt(last,m) {
     if(!last)return '';
@@ -2465,8 +2467,8 @@ const HuntingMapView = (() => {
     // line (autoLines) still stands: the auto hunt's rest is timed on it.
     if(last.stage==='boss' && last.won){
       const next=Game.mapStage(state);
-      return '<div class="hm-stage hm-trophy" data-stage-won><h3>'+last.tier+'단계 보스 처치</h3>'+copyReward(last.spoils?.baseCopyVoucher)+attackEssenceReward(last.first===1 && state.essences?.claimed.includes(last.tier))+
-        (next>last.tier?'<b>'+next+'단계로 이동</b>':'')+(last.gear?.length?'<small>획득 장비 '+last.gear.length+'개</small>':'')+levelReceipt(last.level)+autoLines(m,last)+'</div>';
+      return '<div class="hm-stage hm-trophy" data-stage-won><h3>'+last.tier+'단계 보스 처치</h3>'+firstPay(last.spoils)+attackEssenceReward(last.first===1 && state.essences?.claimed.includes(last.tier))+
+        (next>last.tier?'<b>'+next+'단계로 이동</b>':'')+(last.gear?.length?'<small data-gear-count>획득 장비 '+last.gear.length+'개</small>':'')+levelReceipt(last.level)+autoLines(m,last)+'</div>';
     }
     // OB1-B §7.2: a rally names itself.
     return '<div class="hm-stage hm-trophy"><h3>'+last.tier+'단계 '+(last.rally?'설욕 ':'')+(last.won?'완주':last.retreated?'철수':'패배')+'</h3><b>'+time(last.elapsed)+'</b>'+
@@ -2863,7 +2865,11 @@ const HuntingMapView = (() => {
       performance.now()<growth.confirmedAt?'확인한 뒤 잠시 기다리세요':'');
     const face=growthHammer+'<span><b>'+(needsAck?'위험 확인':'강화')+'</b><small>'+
       (needsAck?'골드 사용 전':q?.cost!==undefined?fmt(q.cost)+' G':'')+'</small></span>';
-    const action=growthButton(needsAck?'risk-ack':'enhance',face,{cls:'hm-growth-apply',off:blocked,quote:q});
+    // A locked piece is never struck where it may be lost. Its own button unlocks this one piece and nothing more:
+    // the strike comes back in its place only after a pause, so a second tap of the same press is not a strike.
+    const unlocking=q?.locked && q.enhanceBlocked===Game.salvage.lockedRisk;
+    const action=unlocking?growthButton('unlock','<span><b>잠금 풀기</b><small>강화 안 함</small></span>',{cls:'hm-growth-apply hm-growth-unlock',off:waiting,quote:q,
+      label:BladeView.label(q.item)+' 잠금 풀기'}):growthButton(needsAck?'risk-ack':'enhance',face,{cls:'hm-growth-apply',off:blocked,quote:q});
     const guardMode=q?.item?forgeGuardMode(s):'꺼짐';
     const guards=guardMode==='꺼짐'?'':' · '+guardMode;
     const scroll=q?.scrolled?' · 주문서 적용':'';
@@ -2943,6 +2949,25 @@ const HuntingMapView = (() => {
     fieldGrowthBusy=false;
     if(!storageError)render();
   }
+  async function unlockFieldGrowth(button){
+    const growth=fieldGrowthView;
+    if(!growth || !growthRoom() || fieldGrowthBusy || !button.dataset.growthQuote)return;
+    const {kind,id}=JSON.parse(button.dataset.growthQuote);
+    fieldGrowthBusy=true;
+    await locked(()=>{
+      if(fieldGrowthView!==growth || !growthRoom() || growth.slot!==kind || Game.fieldGrowth.quote(state,kind)?.id!==id)return;
+      const result=Game.perform(state,'gearLock',{id,on:false});
+      growth.notice=result.message;
+      if(!result.ok)return;
+      growth.confirmedAt=performance.now()+800;
+      clearTimeout(fieldGrowthRiskTimer);
+      fieldGrowthRiskTimer=setTimeout(()=>{if(fieldGrowthView===growth)render();},810);
+      fieldGrowthFocus='growth-slot-'+kind;
+      save();
+    });
+    fieldGrowthBusy=false;
+    if(!storageError)render();
+  }
   function pressFieldGrowth(button,action){
     if(action==='growth-open'){
       openFieldGrowth(button.dataset.growthMode,button.dataset.otherGear,button.dataset.growthSlot);
@@ -2962,6 +2987,7 @@ const HuntingMapView = (() => {
     if(action==='growth-slot-weapon' || action==='growth-slot-armor'){
       fieldGrowthView.slot=action.slice('growth-slot-'.length);fieldGrowthView.notice='';render();return;
     }
+    if(action==='growth-unlock'){void unlockFieldGrowth(button);return;}
     void applyFieldGrowth(button,action==='growth-risk-ack'?'fieldGrowthRiskAck':
       action==='growth-enhance'?'fieldGrowthEnhance':'fieldGrowthTrain');
   }
@@ -3189,7 +3215,7 @@ const HuntingMapView = (() => {
         // §6: a stage boss won keeps its title over the next pack's approach.
         const l=Game.mapStatus(state).last;
         if(stagedRules(state) && l?.stage==='boss' && l.won && wonLinger?.id!==l.id)
-          wonLinger={id:l.id,tier:l.tier,next:Game.mapStage(state),run:'',at:0,copy:l.spoils?.baseCopyVoucher,essence:l.first===1 && state.essences?.claimed.includes(l.tier)};
+          wonLinger={id:l.id,tier:l.tier,next:Game.mapStage(state),run:'',at:0,spoils:l.spoils,essence:l.first===1 && state.essences?.claimed.includes(l.tier)};
         void enter(next.enter.tier,next.enter.stage==='field'?{stageRules:1}:next.enter.rally?{rally:1}:{},false);
       }else autoAttempt='';
     });
@@ -3240,7 +3266,7 @@ const HuntingMapView = (() => {
     const auto=bossAutoNow().on,locked=fighting || !!pressed,crowded=fighting?'':Game.bossCrowded(s);
     const base={mark:'data-boss-gauge="stage"',id:'boss-gauge-status',action:'stage-boss',face,name,
       title:tier+'단계 · 땅의 이끼숲',sheet:true,sheetLocked:locked,sheetWhy:stageLockWhy,
-      ...(crowded?{note:crowded+' 보관함에 자리가 없습니다<br>정리하면 보스에 도전합니다',tidy:true}:{note:rackWords(s),tidy:rackFull(s)})};
+      ...(crowded?{note:crowded+' 보관함에 자리가 없습니다<br>정리하면 보스에 도전합니다',tidy:true}:{note:rackWords(s).replace('없습니다 · ','없습니다<br>'),tidy:rackFull(s)})};
     if(pressed){
       // S4·S5 (a stage not passed: the press toggles the setting while the fight runs, and is dropped while its result
       // is shown) and P2 (a passed stage: nothing to press).

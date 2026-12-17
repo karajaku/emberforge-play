@@ -1641,6 +1641,17 @@ const Game = (() => {
     conditions:tier => ({tier, itemLevelRules:1, drops:dropTables.latest(), awakeningDrops:1, salvage:1}),
     stage:s => expeditions.stageOf(expeditions.status(s)), gauge:s => expeditions.gauge(s, mapRules),
   };
+  // GA1 materials "장비 분해" and "각성": whether there is a piece to do it with. Too few stones is not a missing piece.
+  guideDeps.able = (s, action, slot) => {
+    if (action === "salvage") return forgeItems.bulkEntries(s).some(entry => !entry.blocked && entry.stones > 0) || null;
+    if (action !== "awaken") return null;
+    const found = forgeItems.list(s).filter(({type}) => type === "blade" || type === "chest").map(entry =>
+      ({entry, slot:entry.type === "blade" ? "weapon" : "armor", offer:awakening.quote(s, entry.id)}))
+      .filter(one => (!slot || slot === one.slot) && (one.offer.ok || one.offer.short));
+    const best = found.find(one => one.offer.ok && one.entry.wornSlot) ?? found.find(one => one.offer.ok) ??
+      found.find(one => one.entry.wornSlot) ?? found[0];
+    return best ? {slot:best.slot, item:best.entry.id} : null;
+  };
   const guideEnv = (s, random) => ({deps:guideDeps, random, auto:s.apprentice?.auto !== false});
   const gearSlot = id => ({b:"weapon", a:"armor"})[String(id ?? "")[0]] ?? "";
   // After a command that succeeded: its guide event, then whatever moves by itself (a state met, an automatic reward).
@@ -1651,6 +1662,9 @@ const Game = (() => {
     if (act === "mapBoss" && s.mapHunt?.run?.first === 1) fire("bossChallenge");
     else if (act === "mapStep" && result.mapPack === "bossWon" && s.mapHunt?.last?.first === 1) fire("bossWin");
     else if (act === "fieldGrowthTrain") fire("train");
+    else if (act === "bagGearSalvage") fire("salvage", {count:result.count});
+    else if (act === "forgeItemSalvage") fire("salvage");
+    else if (act === "equipmentAwaken") fire("awaken", {slot:gearSlot(arg?.id)});
     else if (act === "forgeItemEnhance" || act === "fieldGrowthEnhance") { const slot = gearSlot(arg?.id); if (slot) fire("enhance", {slot}); }
     else if (act === "bladeEquip" || act === "bladeArmorEquip" || act === "forgeItemEquip") {
       const slot = act === "bladeEquip" ? "weapon" : act === "bladeArmorEquip" ? "armor" : gearSlot(arg?.id);

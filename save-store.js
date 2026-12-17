@@ -148,6 +148,8 @@ const SaveStore = (() => {
   function saveFormat(state) {
     // 68: awakening stones, gear locks and craft marks (docs/salvage-awakening/plan.md §6).
     // 69: pieces taken apart as they arrive, and the spare slots a map sealed (§6).
+    // 70: a boss's first win that pays stones, sealed on its fight or kept in its result (§8).
+    if (state?.mapHunt?.run?.firstStones !== undefined || state?.mapHunt?.last?.spoils?.stones !== undefined) return 70;
     if (state?.salvage !== undefined) return state.salvage?.version === 2 ? 69 : 68;
     // 67: the board's guides run by the engine (docs/tutorial-growth/guide-board-apply/plan.md §5.2). Earlier builds
     // read the save as a future one and leave it alone.
@@ -577,8 +579,9 @@ const SaveStore = (() => {
     if (l?.spoils !== undefined) {
       const sp = l.spoils, mt = sp?.materials, most = l.stage === "boss" && count(l.tier) && l.tier >= 1 ? game.mapSpoilsMax(l.tier) : null;
       const counts = (v, n) => Array.isArray(v) && v.length === n && v.every(count), sum = v => v.reduce((a, b) => a + b, 0);
-      const hasCopy = sp?.baseCopyVoucher !== undefined;
-      if (!most || !l.won || l.first !== 1 || !object(sp) || Object.keys(sp).length !== (hasCopy ? 5 : 4) ||
+      const hasCopy = sp?.baseCopyVoucher !== undefined, hasStones = sp?.stones !== undefined;
+      if (!most || !l.won || l.first !== 1 || !object(sp) || Object.keys(sp).length !== (hasCopy || hasStones ? 5 : 4) ||
+          (hasStones && (!count(sp.stones) || sp.stones < 1 || data.salvage?.version !== 2)) ||
           (hasCopy && (sp.baseCopyVoucher !== 1 || !data.baseCopies?.earned?.includes(l.tier))) ||
           !object(mt) || Object.keys(mt).length !== 5 ||
           !["ore","fiber","shards","seals"].every(k => count(mt[k]) && mt[k] <= most[k]) || !counts(mt.charms, 3) || sum(mt.charms) > most.charms ||

@@ -359,6 +359,8 @@ body:has(.watch-ground) #screen>[data-map-action="maps"] {position:absolute;inse
 .hunt-map[data-loot-finale=true] .hm-trophy>small {font-size:10px;max-width:62%;line-height:1.1}
 .hunt-map[data-loot-finale=true] .hm-trophy button {position:absolute;right:0;top:0;pointer-events:auto;font-size:11px;min-width:70px;min-height:44px;padding:3px}
 @media(max-height:640px){.hunt-loot-note{font-size:11px}.hunt-loot-note[data-pickup=material],.hunt-loot-note[data-pickup=ore]{font-size:9px}.hunt-map[data-loot-finale=true] .hm-trophy h3{font-size:17px}.hunt-loot-receiver{width:38px;height:38px}}
+/* 첫 승리의 보상 줄이 더해진 낮은 화면: 흩어지는 장비마다 이름이 뜨므로 개수 줄은 쉬는 동안에만 둔다. */
+@media(max-height:640px){.hunt-map[data-loot-finale=true] .hm-trophy:has([data-first-stones],[data-base-copy-reward]) [data-gear-count]{display:none}}
 /* The arena owns the pack and the player's foreground. Nested poses keep idle,
    attack, grade outline and formation movement independent of one another. */
 .hm-scene {container-type:size}
@@ -630,6 +632,8 @@ body[data-motion=off] .hunt-map :is(.hm-idle-pose,.hm-sheet img,.hm-action-pose,
 .hm-auto-risk i {font-style:normal}
 @media(max-width:350px) {.hm-auto-risk i {display:none}}
 .hm-trophy [data-auto-full] {color:#ffe6a7}
+.hm-trophy [data-first-stones] {color:#c7efcf;font-weight:800}
+.hm-stage.hm-trophy [data-first-stones] img {display:inline-block;width:1.4em;height:1.4em;margin:-.3em 3px -.3em 0;vertical-align:middle;object-fit:contain;image-rendering:pixelated}
 .hm-trophy .hm-choice {margin-top:8px}
 /* DF1 defeat guide (plan-defeat.md §7.1, mockups 42~44): the elder's result part, 60px under the scene's centre so its two
    buttons sit in the thumb's half; afterRender still keeps its title under the top gauge. */
@@ -702,6 +706,7 @@ body[data-motion=on] .hm-won-linger {animation:hm-won-linger 2.6s linear both;an
   color:#ffe6a6;background:linear-gradient(#694c30,#3e3224);border-color:#ce9f63;
 }
 .hunt-map .hm-growth-choices .hm-growth-apply {grid-template-columns:25px minmax(0,1fr)}
+.hunt-map .hm-growth-choices .hm-growth-unlock {grid-template-columns:minmax(0,1fr);text-align:center}
 .hm-growth button b,.hm-growth button small {display:block;white-space:nowrap}
 .hm-growth button small {font-size:10px;line-height:1.2;color:#fff0ba}
 .hunt-map .hm-growth :is(.hm-growth-status,.hm-growth-quote,.hm-growth-risk) {

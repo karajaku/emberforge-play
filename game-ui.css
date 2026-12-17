@@ -46,7 +46,9 @@
 .forge-item-browser .scene .caption { left:0; right:0; bottom:0; padding:9px 4px 2px; background:linear-gradient(transparent,#1c1712bf 35%,#181512e0); pointer-events:none; }
 .forge-item-summary { display:flex; flex-wrap:wrap; justify-content:center; align-items:baseline; gap:1px 12px; color:#f5e7ce; font-size:13px; line-height:1.35; }
 .forge-item-summary > span:first-child { flex-basis:100%; }
+.forge-item-browser .forge-item-summary > span:first-child { font-size:12px; letter-spacing:-.02em; }
 .forge-item-browser .forge-item-summary span { white-space:normal; }
+.forge-item-browser .forge-item-summary .forge-item-state { white-space:nowrap; }
 .forge-item-browser .scene .caption > b { display:block; }
 .forge-item-browser .scene .forge-item-summary b { display:inline; font:700 1em/1.35 var(--sans); color:inherit; }
 .forge-item-summary i { font-style:normal; font-size:.92em; }
@@ -804,6 +806,8 @@ body:has(#shade:is([data-modal^="blade"],[data-modal^="outfit:"],[data-modal^="i
   display:flex; justify-content:center; width:auto; height:auto; margin:0; padding:0;
   opacity:1; visibility:visible;
 }
+/* On a short phone the full rack's 장비 정리 reaches the notice's height: the notice stands under that button. */
+@media (max-height:640px) { .ui-game:has(.journey-gate-note button) #noticeSlot { top:38%; } }
 .ui-game #noticeSlot[hidden] { display:flex; opacity:0; visibility:hidden; }
 .ui-game #noticeSlot, .ui-game #noticeSlot * { pointer-events:none; }
 body[data-motion="on"] #noticeSlot { transition:opacity .15s linear; }

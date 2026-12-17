@@ -10,8 +10,9 @@ const MapRewards = (() => {
   const endgame = node ? require("./blade-endgame.js") : BladeEndgame;
   const affixes = node ? require("./affix-craft.js") : AffixCraft;
   const dropTables = node ? require("./drop-tables.js") : DropTables;
+  const salvage = node ? require("./salvage-rules.js") : Salvage;
   const equipment = node ? require("./equipment-balance.js") : EquipmentBalance;
-  const copyStages = Object.freeze([2, 4, 6, 8, 10]);
+  const copyStages = salvage.voucherStages;
   const copyVoucher = Object.freeze({type:"material", name:"원형 여분 교환권", icon:"base-copy", rarity:"rare", count:1});
 
   function validCopyWallet(wallet, cleared) {
@@ -297,7 +298,11 @@ const MapRewards = (() => {
       receipt.clearPickups.push(...clearEmbers.map(drop => ember(drop.n)));
       // Rolled after everything the first win already rolled, with this command's stream; straight into the wallets.
       if (run.threat.firstShare !== undefined) receipt.clearPickups.push(...firstMaterials(s, run, rng, {ensureWallet}));
-      awardCopyVoucher(s, run.tier, receipt);
+      if (run.firstStones === undefined) awardCopyVoucher(s, run.tier, receipt);
+      else {
+        const count = salvage.payFirst(s, run);
+        if (count) receipt.clearPickups.push({type:"material", name:"각성석", icon:"stone", rarity:"rare", count});
+      }
     }
     forge.cleared = Math.max(forge.cleared, run.tier);
     s.huntBest = Math.max(s.huntBest, run.tier);
@@ -320,7 +325,7 @@ const MapRewards = (() => {
   const spoilIcons = {ore:"ore", fiber:"fiber", shards:"shards", seal:"seals"};
   function spoils(pickups, clearPickups, score) {
     const materials = {ore:0, fiber:0, shards:0, seals:0, charms:[0,0,0]}, embers = Array(10).fill(0), gear = [];
-    let salvaged = 0, baseCopyVoucher = 0;
+    let salvaged = 0, baseCopyVoucher = 0, stones = 0;
     for (const it of [...pickups, ...clearPickups]) {
       if (it.type === "ore") salvaged += it.count;
       else if (it.type === "ember") embers[it.n - 1] += it.count;
@@ -328,9 +333,10 @@ const MapRewards = (() => {
         if (spoilIcons[it.icon]) materials[spoilIcons[it.icon]] += it.count;
         else if (charmIcons.includes(it.icon)) materials.charms[charmIcons.indexOf(it.icon)] += it.count;
         else if (it.icon === copyVoucher.icon) baseCopyVoucher += it.count;
+        else if (it.icon === "stone") stones += it.count;
       } else if (it.type === "weapon" || it.type === "armor" || it.type === "outfit") gear.push(score(displayPickup(it)));
     }
-    return {materials, embers, gear, salvaged, ...(baseCopyVoucher ? {baseCopyVoucher} : {})};
+    return {materials, embers, gear, salvaged, ...(baseCopyVoucher ? {baseCopyVoucher} : {}), ...(stones ? {stones} : {})};
   }
   // The most a first win can hand over at a share of the clear's materials (floor + one for the fraction); the embers add the
   // four milestone embers a late first clear may still owe. GD1 §4.3: the means are the largest of every drop revision (they

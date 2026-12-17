@@ -477,8 +477,8 @@ const Apprentice = (() => {
     const game = G(), e = safe(() => game.guideEngine.card(s, game.guideDeps), null);
     if (!e) return null;
     const first = e.rewards[0], tab = e.steps.find(step => step.control.startsWith("tab."))?.control.slice(4);
-    // The place of the task: the bag while a piece waits to be worn, else the forest.
-    const place = e.target ? "bag" : "forest";
+    // The place of the task: the bag while a piece waits to be worn, awakened or taken apart, else the forest.
+    const place = e.target || e.closing === "bag.cleanup" ? "bag" : "forest";
     const press = e.ready ? "main-claim" : e.open && place === "bag" ? "main-bag" : "";
     const hand = e.ready ? "card" : e.closing === "boss.button" ? "boss" : place !== "forest" && (tab || !press) ? "tab" : press ? "card" : "";
     return {id:e.id, bold:e.title, fact:e.fact, voice:rewards().engineLabel(e.title, e.fact, e.ready ? e.rewards.filter(r => r.pay === "guide") : []),
