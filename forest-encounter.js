@@ -8,15 +8,10 @@ window.ForestEncounter=(()=>{
   const camera={distance:0,group:null};
   let live=null,pan=null,raf=0,observer=null;
   const feet={boar:9/144,golem:7/144,wolf:1/64,goblin:5/256,tree:5/256,moth:5/256,'mud-person':8/128,'hollow-stag':8/128};
-  const walkEnds=[110,280,400,510,680,800];
-  function stride(cell,t,duration){
-    if(t>=1)return {frame:2,weight:0};
-    const start=[280,0,510][cell%3],end=duration>540?1090:690;
-    const phase=(start+(end-start)*(1-(1-t)**1.3))%800;
-    const pass=phase%400;
-    return {frame:walkEnds.findIndex(end=>phase<end),cycle:phase/800,
-      weight:pass<280?(phase<400?1:-1)*Math.sin(Math.PI*pass/280)**2:0};
-  }
+  // 적은 길 위의 한 자리에 서 있고 카메라만 다가간다. 전열은 이 걸음 수만큼 떨어져 선다.
+  const spacing=4;
+  // 적마다 처음 정한 길 위의 자리. 도착할 때까지 바꾸지 않는다.
+  let posts=new Map();
   function creature(e,elapsed,html,mark) {
     const hp=e.hp>0 && e.hp<e.maxHp?
       '<span class="hm-mob-hp" role="meter" aria-label="'+html(e.name)+' 체력" aria-valuemin="0" aria-valuemax="'+e.maxHp+'" aria-valuenow="'+e.hp+'"><i style="width:'+100*e.hp/e.maxHp+'%"></i></span>':'';
@@ -26,13 +21,13 @@ window.ForestEncounter=(()=>{
   }
 
   function display(unit,pixels,name,frame,inset='0') {
-    const walking=name==='walk'||name==='idle';
+    const idle=name==='idle';
     if(unit.dataset.wolfPose!==name || +unit.dataset.wolfFrame!==frame) {
       unit.dataset.wolfPose=name;
       unit.dataset.wolfFrame=frame;
-      pixels.style.backgroundImage=walking?'var(--mw-walk)':'var(--mw-actions)';
-      pixels.style.backgroundSize=walking?'600% 100%':'300% 300%';
-      pixels.style.backgroundPosition=walking?(20*frame)+'% 0':(50*(frame%3))+'% '+(50*Math.floor(frame/3))+'%';
+      pixels.style.backgroundImage=idle?'var(--mw-walk)':'var(--mw-actions)';
+      pixels.style.backgroundSize=idle?'600% 100%':'300% 300%';
+      pixels.style.backgroundPosition=idle?(20*frame)+'% 0':(50*(frame%3))+'% '+(50*Math.floor(frame/3))+'%';
     }
     pixels.style.inset=inset;
   }
@@ -78,8 +73,8 @@ window.ForestEncounter=(()=>{
     const size=boss ? .66 : lane ? .365 : .425;
     return Math.min(box.w*size,box.h*(boss ? .76 : .48)*aspect);
   }
-  // 길을 따라 걷다가 마지막 두 걸음에만 앞쪽 줄기 사이의 빈 곳으로 퍼진다.
-  function clearing(box,path,lane,depth,z,ratio,center,side,pair) {
+  // 도착 시점에 앞쪽 줄기 사이의 빈 곳을 찾아 적이 설 가로 위치를 정한다.
+  function clearing(box,path,lane,z,ratio,side,pair) {
     const wing=frameWidth(box,1);
     const front=path.depth((box.ground-box.top)/ratio);
     const flank=front/box.flank;
@@ -92,11 +87,10 @@ window.ForestEncounter=(()=>{
     }
     const gap=Math.min(.56*wing,Math.max(.46*wing,(right-left)/2));
     const mid=Math.max(left+gap,Math.min(right-gap,path.center(front)*ratio));
-    // 줄기 옆을 지날 때는 실제 몸통 폭과 보행 좌우 이동만큼을 먼저 확보한다.
+    // 줄기 옆에서는 실제 몸통 폭만큼을 먼저 확보한다.
     function avoid(x,z,size){
       const scale=path.scale(z)*ratio,origin=path.center(z)*ratio;
       for(const row of path.rows){
-        // 가로에서는 먼 줄기 통과 후 남은 접근 거리에 걸쳐 천천히 제자리로 돌아온다.
         const release=box.forestWidth>box.forestHeight?Math.max(4.5,Math.min(10,row.z-flank-1)):4.5;
         const distance=Math.abs(row.z-z),range=z<row.z?release:7;
         if(row.kind!=='tree'||distance>range)continue;
@@ -107,28 +101,41 @@ window.ForestEncounter=(()=>{
       }
       return x;
     }
-    const walk=center+lane*path.scale(z)*ratio*.18;
-    const t=Math.max(0,Math.min(1,(depth-.48)/.52));
     // 양쪽 중 한 마리가 줄기를 피하면 선두도 두 마리 사이로 비켜 얼굴을 드러낸다.
     const lead=(avoid(mid-gap,flank,wing)+avoid(mid+gap,flank,wing))/2;
     const stop=lane?mid+lane*gap:pair?Math.min(right,lead+.38*gap):lead;
-    return avoid(walk+(stop-walk)*t*t*(3-2*t),z,side);
+    return avoid(stop,z,side);
   }
 
-  function project(box,path,v,depth,weight){
+  // 도착했을 때의 구도를 먼저 정한다. 길가의 나무도 그 시점의 자리로 옮겨 놓고 빈 곳을 찾는다.
+  function settle(box,path,v,stopAt){
     const lane=v.cell%3-1,ratio=box.forestWidth/path.width;
+    const key=[stopAt.toFixed(3),v.cell,v.kind,box.w,box.h,box.ground,box.forestWidth,box.forestHeight].join();
+    const old=posts.get(v.id);
+    if(old?.key===key)return old;
+    const end=ForestPath.frame(stopAt,path.width,path.height,0),ahead=stopAt-path.distance;
+    const rows=path.rows.filter(r=>r.kind==='tree'&&r.z-ahead>1).map(r=>{
+      const z=r.z-ahead,scale=end.scale(z),w=r.w/path.scale(r.z)*scale;
+      return {...r,z,w,x:end.center(z)+r.offset*scale-w/2};
+    });
     // 정면 원화의 99칸을 중앙 도착 시 116px로 맞추고 양옆은 기존 깊이 비율을 따른다.
-    const width=v.kind==='hollow-stag'?Math.min(116*128/99,box.w*.52,box.h*.55)*(lane ? .365/.425 : 1):
-      frameWidth(box,lane,v.boss,v.aspect);
-    const w=Math.round(width*depth*(gradeSize[v.unit.dataset.grade]||1));
-    const h=w/v.aspect;
-    const height=path.horizon*ratio;
-    const z=path.depth((height+(box.ground-box.top-height)*(lane?box.flank:1)*depth)/ratio);
-    const baseY=path.y(z)*ratio,center=path.center(z)*ratio;
-    const baseX=clearing(box,path,lane,depth,z,ratio,center,w,v.pair);
-    const weightX=w*weight/64,sole=feet[v.kind]||0;
-    v.point={baseX,baseY,z,center,offset:(baseX-center)/(path.scale(z)*ratio),weightX,sole};
-    v.pose=[100*(box.left+baseX+weightX)/box.w,100*(1-(box.top+baseY+h*sole)/box.h),100*w/box.w,100*h/box.h];
+    const width=Math.round((gradeSize[v.unit.dataset.grade]||1)*(v.kind==='hollow-stag'?Math.min(116*128/99,box.w*.52,box.h*.55)*(lane ? .365/.425 : 1):
+      frameWidth(box,lane,v.boss,v.aspect)));
+    const height=end.horizon*ratio;
+    const z=end.depth((height+(box.ground-box.top-height)*(lane?box.flank:1))/ratio);
+    const center=end.center(z)*ratio,pair=old?.pair??v.pair;
+    const x=clearing(box,{...end,rows},lane,z,ratio,width,pair);
+    return {key,pair,z,width,offset:(x-center)/(end.scale(z)*ratio)};
+  }
+
+  function project(box,path,v,post,ahead){
+    const lane=v.cell%3-1,ratio=box.forestWidth/path.width;
+    const z=post.z+ahead,scale=path.scale(z)*ratio;
+    const w=Math.round(post.width*post.z/z),h=w/v.aspect;
+    const baseY=path.y(z)*ratio,center=path.center(z)*ratio,baseX=center+post.offset*scale;
+    const sole=feet[v.kind]||0;
+    v.point={baseX,baseY,z,center,offset:post.offset,weightX:0,sole};
+    v.pose=[100*(box.left+baseX)/box.w,100*(1-(box.top+baseY+h*sole)/box.h),100*w/box.w,100*h/box.h];
     v.unit.forestPoint=v.point;
     const style=v.unit.style;
     for(const [i,key] of ['--x','--y','--w','--h'].entries())style.setProperty(key,v.pose[i]+'%');
@@ -207,57 +214,67 @@ window.ForestEncounter=(()=>{
     return list;
   }
 
-  // 첫 진입은 실제 첫 준비 시각까지, 줄 교대는 규칙의 전진 시간 안에 끝낸다.
+  // 처치 장면은 규칙보다 늦게 보이므로 준비 시각에 맞추면 걸을 시간이 거의 남지 않는다.
+  // 규칙의 전진 시간만큼 화면에서 걷고, 그 무리의 첫 타격이 먼저 잡히면 그 시작 전에 도착한다.
   function march(state,now){
     const {scene,view,active,motion,stamp,run,signals,row}=state;
     const nearest=view.filter(v=>v.row===0);
     const key=run+':'+row+':'+scene.dataset.pathDistance;
-    const elapsed=view[0].elapsed+(active?Math.max(0,now-stamp):0);
     if(camera.group!==key){
       const previous=camera.run===run&&camera.row<row;
-      const ready=Math.min(...nearest.filter(v=>v.unit.dataset.front==='true').map(v=>v.ready));
-      const end=Number.isFinite(ready)?ready:Math.min(...nearest.map(v=>v.ready));
-      const initial=Game.mapRules.entryDelay.base+Game.mapRules.entryDelay.spread;
-      const duration=Math.max(1,Math.min(end,end>initial?Game.mapRules.approachMs:initial));
-      const first=clamp((elapsed-end+duration)/duration);
-      const start=camera.run===run&&elapsed<end?elapsed:end-duration;
-      Object.assign(camera,{group:key,run,row,end,duration,previous,start,phase:active&&motion&&elapsed<end?0:first,
-        pair:nearest.length===2&&nearest.every(v=>v.cell%3!==2)});
+      if(camera.run!==run)posts=new Map();
+      const elapsed=view[0].elapsed+(active?Math.max(0,now-stamp):0);
+      const fronts=nearest.filter(v=>v.unit.dataset.front==='true');
+      const wait=Math.min(...(fronts.length?fronts:nearest).map(v=>v.ready))-elapsed;
+      // 이어서 보던 중 바뀐 새 묶음은 앞 장면에 밀려 준비 시각이 지났어도 처음부터 걷는다.
+      // 새로고침으로 교전 중간에 돌아오면 이미 도착한 자리에서 잇는다.
+      const landed=signals.some(c=>c.runId===run&&c.contact<=now);
+      const next=camera.run===run||camera.run!==undefined&&+scene.dataset.pathKills===0&&!landed;
+      const phase=motion&&(wait>0||next)?0:1;
+      const duration=Math.max(Game.mapRules.approachMs,wait);
+      const stopAt=phase?camera.distance:(previous?camera.stopAt:camera.distance)+spacing*(previous?row-camera.row:1);
+      Object.assign(camera,{group:key,run,row,previous,duration,phase,stopAt,left:duration,tick:now,begin:now,
+        steps:stopAt-camera.distance});
     }
-    const closing=signals.some(c=>c.hit.defeated&&now<c.contact+MonsterMotion.duration.death);
-    const target=motion?clamp((elapsed-camera.start)/Math.max(1,camera.end-camera.start)):1;
-    const was=camera.phase;
-    if(!motion||active&&!closing)camera.phase=Math.max(was,target);
+    const closing=signals.some(c=>c.hit.defeated&&c.contact<=now&&now<c.contact+MonsterMotion.duration.death);
+    const dt=Math.min(100,Math.max(0,now-camera.tick));
+    camera.tick=now;
+    if(!motion)camera.phase=1;
+    else if(active&&!closing&&camera.phase<1){
+      const next=Math.min(...signals.filter(c=>c.runId===run&&c.contact>camera.begin&&
+        nearest.some(v=>v.id===String(c.hit.enemyId))).map(c=>c.start));
+      camera.left=Math.min(camera.left,next-now+dt);
+      camera.phase=dt>=camera.left?1:camera.phase+(1-camera.phase)*dt/camera.left;
+      camera.left-=dt;
+    }
     const phase=camera.phase;
     const moving=active&&motion&&phase<1&&!closing;
-    if(active&&motion&&phase>was){
-      const span=4*camera.duration/2160;
-      camera.distance+=span*(smooth(phase)-smooth(was));
-    }
-    if(active||!motion)ForestPath.setStride(moving?smooth(Math.min(phase,1-phase)*5):0);
+    const remaining=camera.steps*(1-smooth(phase));
+    if(motion)camera.distance=camera.stopAt-remaining;
+    else camera.stopAt=camera.distance;
+    // 짧은 전진에서도 손과 시선은 0.41초에 한 걸음보다 빠르게 흔들리지 않는다.
+    const cadence=Math.min(1,camera.duration/410/spacing);
+    if(active||!motion)ForestPath.setStride(moving?smooth(Math.min(phase,1-phase)*5):0,cadence);
     HuntDepth.sync('forest-march',0,moving,false,{march:true,distance:camera.distance});
     sway();
     state.moving=moving||closing&&phase<1;
     const path=PathScene.frame;
     if(!path?.rows)return;
+    const next=new Map();
     for(const v of view){
-      const row=Math.max(0,v.row),rear=1/(1+.8*row);
-      const from=camera.previous?1/(1+.8*(row+1)):.28*rear;
-      const depth=from+(rear-from)*smooth(phase);
-      v.pair=camera.pair&&row===0;
+      const row=Math.max(0,v.row),mates=view.filter(m=>m.row===v.row);
+      v.pair=mates.length===2&&mates.every(m=>m.cell%3!==2);
       v.lunging=signals.some(c=>c.runId===run&&c.hit.side==='enemy'&&String(c.hit.enemyId)===v.id&&
         c.start<=now&&now<c.contact+165);
-      v.gait=v.kind==='wolf'?stride(v.cell,phase,camera.duration):null;
       v.unit.dataset.forestTravel=phase.toFixed(3);
-      if(v.gait && phase<1)v.unit.dataset.forestGait=v.gait.cycle;
-      else if(moving && v.kind==='boar' && ForestActorPackData.boar.asset){
-        const walkMs=ForestActorPacks.duration(v.kind,'walk');
-        const cycles=Math.max(1,Math.round((camera.end-camera.start)/walkMs));
-        v.unit.dataset.forestGait=phase*cycles;
-      }else if((v.kind==='mud-person'||v.kind==='hollow-stag') && moving)v.unit.dataset.forestGait=phase;
-      else delete v.unit.dataset.forestGait;
-      project(state.box,path,v,depth,v.gait?.weight||0);
+      const post=settle(state.box,path,v,camera.stopAt+spacing*row);
+      // 새 무리는 숲 안개에서 드러난다. 이미 보이던 뒤쪽 전열은 그대로 둔다.
+      post.fresh=posts.get(v.id)?.fresh??(camera.previous?null:camera.group);
+      next.set(v.id,post);
+      v.unit.style.opacity=active&&motion&&post.fresh===camera.group&&phase<.3?smooth(phase/.3):'';
+      project(state.box,path,v,post,remaining+spacing*row);
     }
+    posts=next;
     for(const c of signals){
       if(c.runId!==run||!Number.isInteger(c.hit.cell))continue;
       const v=view.find(v=>v.id===String(c.hit.enemyId));
@@ -273,6 +290,15 @@ window.ForestEncounter=(()=>{
     const [x,y]=movingBodyPoint(c,W,H,c.contact);
     const mid=box.forestWidth>box.forestHeight ? box.forestHeight*165/390 : box.forestHeight*.5;
     return {x:box.left+box.forestWidth/2-x,y:(box.growth?Math.min(box.top+mid,box.h*.56):box.top+mid)-y};
+  }
+  // 이 전열로 걷기 시작하는 화면 시각과 남은 걸음 시간. 다음 전열이나 다음 묶음이 아직
+  // 그려지지 않았으면 앞 장면(shownAt)과 쓰러지는 모습이 끝난 뒤부터 걷는다.
+  function arrival(run,distance,signals,shownAt){
+    if(!live?.active||!live.motion)return null;
+    const death=MonsterMotion.duration.death,now=performance.now();
+    const fallen=Math.max(0,...signals.filter(c=>c.hit.defeated).map(c=>c.contact+death));
+    if(camera.group!==run+':'+live.row+':'+distance)return {from:Math.max(shownAt,fallen),left:Game.mapRules.approachMs};
+    return camera.phase<1?{from:Math.max(now,fallen),left:camera.left}:null;
   }
   function follow(state,now){
     const {active,arena,motion,box,run,signals,epoch,bodyPoint,movingBodyPoint}=state;
@@ -355,7 +381,7 @@ window.ForestEncounter=(()=>{
         action(unit,pixels,cue,now);
         animate=true;
       }else if(v.ghost)pixels.style.opacity='0';
-      else display(unit,pixels,camera.phase<1?'walk':'idle',v.gait.frame);
+      else display(unit,pixels,'idle',2);
     }
     if(animate&&live.active)raf=requestAnimationFrame(()=>paint());
   }
@@ -380,5 +406,5 @@ window.ForestEncounter=(()=>{
       observer.observe(forest);
     }
   }
-  return {creature,prepare,sync,aim,hold,focus};
+  return {creature,prepare,sync,aim,arrival,hold,focus};
 })();

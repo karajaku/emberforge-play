@@ -6,11 +6,10 @@ window.ForestPath=(()=>{
   const near=9, skyline=.36, span=195/422*1.52;
   const period=488*near*span/(195*(1-skyline)); // 하단의 원화 한 칸을 정사각형으로 유지
   const mossPeriod=period*2*206/488; // 이끼는 위아래로 반사한 한 쌍에서 이어진다.
-  let strength=0;
+  let strength=0,cadence=1;
   // MW19 · 한 걸음마다 눈높이가 한 번 변하고 좌우 체중 이동은 두 걸음에 한 번이다.
-  function step(distance,height){
-    const a=Math.PI*distance,hand=a-.44;
-    const gain=strength;
+  function step(distance,height,gain){
+    const a=Math.PI*distance*cadence,hand=a-.44;
     const scale=height/844*gain;
     return {gain,x:1.35*Math.sin(a)*scale,y:-1.8*Math.sin(2*a)*scale,
       handX:3.4*Math.sin(hand)*gain,handY:-3.6*Math.sin(2*hand)*gain,
@@ -20,9 +19,9 @@ window.ForestPath=(()=>{
     const a=s*Math.PI/25;
     return (2.45+.32*Math.sin(s*.082))*Math.sin(a+.24*Math.sin(a*.61));
   }
-  function frame(distance,width,height){
+  function frame(distance,width,height,gain=strength){
     const heading=.42*(winding(distance+.05)-winding(distance-.05))/.1;
-    const eye=step(distance,height),origin=winding(distance);
+    const eye=step(distance,height,gain),origin=winding(distance);
     // 눈높이가 달라져도 수평선은 고정한다. 가까운 발밑에서만 상하 변위가 온전히 보인다.
     const horizon=skyline*height;
     const range=(height-horizon+eye.y)*near;
@@ -232,5 +231,5 @@ window.ForestPath=(()=>{
       software(ctx,f,padX,bottom);
     };
   }
-  return {frame,ground,setStride(value){strength=value;}};
+  return {frame,ground,setStride(value,rate=1){strength=value;cadence=rate;}};
 })();

@@ -911,15 +911,27 @@ const HuntingMapView = (() => {
     const packEnd=!map.run && beforeRun?.id===id && (beforeRun.stage==='field' || beforeRun.firstJourney==='field') && map.last?.id!==id;
     if(!drawing() || (map.run?.id ?? map.last?.id)!==id && !packEnd)return;
     if(packEnd)seamFrom=id;
-    // The ended pack's last blows keep their time on screen when the next pack's first blows come; only its held
-    // formation gives way (the next pack is the one drawn now).
-    if(signalMapId && signalMapId===seamFrom && id!==seamFrom){frames.length=0;shownRun=null;}
+    // The ended pack's last blows and the formation they land on keep their time on screen when the next pack's first
+    // blows come; the next pack is drawn right after them.
+    const seam=!!signalMapId && signalMapId===seamFrom && id!==seamFrom;
+    if(seam){if(!frames.length)shownRun=null;}
     else if(signalMapId!==id)clearHits();
     signalMapId=id;
-    const start=Math.max(performance.now(),frames.at(-1)?.time || 0,signals.at(-1)?.start || 0);
+    let start=Math.max(performance.now(),frames.at(-1)?.time || 0,signals.at(-1)?.start || 0);
     const windup=motionEnabled()?windupFor:0, first=hits[0].at;
     let before=beforeRun?.id===id?Game.mapRules.holdFormation(beforeRun):null;
     if(!frames.length)shownRun=before;
+    else if(seam)frames.push({time:frames.at(-1).time,run:before});
+    // The first blow on a new row is shown once the player has walked up to it; only its display waits. The whole
+    // walk is kept while that shows the blow within 700ms of receiving it, otherwise the walk shortens to 450ms.
+    // A blow (135), a fall (220) and that walk fit in the rules' 820ms between rows, so the display does not fall
+    // further behind; past 1200ms of delay the walk shortens to 250ms and catches up.
+    const ahead=fixedApproach(before);
+    if(ahead && window.ForestEncounter){
+      const now=performance.now(),walk=ForestEncounter.arrival(id,ahead.distance,signals,start);
+      const least=start-now>1200?250:450;
+      if(walk)start=Math.max(start,Math.min(walk.from+walk.left,Math.max(now+700,walk.from+Math.min(walk.left,least))));
+    }
     // Rules and saves settle immediately. Hold the previous formation on screen through contact:
     // a fallen unit receives its own blow before the next one can take its place.
     for(let i=0;i<hits.length;){
@@ -3068,7 +3080,8 @@ const HuntingMapView = (() => {
     const sheeting=sheet?.from==='hunt' && !picking;
     const event=leveling?null:r?.event;
     const find=event&&Game.mapRules.discovery(r);
-    const active=r && playing && liveId===r.id;
+    // The ended pack's last steps and blows are still played while the next pack's clock already runs.
+    const active=r && playing && (liveId===r.id || r.id===seamFrom && m.run?.id===liveId);
     if(r && Game.mapRules.levelOf(r)){
       if(xpSeen?.id===r.id && r.kills>xpSeen.kills)xpFlashAt=performance.now();
       xpSeen={id:r.id,kills:r.kills};

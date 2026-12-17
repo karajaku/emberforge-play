@@ -113,11 +113,9 @@ window.ForestActorPacks = (() => {
     }
     if (event) node.dataset.actorEvent = event.key;
     if (!action) {
-      const cycle = Number(unit.dataset.forestGait);
-      const walking = active && packs[kind].clips.walk && Number.isFinite(cycle);
-      action = walking ? "walk" : "idle";
-      age = walking ? cycle * duration(kind, action) : active ? now + Number(unit.dataset.cell || 0) * 197 : 0;
-      if (walking) next = Math.min(next, 24);
+      // The player walks up to a standing enemy, so every unit waits in its idle clip.
+      action = "idle";
+      age = active ? now + Number(unit.dataset.cell || 0) * 197 : 0;
     }
     const delay = pose(node, kind, action, age);
     return delay > 0 && (event || active) ? Math.min(delay, next) : next;
