@@ -60,7 +60,7 @@ const EquipmentDrawView = (() => {
   // What the next draw aims at, in words (the result screens draw again with it).
   function chosen() {
     const t=selection.type;
-    return [parts[t], t==="weapon"?weaponName(selection.weaponKind):t==="outfit"?outfitName(selection.kind)+" · "+
+    return [parts[t], t==="weapon"?"종류 무작위":t==="outfit"?outfitName(selection.kind)+" · "+
       Game.outfit.elements[selection.element]+" "+modes[selection.mode]:"", roman(selection.base)].filter(Boolean).join(" · ");
   }
   // The price buttons: each draws what its quote says, in the one currency the quote chose (plan §5.3).
@@ -109,18 +109,20 @@ const EquipmentDrawView = (() => {
     return {...selection,type:target==="armor"?"armor":undefined,kind:target==="outfit"?selection.kind:undefined,
       level:0,rank:1,itemLevel:1,grade:0,mods:[]};
   }
-  const label = (target,item) => target==="outfit"?Game.outfit.name(item):Game.blades.name(item);
+  // A weapon's kind is rolled, so its target shows every kind side by side.
+  const aim = (target, item) => target!=="weapon" ? picture(item) : '<span class="gear-draw-kinds">'+
+    Game.blades.weaponKinds.map(weaponKind=>picture({...item,weaponKind})).join("")+'</span>';
+  const label = (target,item) => target==="weapon"?baseName(item.base)+" 무기":target==="outfit"?Game.outfit.name(item):Game.blades.name(item);
   function printDraw(s, stock) {
     const target=selection.type, item=preview(target);
     const offer=Game.equipmentDraw.quote(s,selection);
     const odds=offer.bases.map(({base,probability})=>roman(base)+" "+percent(probability)).join(" · ");
     const basePick=pick("목표 베이스","base",Array.from({length:stock.maxBase},(_,i)=>i+1),base=>roman(base)+" · "+baseName(base));
-    const partPick=target==="weapon"?pick("무기 종류","weaponKind",stock.weaponKinds,weaponName):
-      target==="outfit"?pick("원소 부위","kind",stock.outfitKinds,outfitName):"";
+    const partPick=target==="outfit"?pick("원소 부위","kind",stock.outfitKinds,outfitName):"";
     const extra = target==="outfit" ? pick("원소","element",stock.elements,k=>Game.outfit.elements[k])+
       pick("효과","mode",stock.modes,k=>modes[k]) : "";
     return head("장비 뽑기",stock,["닫기","close"])+'<div class="gear-draw-hero">'+
-      button("확률","odds",{corner:true})+button("연출 생략","skip",{corner:true,selected:!!prefs.drawSkip})+picture(item)+
+      button("확률","odds",{corner:true})+button("연출 생략","skip",{corner:true,selected:!!prefs.drawSkip})+aim(target,item)+
       '<strong>목표 · '+escapeHtml(label(target,item))+'</strong><p>'+escapeHtml(odds)+'</p>'+
       '<p class="gear-draw-grades">'+grades.map(([name,rate])=>name+" "+rate+"%").join(" · ")+'</p></div>'+
       '<div class="gear-draw-types" aria-label="장비 부위">'+stock.types.map(k=>button(parts[k],"type",{value:k,selected:k===target})).join("")+'</div>'+
@@ -133,6 +135,7 @@ const EquipmentDrawView = (() => {
     return head("확률",stock,["닫기","odds-close"])+'<div class="gear-draw-odds">'+
       '<strong>목표 · '+escapeHtml(label(target,preview(target)))+'</strong>'+
       '<h3>베이스</h3><ul>'+offer.bases.map(({base,probability})=>row(roman(base)+" · "+baseName(base),probability)).join("")+'</ul>'+
+      (target==="weapon"?'<h3>무기 종류</h3><ul>'+stock.weaponKinds.map(kind=>row(weaponName(kind),100/stock.weaponKinds.length)).join("")+'</ul>':"")+
       '<h3>등급</h3><ul>'+grades.map(([name,rate])=>row(name,rate)).join("")+'</ul>'+
       '<p>고른 베이스가 80%, 열려 있는 이웃 베이스가 나머지 20%를 나눕니다. 이웃이 없으면 고른 베이스만 나옵니다.</p>'+
       '<p>10회는 같은 확률로 한 번씩 따로 굴립니다.</p>'+

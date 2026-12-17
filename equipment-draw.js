@@ -53,10 +53,10 @@ const EquipmentDraw = (() => {
   }
 
   function normalSelection(input, maxBase) {
-    const {type, base, weaponKind, kind, element, mode} = input ?? {};
+    const {type, base, kind, element, mode} = input ?? {};
     if (!Number.isInteger(base) || base < 1 || base > maxBase) return null;
-    if (type === "weapon" && blades.weaponKinds.includes(weaponKind)) return {type, base, weaponKind};
-    if (type === "armor") return {type, base};
+    // A weapon is drawn by its base alone: its kind is rolled (user decision 2026-12-17).
+    if (type === "weapon" || type === "armor") return {type, base};
     if (type === "outfit" && outfitKinds.includes(kind) && elements.includes(element) && modes.includes(mode))
       return {type, base, kind, element, mode};
     return null;
@@ -103,7 +103,7 @@ const EquipmentDraw = (() => {
 
   function defaultSelection(s, requireAvailable = false) {
     const stock = status(s);
-    const selection = {type:"weapon",base:stock.maxBase,weaponKind:stock.weaponKinds[0],
+    const selection = {type:"weapon",base:stock.maxBase,
       kind:stock.outfitKinds[0],element:stock.elements[0],mode:stock.modes[0]};
     if (!requireAvailable) return selection;
     const type = stock.types.find(part => quote(s, {...selection, type:part}).ok);
@@ -125,7 +125,7 @@ const EquipmentDraw = (() => {
     const count = arg?.count ?? 1, offer = quote(s, arg?.selection, count);
     if (!offer.ok || offer.token !== arg?.token)
       return {ok:false,message:offer.message || "장비 뽑기 견적이 바뀌었습니다. 종류와 베이스를 다시 확인하세요."};
-    const {type,weaponKind,kind,element,mode} = offer.selection;
+    const {type,kind,element,mode} = offer.selection;
     // Tickets and diamonds keep separate streams: a diamond draw never moves the ticket seed or its order.
     const wallet = progress(s), paid = offer.cost.currency, gems = s.diamond;
     const target = rack(s, type);
@@ -141,6 +141,8 @@ const EquipmentDraw = (() => {
       let roll = rng() * 100;
       const base = offer.bases.find(candidate => (roll -= candidate.probability) < 0).base;
       const rarity = rng() < 0.8 ? "normal" : "magic";
+      // Every weapon kind is equally likely.
+      const weaponKind = type === "weapon" ? blades.weaponKinds[Math.floor(rng() * blades.weaponKinds.length)] : undefined;
       const itemLevel = Math.min(frontier(s), base === lastBase ? frontier(s) : base * balance.tuning.stagesPerBase);
       const itemId = target.prefix + (first + n);
       const item = {id:itemId,base,rank:Math.min(itemLevel,60),itemLevel,level:0,grade:0,mods:[],affixVersion:1};

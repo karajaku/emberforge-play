@@ -8,6 +8,9 @@
 .gear-draw-hero {position:relative;flex:1 0 80px;min-height:80px;display:grid;grid-template-rows:minmax(40px,auto);grid-auto-rows:auto;
   align-content:center;justify-items:center;gap:3px;text-align:center;overflow:hidden;}
 .gear-draw-hero canvas,.gear-draw-hero .outfit-art {width:min(200px,53vw);height:clamp(74px,20vh,180px);object-fit:contain;image-rendering:pixelated;}
+/* A weapon target: the four kinds it may turn out to be, in one row. */
+.gear-draw-kinds {display:flex;justify-content:center;gap:4px;width:100%;}
+.gear-draw-hero .gear-draw-kinds canvas {flex:0 1 96px;width:0;min-width:0;height:clamp(74px,14vh,112px);}
 .gear-draw-hero strong {font-size:16px;}
 .gear-draw-hero p,.gear-draw-notice,.gear-draw-supply,.gear-draw-sum,.gear-draw-target {margin:0;text-align:center;font-size:12px;line-height:1.22;}
 .gear-draw-notice:empty,.gear-draw-supply:empty {display:none;}
@@ -70,6 +73,13 @@ body[data-motion=on] .gear-draw-grid[data-fresh] .bag-slot {animation:gear-draw-
 @keyframes gear-draw-chest {from {background-position:0 0;} to {background-position:100% 0;}}
 @keyframes gear-draw-burst {from {background-position-x:0%;} to {background-position-x:114.2857%;}}
 @media (max-height:620px) {
+  /* The outer weapons stand below the two corner buttons, not under them. */
+  .gear-draw-kinds {margin-top:28px;}
+  .gear-draw-hero .gear-draw-kinds canvas {height:64px;}
+  /* 확률 of a weapon has a third table (its four kinds): the lines close up. */
+  .gear-draw-odds {gap:3px;}
+  .gear-draw-odds ul {gap:1px;}
+  .gear-draw-odds h3,.gear-draw-odds p {margin-top:2px;}
   /* Four pickers and both lines of the foot leave the picture 107px at 320x568. The gear keeps its 60px and the
      grade line (always 80/20, also under 확률) gives way, so that nothing in the picture is cut. */
   .equipment-draw-station:has([data-draw-field="element"]) .gear-draw-hero {flex-basis:100px;}
