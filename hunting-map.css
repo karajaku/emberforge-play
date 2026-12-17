@@ -897,6 +897,8 @@ body[data-motion=on] :is(.hunt-map,.hero-sheet-page) .hm-sheet-pick[data-selecte
 /* BC1 stage rules (plan-boss.md §7 (v2), design-boss-challenge.md 시안 56~58 안 A·안 2): the sheet lists every stage reached
    as cells. It is opened from the gate's bar (first-forest-view.css, BA1). */
 .hm-stage-boss {flex:none;display:flex;align-items:center;justify-content:center;gap:8px;margin:0;font-size:15px;color:#ffe3a1;word-break:keep-all}
+/* A boss's face is a square cut: drawn round, like the button of the gauge. */
+:is(.hm-stage-boss,.hm-elder-left,.journey-boss-button) img[src*="/boss-face-"] {border-radius:50%}
 .hm-stage-boss img {width:30px;height:30px;object-fit:contain;image-rendering:pixelated}
 .hm-stage-sheet .hm-auto-detail {justify-items:center;text-align:center}
 .hm-essence-goals {gap:6px;margin-block-end:6px}

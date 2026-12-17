@@ -3,7 +3,7 @@
 const FirstForestView = (() => {
   const base = "assets/first-forest/";
   const art = {
-    elder:"assets/hunt/boss-elder.webp", coin:base+"coin.png",
+    elder:"assets/hunt/boss-face-elder.png", coin:base+"coin.png",
     swordIcon:base+"sword-icon.png", guardSymbol:base+"guard-symbol.png",
     anvil:base+"anvil.png", mapicon:base+"mapicon.png",
     woodSword:base+"wood-sword.png?v=ws1", woodArmor:base+"wood-armor.png",

@@ -1945,7 +1945,7 @@ const HuntingMapView = (() => {
       sources.map(e=>'<button type="button" data-map-action="essence-source" data-essence-kind="'+html(e.id)+
         '" aria-pressed="'+(essence.source===e.id)+'"><b>'+html(e.name)+'</b><small>'+html(e.detail)+'</small></button>').join('')+'</div>' : '';
     return '<section class="hm-details hm-auto-sheet hm-stage-sheet" data-stage-sheet role="dialog" aria-labelledby="hm-stage-title"><header class="hm-auto-head"><h2 id="hm-stage-title">스테이지</h2></header>'+
-      '<p class="hm-stage-boss"><img alt="" src="assets/hunt/boss-'+kind+'.webp"><b>'+pick+'단계 보스 · '+html(boss)+'</b></p>'+
+      '<p class="hm-stage-boss"><img alt="" src="'+bossFace(kind)+'"><b>'+pick+'단계 보스 · '+html(boss)+'</b></p>'+
       '<div class="hm-auto-detail" tabindex="0" role="group" aria-label="스테이지 상세">'+effects+
       '<button type="button" class="hm-stage-more-toggle" data-map-action="stage-more" aria-expanded="'+stageMore+'" aria-controls="hm-stage-more">'+(stageMore?'접기':'자세히')+'</button>'+more+'</div>'+
       '<div class="hm-stage-list" role="group" aria-label="스테이지 목록">'+cells.join('')+'</div>'+
@@ -1971,6 +1971,8 @@ const HuntingMapView = (() => {
       ways+(leaving?'<p data-auto-leave>지금 지도와 완주 보상을 포기합니다 · 주운 전리품은 보관</p>':'')+
       '<div class="hm-row hm-auto-go">'+(leaving?btn('auto-move','포기하고 이동')+btn('close','계속 도전',true):btn('close','닫기')+(rally?'<span></span>':btn('auto-move','이동',true)))+'</div></section>';
   }
+  // The face of the picture the boss fights with, cut from its pack by tools/boss-faces.lua.
+  const bossFace=kind=>'assets/hunt/boss-face-'+kind+'.png';
   const mudPersonStill='assets/monsters/moss-v1/mud-person-rest.png';
   const stillFor=kind=>kind==='mud-person'?mudPersonStill:kind==='hollow-stag'?'assets/monsters/moss-v1/hollow-stag-rest.png':null;
   // Visible head and centre of each approved image (mirrored), measured inside its
@@ -2313,7 +2315,7 @@ const HuntingMapView = (() => {
     const b=last.boss;
     if(!b || !(b.maxHp>0))return '';
     const n=Math.round(100*b.hp/b.maxHp);
-    return '<div class="hm-elder-left" role="img" aria-label="고목왕 체력 '+n+'% 남음"><img src="assets/hunt/boss-elder.webp" alt="">'+
+    return '<div class="hm-elder-left" role="img" aria-label="고목왕 체력 '+n+'% 남음"><img src="'+bossFace('elder')+'" alt="">'+
       '<span>고목왕 체력</span><i style="--elder-left:'+n+'%"></i><b>'+n+'%</b></div>';
   }
   // DF1 (plan-defeat.md §5.4): the result that stands as the defeat guide — a stage's pack lost (fell) or its boss not
@@ -2435,7 +2437,7 @@ const HuntingMapView = (() => {
     const left=boss?l.bossLeft:l.foeLeft,who=boss?'보스 체력':'적 체력';
     // The face is the fight's own picture (creature): a boss's portrait, a regular enemy's still (its sheet's first frame).
     const own=bodies[kind]?kind:'tree',sheetFace=!boss && (own==='boar' || own==='golem');
-    const face=boss?'<img src="assets/hunt/boss-'+kind+'.webp" alt="">':sheetFace?'<span class="hm-sheet hm-defeat-face"><img src="assets/'+own+'-sheet.png" alt=""></span>':
+    const face=boss?'<img src="'+bossFace(kind)+'" alt="">':sheetFace?'<span class="hm-sheet hm-defeat-face"><img src="assets/'+own+'-sheet.png" alt=""></span>':
       '<img src="'+(own==='mud-person'?mudPersonStill:'assets/hunt/'+own+'.webp')+'" alt="">';
     const line=boss?'골드·장비 그대로'+(g?.standing?' · 보스 게이지 '+g.kills+'/'+g.need+'부터':''):'잃은 것 없음 · 주운 골드·장비 그대로';
     const grow=defeatGrowButton(s);
@@ -3319,7 +3321,7 @@ const HuntingMapView = (() => {
     if(fighting)gatePressed={id:r.id,tier:r.tier,need:g.standing&&g.tier===r.tier?g.need:null};
     const pressed=held&&gatePressed?.id===m.last.id?gatePressed:fighting?gatePressed:null;
     const tier=pressed?pressed.tier:Game.mapStage(s),kind=Game.mapRules.stageBossKind(tier);
-    const face='assets/hunt/boss-'+kind+'.webp',name=Game.trail.enemy(1,kind).name;
+    const face=bossFace(kind),name=Game.trail.enemy(1,kind).name;
     // BA1 (docs/boss-auto/plan.md §3.3·3.4): the bar carries the stage's name (the stage sheet's button) and the count;
     // the words under the face say what is happening now. title: the stage the bar names (the pressed one while held).
     const auto=bossAutoNow().on,locked=fighting || !!pressed,crowded=fighting?'':Game.bossCrowded(s);
