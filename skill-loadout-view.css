@@ -1,6 +1,7 @@
 .bag-gear-heading {display:flex;align-items:center;justify-content:space-between;gap:6px}
 .bag-gear-heading .action {min-width:48px;min-height:44px;margin:0 0 5px;padding:2px 9px}
-.skill-station {position:fixed;inset:58px 0 calc(54px + var(--nav-home-room,0px));z-index:21;display:flex;flex-direction:column;
+/* Same 480px portrait column as body and #shade (mobile.css) on wide screens. */
+.skill-station {position:fixed;inset:58px max(0px,calc((100vw - 480px) / 2)) calc(54px + var(--nav-home-room,0px));z-index:21;display:flex;flex-direction:column;
   overflow:auto;padding:8px 13px 10px;background:linear-gradient(#141e17a1,#181a1254 28%,#131d1685 60%,#181a14f0),
   url("assets/hud/armory.webp") center/cover;color:#fff1c8;text-shadow:0 2px 2px #13130e;font:700 13px/1.2 system-ui}
 .skill-station[hidden] {display:none}
