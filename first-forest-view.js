@@ -281,7 +281,10 @@ const FirstForestView = (() => {
     // The fingertip stands 12px past the word, so the ring (21px) round it leaves the word clear.
     choose:[{flip:false,from:"art",dy:0}],
     else:[{flip:true,from:"top",dy:2},{flip:false,from:"bottom",dy:-2}],
-    body:{lean:40,back:14,length:48}
+    body:{lean:40,back:14,length:48},
+    // A board guide's words over a bottom tab give way to the hand alone once they cover more than this share of my
+    // health number or of the bag's picture (GA1 plan §9.3 D3, PD's condition).
+    tabWords:{cover:.1}
   };
   function cueKind(target) {
     return target.closest("#mobileNav")?"tab":
@@ -370,6 +373,26 @@ const FirstForestView = (() => {
 
     // The words stand clear of the hand as well as of the control.
     bubble.style.setProperty("--journey-bubble-max",Math.max(0,right-left)+"px");
+    if(guideCue.hasAttribute("data-tab")){
+      // A board guide's words over a bottom tab (GA1 plan §9.3 D3): not searched for. Their lower edge stands 4px above
+      // the hand (the tail fills the gap), centred on the tab and kept 6px inside the screen. The search would lift
+      // them over the guide card, a hundred pixels from the tab, where they read as the card's words.
+      guideCue.removeAttribute("data-tab-covered");
+      const w=bubble.offsetWidth, h=bubble.offsetHeight;
+      const x=clamp(point-w/2,left,right-w), y=hand.room.top-4-h;
+      // PD's condition on D3: where the words would hide my health number or the bag's picture, the hand stands alone
+      // (measured 2026-12-17: 320×568 only, 35% of the bag's picture; 390 and 414 touch neither).
+      const words={left:x,right:x+w,top:y,bottom:y+h};
+      const hidden=[...document.querySelectorAll("#screen .hm-player .hm-hp-num,#screen .field-bag-art")].filter(visible)
+        .map(el=>el.getBoundingClientRect()).some(rect=>shared(words,rect)>rect.width*rect.height*cueContact.tabWords.cover);
+      guideCue.toggleAttribute("data-tab-covered",hidden);
+      if(hidden)return;
+      bubble.dataset.side="above";
+      bubble.style.setProperty("--journey-bubble-left",x-point+"px");
+      bubble.style.setProperty("--journey-bubble-top",y-contact+"px");
+      bubble.style.setProperty("--journey-bubble-tail",point-x+"px");
+      return;
+    }
     const width=bubble.offsetWidth, height=bubble.offsetHeight;
     const kept=guideCue.hasAttribute("data-quiet")?box:{left:Math.min(box.left,hand.room.left),right:Math.max(box.right,hand.room.right),
       top:Math.min(box.top,hand.room.top),bottom:Math.max(box.bottom,hand.room.bottom)};
@@ -426,6 +449,8 @@ const FirstForestView = (() => {
   // voice: "reward" is the card's reward words: one row at 15px (plan v1.4 §0.1).
   // voice: "silent" keeps the ring and the hand and leaves the words to screen readers. A bottom-menu tab is always
   // silent, on every screen (plan-C §5.2): its words covered the forge's cost line and the forest's bottom group.
+  // voice: "tab" is the one exception (GA1 plan §9.3 D3): a hand step of a board guide whose bubble is switched on and
+  // has words. One row at 15px in a fixed place just above the hand (placeCue).
   function cue(target, hint, quiet=false, voice="") {
     if(!quiet && target?.matches(":disabled, [aria-disabled=true]") ||
         target && (!target.getClientRects().length || getComputedStyle(target).visibility!=="visible"))
@@ -459,8 +484,10 @@ const FirstForestView = (() => {
     }
     if(!guideCue.isConnected)document.body.append(guideCue);
     guideCue.toggleAttribute("data-quiet",quiet);
-    guideCue.toggleAttribute("data-silent",voice==="silent" || !!target.closest("#mobileNav") || !!guideContext?.g?.growth);
+    guideCue.toggleAttribute("data-silent",voice==="silent" || voice!=="tab" && !!target.closest("#mobileNav") || !!guideContext?.g?.growth);
     guideCue.toggleAttribute("data-reward",voice==="reward");
+    guideCue.toggleAttribute("data-tab",voice==="tab");
+    guideCue.removeAttribute("data-tab-covered");
     const bubble=guideCue.querySelector(".journey-cue-text");
     if(bubble.textContent!==hint)bubble.textContent=hint;
     target.classList.add(guideTargetClass);
@@ -492,9 +519,61 @@ const FirstForestView = (() => {
     "main-claim":"가이드 완료 보상을 받으세요"};
   // The hand of a chapter goal: its control when it is on this screen, else the bottom tab that leads there. The
   // words are left to screen readers: the control carries its own name.
+  // GA1 (docs/tutorial-growth/guide-board-apply/plan.md §4.4·§9.4): the hand of a board guide. The engine hands over the
+  // steps in the board's order and the control that ends the objective; of these the hand takes the last one that is
+  // on this screen and can be pressed now. A step's words show only when the board gave it words. Nothing of a
+  // guide is written here: the controls below are the materials' (guide-engine.js materials.controls).
+  function engineTarget(s,id,modalOpen,resting) {
+    const lesson=guideContext.lesson, e=lesson.engine;
+    const find=selector=>document.querySelector(selector);
+    const tab=name=>find('#mobileNav [data-go="'+name+'"]');
+    const forest=id==="forest", blocked=modalOpen || (typeof modal==="string" && !!modal);
+    if(typeof EmberScene!=="undefined" && EmberScene.visible){cue(null);return;}
+    // The card rests with the bag and the detail windows; so does its hand. A side page of the forest has no card.
+    if(forest && !blocked && (resting || !guidePanel?.isConnected)){cue(null);return;}
+    // A defeat's guide is a stop that asks: the card rests under it (first-forest-view.css) and its hand with it, so a
+    // reward is not taken by a press meant for the stop's own two buttons (plan §13 V10).
+    if(forest && find("#screen .hunt-map [data-defeat-guide]")){cue(null);return;}
+    const home=()=>cue(blocked?null:tab("world"),"모험으로 돌아가세요",false,"silent");
+    if(e.ready){
+      // The reward is taken on the forest's card: the hand on its reward box with the data's words, else the way back.
+      if(!forest){home();return;}
+      cue(blocked?null:guidePanel.querySelector("button[data-act]"),e.bubble||lesson.voice,false,e.bubble?"reward":"silent");
+      return;
+    }
+    // Nothing to wear: the card waits at 0/1 without a hand (plan §6-3).
+    if(e.closing==="sheet.equip" && !e.target){cue(null);return;}
+    const item=CSS.escape(e.target?.item||"");
+    const controls={
+      "tab.bag":()=>!blocked && id!=="bag" && tab("bag"),
+      "tab.forge":()=>!blocked && id!=="forge" && tab("forge"),
+      "tab.world":()=>!blocked && !forest && tab("world"),
+      "bag.item":()=>{
+        if(blocked || id!=="bag" || !item)return null;
+        return Array.from(document.querySelectorAll('#screen [data-open="inventory-blade-'+item+'"],#screen [data-open="inventory-huntarmor-'+item+'"]'))
+          .find(button=>button.getClientRects().length) || (phonePage(id)!=="gear"?find('#pageNav [data-go="bag/gear"]'):null);
+      },
+      // The sheet scrolls its equip button into view for the hand (cue), as on the first journey's steps 3 and 5.
+      "sheet.equip":()=>blocked && item?find('#modalBody [data-act="bladeEquip"][data-arg="'+item+'"],#modalBody [data-act="bladeArmorEquip"][data-arg="'+item+'"]'):null,
+      "boss.button":()=>!blocked && forest?available('[data-map-action="stage-boss"]',document.getElementById("screen")):null,
+      "card":()=>!blocked && forest?guidePanel.querySelector("button"):null,
+    };
+    const steps=!e.closing || e.steps.some(step=>step.control===e.closing)?e.steps:[...e.steps,{control:e.closing,bubble:""}];
+    for(let i=steps.length-1;i>=0;i--){
+      const target=controls[steps[i].control]?.();
+      if(!target)continue;
+      const words=steps[i].bubble;
+      cue(target,words||target.getAttribute("aria-label")||target.textContent.trim(),false,
+        !words?"silent":target.closest("#mobileNav")?"tab":"");
+      return;
+    }
+    // No step of this guide is here: the forest's task leads back to the forest.
+    if(!forest && lesson.place==="forest")home();else cue(null);
+  }
   function lessonTarget(s,id,modalOpen,resting) {
     const lesson=guideContext.lesson;
     if(!lesson || InventoryView.cleanupActive){cue(null);return;}
+    if(lesson.engine){engineTarget(s,id,modalOpen,resting);return;}
     const find=selector=>document.querySelector(selector);
     const screen=document.getElementById("screen");
     const pick=selector=>available(selector,screen);
@@ -557,6 +636,37 @@ const FirstForestView = (() => {
     else if(craft)point(pick('[data-goal-step="ember-start"]') || pick('[data-goal-step="ember-pick"].ember-usable'),"세공");
     else if(t.id==="q.order")point(pick('[data-go="forge/orders"]'),"의뢰를 여세요");
     else point(pick(t.selector),t.id==="q.sell"?"판매":"강화");
+  }
+  // GA1 (plan §4.4·§9.4): the card of a board guide, in two looks. A guide whose reward is taken on the card is the first
+  // journey's reward-box card: the box dark on its way, on a button face and glowing when it gives, the whole card
+  // pressed then and no word on its right. Any other guide is the chapter card: a 24px mark (the first shown-only
+  // reward's picture and +n, bright), the words and the board's word on a button face when it leads somewhere.
+  // The title, the progress words, the pictures and the button's word are all the data's (card.engine).
+  function enginePicture(cell,size) {
+    // An ember is a cell of the ember sheet, never the sheet's path as a picture (it is 320×128, not a single picture).
+    const ember=Game.affixes.currency.indexOf(cell.type)+1;
+    return ember>0?EmberView.art(ember,size):'<img src="'+escapeHtml(cell.icon)+'" alt="">';
+  }
+  function engineLines(lesson) {
+    const e=lesson.engine, word=!e.ready && lesson.press==="main-bag" && e.open;
+    const copy='<span class="journey-guide-copy"><b>'+escapeHtml(lesson.bold)+'</b>'+
+      (lesson.fact?'<small class="journey-guide-fact">'+escapeHtml(lesson.fact)+'</small>':'')+'</span>';
+    const heard=e.ready || !e.rewards.length?'':'<span class="journey-guide-voice">보상: '+escapeHtml(GuideRewards.engineSpeech(e.rewards))+'</span>';
+    if(e.claim && !word){
+      const cell=GuideRewards.engineCells(e.rewards.filter(r=>r.pay==="guide"))[0];
+      const box='<span class="journey-guide-reward" data-guide-reward data-ready="'+e.ready+'" data-count="1">'+
+        (cell?'<span class="journey-guide-reward-item">'+enginePicture(cell,28)+
+          (cell.text?'<small aria-hidden="true">'+escapeHtml(cell.text)+'</small>':'')+'</span>'+
+          (cell.more?'<small class="journey-guide-more" aria-hidden="true">'+escapeHtml(cell.more)+'</small>':''):'')+heard+'</span>';
+      return e.ready?'<button type="button" data-act="guideRewardClaim" data-arg="'+escapeHtml(lesson.tip.id)+
+        '" aria-label="'+escapeHtml(lesson.voice)+'">'+box+copy+'</button>':'<span class="journey-guide-progress">'+box+copy+'</span>';
+    }
+    const cell=GuideRewards.engineCells(e.rewards)[0];
+    const mark=cell?'<span class="journey-guide-mark">'+enginePicture(cell,24)+
+      (cell.more?'<small class="journey-guide-more" aria-hidden="true">'+escapeHtml(cell.more)+'</small>':'')+heard+'</span>':
+      '<img src="'+art[lesson.mark==="map"?"mapicon":"coin"]+'" alt="">'+heard;
+    return word?'<button type="button" data-go="bag/gear" data-guide-open="bag">'+mark+copy+'<strong>'+escapeHtml(e.open)+'</strong></button>':
+      '<span class="journey-guide-progress">'+mark+copy+'</span>';
   }
   // The card names the task and the action or destination when it can be pressed.
   function lessonLines(lesson) {
@@ -779,23 +889,29 @@ const FirstForestView = (() => {
         });
       }
       if(lesson){
+        const e=lesson.engine;
         const signature=["lesson",lesson.id,lesson.bold,lesson.fact,lesson.press,lesson.tip.item,lesson.tip.n,
           lesson.tip.id,lesson.tip.slot,lesson.tip.reviewing,
-          document.querySelector("#screen [data-hero-sheet]")?.getAttribute("aria-disabled")||""].join("|");
+          document.querySelector("#screen [data-hero-sheet]")?.getAttribute("aria-disabled")||"",
+          e?JSON.stringify([e.claim,e.ready,e.open,e.rewards,lesson.voice]):""].join("|");
         delete guidePanel.dataset.step;
         guidePanel.dataset.goal=lesson.id;
         const changed=signature!==guideSignature;
-        if(changed){guidePanel.innerHTML=lessonLines(lesson);guideSignature=signature;}
+        if(changed){guidePanel.innerHTML=e?engineLines(lesson):lessonLines(lesson);guideSignature=signature;}
         if(guidePanel.parentElement!==hunt)hunt.append(guidePanel);
-        // A task that takes two rows folds the fact under it: the card keeps its height (plan-C §6.2).
+        // A task that takes two rows folds the fact under it: the card keeps its height (plan-C §6.2). A board guide
+        // does not fold: its title is one row (two beside a word) and its progress always shows (GA1 plan §9.4).
         const copy=guidePanel.querySelector(".journey-guide-copy");
         guidePanel.removeAttribute("data-fold");
-        if(copy.scrollHeight>48)guidePanel.setAttribute("data-fold","");
+        if(e)guidePanel.dataset.engine=guidePanel.querySelector("strong")?"word":guidePanel.querySelector("[data-guide-reward]")?"claim":"mark";
+        else delete guidePanel.dataset.engine;
+        if(!e && copy.scrollHeight>48)guidePanel.setAttribute("data-fold","");
         const status=document.getElementById("guide-status");
         const resting=hunt.matches("[data-field-bag-open=true]") || !!hunt.querySelector(".hm-details");
         if(status && !resting && status.textContent!==lesson.voice)status.textContent=lesson.voice;
       }else{
       delete guidePanel.dataset.goal;
+      delete guidePanel.dataset.engine;
       guidePanel.removeAttribute("data-fold");
       const fighting=s.mapHunt?.run?.firstJourney==="boss";
       // The last card opens the adventure map from the forest only: its one place, in the thumb's half of the screen.

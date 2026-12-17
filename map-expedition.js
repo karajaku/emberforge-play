@@ -273,7 +273,8 @@ const MapExpedition = (() => {
         }
         // The material dice read the map's sealed drop revision (map-rewards.js, run.drops).
         items.push(...deps.rewards.fieldDrops(s, next, random, {ensureWallet:deps.ensureWallet}));
-        items.push(...deps.rewards.entryGear(s, next, random, deps.ensureWallet));
+        // GA1: one kill of the board's guides (web/guide-engine.js). A mid-way grant falls with this kill's loot.
+        if (deps.guideKill) items.push(...deps.guideKill(s, next, random));
         const learned = deps.skillLoadout?.reward(s, run);
         if (learned) items.push(learned);
         const skillTicket = deps.skillDraw?.payAtKill(s, run, next.hits, h, drawFrom);

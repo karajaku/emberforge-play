@@ -352,23 +352,8 @@ const Apprentice = (() => {
     if (map(s).run?.stage === "boss") return notice("main.boss", "1단계 보스와 전투 중", "");
     if (gauge?.open) return {...notice("main.boss", "1단계 보스에 도전하기", gauge.kills + " / " + gauge.need), hand:"boss"};
 
-    const equipment = (slot, name, items, worn) => {
-      if (worn && !worn.firstJourneyEmpty) return null;
-      const item = items?.find(one => one.id === entry[slot]) ?? items?.find(one => !one.firstJourneyEmpty);
-      if (!item) {
-        if (Object.hasOwn(entry, slot)) return null;
-        const task = "적 처치 " + entry.kills + "/" + G().mainEntryMilestones[slot];
-        const reward = "보상:" + name;
-        return notice("main.drop." + slot, task, reward, task + " · " + reward);
-      }
-      const id = "main.equip." + slot, bold = name + " 착용하기";
-      return {id, bold, fact:G().blades.name(item), voice:bold,
-        mark:"map", place:"bag", press:"main-bag", hand:"card", tip:{id, item:item.id}};
-    };
-    const rack = s.bladeForge;
-    return equipment("weapon", "무기", rack?.items, blade(s)) ??
-      equipment("armor", "흉갑", rack?.armors, chest(s)) ??
-      mainFieldCard(s, "train") ??
+    // The first weapon and chest belong to the board's guides now (GA1 plan §4.5): the engine's card stands before this one.
+    return mainFieldCard(s, "train") ??
       notice("main.gauge", "사냥하며 보스 게이지 채우기", gauge ? gauge.kills + " / " + gauge.need : "");
   }
   function mainFieldCard(s, mode) {
@@ -471,8 +456,35 @@ const Apprentice = (() => {
     const fact = reviewing ? game.skillLoadout.skills[result.id].name : "보유 1장";
     return {id,bold,fact,voice:bold,mark:"coin",place:"forest",hand:"card",press:"main-skill-draw",tip:{id,reviewing}};
   }
+  // GA1 (docs/tutorial-growth/guide-board-apply/plan.md §4.4, §4.5): the board's guides, run by the engine. The engine
+  // hands over what the card says (title, progress words, rewards, hand steps); this maps it onto the card the
+  // screen already draws. The whole of the engine's answer rides along as card.engine for the screen
+  // (docs/tutorial-growth/guide-board-apply/handoff-view.md).
+  const engineShared = Object.freeze(["main.boss"]); // code notices that follow a guide of the same id once the engine is done
+  const rewards = () => (typeof GuideRewards !== "undefined" ? GuideRewards : require("./guide-rewards.js"));
+  function engineCard(s) {
+    const game = G(), e = safe(() => game.guideEngine.card(s, game.guideDeps), null);
+    if (!e) return null;
+    const first = e.rewards[0], tab = e.steps.find(step => step.control.startsWith("tab."))?.control.slice(4);
+    // The place of the task: the bag while a piece waits to be worn, else the forest.
+    const place = e.target ? "bag" : "forest";
+    const press = e.ready ? "main-claim" : e.open && place === "bag" ? "main-bag" : "";
+    const hand = e.ready ? "card" : e.closing === "boss.button" ? "boss" : place !== "forest" && (tab || !press) ? "tab" : press ? "card" : "";
+    return {id:e.id, bold:e.title, fact:e.fact, voice:rewards().engineLabel(e.title, e.fact, e.ready ? e.rewards.filter(r => r.pay === "guide") : []),
+      mark:first && first.pay === "guide" && !first.slot ? "coin" : "map", place, press, hand,
+      tip:{id:e.id, ...(e.target ? {item:e.target.item, slot:e.target.slot} : {})}, engine:e};
+  }
   function card(s, ctx = {}, now = Date.now()) {
     if (ctx.auto === false) return null;
+    // A boss fight or a craft card that waits rests the engine's card; the code below says what stands (plan §4.5-1).
+    const guide = s.affixWallet?.pending || map(s).run?.stage === "boss" ? null : engineCard(s);
+    if (guide && !guide.engine.yield) return guide;
+    const coded = codeCard(s, ctx, now);
+    // While a guide waits for its preparation number and gives way, a card of the code stands first; the gauge notice
+    // does not (the engine's own card says the same number).
+    return guide && (!coded || coded.id === "main.gauge") ? guide : coded;
+  }
+  function codeCard(s, ctx, now) {
     const entry = mainEntryCard(s);
     if (ctx.craftReview && (!entry || entry.id === "main.gauge")) {
       const id = "main.craft.effect", bold = "새긴 효과 확인";
@@ -668,6 +680,6 @@ const Apprentice = (() => {
     return true;
   }
   return { chapters, lessons, restore, completed, next, progress, currentGoal, guidance, target, prompt, card, reveal, alerts,
-    ensureSeen, ensureLatch, markSeen, firstWeapon, CHAPTER1_FORGE, LATCH, words: Object.keys(words) };
+    ensureSeen, ensureLatch, markSeen, firstWeapon, CHAPTER1_FORGE, LATCH, engineShared, words: Object.keys(words) };
 })();
 if (typeof module !== "undefined") module.exports = Apprentice;

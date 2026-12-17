@@ -32,7 +32,19 @@ const GuideRewards = (() => {
 
   // A visible quantity is only needed when the picture stands for more than one reward.
   const cells = items => items.map(item => ({ kind: item.kind, text: item.amount > 1 ? "×" + item.amount : "" }));
-  return { names, list, speech, label, cells };
+  // GA1 (docs/tutorial-growth/guide-board-apply/plan.md §4.4): an engine guide's rewards carry their own words — the
+  // board's item name and amount — so nothing is named here. rewards: [{type, amount, icon, pay}].
+  const engineSpeech = rewards => rewards.map(r => r.type + " " + r.amount).join(", ");
+  const engineLabel = (heading, progress, rewards) =>
+    [heading, progress, rewards.length ? "보상 받기: " + engineSpeech(rewards) : ""].filter(Boolean).join(" · ");
+  // The first reward that has a picture, with its amount; every other reward is counted in +n, drawn or not (a reward
+  // without a picture is read aloud only: plan §9.1 row 7, the first ember and `+1`).
+  function engineCells(rewards) {
+    const shown = rewards.filter(r => r.icon);
+    return shown.slice(0, 1).map(r => ({ icon: r.icon, type: r.type, text: r.amount > 1 ? "×" + r.amount : "",
+      more: rewards.length > 1 ? "+" + (rewards.length - 1) : "" }));
+  }
+  return { names, list, speech, label, cells, engineSpeech, engineLabel, engineCells };
 })();
 if (typeof window !== "undefined") window.GuideRewards = GuideRewards;
 if (typeof module !== "undefined") module.exports = GuideRewards;

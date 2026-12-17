@@ -146,6 +146,9 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    // 67: the board's guides run by the engine (docs/tutorial-growth/guide-board-apply/plan.md §5.2). Earlier builds
+    // read the save as a future one and leave it alone.
+    if (state?.guideRun !== undefined) return 67;
     // 66: diamonds and the main guide's reward ledger (docs/diamond-draw/plan.md §8).
     if (state?.diamond !== undefined || state?.guideRewards !== undefined) return 66;
     if (state?.skillDraw !== undefined) return 65;
@@ -628,7 +631,9 @@ const SaveStore = (() => {
         (!game.firstJourney.valid(data.firstJourney) || !game.firstJourney.validRack(data) ||
           data._save?.format !== saveFormat(data) || !data.bladeForge?.armors))
       throw fault("corrupt");
-    const entry = data?.mainEntry, milestones = game.mainEntryMilestones;
+    // The kill count and its two keys are the bounds of formats 55~66 (the third and fifth kill of the first stage gave
+    // the weapon and the chest). From format 67 the board's guides give them and the count stays where it was.
+    const entry = data?.mainEntry, milestones = {weapon:3, armor:5};
     if (entry?.version > 1) throw fault("future");
     if (entry !== undefined && (!object(entry) || entry.version !== 1 || data.firstJourney !== undefined ||
         !Number.isInteger(entry.kills) || entry.kills < 0 || entry.kills > milestones.armor ||
@@ -651,6 +656,15 @@ const SaveStore = (() => {
           (mainCraft.waitFor !== undefined && (mainCraft.second !== true || mainCraft.rare || mainCraft.rareWorn ||
             !game.affixes.kinds.includes(mainCraft.waitFor)))) throw fault("corrupt");
     }
+    // GA1 plan §5.3: a main-entry save from before the guide engine is carried over once, as it is read. It must not be
+    // newer than its own format first; afterwards it carries the new format. Nothing is paid back and nothing is lost.
+    if (entry !== undefined && data.guideRun === undefined) {
+      if (data._save?.format > saveFormat(data)) throw fault("future");
+      game.guideEngine.adopt(data);
+      if (data._save) data._save = {...data._save, format: saveFormat(data)};
+    }
+    const guideCheck = game.guideEngine.check(data);
+    if (guideCheck !== "ok") throw fault(guideCheck);
     const diamondCheck = game.diamond.check(data);
     if (diamondCheck !== "ok") throw fault(diamondCheck);
     if (data.equipmentDraw?.version > 1) throw fault("future");

@@ -87,6 +87,20 @@ body[data-motion=on] .forge-slide>:is(.ff-forge-equipment,.ff-forge-flash){anima
    two rows folds the fact. */
 .journey-guide[data-goal] :is(.journey-guide-progress,button) {max-height:56px; overflow:hidden}
 .journey-guide[data-fold] .journey-guide-fact {display:none}
+/* GA1 (guide-board-apply plan §9.4): a board guide's card never folds. Its title is one row cut with an ellipsis and its
+   progress one row; beside a word on a button face the title may take two rows (2×14.2 + 2 + 13 = 43.3 of the 44).
+   The reward box's glow is not cut at the card's edge, as on the first journey's cards. */
+.journey-guide[data-goal][data-engine] :is(.journey-guide-progress,button) {overflow:visible}
+.journey-guide[data-engine] .journey-guide-copy {flex:1 1 0; grid-template-columns:minmax(0,1fr)}
+.journey-guide[data-engine] .journey-guide-copy :is(b,small) {overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+.journey-guide[data-engine=word] .journey-guide-copy b {
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; text-overflow:clip;
+}
+/* A reward the card only shows (another settlement gives it): where the mark stands, bright, no edge and no face;
+   the count of the other rewards under it. */
+.journey-guide-mark {position:relative; flex:none; display:grid; justify-items:center; align-content:center; width:24px}
+.journey-guide-mark .ember-art {margin:-2px}
+.journey-guide-more {font-size:11px; font-weight:800; line-height:1.18; color:#fff; white-space:nowrap; font-variant-numeric:tabular-nums}
 #guide-status {position:fixed; clip-path:inset(50%); width:1px; height:1px; overflow:hidden}
 /* The word that is pressed stands on the face of the map's own buttons (.hunt-map button). */
 .journey-guide button strong {
@@ -241,7 +255,9 @@ body[data-motion=on] .forge-slide>:is(.ff-forge-equipment,.ff-forge-flash){anima
 .hunt-map[data-boss-gate] .hm-trophy {padding-top:8px}
 body[data-growth-step="6"] .hunt-map[data-field-bag-open=true] .hm-trophy,
 .hunt-map[data-field-bag-open=true]>.hm-gate-row,
-.hunt-map[data-field-bag-open=true]>.journey-guide,.hunt-map:has(.hm-details)>.journey-guide {visibility:hidden}
+.hunt-map[data-field-bag-open=true]>.journey-guide,.hunt-map:has(.hm-details)>.journey-guide,
+/* GA1 (plan §13 V10): a board guide's card rests while a defeat's guide asks. */
+.hunt-map:has([data-defeat-guide])>.journey-guide[data-engine] {visibility:hidden}
 
 /* --journey-hand-scale: the hand at twice its first size (user decision 2026-12-08; .88 was the first size). Where the
    hand touches is set beside it in first-forest-view.js (cueContact). */
@@ -287,7 +303,11 @@ body[data-growth-step="6"] .hunt-map[data-field-bag-open=true] .hm-trophy,
   text-align:center; text-shadow:none; box-shadow:1px 2px 3px #19150c8c; word-break:keep-all; text-wrap:balance;
 }
 /* The reward's words (reward-button plan v1.4 §0.1): one row at 15px, about the size of the guide card. */
-.journey-cue[data-reward] .journey-cue-text {white-space:nowrap; font-size:15px; padding:4px 10px}
+.journey-cue:is([data-reward],[data-tab]) .journey-cue-text {white-space:nowrap; font-size:15px; padding:4px 10px}
+/* A board guide's words over a bottom tab (GA1 plan §9.3 D3) stand down where they would hide my health number or the
+   bag's picture: the hand alone, the words left to screen readers (placeCue sets data-tab-covered). */
+.journey-cue[data-tab-covered] .journey-cue-text {width:1px; height:1px; padding:0; border:0; overflow:hidden; clip-path:inset(50%); box-shadow:none}
+.journey-cue[data-tab-covered] .journey-cue-text::after {content:none}
 .journey-cue-text::after {
   content:""; position:absolute; top:100%; left:clamp(8px,var(--journey-bubble-tail,50%),calc(100% - 8px));
   translate:-50% 0;

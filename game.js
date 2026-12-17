@@ -48,6 +48,7 @@ const Game = (() => {
   const skillDraw = typeof module !== "undefined" ? require("./skill-draw.js") : SkillDraw;
   const equipmentDraw = typeof module !== "undefined" ? require("./equipment-draw.js") : EquipmentDraw;
   const diamond = typeof module !== "undefined" ? require("./diamond.js") : Diamond;
+  const guideEngine = typeof module !== "undefined" ? require("./guide-engine.js") : GuideEngine;
   const bagReceipts = typeof module !== "undefined" ? require("./hunt-bag.js") : HuntBag;
   const expeditions = typeof module !== "undefined" ? require("./map-expedition.js") : MapExpedition;
   // No caller in web/ since map entries stopped using food (tutorial-guide plan §3.4): the map rules are always told
@@ -530,6 +531,7 @@ const Game = (() => {
     const s = freshJourney(t);
     s.gold = 0;
     s.mainEntry = {version:1, kills:0};
+    s.guideRun = guideEngine.fresh();
     blades.current(s).firstJourneyEmpty = true;
     blades.currentArmor(s).firstJourneyEmpty = true;
     return s;
@@ -1591,6 +1593,7 @@ const Game = (() => {
       !s.mainEntry.craft?.rareWorn && wearsCraftRare(s);
     const otherPartBefore = s.mainEntry && nextGear().before(s, rest[0], rest[1]);
     const result = performAction(s, ...rest);
+    if (result.ok && guideEngine.active(s)) guideAfter(s, rest, result);
     if (s.mainEntry) nextGear().record(s, rest[0], otherPartBefore, result, pack);
     noteMainCraft(s, rest[0], result, pack, woreRare);
     if (result.ok && firstJourney.growing(s)) firstJourney.growthChanged(s,rest[0]);
@@ -1611,6 +1614,31 @@ const Game = (() => {
       mapRules.rearmFirstField(activeField,mapSnapshot(s,{armorRule:2,heroLevel:heroLevel.BASE}));
     markAttackSpeed(s);
     return result;
+  }
+  // GA1 (docs/tutorial-growth/guide-board-apply/plan.md §4): what the guide engine needs from the rules. conditions: what
+  // a regular pack of that stage seals for its gear rolls when it starts now (map-expedition.js startStage).
+  const guideDeps = {
+    grant:mapRewards.grantEquipment, ensureWallet:s => af.wallet(s),
+    conditions:tier => ({tier, itemLevelRules:1, drops:dropTables.latest(), awakeningDrops:1}),
+    stage:s => expeditions.stageOf(expeditions.status(s)), gauge:s => expeditions.gauge(s, mapRules),
+  };
+  const guideEnv = (s, random) => ({deps:guideDeps, random, auto:s.apprentice?.auto !== false});
+  const gearSlot = id => ({b:"weapon", a:"armor"})[String(id ?? "")[0]] ?? "";
+  // After a command that succeeded: its guide event, then whatever moves by itself (a state met, an automatic reward).
+  // Kills are counted inside the map command, where their loot is listed. What a guide paid rides on result.guidePaid.
+  function guideAfter(s, [act, arg, , random = Math.random], result) {
+    const env = guideEnv(s, random), paid = [];
+    const fire = (name, info) => paid.push(...guideEngine.event(s, name, info, env));
+    if (act === "mapBoss" && s.mapHunt?.run?.first === 1) fire("bossChallenge");
+    else if (act === "mapStep" && result.mapPack === "bossWon" && s.mapHunt?.last?.first === 1) fire("bossWin");
+    else if (act === "fieldGrowthTrain") fire("train");
+    else if (act === "forgeItemEnhance" || act === "fieldGrowthEnhance") { const slot = gearSlot(arg?.id); if (slot) fire("enhance", {slot}); }
+    else if (act === "bladeEquip" || act === "bladeArmorEquip" || act === "forgeItemEquip") {
+      const slot = act === "bladeEquip" ? "weapon" : act === "bladeArmorEquip" ? "armor" : gearSlot(arg?.id);
+      if (slot) fire("equip", {slot});
+    }
+    paid.push(...guideEngine.settle(s, env));
+    if (paid.length) result.guidePaid = [...(result.guidePaid ?? []), ...paid];
   }
   const firstJourneyClosed = ["trial", "startTower", "fastTower", "autoMine", "dive"];
   const fieldGrowthActions = ["fieldGrowthTrain", "fieldGrowthEnhance", "fieldGrowthRiskAck"];
@@ -1734,7 +1762,14 @@ const Game = (() => {
     if (act === "equipmentDrawReview") return equipmentDraw.review(s,arg?.id);
     if (act === "guideRewardClaim") {
       // A finished main guide pays once (docs/diamond-draw/plan.md §5.2). No window opens and no world random is used.
-      const result = diamond.claim(s, typeof arg === "string" ? arg : arg?.id);
+      const id = typeof arg === "string" ? arg : arg?.id;
+      // GA1 plan §4.3: the engine's current guide takes the press; any other id is the diamond ledger's.
+      if (guideEngine.owns(s, id)) {
+        const paid = guideEngine.claim(s, id, guideEnv(s, random));
+        if (!paid.ok) return fail(paid.reason === "limit" ? "골드 보관 한도에 도달했습니다." : "받을 수 있는 가이드 보상이 없습니다.");
+        return {...success(paid.message), guideClaim:id, guidePaid:paid.paid};
+      }
+      const result = diamond.claim(s, id);
       if (result.ok) success(result.message);
       return result;
     }
@@ -1763,6 +1798,8 @@ const Game = (() => {
         grantEmbers:af.grant, bladePrizeGold, forestYield, foodCap:hunting.cap,
         goldMultiplier:time=>live.forestMultiplier(time)*live.current.balance.journeyForestGold/1400,
         exploration: explore, foodAvailable: () => false, ensureWallet:af.wallet,
+        guideCovers:slot => guideEngine.covers(slot),
+        guideKill:(state, run, rng) => guideEngine.event(state, "kill", {stage:run.tier}, {...guideEnv(state, rng), run}),
         // The comparison score the forge shows for a piece just received (0 when the piece is not on a rack).
         gearScore:(state, it) => { const e = it.itemId ? forgeItems.list(state).find(x => x.id === it.itemId) : null, n = e ? compareGear(state, e.item, e.type)?.score : 0;
           return Number.isFinite(n) && n > 0 ? Math.min(Number.MAX_SAFE_INTEGER, Math.round(n)) : 0; },
@@ -3300,7 +3337,7 @@ const Game = (() => {
     mapSpoilsMax:tier=>mapRewards.spoilsMax(tier, mapBalance.definitions.find(d => d.key === "boss.firstShare").range[1]),
     mapGauge:s=>expeditions.gauge(s,mapRules), mapResult:s=>expeditions.result(s,mapRules),
     monsters,affixes,validEmberOffer:af.validPending,affixQuote:af.quote,affixHeld:af.heldCount,affixList:af.list,weaponGrowth:af.growth,compareGear, forgeItems, blades, outfit, endgame, bladeAttributes, bladeDuel, bladePrizeGold, forestYield, liningCosts, huntStats, huntBlade, huntGearOdds, restoreHuntWeapon, migrateJourneyOpponent, hunting, settleHunting, huntingStatus, hasBossRetry, resetProgress,
-    mainCraftGuide, get nextGearGuide() { return nextGear(); }, startSwordRecord, freshJourney, freshMain, mainEntryMilestones:mapRewards.entryMilestones, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold, goldShopItems, goldShopPrice, diveOxygen, journeyMineDepth, tankOutlook,
+    mainCraftGuide, get nextGearGuide() { return nextGear(); }, startSwordRecord, freshJourney, freshMain, guideEngine, guideDeps, enableJourney, isJourneyGear, canAdoptSword, journeyForge, journeySmith, saleValue, currentOrder, dailyGold, goldShopItems, goldShopPrice, diveOxygen, journeyMineDepth, tankOutlook,
     journeyProcessOptions: i => journey.processOptions[i],
     huntArea: journey.area, journeyTraits: journey.bladeTraits,
     migrateTraining,

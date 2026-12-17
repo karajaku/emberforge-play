@@ -134,20 +134,6 @@ const MapRewards = (() => {
     return describe(item,drop.type);
   }
 
-  const entryMilestones = Object.freeze({weapon:3, armor:5});
-
-  function entryGear(s, run, rng, ensureWallet) {
-    const entry = s.mainEntry;
-    if (!entry || run.tier !== 1 || entry.kills >= entryMilestones.armor) return [];
-    entry.kills++;
-    const type = entry.kills === entryMilestones.weapon ? "weapon" : entry.kills === entryMilestones.armor ? "armor" : null;
-    if (!type || Object.hasOwn(entry, type)) return [];
-    ensureWallet(s);
-    const receipt = {gear:[], overflow:[], clearPickups:[]};
-    entry[type] = grantEquipment(s, run, {type}, true, rng, receipt)?.id ?? null;
-    return receipt.clearPickups;
-  }
-
   // Active runs still record the roll's bucket so earlier builds can read the same hunt.
   function sealPickup(item, drop) {
     if (drop.rarity !== "magic" || item.rarity !== "rare") return item;
@@ -272,7 +258,7 @@ const MapRewards = (() => {
   // materials from the same table the pack's dice read. Every win records the stage as cleared and, from stage 60 on,
   // marks that boss's proof. The ascension seal (v3.7 §5.7.2): one on the stage's first win; on a win over a stage already
   // cleared, one with the sealed odds sealChance (a map that sealed none pays one every win, as before).
-  function bossCredit(s, run, rng, {grantEmbers, ensureWallet}) {
+  function bossCredit(s, run, rng, {grantEmbers, ensureWallet, guideCovers}) {
     if (run.phase !== "won" || run.stage !== "boss") throw new Error("이긴 보스 도전만 정산할 수 있습니다.");
     const forge = blades.state(s), first = run.first === 1;
     const receipt = {gold:0, ...summary(run.pickups || []), firstGift:false, clearPickups:[], embers:[]};
@@ -284,7 +270,9 @@ const MapRewards = (() => {
       receipt.firstGift = run.tier === 1 && Math.max(forge.cleared, s.huntBest) === 0;
       if (receipt.firstGift) for (const type of ["weapon", "armor", "outfit"]) {
         const entry = type !== "outfit" ? s.mainEntry : null;
-        if (entry && Object.hasOwn(entry, type)) continue;
+        // GA1 plan §5.4: a main-entry save's first weapon and chest are the board's guides' to give (received or not
+        // yet), whenever the guide data hands that slot over. An older save that already took the piece skips it too.
+        if (entry && (Object.hasOwn(entry, type) || guideCovers?.(type))) continue;
         const item = grantEquipment(s, run, {type}, true, rng, receipt);
         if (entry) entry[type] = item?.id ?? null;
       }
@@ -336,6 +324,6 @@ const MapRewards = (() => {
     return {ore:most(top("clear.ore")), fiber:most(dropTables.maxOver("clear.fiber", tier)), shards:most(top("clear.shards")), seals:most(top("clear.seals")),
       charms:most(top("clear.charm")), embers:most(dropTables.maxOver("clear.ember", tier % 5 === 0 ? "fifth" : "normal")) + 4};
   }
-  return {credit,pickup,sealPickup,displayPickup,summary,ember,describe,entryMilestones,entryGear,fieldDrops,bossCredit,spoils,spoilsMax,baseCopySupply};
+  return {credit,pickup,sealPickup,displayPickup,summary,ember,describe,grantEquipment,fieldDrops,bossCredit,spoils,spoilsMax,baseCopySupply};
 })();
 if (typeof module !== "undefined") module.exports = MapRewards;

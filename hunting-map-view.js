@@ -2352,7 +2352,9 @@ const HuntingMapView = (() => {
   const slotWord=slot=>slot==='weapon'?'무기':'흉갑';
   // §7.2: the one growth button, the first candidate whose condition holds and that the card is not saying now.
   // Every number is the forge's own (Game.forgeItems.quote, Game.affixQuote, the points the Lv button counts).
-  function growthButton(s){
+  // Named apart from the field-growth panel's growthButton below: two declarations of one name in this scope leave only
+  // the later one, and the defeat guide then drew a button that read "undefined".
+  function defeatGrowButton(s){
     const said=cardTask(s),pts=heroPointsLeft(s);
     const level=()=>'<button class="hm-go" data-map-action="hero-sheet" data-defeat-grow="level"><b>능력 고르기</b><small>능력 포인트 '+pts+'</small></button>';
     if(pts>=3 && said!=='level')return level();
@@ -2388,7 +2390,7 @@ const HuntingMapView = (() => {
     const face=boss?'<img src="assets/hunt/boss-'+kind+'.webp" alt="">':sheetFace?'<span class="hm-sheet hm-defeat-face"><img src="assets/'+own+'-sheet.png" alt=""></span>':
       '<img src="'+(own==='mud-person'?mudPersonStill:'assets/hunt/'+own+'.webp')+'" alt="">';
     const line=boss?'골드·장비 그대로'+(g?.standing?' · 보스 게이지 '+g.kills+'/'+g.need+'부터':''):'잃은 것 없음 · 주운 골드·장비 그대로';
-    const grow=growthButton(s);
+    const grow=defeatGrowButton(s);
     return '<div class="hm-stage hm-trophy hm-elder-trophy" data-defeat-guide="'+(boss?'boss':'field')+'"><h3>'+(boss?'보스를 넘지 못함':l.tier+'단계에서 쓰러짐')+'</h3>'+
       '<div class="hm-elder-left" role="img" aria-label="'+who+' '+left+'% 남음">'+face+'<span>'+who+'</span><i style="--elder-left:'+left+'%"></i><b>'+left+'%</b></div>'+
       '<small>'+line+'</small>'+choice(grow,'<button data-map-action="defeat-continue"'+(grow?'':' class="hm-primary"')+'><b>사냥 계속</b>'+
