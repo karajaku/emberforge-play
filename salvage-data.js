@@ -21,7 +21,7 @@ const SalvageData = /*JSON*/{
   {"key": "awaken.from", "unit": "회", "meaning": "각성 비용 구간이 시작되는 횟수", "range": [1, 30], "integer": true},
   {"key": "awaken.units", "unit": "기본량", "meaning": "구간마다 1회에 드는 기본량의 배수. 줄어들지 않는다", "range": [1, 10], "integer": true},
   {"key": "rack.spare", "unit": "칸", "meaning": "보관함마다 정원 뒤에 두는 예비 칸. 이미 채운 저장이 열려야 하므로 줄이지 않는다", "range": [80, 80], "integer": true},
-  {"key": "filter", "unit": "조건", "meaning": "일괄·가이드의 첫 조건. null은 모두", "basis": "docs/salvage-awakening/plan.md 5.2절"}
+  {"key": "filter", "unit": "조건", "meaning": "일괄·자동·가이드의 첫 조건. null은 모두", "basis": "docs/salvage-awakening/plan.md 5.2절"}
  ],
  "params": {
   "stone": {"start": 4, "perBase": 1, "rarity": [1, 2, 5, 10], "tierPercent": 5, "legacyTiers": [3, 5, 8, 10],
@@ -30,6 +30,7 @@ const SalvageData = /*JSON*/{
   "rack": {"spare": 80},
   "filter": {
    "bulk": {"kinds": null, "base": null, "tier": 3, "rarity": ["normal", "magic"]},
+   "auto": {"kinds": null, "base": null, "tier": 3, "rarity": ["normal"]},
    "guide": {"kinds": null, "base": null, "tier": 3, "rarity": ["normal"]}
   }
  }

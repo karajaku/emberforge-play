@@ -276,6 +276,11 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
   const factsOf = ({item, type, kind}, worn) => ({rarity:salvage.rarityOf(item), kind:type === "blade" ? item.weaponKind || "sword" : kind,
     base:item.base, wornBase:worn[type === "outfit" ? kind : type] ?? null, tier:salvage.topTier(item)});
 
+  salvage.bindJudge((s, item, type) => {
+    const entry = {item, type:{weapon:"blade", armor:"chest"}[type] ?? type, kind:item.kind};
+    return {better:() => better(s, entry), facts:() => factsOf(entry, wornBases(s))};
+  });
+
   // The facts a filter reads, worked out once per bag; changing a condition only re-reads them (bulkPick).
   function bulkScan(s) {
     const worn = wornBases(s);

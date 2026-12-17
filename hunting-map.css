@@ -153,8 +153,10 @@ body:has(.hunt-map) #pageNav {display:none}
 .recent-loot-cell[data-rl-gone=true] .recent-loot-art>* {opacity:.5;filter:drop-shadow(1px 2px 1px #142019)!important}
 .recent-loot-cell[data-rl-gone=true] .recent-loot-spark {display:none}
 /* The short answer of a press: words with a shadow beside the column, never a plate, never pressable. */
-.recent-loot-note {position:absolute;left:52px;margin:0;max-width:min(240px,70%);translate:0 -50%;font:800 12px/1.2 system-ui,sans-serif;color:#fff0ce;
+.recent-loot-note {position:absolute;left:52px;margin:0;max-width:min(250px,82%);text-align:left;word-break:keep-all;translate:0 -50%;font:800 12px/1.2 system-ui,sans-serif;color:#fff0ce;
   text-shadow:0 1px 2px #09160b,1px 1px 2px #09160b,-1px -1px 2px #09160b;pointer-events:none}
+/* The fallen loot's words pass behind a note: a soft dark without an edge keeps it read. */
+.recent-loot-note {white-space:pre-line;background:#0c180fb8;box-shadow:0 0 7px 5px #0c180fb8}
 .recent-loot-note[hidden] {display:none}
 .recent-loot-count:empty {display:none}
 body[data-motion=on] .recent-loot-cell[data-rl-arrive] .recent-loot-art {animation:rl-arrive .6s ease-out both;animation-delay:var(--rl-arrive-age,0ms)}
@@ -173,9 +175,15 @@ body[data-motion=on] .recent-loot-cell[data-rl-arrive] .recent-loot-art {animati
 .hunt-map .recent-loot-filters button[data-rl-filter=magic][aria-pressed=true] {color:#b8e3ff}
 .recent-loot-off {flex:1 0 100%;font:700 10px/12px system-ui;color:#e4d5b9;text-shadow:0 1px 2px #102016}
 .recent-loot-off[hidden] {display:none}
-.field-bag-reader[data-rl-filtered] {grid-template-rows:20px auto minmax(0,1fr)}
-[data-field-bag-reader-host][data-compact=true] .field-bag-reader[data-rl-filtered] {grid-template-rows:12px auto minmax(0,1fr)}
-.field-bag-reader[data-rl-filtered] :is(.field-bag-list,.field-bag-empty) {grid-row:3}
+.field-bag-racks {grid-column:1/3;grid-row:3;display:flex;align-items:center;gap:8px;padding:4px 0;pointer-events:auto}
+.field-bag-racks[hidden] {display:none}
+.field-bag-racks p {text-align:left;flex:1 1 0;min-width:0;margin:0;color:#ffcd69;font:800 12px/1.3 system-ui;text-shadow:0 1px 2px #102016;word-break:keep-all}
+.field-bag-racks small {display:block;color:#f3e6c8;font:700 11px/1.3 system-ui}
+.field-bag-racks small b {color:#ffb6a6}
+.hunt-map .field-bag-racks button {flex:none;min-height:44px;padding:4px 11px;font-size:13px;white-space:nowrap}
+.field-bag-reader[data-rl-filtered] {grid-template-rows:20px auto auto minmax(0,1fr)}
+[data-field-bag-reader-host][data-compact=true] .field-bag-reader[data-rl-filtered] {grid-template-rows:12px auto auto minmax(0,1fr)}
+.field-bag-reader[data-rl-filtered] :is(.field-bag-list,.field-bag-empty) {grid-row:4}
 /* The filter row lengthens the open reader over the enemy's name line; that line waits under it
    instead of showing through the reader's soft shade (the heading and tools already do). */
 .hm-heading {display:grid;justify-items:center;gap:2px}

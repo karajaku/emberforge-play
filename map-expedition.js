@@ -179,6 +179,9 @@ const MapExpedition = (() => {
     // v3.11 §5.8.4: the boss of a stage not passed yet opens with a full gauge. Not a damaged save — not open yet.
     const full = first ? gaugeOf(map, deps.rules) : null;
     if (full && full.kills < full.need) return fail("보스 도전 게이지를 먼저 채우세요.");
+    // A first win's gear is never lost: each rack keeps a slot for it before the fight (docs/salvage-awakening/plan.md §6).
+    const crowded = first ? deps.crowded(s, stage) : "";
+    if (crowded) return {...fail(crowded + " 보관함에 자리가 없습니다. 장비를 정리하고 도전하세요."), code:"rackFull"};
     const rosterRevision = boss ? undefined : deps.rules.stageRosterRevision(stage);
     const loadoutSkill = deps.skillLoadout?.snapshot(s);
     const run = deps.rules.create(stage, deps.snapshot(s, {armorRule:2, heroLevel:heroLevel.BASE}), Math.floor(random()*4294967296) >>> 0, id,
@@ -190,6 +193,7 @@ const MapExpedition = (() => {
     if (!boss && deps.equipmentDraw?.reaches(stage, map.highest)) run.drawSupply = 1;
     if (deps.essence?.sealed(run.stage,stage,map.highest)) run.essenceSupply = 1;
     run.awakeningDrops = 1;
+    deps.salvage.seal(s, run);
     // The first-ember guarantee stays (plan §5.2): a stage 1 pack of a save that never held an ember.
     const aw = s.affixWallet, guarantee = !boss && stage === 1 &&
       (!aw || (aw.counts.every(n => !n) && !aw.claimed.length && !aw.revision && !aw.pending && aw.fit === undefined));

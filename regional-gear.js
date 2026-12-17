@@ -139,7 +139,7 @@ const RegionalGear = (() => {
     const first = kit.serial === 0;
     const chance = awarded ? 100 : dropChance(s,h.rank);
     if (chance < 100 && rng() * 100 >= chance) return {};
-    if (kit.items.length >= capacity) {
+    if (!h.incoming && kit.items.length >= capacity) {
       s.bladeForge.ore++;
       return {outfitSalvaged:true};
     }
@@ -154,6 +154,10 @@ const RegionalGear = (() => {
     if (h.itemLevelRules === 1) item.itemLevel = h.rank;
     // GD1: h.drops — the sealed drop revision of the map the piece fell on; without it revision 1.
     if (h.affixRules===1) affixes.generateDrop(item,rng,h.dropRarity,h.drops);
+    // A map that sealed the spare slots rolls the piece first and then decides (docs/salvage-awakening/plan.md §6).
+    const taken = h.incoming && salvage.incoming(s, item, {type:"outfit", name:name(item), count:kit.items.length, capacity,
+      ore:salvageOre(item), keep:h.keep});
+    if (taken) { h.incoming.push({...taken, type:"outfit", name:name(item)}); return {}; }
     kit.items.push(item);
     return {outfitDrop:{...item,...h.dropSource}};
   }

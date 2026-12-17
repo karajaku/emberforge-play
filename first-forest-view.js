@@ -179,7 +179,7 @@ const FirstForestView = (() => {
       '<span id="'+o.id+'" hidden>'+o.describe+'</span>':'';
     return '<div class="journey-gate" '+o.mark+(o.state?' data-state="'+o.state+'"':'')+' data-tone="'+(o.tone||'idle')+'" data-ready="'+!!o.ready+'"'+
       (o.full?' data-full':'')+(o.auto?' data-auto':'')+(face?'':' data-face="none"')+'>'+bar+face+
-      (o.note?'<p class="journey-gate-note" data-gate-note>'+o.note+'</p>':'')+bubble+'</div>';
+      (o.note?'<div class="journey-gate-note"><p data-gate-note>'+o.note+'</p>'+(o.tidy?'<button type="button" class="action" data-salvage-hunt>장비 정리</button>':'')+'</div>':'')+bubble+'</div>';
   }
   // held: the boss's result is still being shown (hunting-map-view.js bossHeld). The rules empty the gauge when the boss
   // is pressed; the gate keeps the full gauge it was pressed on through the fight and its result (plan-boss.md §7.6.2).

@@ -15,6 +15,8 @@ const RecentLoot = (() => {
   function normalize(item) {
     if (!item || item.type === "gold" || !positive(item.count)) return null;
     if (item.type === "ore") return {type: "material", icon: "ore", name: "각인석", rarity: "normal", count: item.count};
+    // A piece taken apart as it arrived: the row counts its awakening stones (docs/salvage-awakening/plan.md §6).
+    if (item.type === "stone") return {type: "material", icon: "stone", name: "각성석", rarity: "normal", count: item.count};
     return item;
   }
   function category(item) {

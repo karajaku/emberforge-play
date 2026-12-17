@@ -10,14 +10,14 @@ const EquipmentDrawView = (() => {
   const coins = {ticket:{name:"장비 뽑기권",art:"assets/draw/ticket-20.png"},diamond:{name:"다이아",art:"assets/draw/diamond-20.png"}};
   // equipment-draw.js rolls the grade from these two as literals; the screen repeats them.
   const grades = [["일반",80],["매직",20]];
-  // shown: the result on screen {ids, count}. pending: the same, until its save has landed.
+  // shown: the result on screen {draws, count}; a draw is {itemId} or, taken apart as it came, {salvaged, type, base …}. pending: the same, until its save has landed.
   // stage: "" | "odds" | "chest" | "open" (the two scenes of the box). resume: a comparison opened from a result.
   let host = null, selection = null, shown = null, pending = null, notice = "", sending = false;
   let stage = "", timer = 0, fresh = false, resume = null;
 
   function enter(s, guided = false) {
     const guide = Game.equipmentDraw.guide(s);
-    shown = guide.done || !guide.id ? null : {ids:[guide.id],count:1};
+    shown = guide.done || !guide.id ? null : {draws:[{itemId:guide.id}],count:1};
     selection = (guided && !shown && Game.equipmentDraw.defaultSelection(s,true)) || Game.equipmentDraw.defaultSelection(s);
     notice = "";
     pending = resume = null;
@@ -77,7 +77,10 @@ const EquipmentDrawView = (() => {
       // Without a ticket: where the next one comes from (equipment-draw.js reward).
       stock.testFree ? "테스트 중 · 재화 없이 뽑습니다" : !stock.tickets && (stock.supplyOpen?"다음 뽑기권까지 "+fmt(stock.remaining)+"처치 · 새 스테이지 사냥에서":
         "뽑기권은 "+stock.supplyStage+"단계부터 새 스테이지 사냥에서 나옵니다")].filter(Boolean).join(" · ");
-    return '<div class="gear-draw-foot"><p role="status" class="gear-draw-notice">'+escapeHtml(reason)+'</p>'+
+    // A rack without the empty slots: the way to make them stands beside the reason.
+    const crowded=refused && refused.free<refused.count && reason.includes("보관함");
+    return '<div class="gear-draw-foot"><div class="gear-draw-refusal"><p role="status" class="gear-draw-notice">'+escapeHtml(reason)+'</p>'+
+      (crowded?button("장비 정리","salvage",{disabled:sending}):"")+'</div>'+
       '<p class="gear-draw-supply">'+escapeHtml(supply)+'</p><div class="gear-draw-pays">'+quotes.map(quote=>{
         const {currency,amount}=quote.cost, held=currency==="ticket"?stock.tickets:stock.diamonds;
         const pay=quote.ok?"ok":currency==="diamond" && !stock.diamondOpen?"closed":held<amount?"short":"blocked";
@@ -95,13 +98,22 @@ const EquipmentDrawView = (() => {
       button("장비 비교","compare",{disabled:sending})+'</div>'+
       '<p class="gear-draw-target">'+escapeHtml(chosen())+'</p>'+foot(s,stock,true);
   }
+  // One draw the automatic setting took apart: there is nothing to compare or keep, only what it paid.
+  function printTaken(s, stock, draw) {
+    return head("뽑기 결과",stock,["닫기","keep"])+'<div class="gear-draw-hero gear-draw-taken"><span aria-hidden="true">'+InventoryView.drawnArt(draw)+'</span>'+
+      '<strong>'+escapeHtml(draw.salvaged.name)+'</strong><p>'+(draw.rarity==="magic"?"매직":"일반")+' · '+roman(draw.base)+'</p>'+
+      '<p class="gear-draw-sum">자동 분해 → '+InventoryView.gainText(draw.salvaged)+'</p></div>'+
+      '<p class="gear-draw-target">'+escapeHtml(chosen())+'</p>'+foot(s,stock,true);
+  }
   // Ten results: the storage's own cells without their level and option lines, so only magic stands out.
   function printMany(s, stock, got) {
-    const cells=InventoryView.drawTiles(s,got.map(entry=>entry.id));
+    const cells=InventoryView.drawTiles(s,shown.draws), taken=shown.draws.filter(draw=>draw.salvaged);
     const magic=got.filter(entry=>Game.blades.itemRarity(entry.item).key==="magic").length;
     const better=got.filter(entry=>{const diff=Game.compareGear(s,entry.item,entry.type);return diff.score>diff.currentScore;}).length;
-    return head("뽑기 결과 · "+got.length+"개",stock,["보관","keep"])+
-      '<p class="gear-draw-sum">매직 '+magic+' · 지금 것보다 점수가 높은 것 '+better+'</p>'+
+    const sum=taken.length?"보관 "+got.length+" · 자동 분해 "+taken.length+" → 각성석 +"+Game.salvage.format(taken.reduce((n,draw)=>n+draw.salvaged.stones,0)):
+      "매직 "+magic+" · 지금 것보다 점수가 높은 것 "+better;
+    return head("뽑기 결과 · "+cells.length+"개",stock,[got.length?"보관":"닫기","keep"])+
+      '<p class="gear-draw-sum">'+sum+'</p>'+
       '<p class="gear-draw-target">'+escapeHtml(chosen())+'</p>'+
       '<div class="gear-draw-grid"'+(fresh?" data-fresh":"")+'>'+cells.join("")+'</div>'+foot(s,stock,true);
   }
@@ -164,13 +176,14 @@ const EquipmentDrawView = (() => {
     if (scene && host.dataset.stage===stage) return;
     const active=host.contains(document.activeElement)?document.activeElement:null;
     const stock=Game.equipmentDraw.status(s), rows=Game.forgeItems.list(s);
-    const got=shown ? shown.ids.map(id=>rows.find(row=>row.id===id)).filter(Boolean) : [];
-    if (shown && !got.length) shown=null;
+    const got=shown ? shown.draws.map(draw=>!draw.salvaged && rows.find(row=>row.id===draw.itemId)).filter(Boolean) : [];
+    const taken=shown?.draws.find(draw=>draw.salvaged);
+    if (shown && !got.length && !taken) shown=null;
     if (!stock.types.includes(selection.type)) selection.type="weapon";
     selection.base=Math.min(stock.maxBase,selection.base);
     host.dataset.stage=stage;
     host.innerHTML=scene?printScene(stock):stage==="odds"?printOdds(s,stock):
-      !shown?printDraw(s,stock):shown.count>1?printMany(s,stock,got):printResult(s,stock,got[0]);
+      !shown?printDraw(s,stock):shown.count>1?printMany(s,stock,got):taken?printTaken(s,stock,taken):printResult(s,stock,got[0]);
     fresh=false;
     if (active) focus(active.dataset.drawAct,active.dataset.drawType,active.dataset.drawField,active.dataset.drawId,active.dataset.drawCount);
   }
@@ -235,6 +248,7 @@ const EquipmentDrawView = (() => {
     const action=b.dataset.drawAct;
     if (action==="close") { closeModal(); return; }
     if (action==="open") { advance(); return; }
+    if (action==="salvage") { closeModal(false); InventoryView.visitCleanup({}); return; }
     if (action==="odds") { stage="odds"; display(state); focus("odds-close"); return; }
     if (action==="odds-close") { back(); return; }
     if (action==="skip") {
@@ -251,7 +265,7 @@ const EquipmentDrawView = (() => {
       return;
     }
     const count=Number(b.dataset.drawCount), quote=action==="draw" && host.drawQuotes?.find(offer=>offer.count===count);
-    const id=action==="inspect"?b.dataset.drawId:shown?.ids[0], single=shown?.count===1;
+    const id=action==="inspect"?b.dataset.drawId:shown?.draws[0].itemId, single=shown?.count===1;
     if (action==="draw" && !quote?.token) return;
     sending=true;
     const held=Array.from(host.querySelectorAll('[data-draw-act="draw"]:enabled,[data-draw-act="keep"],[data-draw-act="compare"]'));
@@ -263,7 +277,7 @@ const EquipmentDrawView = (() => {
         notice=result.ok?"":result.message;
         if (result.ok) {
           // The price, the gear and the save are settled before any scene plays (plan §5.4).
-          pending={ids:result.draws.map(draw=>draw.itemId),count};
+          pending={draws:result.draws.map(draw=>({...draw,kind:draw.type==="outfit"?quote.selection.kind:undefined})),count};
           try {save();} catch (error) {if (!store.pending) pending=null;throw error;}
         }
         sending=false;

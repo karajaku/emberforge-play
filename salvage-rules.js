@@ -32,7 +32,7 @@ const Salvage = (() => {
     if (stone.legacyTiers.length !== 4 || !rising(stone.legacyTiers)) errors.push("stone.legacyTiers");
     if (awaken.from[0] !== 1 || awaken.from.length !== awaken.units.length || !rising(awaken.units) ||
         awaken.from.some((n, i) => i && n <= awaken.from[i - 1])) errors.push("awaken");
-    for (const key of ["bulk", "guide"]) if (!validFilter(filter[key])) errors.push("filter." + key);
+    for (const key of ["bulk", "auto", "guide"]) if (!validFilter(filter[key])) errors.push("filter." + key);
     return [...new Set(errors)];
   }
 
@@ -96,11 +96,60 @@ const Salvage = (() => {
       (f.base === "worn" || listOf(f.base, bases)) && (f.tier === null || int(f.tier, 1, 9));
   }
   const filterOf = s => structuredClone(s.salvage?.bulk ?? defaults.bulk);
+  const copyFilter = filter => ({kinds:filter.kinds && [...filter.kinds], base:Array.isArray(filter.base) ? [...filter.base] : filter.base,
+    tier:filter.tier, rarity:filter.rarity && [...filter.rarity]});
   function saveFilter(s, filter) {
     if (!validFilter(filter)) return {ok:false, message:"분해 조건을 확인하세요."};
-    state(s).bulk = {kinds:filter.kinds && [...filter.kinds], base:Array.isArray(filter.base) ? [...filter.base] : filter.base,
-      tier:filter.tier, rarity:filter.rarity && [...filter.rarity]};
+    state(s).bulk = copyFilter(filter);
     return {ok:true, message:""};
+  }
+
+  // ---------- taking new pieces apart as they arrive (plan §6) ----------
+  // Version 2 of the pouch: the automatic setting, its record, and the rack rule a map seals (run.salvage 1).
+  const why = ["auto", "full"], recentMax = 20;
+  function upgrade(s) {
+    const pouch = state(s);
+    pouch.version = 2;
+    return pouch;
+  }
+  const autoOf = s => structuredClone(s.salvage?.auto ?? {on:false, filter:defaults.auto});
+  function saveAuto(s, {on, filter} = {}) {
+    const now = autoOf(s);
+    if (on !== undefined && typeof on !== "boolean" || filter !== undefined && !validFilter(filter))
+      return {ok:false, message:"분해 조건을 확인하세요."};
+    upgrade(s).auto = {on:on ?? now.on, filter:copyFilter(filter ?? now.filter)};
+    return {ok:true, message:""};
+  }
+  const emptyTally = () => ({count:[0, 0, 0, 0], stones:0, ore:0});
+  const logOf = s => s.salvage?.log ?? {auto:emptyTally(), full:emptyTally(), recent:[]};
+  function seal(s, run) {
+    upgrade(s);
+    run.salvage = 1;
+  }
+  // How a piece compares with what is worn: forge-item-rules.js knows, and binds it here. {better(), facts()}
+  let judge = null;
+  const bindJudge = fn => { judge = fn; };
+  const room = (count, capacity) => Math.max(0, capacity + rack.spare - count);
+  // A piece just rolled, in the shape it would be kept in. null: it goes to its rack. Otherwise it was taken apart on the spot
+  // and both materials are paid: {why, stones, ore, rarity}. Uses no random number. keep: the setting and a full rack never
+  // take it (a boss's first gear, a guide's piece); only a rack past its spare slots does, and its giver checks room() first.
+  function incoming(s, item, {type, name, count, capacity, ore, keep = false}) {
+    const view = judge(s, item, type), auto = s.salvage?.auto, worth = stones(item);
+    const important = () => ["rare", "unique"].includes(rarityOf(item)) || view.better();
+    let reason = "";
+    if (!keep && auto?.on && fits(s, worth) && !filterReason(auto.filter, view.facts()) && !view.better()) reason = "auto";
+    else if (count >= capacity && (!room(count, capacity) || !keep && !important())) reason = "full";
+    if (!reason) return null;
+    const paid = Math.min(worth, stone.cap - held(s)), rarity = rarityOf(item), pouch = upgrade(s);
+    pouch.stones += paid;
+    s.bladeForge.ore += ore;
+    const log = pouch.log ??= logOf(s), tally = log[reason];
+    tally.count[rarities.indexOf(rarity)]++;
+    tally.stones += paid;
+    tally.ore += ore;
+    log.recent.unshift({name, rarity, base:item.base, why:reason, stones:paid, ore});
+    log.recent.length = Math.min(log.recent.length, recentMax);
+    return {why:reason, stones:paid, ore, rarity};
   }
   // The first condition a piece fails, as the short word its slot shows; "" when it passes all four (plan §5.1, §5.3).
   // facts: {rarity, kind, base, wornBase, tier}; wornBase null means there is nothing to be lower than.
@@ -116,20 +165,32 @@ const Salvage = (() => {
     return (item.crafted === undefined || item.crafted === true) && (item.locked === undefined || item.locked === true) &&
       (item.awakeningSpent === undefined || int(item.awakeningSpent, 1, Number.MAX_SAFE_INTEGER) && item.awakening >= 1);
   }
+  const exact = (v, keys) => object(v) && Object.keys(v).length === keys.length && keys.every(key => Object.hasOwn(v, key));
+  const tallied = n => int(n, 0, Number.MAX_SAFE_INTEGER);
+  const validAuto = a => exact(a, ["on", "filter"]) && typeof a.on === "boolean" && validFilter(a.filter);
+  const validTally = t => exact(t, ["count", "stones", "ore"]) && Array.isArray(t.count) && t.count.length === 4 &&
+    t.count.every(tallied) && tallied(t.stones) && tallied(t.ore);
+  const validLog = log => exact(log, ["auto", "full", "recent"]) && validTally(log.auto) && validTally(log.full) &&
+    Array.isArray(log.recent) && log.recent.length <= recentMax && log.recent.every(row =>
+      exact(row, ["name", "rarity", "base", "why", "stones", "ore"]) && typeof row.name === "string" && row.name.length > 0 && row.name.length <= 180 &&
+      rarities.includes(row.rarity) && int(row.base, 0, 12) && why.includes(row.why) && tallied(row.stones) && tallied(row.ore));
   // "ok", "future" or "corrupt" for the save check.
   function check(s) {
     const pouch = s.salvage;
-    if (pouch?.version > 1) return "future";
+    if (pouch?.version > 2) return "future";
     const forge = s.bladeForge, items = [forge?.items, forge?.armors, forge?.outfit?.items].flatMap(list => Array.isArray(list) ? list : []);
     if (!items.every(item => object(item) && validItem(item))) return "corrupt";
+    const run = s.mapHunt?.run, sealed = run?.salvage;
+    if (sealed !== undefined && (sealed !== 1 || pouch?.version !== 2 || run.stage === undefined)) return "corrupt";
     if (pouch === undefined) return items.some(item => item.crafted || item.locked || item.awakeningSpent) ? "corrupt" : "ok";
-    return object(pouch) && pouch.version === 1 && int(pouch.stones, 0, stone.cap) &&
-      Object.keys(pouch).every(key => ["version", "stones", "bulk"].includes(key)) &&
-      (pouch.bulk === undefined || validFilter(pouch.bulk)) ? "ok" : "corrupt";
+    return object(pouch) && int(pouch.version, 1, 2) && int(pouch.stones, 0, stone.cap) &&
+      Object.keys(pouch).every(key => ["version", "stones", "bulk", ...(pouch.version === 2 ? ["auto", "log"] : [])].includes(key)) &&
+      (pouch.bulk === undefined || validFilter(pouch.bulk)) && (pouch.auto === undefined || validAuto(pouch.auto)) &&
+      (pouch.log === undefined || validLog(pouch.log)) ? "ok" : "corrupt";
   }
 
   return {params:data.params, defaults, rarities, rarityNames, kinds, kindNames, baseName, spare:rack.spare, dataErrors, unit, topTier, rarityOf,
     spentOn, refund, ownStones, stones, awakenCost, state, held, fits, fullMessage, lockedMessage, lockedRisk, gains, dismantle, earn, spend, markCrafted, validFilter, filterOf,
-    saveFilter, filterReason, check, format};
+    saveFilter, filterReason, autoOf, saveAuto, logOf, seal, bindJudge, incoming, room, check, format};
 })();
 if (typeof module !== "undefined") module.exports = Salvage;

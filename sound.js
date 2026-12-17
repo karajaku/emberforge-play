@@ -105,7 +105,7 @@ const GameSound = (() => {
     const key=item.kind || item.icon || item.type;
     if (Object.hasOwn(slotVoice,key)) return slotVoice[key];
     if (Object.hasOwn(resourceVoice,key)) return resourceVoice[key];
-    if (item.type==="material" || item.type==="ore") return "stone";
+    if (item.type==="material" || item.type==="ore" || item.type==="stone") return "stone";
     if (String(key).includes("cuirass") || String(key).includes("armor.png")) return "plate";
     const match=String(key).match(/(?:^|blade-)(axe|dagger|mace)(?:\.webp)?$/);
     return match ? match[1] : "sword";

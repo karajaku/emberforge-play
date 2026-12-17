@@ -134,18 +134,25 @@ const GuideEngine = (() => {
   }
   const payable = g => g.rewards.filter(r => r.pay === "guide");
 
+  // The racks these pieces go to still have their spare slots; a reward waits rather than being taken apart (salvage §6).
+  function hasRoom(s, rewards, {deps}) {
+    const need = {};
+    for (const r of rewards) if (r.kind === "gear") need[r.slot] = (need[r.slot] ?? 0) + r.amount;
+    return Object.entries(need).every(([slot, n]) => !deps.room || deps.room(s, slot) >= n);
+  }
   // Puts rewards into the save. Nothing is paid when the gold would pass the safe limit. env: {deps, random, run?}.
   // deps: grant (MapRewards.grantEquipment), ensureWallet, conditions(tier) (what a pack of that stage seals), stage(s).
   function pay(s, rewards, env, out) {
     const gold = rewards.filter(r => r.kind === "gold").reduce((sum, r) => sum + r.amount, 0);
-    if (!Number.isSafeInteger(s.gold + gold)) return false;
+    if (!Number.isSafeInteger(s.gold + gold) || !hasRoom(s, rewards, env)) return false;
     for (const r of rewards) {
       if (r.kind === "gold") {
         s.gold += r.amount;
         out.push({type:"gold", rarity:"normal", name:r.type, count:r.amount, icon:"coins"});
       } else if (r.kind === "gear") {
         // The roll's stage: the reward's own, else the pack the kill fell in, else where the save stands now (plan §4.1).
-        const run = r.stage ? env.deps.conditions(r.stage) : env.run ?? env.deps.conditions(env.deps.stage(s));
+        // A guide's piece always follows the spare-slot rule, whatever the running map sealed.
+        const run = {...(r.stage ? env.deps.conditions(r.stage) : env.run ?? env.deps.conditions(env.deps.stage(s))), salvage:1};
         for (let i = 0; i < r.amount; i++) {
           env.deps.ensureWallet(s);
           s.itemLevelVersion = 1;
@@ -193,6 +200,9 @@ const GuideEngine = (() => {
     const out = settle(s, env), g = current(s), run = s.guideRun;
     if (g && g.action === name && g.counted && run.at.n < g.total &&
         (g.stage === null || g.stage === info?.stage) && (!g.slot || !info?.slot || g.slot === info.slot)) {
+      // A mid-way piece without room waits: the event is not counted until there is a slot.
+      const next = run.at.n + 1, due = g.grants.filter(grant => grant.at === next && !run.paid.includes(g.id + "@" + grant.at));
+      if (!hasRoom(s, due.flatMap(grant => grant.rewards), env)) return out;
       run.at.n++;
       for (const grant of g.grants) {
         const key = g.id + "@" + grant.at;
@@ -209,7 +219,7 @@ const GuideEngine = (() => {
     const g = owns(s, id) ? current(s) : null, due = g ? payable(g) : [];
     if (!g || !g.claim || !due.length || progress(s, g) < g.total) return {ok:false, reason:"notReady"};
     const paid = [];
-    if (!pay(s, due, env, paid)) return {ok:false, reason:"limit"};
+    if (!pay(s, due, env, paid)) return {ok:false, reason:hasRoom(s, due, env) ? "limit" : "room"};
     finish(s, g);
     paid.push(...settle(s, env));
     return {ok:true, id, paid, message:paid.map(item => item.name + (item.count > 1 ? " " + item.count : "")).join(", ")};

@@ -147,7 +147,8 @@ const SaveStore = (() => {
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
     // 68: awakening stones, gear locks and craft marks (docs/salvage-awakening/plan.md §6).
-    if (state?.salvage !== undefined) return 68;
+    // 69: pieces taken apart as they arrive, and the spare slots a map sealed (§6).
+    if (state?.salvage !== undefined) return state.salvage?.version === 2 ? 69 : 68;
     // 67: the board's guides run by the engine (docs/tutorial-growth/guide-board-apply/plan.md §5.2). Earlier builds
     // read the save as a future one and leave it alone.
     if (state?.guideRun !== undefined) return 67;
@@ -515,13 +516,14 @@ const SaveStore = (() => {
           (r.firstJourney==="boss" && !game.firstJourney.bossRunAllowed(data.firstJourney)))) throw fault("corrupt");
       if (data.instantHuntLoot || r.pickups !== undefined) {
         if (!data.instantHuntLoot || !Array.isArray(r.pickups) || r.pickups.length !== r.loot.length ||
-            !r.pickups.every((item,i) => object(item) && ["ore",r.loot[i].type].includes(item.type) &&
+            !r.pickups.every((item,i) => object(item) && ["ore",r.loot[i].type,...(r.salvage === 1 ? ["stone"] : [])].includes(item.type) &&
+              (item.type !== "stone" || item.from === r.loot[i].type && ["auto","full"].includes(item.why) && count(item.ore)) &&
               typeof item.name === "string" && item.name.length > 0 && item.name.length <= 180 &&
               item.rarity === (item.type === "ore" ? "normal" : r.loot[i].rarity) &&
-              (item.rareByLines === undefined || (item.rareByLines === 1 && item.type !== "ore" &&
+              (item.rareByLines === undefined || (item.rareByLines === 1 && !["ore","stone"].includes(item.type) &&
                 item.rarity === "magic" && item.name.startsWith("매직 · "))) &&
-              item.itemLevel === (item.type !== "ore" && r.itemLevelRules === 1 ? r.tier : undefined) &&
-              Number.isSafeInteger(item.count) && item.count > 0 && (item.type === "ore" || item.count === 1)))
+              item.itemLevel === (!["ore","stone"].includes(item.type) && r.itemLevelRules === 1 ? r.tier : undefined) &&
+              Number.isSafeInteger(item.count) && item.count > 0 && (["ore","stone"].includes(item.type) || item.count === 1)))
           throw fault("corrupt");
       }
       if(!journey && (data.lootDelivery || r.delivery !== undefined) && (!data.lootDelivery || !delivery.valid(r) ||

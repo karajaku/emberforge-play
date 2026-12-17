@@ -6,7 +6,7 @@ const HuntBag = (() => {
   const materialTypes = {
     ore:["각인석","normal"], fiber:["숲결 섬유","normal"], shards:["별의 파편","rare"], seal:["우두머리 인장","rare"],
     spirit:["정령의 가호","rare"], smith:["대장장이의 가호","rare"], god:["신의 가호","rare"],
-    food:["식량","normal"], scroll:["주문서","normal"]
+    stone:["각성석","normal"], food:["식량","normal"], scroll:["주문서","normal"]
   };
   const material = (icon,count) => ({type:"material",icon,name:materialTypes[icon][0],rarity:materialTypes[icon][1],count});
   const positive = n => Number.isSafeInteger(n) && n > 0;
@@ -14,7 +14,8 @@ const HuntBag = (() => {
 
   function collect(entries) {
     const rows=[], stacks=new Map();
-    for (const entry of entries) {
+    const parts = entry => entry?.type === "stone" ? [material("stone",entry.count),material("ore",entry.ore)] : [entry];
+    for (const entry of entries.flatMap(parts)) {
       if (!entry || entry.type==="gold" || !positive(entry.count)) continue;
       let item=entry;
       if (entry.type==="ore") item=material("ore",entry.count);

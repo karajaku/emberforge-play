@@ -206,6 +206,10 @@ body[data-motion=on] .forge-slide>:is(.ff-forge-equipment,.ff-forge-flash){anima
   position:absolute; inset-inline-start:calc(var(--gate-bar-start) + var(--gate-lead) + 6px); inset-block-start:calc(50% + var(--gate-bar)/2 + 5px);
   margin:0; color:#ffcd69; font-size:11px; font-weight:800; line-height:1.1; white-space:nowrap; text-shadow:0 1px 2px #10170c,0 0 3px #10170c;
 }
+/* The rack's own words (salvage plan §6) are longer: they end before the word under the face and may take two lines. */
+.journey-gate-note {width:calc(100% - var(--gate-bar-start) - var(--gate-lead) - var(--gate-face) - 22px); white-space:normal; word-break:keep-all; line-height:1.25}
+.journey-gate-note p {margin:0}
+.hunt-map .journey-gate-note button {min-height:44px; margin-top:5px; padding:4px 13px; font-size:13px; pointer-events:auto}
 .hunt-map .journey-boss-button {
   position:relative; z-index:1; display:grid; place-items:center; flex:none; box-sizing:border-box; margin:0;
   width:var(--gate-face); height:var(--gate-face); min-width:0; min-height:0; padding:0; border-radius:50%; border:2px solid #bc8a54;

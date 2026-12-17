@@ -105,18 +105,26 @@ const MapRewards = (() => {
 
   function grantEquipment(s, run, drop, gift, rng, receipt) {
     const oreBefore=blades.state(s).ore;
+    // run.salvage: the spare slots and the automatic setting (salvage-rules.js incoming). A gift and a boss's gear are kept.
+    const incoming = run.salvage === 1 ? [] : undefined, keep = gift || run.stage === "boss";
     let item;
     if (drop.type === "outfit") {
       const result = outfit.reward(s, {
         rank: run.tier, encounterVersion: 1, affixRules: 1, dropRarity: drop.rarity,
-        itemLevelRules: run.itemLevelRules, drops: dropTables.forRun(run),
+        itemLevelRules: run.itemLevelRules, drops: dropTables.forRun(run), incoming, keep,
       }, rng, true);
       item = result.outfitDrop;
       if (result.outfitSalvaged) receipt.overflow.push("착용 장비 보관함 가득 참 · 각인석 +1");
     } else {
       [item] = blades.rollGear(s, monsters.itemLevel(run.tier), null, rng, [drop.type], gift,
         100, true, receipt.overflow, {rarity: drop.rarity, monsterRules: true,
-          itemLevel: run.itemLevelRules === 1 ? run.tier : undefined, drops: dropTables.forRun(run), awakeningDrops: run.awakeningDrops});
+          itemLevel: run.itemLevelRules === 1 ? run.tier : undefined, drops: dropTables.forRun(run), awakeningDrops: run.awakeningDrops, incoming, keep});
+    }
+    if (incoming?.length) {
+      const row = takenApart(incoming[0], drop);
+      receipt.taken = row;
+      receipt.clearPickups?.push(row);
+      return undefined;
     }
     if (item) {
       const name = drop.type === "outfit" ? outfit.name(item) : blades.name(item);
@@ -127,10 +135,16 @@ const MapRewards = (() => {
     return item;
   }
 
+  // One piece taken apart as it arrived, kept as one row of the hunt's record (plan §6).
+  const takenApart = ({type, why, stones, ore, rarity, name}, drop) => stones ?
+    {type:"stone", count:stones, ore, from:type, rarity:drop.rarity ?? rarity, why, name} :
+    {type:"ore", rarity:"normal", name:"각인석", count:ore};
+
   function pickup(s, run, drop, rng) {
     const before=blades.state(s).ore;
     const receipt={gear:[],overflow:[]};
     const item=grantEquipment(s,run,drop,false,rng,receipt);
+    if (receipt.taken) return receipt.taken;
     if (!item) return {type:"ore",rarity:"normal",name:"각인석",count:s.bladeForge.ore-before};
     return describe(item,drop.type);
   }
@@ -150,7 +164,8 @@ const MapRewards = (() => {
   function summary(pickups) {
     const gear=[], overflow=[];
     for(const item of pickups){
-      if(item.type==="ore") overflow.push("보관함 가득 참 · 각인석 +"+item.count);
+      if(item.type==="stone") overflow.push((item.why==="auto"?"자동 분해":"보관함 가득 참")+" · 각성석 +"+item.count+" · 각인석 +"+item.ore);
+      else if(item.type==="ore") overflow.push("보관함 가득 참 · 각인석 +"+item.count);
       else gear.push(displayPickup(item).name);
     }
     return {gear,overflow};

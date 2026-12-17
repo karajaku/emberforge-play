@@ -1618,9 +1618,27 @@ const Game = (() => {
   }
   // GA1 (docs/tutorial-growth/guide-board-apply/plan.md §4): what the guide engine needs from the rules. conditions: what
   // a regular pack of that stage seals for its gear rolls when it starts now (map-expedition.js startStage).
+  // Slots left in a rack, its spare ones included (docs/salvage-awakening/plan.md §6). A first challenge in progress holds
+  // back what its win hands over.
+  const giftSlots = stage => stage === 1 ? 2 : 1;
+  function rackRoom(s, slot) {
+    const forge = s.bladeForge, run = s.mapHunt?.run;
+    const free = slot === "outfit" ? salvage.room(forge?.outfit?.items.length ?? 0, outfit.capacity) :
+      salvage.room((slot === "armor" ? forge?.armors : forge?.items)?.length ?? 0, blades.rackCapacity);
+    return run?.stage === "boss" && run.first === 1 ? free - giftSlots(run.tier) : free;
+  }
+  // The rack that stops a first challenge of that stage, by its word; "" when all three have room for the win.
+  const rackWords = {weapon:"무기", armor:"흉갑", outfit:"원소 장비"};
+  const crowded = (s, stage) => rackWords[Object.keys(rackWords).find(slot => rackRoom(s, slot) < giftSlots(stage))] ?? "";
+  const rackStatus = s => Object.keys(rackWords).map(slot => {
+    const forge = s.bladeForge, count = (slot === "outfit" ? forge?.outfit?.items : slot === "armor" ? forge?.armors : forge?.items)?.length ?? 0;
+    const capacity = slot === "outfit" ? outfit.capacity : blades.rackCapacity;
+    return {slot, name:rackWords[slot], count, capacity, spare:salvage.spare, used:Math.max(0, count - capacity)};
+  });
   const guideDeps = {
+    room:rackRoom,
     grant:mapRewards.grantEquipment, ensureWallet:s => af.wallet(s),
-    conditions:tier => ({tier, itemLevelRules:1, drops:dropTables.latest(), awakeningDrops:1}),
+    conditions:tier => ({tier, itemLevelRules:1, drops:dropTables.latest(), awakeningDrops:1, salvage:1}),
     stage:s => expeditions.stageOf(expeditions.status(s)), gauge:s => expeditions.gauge(s, mapRules),
   };
   const guideEnv = (s, random) => ({deps:guideDeps, random, auto:s.apprentice?.auto !== false});
@@ -1739,6 +1757,7 @@ const Game = (() => {
     }
     if (act === "gearLock") return forgeItems.lock(s, arg);
     if (act === "salvageFilter") return salvage.saveFilter(s, arg?.filter);
+    if (act === "salvageAuto") return salvage.saveAuto(s, arg);
     if (act === "baseCopyExchange") {
       const result = mapRewards.baseCopySupply.exchange(s, arg ?? {});
       if (result.ok) {
@@ -1770,7 +1789,8 @@ const Game = (() => {
       // GA1 plan §4.3: the engine's current guide takes the press; any other id is the diamond ledger's.
       if (guideEngine.owns(s, id)) {
         const paid = guideEngine.claim(s, id, guideEnv(s, random));
-        if (!paid.ok) return fail(paid.reason === "limit" ? "골드 보관 한도에 도달했습니다." : "받을 수 있는 가이드 보상이 없습니다.");
+        if (!paid.ok) return fail(paid.reason === "limit" ? "골드 보관 한도에 도달했습니다." :
+          paid.reason === "room" ? "보관함에 자리가 없습니다. 장비를 정리하고 받으세요." : "받을 수 있는 가이드 보상이 없습니다.");
         return {...success(paid.message), guideClaim:id, guidePaid:paid.paid};
       }
       const result = diamond.claim(s, id);
@@ -1798,7 +1818,7 @@ const Game = (() => {
     if (skillDraw.actions.includes(act)) return skillDraw.act(s, act, arg);
     if (expeditions.actions.includes(act)) {
       const result = expeditions.perform(s, act, arg, t, random, {
-        rules:mapRules, rewards:mapRewards, skillLoadout, skillDraw, equipmentDraw, essence, snapshot:mapSnapshot, routeTask, blades,
+        rules:mapRules, rewards:mapRewards, salvage, crowded, skillLoadout, skillDraw, equipmentDraw, essence, snapshot:mapSnapshot, routeTask, blades,
         grantEmbers:af.grant, bladePrizeGold, forestYield, foodCap:hunting.cap,
         goldMultiplier:time=>live.forestMultiplier(time)*live.current.balance.journeyForestGold/1400,
         exploration: explore, foodAvailable: () => false, ensureWallet:af.wallet,
@@ -3334,7 +3354,8 @@ const Game = (() => {
     return 1 - Math.abs((elapsed % 1800) / 900 - 1);
   }
   const api = {
-    firstJourney, fieldGrowth, baseCopySupply: mapRewards.baseCopySupply, equipmentDraw, diamond, awakening, salvage,
+    firstJourney, fieldGrowth, baseCopySupply: mapRewards.baseCopySupply, equipmentDraw, diamond, awakening, salvage, rackStatus,
+    bossCrowded:s => { const map = expeditions.status(s), stage = expeditions.stageOf(map); return stage > map.highest ? crowded(s, stage) : ""; },
     profileRules, entryHero, profilePower,
     monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, skillLoadout, skillDraw, essence, mapBalance, mapFoodAvailable, huntGoldTally, huntBag,
     foodRetired, validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status, mapStage:s=>expeditions.stageOf(expeditions.status(s)),

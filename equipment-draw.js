@@ -7,6 +7,7 @@ const EquipmentDraw = (() => {
   const balance = node ? require("./equipment-balance.js") : EquipmentBalance;
   const affixes = node ? require("./affix-craft.js") : AffixCraft;
   const diamond = node ? require("./diamond.js") : Diamond;
+  const salvage = node ? require("./salvage-rules.js") : Salvage;
   const types = Object.freeze(["weapon", "armor", "outfit"]);
   const outfitKinds = Object.freeze([...new Set(outfit.slots.map(slot => slot.kind))].filter(kind => kind !== "armor"));
   const elements = Object.freeze(Object.keys(outfit.elements));
@@ -153,14 +154,22 @@ const EquipmentDraw = (() => {
     }
     const owner = type === "outfit" ? outfit.state(s) : target.owner;
     const items = type === "armor" ? blades.armors(s) : owner[target.list];
-    for (const {item} of made) items.push(item);
+    const guided = !gratis && paid === "ticket" && count === 1 && !wallet.reviewed;
+    // The automatic setting takes a drawn piece apart too; the draw guide's own piece stays to be compared (plan §6).
+    for (const {item, draw} of made) {
+      const name = type === "outfit" ? outfit.name(item) : blades.name(item);
+      const taken = salvage.incoming(s, item, {type, name, count:0, capacity:target.capacity,
+        ore:type === "outfit" ? outfit.salvageOre(item) : blades.salvageOre(item), keep:guided});
+      if (taken) draw.salvaged = {name, stones:taken.stones, ore:taken.ore};
+      else items.push(item);
+    }
     owner[target.sequence] = first + count - 1;
     if (gratis) {}
     else if (paid === "ticket") wallet.spent += count;
     else diamond.charge(s, offer.cost.amount, count);
     const {item, draw} = made[0], itemId = item.id;
     // The draw guide follows a single ticket draw only (plan §5.7).
-    if (!gratis && paid === "ticket" && count === 1 && !wallet.reviewed) wallet.guideId=itemId;
+    if (guided) wallet.guideId=itemId;
     const label = type === "outfit" ? outfit.name(item) : blades.name(item);
     const {paid:_, ...single} = draw;
     return {ok:true,message:count === 1 ? label + " 획득" : "장비 " + count + "개 획득",itemId,draw:single,

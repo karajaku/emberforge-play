@@ -83,6 +83,8 @@ const HuntingMapView = (() => {
     const {family,rank}=lootIdentity(item);
     return ' data-loot-family="'+family+'" data-loot-rank="'+rank+'" data-loot-focus="'+focus+'" data-loot-reduced="'+!motion+'"';
   }
+  // A piece taken apart as it arrived flies and is heard as the stones it paid, not as the gear it was.
+  const flown=item=>item.type==='stone'?{type:'material',icon:'stone',name:'각성석',rarity:'normal',count:item.count}:item;
   const gearPickup = item => ['gear','weapon','armor','outfit'].includes(item.type);
   const gearRarity = {normal:'일반',magic:'매직',rare:'레어',unique:'유니크'};
   function pickupLabel(item, compact=false){
@@ -100,6 +102,7 @@ const HuntingMapView = (() => {
   }
   function pickupArt(item){
     const key=item.icon||item.type;
+    if(key==='stone')return '<img src="assets/draw/stone-96.png" alt="" aria-hidden="true">';
     if(item.type==='gold')return atlas(0,1,'hunt-loot-coin');
     if(item.type==='ember')return EmberView.art(item.n,26);
     if(item.type==='skill')return '<img src="assets/first-forest/sword-icon.png" alt="" aria-hidden="true">';
@@ -162,9 +165,14 @@ const HuntingMapView = (() => {
     if(!fieldBagReader){
       fieldBagReader=document.createElement('section');fieldBagReader.id='fieldBagReader';fieldBagReader.className='field-bag-reader';fieldBagReader.dataset.fieldBagReader='';
       fieldBagReader.setAttribute('aria-label','이번 사냥에서 획득한 전리품');
-      fieldBagReader.innerHTML='<div class="field-bag-reader-heading"><b>이번 사냥 전리품</b><small data-field-bag-status></small></div><button type="button" class="field-bag-close" data-field-bag-close aria-label="전리품 닫기">×</button>'+railFilterRow()+'<div class="field-bag-list" data-field-bag-list tabindex="0" role="list" aria-label="획득한 물건"></div><p class="field-bag-empty" data-field-bag-empty>아직 주운 물건 없음</p>';
+      fieldBagReader.innerHTML='<div class="field-bag-reader-heading"><b>이번 사냥 전리품</b><small data-field-bag-status></small></div><button type="button" class="field-bag-close" data-field-bag-close aria-label="전리품 닫기">×</button>'+railFilterRow()+'<div class="field-bag-racks" data-field-bag-racks hidden></div><div class="field-bag-list" data-field-bag-list tabindex="0" role="list" aria-label="획득한 물건"></div><p class="field-bag-empty" data-field-bag-empty>아직 주운 물건 없음</p>';
     }
     syncRailFilters(isLegacy);
+    const racks=isLegacy?[]:InventoryView.rackLines(state),rackRow=fieldBagReader.querySelector('[data-field-bag-racks]');
+    const rackHTML=racks.length?'<p>'+racks.join('<br>')+''+rackFate()+'</p><button type="button" class="action" data-salvage-hunt>장비 정리</button>':'';
+    if(rackRow.dataset.content!==rackHTML){rackRow.innerHTML=rackHTML;rackRow.dataset.content=rackHTML;}
+    rackRow.hidden=!racks.length;
+    fieldBagDock.querySelector('.field-bag-label').textContent=racks.length?'가득':'가방';
     const oldList=fieldBagReader.querySelector('[data-field-bag-list]');
     if(fieldBagReader.isConnected)fieldBagScroll={top:oldList.scrollTop,left:oldList.scrollLeft};
     if(fieldBagDock.parentElement!==dockHost)dockHost.replaceChildren(fieldBagDock);
@@ -255,7 +263,7 @@ const HuntingMapView = (() => {
       const height=Math.max(44,bottom-h.top),host=root.querySelector('[data-field-bag-reader-host]');
       // RL1 §4: the rail's filter row is added below the heading; the list keeps its own height.
       const filters=!isLegacy&&fieldBagOpen?fieldBagReader?.querySelector('[data-rl-filters]'):null;
-      const extra=filters?filters.offsetHeight:0;
+      const extra=filters?filters.offsetHeight+(fieldBagReader.querySelector('[data-field-bag-racks]')?.offsetHeight||0):0;
       host.style.top=h.top-bounds.top+'px';host.style.height=height+extra+'px';host.dataset.compact=String(height<72);
     }
     if(isLegacy){
@@ -312,9 +320,41 @@ const HuntingMapView = (() => {
     }
     return now;
   }
+  // Pieces taken apart as they arrived (docs/salvage-awakening/plan.md §6): one cell at the column's floor counts their
+  // stones since this page opened, and a press says how many went and why. A reload counts the running map's own.
+  const stoneTally={auto:{n:0,stones:0,ore:0},full:{n:0,stones:0,ore:0},adds:[]};
+  function tallyStones(items,at){
+    for(const item of items||[])if(item?.type==='stone'){
+      const row=stoneTally[item.why==='full'?'full':'auto'];
+      row.n++;row.stones+=item.count;row.ore+=item.ore;stoneTally.adds.push({at,count:item.count});
+    }
+  }
+  function stoneRow(now){
+    const count=stoneTally.adds.reduce((sum,add)=>sum+(add.at<=now?add.count:0),0);
+    if(stoneTally.adds.length>60 && stoneTally.adds.every(add=>add.at<=now))stoneTally.adds=[{at:now,count}];
+    return count?{id:'stone',ids:['stone'],key:'stone',item:flown({type:'stone',count}),count}:null;
+  }
+  const stoneText=()=>[['auto','자동 분해'],['full','가득 참']].filter(([key])=>stoneTally[key].n).map(([key,word])=>
+    word+' '+fmt(stoneTally[key].n)+'개 · '+InventoryView.gainText(stoneTally[key])).join('\n');
+  // What happens to the next piece for each full rack: past its spare slots even a rare one is taken apart.
+  function rackFate(){
+    const full=Game.rackStatus(state).filter(row=>row.count>=row.capacity);
+    const over=full.filter(row=>row.used>=row.spare),rest=full.filter(row=>row.used<row.spare);
+    const names=(rows,tail)=>rows.length?'<small>'+(over.length?rows.map(row=>row.name).join('·')+': ':'')+tail+'</small>':'';
+    return names(over,'<b>레어·유니크도 모두 분해</b>')+names(rest,'일반·매직은 분해 · 레어·유니크·더 좋은 장비는 예비 칸');
+  }
+  // A rack at its number (plan §6): the words under the boss gauge, and what stops a first challenge.
+  function rackWords(s){
+    const full=Game.rackStatus(s).filter(row=>row.count>=row.capacity).sort((a,b)=>b.used-a.used);
+    if(!full.length)return '';
+    const row=full[0],more=full.length>1?' 외 '+(full.length-1)+'곳':'';
+    return row.used>=row.spare?row.name+' 보관함'+more+'에 자리가 없습니다 · 새 장비는 분해됨':row.name+' 보관함'+more+' 가득 · 예비 '+fmt(row.used)+' / '+fmt(row.spare);
+  }
+  const rackFull=s=>Game.rackStatus(s).some(row=>row.used>=row.spare);
   function observeRecent(){
     if(!document.querySelector('.hunt-map'))return;
     const seeding=!recentLog.ready;
+    if(seeding && !stoneTally.adds.length)tallyStones(Game.mapStatus(state).run?.pickups,performance.now());
     RecentLoot.observe(recentLog,Game.mapStatus(state),railFilter());
     const now=performance.now(),live=new Set();
     for(const entry of recentLog.entries){
@@ -334,26 +374,28 @@ const HuntingMapView = (() => {
   // it is measured from the bottom group's bottom edge, which is the same in every hunt state, so a pack, a boss, a
   // find or a result never moves it. The bottom clears my health where it stands highest (a lost map's
   // result, above the entry line): 8px there, 27px (24px on a short screen) above it in a fight.
-  function railFloorGap(){return matchMedia('(max-height:640px)').matches?railFloorShort:railFloorTall;}
-  const railFloorTall=134,railFloorShort=119;
+  // 전투 성장 stands 168px over that edge (44px, above the guide card) in every size, so the column ends 6px above it.
+  const railFloorGap=174;
   function railLayout(root){
     const b=root.getBoundingClientRect(),base=root.querySelector('.hm-base')?.getBoundingClientRect();
-    const floor=Math.round((base?base.bottom-b.top:root.clientHeight)-railFloorGap());
+    const floor=Math.round((base?base.bottom-b.top:root.clientHeight)-railFloorGap);
     const limit=railLimit(root);
     return {cells:Array.from({length:limit},(_,i)=>({top:floor-(i+1)*railCell})),floor,limit};
   }
-  function railLimit(root){return root.clientWidth<340?railLimitNarrow:railLimitWide;}
-  const railLimitWide=8,railLimitNarrow=5;
-  function railKeyOf(root){return [root.clientWidth,root.clientHeight,innerWidth,innerHeight].join('|');}
+  // On the narrow phone the full rack's words and their button reach the column's upper rows.
+  function railLimit(root){return root.clientWidth<340?(root.querySelector('.journey-gate-note button')?3:railLimitNarrow):railLimitWide;}
+  const railLimitWide=8,railLimitNarrow=4;
+  function railKeyOf(root){return [root.clientWidth,root.clientHeight,innerWidth,innerHeight,railLimit(root)].join('|');}
   // What a press on this row does (RL2 §R2-4): the detail of the owned item, or a short note.
   function railTarget(item){
+    if(item.icon==='stone')return {kind:'stone'};
     if(!['weapon','armor','outfit'].includes(item.type))return {kind:'info'};
     if(Game.firstJourney.growing(state))return {kind:'info'};
     if(!item.itemId)return {kind:'unrecorded'};
     const entry=RecentLoot.owned(Game.forgeItems.list(state),item);
     return entry?{kind:'detail',key:ForgeItemView.detailKey(entry)}:{kind:'gone'};
   }
-  const railSuffix={detail:' · 장비 상세',info:' · 정보',gone:' · 보관함에 없음',unrecorded:' · 상세 기록 없음'};
+  const railSuffix={stone:' · 자동 분해 요약',detail:' · 장비 상세',info:' · 정보',gone:' · 보관함에 없음',unrecorded:' · 상세 기록 없음'};
   let railNoteTimer=0;
   function railNote(cell,text){
     const note=rail?.querySelector('[data-rl-note]'),root=document.querySelector('.hunt-map');
@@ -385,9 +427,12 @@ const HuntingMapView = (() => {
     // The win's loot shower owns the forest for its 2.1 s; the rail returns with what it brought.
     const finale=drops.some(d=>d.finale&&now>=d.at&&now<d.at+lifetime);
     const free=railCells.cells,limit=free.length;
-    const shown={entries:recentLog.entries.map(entry=>({...entry,count:railShown(entry,now)})).filter(entry=>entry.count>0)};
-    const rows=on.size?RecentLoot.visible(shown,on,limit):[];
-    const hidden=!on.size||finding||finale||!rows.length;
+    const shown={entries:recentLog.entries.filter(entry=>entry.item.icon!=='stone').map(entry=>({...entry,count:railShown(entry,now)})).filter(entry=>entry.count>0)};
+    const stones=on.size?stoneRow(now):null;
+    const rows=on.size?RecentLoot.visible(shown,on,limit-(stones?1:0)):[];
+    if(stones)rows.push(stones);
+    // The open growth panel stands where the column does; its choices are the next press.
+    const hidden=!on.size||finding||finale||!!fieldGrowthView||!rows.length;
     rail.hidden=hidden;
     root.toggleAttribute('data-rail-shown',!hidden);
     railEdge=hidden?0:railRight+2;
@@ -443,7 +488,7 @@ const HuntingMapView = (() => {
     keepBarsBesideRail(root);
     // Wake at the next arrival at the bag.
     const finaleEnd=drops.filter(d=>d.finale).map(d=>d.at+lifetime);
-    const next=Math.min(...[...[...railLedger.values()].flatMap(row=>row.adds.map(add=>add.at)),...finaleEnd,...drops.filter(d=>d.finale).map(d=>d.at)].filter(at=>at>now));
+    const next=Math.min(...[...[...railLedger.values(),stoneTally].flatMap(row=>row.adds.map(add=>add.at)),...finaleEnd,...drops.filter(d=>d.finale).map(d=>d.at)].filter(at=>at>now));
     if(Number.isFinite(next))railTimer=setTimeout(updateRail,Math.max(1,Math.ceil(next-now)+1));
   }
   // RL2 §R2-3 / C2: an enemy's health bar is read, so it stands beside the column, never under a plate.
@@ -471,7 +516,7 @@ const HuntingMapView = (() => {
       showModal(target.key,cell);
       return;
     }
-    railNote(cell,target.kind==='info'?pickupLabel({...cell.rlItem,count:cell.rlCount}):
+    railNote(cell,target.kind==='stone'?stoneText():target.kind==='info'?pickupLabel({...cell.rlItem,count:cell.rlCount}):
       target.kind==='gone'?'보관함에 없음 · 분해·판매한 장비':'상세 기록 없음');
   });
   document.addEventListener('click',e=>{
@@ -687,7 +732,7 @@ const HuntingMapView = (() => {
           effects.push(rarityFx(item,layout,age,[x,y],focus,motion,d.enemyId,protectedHealth));
         }
         else effects.push(rarityFx(item,layout,age,receiver,focus,motion,d.enemyId,protectedHealth));
-        if((motion?age>=dropFor:age>=0)||item.type==='gold'){
+        if(((motion?age>=dropFor:age>=0)||item.type==='gold')&&item.icon!=='stone'){
           const received=age>=pickupAt;
           if(d.finale&&!major){
             materialNotes.push('<span class="hunt-loot-note hunt-loot-material-note" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(d.enemyId)+'" data-received="'+received+'" data-rarity="'+html(item.rarity)+'"'+data+' aria-label="'+html(pickupLabel(item)+' 획득')+'">'+html(pickupLabel(item,true))+'</span>');
@@ -789,6 +834,7 @@ const HuntingMapView = (() => {
     else if(autoWait && !autoWait.timer)queueMicrotask(()=>autoHunt());
   }
   function receiveLoot(items,receipts){
+    if(Array.isArray(receipts))tallyStones(items,performance.now()+(motionEnabled()?pickupAt:0));
     if(document.hidden||storageError||modal||current()!=='forest'||phonePage()!=='hunt')return;
     const now=performance.now(),legacyContext=!Array.isArray(receipts),map=Game.mapStatus(state);
     const id=legacyContext?(state.hunt?.id||state.lastHunt?.id):(map.run?.id||(seamFrom && receipts[0]?.mapId===seamFrom?seamFrom:map.last?.id));
@@ -804,7 +850,7 @@ const HuntingMapView = (() => {
       const pose=cue?.pose||(Number.isInteger(receipt.cell)?encounterPose(receipt.cell,receipt.grade==='boss',fixedApproach(shownRun || map.run)):slots[0]);
       const at=receipt.legacy?now:Math.max(now,cue?.contact||signals.at(-1)?.contact||now);
       const eventKey=[receipt.mapId,receipt.at??'legacy-'+receiptSerial].join(':');
-      const drop={...receipt,pose,at,eventKey,sourceAt:receipt.at,items:receipt.items.filter(item=>item.count>0)};
+      const drop={...receipt,pose,at,eventKey,sourceAt:receipt.at,items:receipt.items.filter(item=>item.count>0).map(flown)};
       if(cue&&arena?.style.getPropertyValue('--mw-look'))drop.forestCue=cue;
       else if(arena&&root)prepareDrop(drop,arena,root);
       drops.push(drop);
@@ -2153,7 +2199,7 @@ const HuntingMapView = (() => {
       if(after.mode!==before.mode || after.tier!==before.tier)setHuntPref(after,after.tier<last.tier && autoMemo.streak>=2 && !autoBefore?'2연패로 내려옴':last.tier+'단계 패배 뒤');
     }
     autoWait={lastId:last.id,left:autoRest,startedAt:null,timer:null,frame:null};
-    const next=autoNext(m),full=last.overflow?.length?'보관함 가득 · 새 장비는 각인석으로 · ':'';
+    const next=autoNext(m),rack=rackWords(state),full=rack?rack+' · ':'';
     autoSay(full+(next.enter?autoLabel(next,last)+' '+(autoRest/1000)+'초':''));
   }
   const autoLeft=(w,now=performance.now())=>Math.max(0,w.left-(w.startedAt===null?0:now-w.startedAt));
@@ -2231,8 +2277,8 @@ const HuntingMapView = (() => {
     return (last?.won && next.reason!=='repeat'?'다음 '+e.tier+'단계':e.tier+'단계'+(next.reason==='journey'?'':' 반복'))+' 입장까지';
   }
   function autoLines(m,last){
-    const lines=[],full=last.overflow?.length>0,lost=!last.won && !last.retreated;
-    if(full)lines.push('<small data-auto-full>보관함 가득 · 새 장비는 각인석으로</small>');
+    const lines=[],full=rackWords(state),lost=!last.won && !last.retreated;
+    if(full)lines.push('<small data-auto-full>'+full+'</small>');
     const w=autoWait;
     if(w && w.lastId===last.id && !drops.length && !frames.length){
       const next=autoNext(m);
@@ -2985,7 +3031,7 @@ const HuntingMapView = (() => {
     // The way of hunting is always read on the heading (PD condition 1), and a full storage beside it (condition 7).
     const mode=huntPref().mode;
     const way=fieldOpen || staged || m.highest<1?'':'<span class="hm-way" data-auto-way="'+mode+'"><b>'+autoModes[mode]+'</b><small>'+(autoWhy || (mode==='advance'?'이기면 '+(n+(r||!m.last?.won?1:0))+'단계':'이 단계만'))+'</small></span>';
-    const full=m.last?.overflow?.length?' · 보관함 가득':'';
+    const rack=rackWords(s),full=rack?' · '+rack:'';
     // The bottom group (plan §4), stacked up from the bottom menu: the experience bar across the screen, the health line
     // on the left, the bag (placed by placeFieldBag) and the flask's cell on the right. The guide card stands over the health line.
     const line=player?'<div class="hm-player"'+(crisis?' data-crisis="true"':'')+(filling?' data-level-fill style="--hm-fill-age:'+(-Math.round(now-levelRise.start-fillFrom))+'ms"':'')+'>'+lv+' · <span class="hm-hp-word">내 체력 </span><span class="hm-hp-num">'+Math.ceil(hpShown)+' / '+Math.ceil(player.maxHp)+'</span>'+meter(hpShown,player.maxHp)+'<small>'+(r?r.lesson?"":ownSkill(r):defeat && defeatStands(s,m)?'사냥 멈춤':'전리품 획득')+'</small></div>':
@@ -2996,7 +3042,7 @@ const HuntingMapView = (() => {
     // and no gate (its boss cannot be started there).
     const gated=fieldOpen || staged;
     const gateRow=!gated?'':journeyGate || FirstForestView.gateMarkup({mark:'data-boss-gauge="none"',id:'boss-gauge-status',
-      title:n+'단계 · 땅의 이끼숲',sheet:true,sheetLocked:stageFighting(r),sheetWhy:stageLockWhy,note:full.slice(3)});
+      title:n+'단계 · 땅의 이끼숲',sheet:true,sheetLocked:stageFighting(r),sheetWhy:stageLockWhy,note:rack});
     const headLine=(r?.rally===1?'보스 3 / 3 · '+time(r.elapsed):r?'처치 '+r.kills+' / 60 · 보스 '+bossCount+' / 3 · '+time(r.elapsed):'최고 완주 '+m.highest+'단계 · '+(m.best[n]?'최고 기록 '+time(m.best[n]):'첫 기록 도전'))+full;
     const head=gated?'<div class="hm-gate-row">'+gateRow+'</div>':
       '<header class="hm-heading"><h2>'+n+'단계 · '+(r?.rally===1?'고목왕 설욕':'땅의 이끼숲')+'</h2><small>'+headLine+'</small></header>'+
@@ -3191,9 +3237,10 @@ const HuntingMapView = (() => {
     const face='assets/hunt/boss-'+kind+'.webp',name=Game.trail.enemy(1,kind).name;
     // BA1 (docs/boss-auto/plan.md §3.3·3.4): the bar carries the stage's name (the stage sheet's button) and the count;
     // the words under the face say what is happening now. title: the stage the bar names (the pressed one while held).
-    const auto=bossAutoNow().on,locked=fighting || !!pressed;
+    const auto=bossAutoNow().on,locked=fighting || !!pressed,crowded=fighting?'':Game.bossCrowded(s);
     const base={mark:'data-boss-gauge="stage"',id:'boss-gauge-status',action:'stage-boss',face,name,
-      title:tier+'단계 · 땅의 이끼숲',sheet:true,sheetLocked:locked,sheetWhy:stageLockWhy,note:m.last?.overflow?.length?'보관함 가득':''};
+      title:tier+'단계 · 땅의 이끼숲',sheet:true,sheetLocked:locked,sheetWhy:stageLockWhy,
+      ...(crowded?{note:crowded+' 보관함에 자리가 없습니다<br>정리하면 보스에 도전합니다',tidy:true}:{note:rackWords(s),tidy:rackFull(s)})};
     if(pressed){
       // S4·S5 (a stage not passed: the press toggles the setting while the fight runs, and is dropped while its result
       // is shown) and P2 (a passed stage: nothing to press).
@@ -3270,7 +3317,7 @@ const HuntingMapView = (() => {
       visible:ready && !storageError && !restarting && !document.hidden && current()==='forest' && phonePage()==='hunt',
       window:!!(sheet || fieldBagOpen || panel || modal || menuOpen()),
       stop:!!r && (r.phase==='level' || !!Game.mapRules.discovery(r)) || !!levelChosen || levelBanking || discoveryBusy,
-      saving:busy || startPending,hold:!!autoHold,
+      saving:busy || startPending,hold:!!autoHold || !!Game.bossCrowded(state),
       key:BossAuto.key(state.hunting.id,state.hunting.serial,Game.mapStage(state)),asked:bossAsked};
   }
   // Called at the head of the auto hunt (before any entry is decided: a defeat turns the setting off before the next
@@ -3306,7 +3353,7 @@ const HuntingMapView = (() => {
       if(defeat && g.kills>=g.need)defeatLeft=defeat;
       if(prefs.sound)GameSound.unlock();
       GameMusic.unlock();
-      notify(BossAuto.words.on);
+      notify(Game.bossCrowded(state)?'자동 도전 켬 · 장비를 정리하면 도전':BossAuto.words.on);
     }else{
       setBossAuto(null);
       notify(BossAuto.words.off);

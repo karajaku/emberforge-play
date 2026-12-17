@@ -1088,7 +1088,7 @@ function render() {
   const titles = {
     forge: ["대장간", "BLACKSMITH"],
     world: ["모험 지도", "WORLD MAP"],
-    bag: [InventoryView.cleanupReviewing ? "분해 확인" : InventoryView.cleanupActive ? "장비 정리" : "보관함", "INVENTORY"],
+    bag: [InventoryView.cleanupActive ? InventoryView.cleanupTitle() : "보관함", "INVENTORY"],
     shop: ["상점", "SHOP"],
     growth: ["성장 기록", "PROGRESSION"],
   };
@@ -1109,7 +1109,7 @@ function render() {
       : zones[id]
         ? go("world/map", icon("compass") + "모험 지도", "ghost")
         : openBtn("daily", icon("gift") + "출석 보상", "ghost")) +
-    "</div></div>";
+    "</div>" + (id === "bag" ? InventoryView.cleanupTabs() : "") + "</div>";
   let view;
   if (id === "forge") view = GameUI.forge(state, forgeView(state));
   else if (id === "bag") view = InventoryView.view(state);
@@ -2107,6 +2107,7 @@ document.addEventListener("click", (e) => {
   }
   if (d.bagCleanup && current() === "bag") return InventoryView.cleanupAction(state,d.bagCleanup,d);
   if ("salvageGuide" in d) return InventoryView.visitCleanup({guide:true});
+  if ("salvageHunt" in d) return InventoryView.visitCleanup({hunt:true});
   if (d.gearLock) return toggleGearLock(b);
   if ("duel" in d) {
     b.disabled = true;
