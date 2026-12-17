@@ -2091,16 +2091,13 @@ const HuntingMapView = (() => {
       const cell=formed?' data-ready-at="'+e.readyAt+'" data-elapsed="'+r.elapsed+'" data-cell="'+e.cell+'" data-boss="'+(e.grade==='boss')+'" data-primary="'+(e.id===targetId)+'"':'';
       return '<div class="hm-mob" data-unit="'+html(e.id)+'" data-kind="'+html(e.kind)+'" data-grade="'+e.grade+'" data-fallen="'+(!e.hp)+'"'+cell+' data-front="'+(!!e.front)+'" style="--x:'+x+'%;--y:'+(y+advance)+'%;--w:'+(w-advance)+'%;--h:'+(h-advance)+'%;z-index:'+depth+'">'+creature(e,r.elapsed)+'</div>';
     }).join('');
-    // The run keeps the weapon picture it began with: a destroy at the forge moves its reference to the weapon
-    // worn next (FD2 §6.4). The first journey field is rearmed by the rules after actual equipment changes.
-    const items=Game.blades.state(s).items;
-    const original=items.find(item=>item.id===r.hero.bladeId) || Game.blades.current(s);
-    // A field rearm can keep its run ID. The empty slot can already be gone by the time the first weapon is drawn.
+    // The picture follows the weapon the run fights with, so a swap shows at once, in a pack or a stage boss fight
+    // (the rules rebuild the hero; a first journey boss keeps the weapon it met). A destroy at the forge moves the run's
+    // reference to the weapon worn next (FD2 §6.4) and the picture goes with it. The picture is held only in the odd
+    // case that the weapon the run names is not in the rack.
+    const original=Game.blades.state(s).items.find(item=>item.id===r.hero.bladeId) || Game.blades.current(s);
     const bare=usesBareHand(r,original);
-    const fieldSwap=r.stage==='field' && heroArt?.id!==r.hero.bladeId && original.id===r.hero.bladeId &&
-      (heroArt?.bare || ((heroArt?.art==='wood-sword' || original.firstForestItem?.startsWith('woodSword-')) &&
-        items.some(item=>item.id===heroArt?.id)));
-    if(heroArt?.run!==r.id || heroArt.id===r.hero.bladeId || r.firstJourney==="field" || fieldSwap){
+    if(heroArt?.run!==r.id || original.id===r.hero.bladeId || r.firstJourney==="field"){
       const mark=original.firstForestItem||"";
       const art=mark.startsWith("woodSword-")&&r.hero.kind==="sword"?"wood-sword":
         mark.startsWith("stoneHammer-")&&r.hero.kind==="mace"?"stone-hammer":BladeView.sprite({...original,weaponKind:r.hero.kind});
