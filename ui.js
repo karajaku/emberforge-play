@@ -913,7 +913,8 @@ document.addEventListener("pointerup", event => {
     if (pending.heard) return;
     const target = control.isConnected ? control : pressedCounterpart(control, document);
     if (!target || target.disabled || target.getAttribute("aria-disabled") === "true") return;
-    tapPressed = { control, target, until: performance.now() + lateClickMs };
+    const guideCard = target.matches('button[data-act="guideRewardClaim"]') ? target.closest(".journey-guide") : null;
+    tapPressed = { control, target, guideCard, until: performance.now() + lateClickMs };
     target.click();
   }, tapFallbackMs);
 }, true);
@@ -921,11 +922,13 @@ document.addEventListener("pointerup", event => {
 addEventListener("click", event => {
   if (tapFallback) tapFallback.heard = true;
   const late = tapPressed;
-  if (!late || !event.isTrusted) return;
+  if (!late || !event.isTrusted || event.detail === 0) return;
   tapPressed = null;
   if (performance.now() > late.until) return;
   const hit = event.target.closest?.(pressableControl);
-  if (hit && (hit === late.control || hit === late.target || hit === pressedCounterpart(late.control, document))) {
+  // A delayed click can land on the next guide's button, now in the same card.
+  const sameCard = hit && late.guideCard?.contains(hit);
+  if (hit && (sameCard || hit === late.control || hit === late.target || hit === pressedCounterpart(late.control, document))) {
     event.preventDefault();
     event.stopImmediatePropagation();
   }
@@ -1011,24 +1014,25 @@ function swapContent(host, html) {
 function renderScreen(screen, view) {
   if (keepPressedControl(screen, view)) return;
   const map = screen.firstElementChild;
-  const card = !modal && map?.matches(".hunt-map[data-journey-map]") &&
+  const card = !modal && map?.matches(".hunt-map") &&
     map.querySelector(":scope > .journey-guide");
-  const reward = card && card.querySelector("button[data-act=firstJourneyGuide],button[data-act=firstJourneyClaim],button[data-act=firstJourneyOpen]");
-  const nextReward = reward && Game.firstJourney.guide(state);
-  if ((nextReward?.claimable || nextReward?.kind === "open") && reward.dataset.arg === String(nextReward.arg ?? nextReward.step)) {
+  const reward = card && card.querySelector("button[data-act=guideRewardClaim],button[data-act=firstJourneyGuide],button[data-act=firstJourneyClaim],button[data-act=firstJourneyOpen]");
+  const mainClaim = reward?.dataset.act === "guideRewardClaim";
+  const nextReward = reward && !mainClaim && Game.firstJourney.guide(state);
+  const sameJourneyReward = (nextReward?.claimable || nextReward?.kind === "open") &&
+    reward.dataset.arg === String(nextReward.arg ?? nextReward.step);
+  if (mainClaim || sameJourneyReward) {
     const template = document.createElement("template");
     template.innerHTML = view;
     const next = template.content.firstChild;
-    if (next?.matches?.(".hunt-map[data-journey-map]:not([data-sheet-mode],[data-level-mode],[data-discovery-mode])") &&
+    if (next?.matches?.(".hunt-map:not([data-sheet-mode],[data-level-mode],[data-discovery-mode])") &&
         !next.nextSibling && !map.nextSibling && !next.querySelector(".hm-details") &&
-        map.dataset.pathRun === next.dataset.pathRun && map.dataset.stageTier === next.dataset.stageTier) {
+        map.dataset.stageTier === next.dataset.stageTier &&
+        (mainClaim || (map.hasAttribute("data-journey-map") && next.hasAttribute("data-journey-map") &&
+          map.dataset.pathRun === next.dataset.pathRun))) {
       // Detaching the card between pointerdown and pointerup can cancel the browser's click.
-      for (const name of map.getAttributeNames()) {
-        if (!next.hasAttribute(name)) map.removeAttribute(name);
-      }
-      for (const { name, value } of next.attributes) {
-        if (map.getAttribute(name) !== value) map.setAttribute(name, value);
-      }
+      // The guide mount after this redraw refreshes the button if the active guide changed.
+      syncAttributes(map, next);
       for (const child of Array.from(map.childNodes)) {
         if (child !== card) child.remove();
       }
