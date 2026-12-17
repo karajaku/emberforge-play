@@ -118,6 +118,7 @@ function createAffixForge({
     let reason = "";
     const journey = typeof module !== "undefined" ? require("./first-journey.js") : FirstJourney;
     if (n === 9 && journey.requiredItem(s,entry.source)) reason = journey.protectedReason;
+    else if (n === 9 && awakening.uniqueBlock(item)) reason = awakening.uniqueBlock(item);
     else if (item.mods && !rules.validLines(item, blades.modDefs)) reason = "기존 옵션 구성을 확인하세요.";
     else if (item.corrupted) reason = "타락한 장비입니다.";
     else if (

@@ -20,12 +20,16 @@ const GearAwakening = (() => {
   // Unmarked equipment already in a save keeps its legitimately occupied slots.
   const limit = item => managed(item) ? Math.max(earnedLimit(item), item.awakeningFloor || 0, item.mods?.length || 0) : 6;
   const full = item => managed(item) && item.mods.length >= limit(item);
+  // A unique keeps no awakening record (valid below), so gear holding either mark never takes ember 9.
+  const marked = item => item?.awakening !== undefined || item?.awakeningFloor !== undefined;
+  const uniqueBlock = item => !marked(item) ? "" : rankOf(item) ? "각성한 장비에는 쓸 수 없습니다." :
+    "4옵션 이상이던 장비는 사용 불가";
   const fullMessage = "각성으로 세공 칸을 먼저 여세요.";
   function retainLimit(item, lines = item.mods?.length || 0) {
     if (managed(item) && lines > Math.max(earnedLimit(item), item.awakeningFloor || 0)) item.awakeningFloor = lines;
   }
   function valid(item) {
-    if (item.awakening === undefined && item.awakeningFloor === undefined) return true;
+    if (!marked(item)) return true;
     return managed(item) &&
       (item.awakening === undefined || Number.isInteger(item.awakening) && item.awakening >= 1 && item.awakening <= maxRank) &&
       (item.awakeningFloor === undefined || Number.isInteger(item.awakeningFloor) && item.awakeningFloor >= 4 && item.awakeningFloor <= 6);
@@ -79,6 +83,6 @@ const GearAwakening = (() => {
     return {quote, perform};
   }
 
-  return {rankOf, supported, managed, limit, full, fullMessage, retainLimit, valid, sameOriginal, ordinarySpare, bind, attackBonus, armorBonus};
+  return {rankOf, supported, managed, limit, full, fullMessage, marked, uniqueBlock, retainLimit, valid, sameOriginal, ordinarySpare, bind, attackBonus, armorBonus};
 })();
 if (typeof module !== "undefined") module.exports = GearAwakening;

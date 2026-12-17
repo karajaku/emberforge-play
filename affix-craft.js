@@ -212,8 +212,9 @@ const AffixCraft = (() => {
     if (item.unique) return n === 10;
     switch (n) {
       case 1:
-      case 9:
         return k === 0;
+      case 9:
+        return k === 0 && !awakening.marked(item);
       case 4:
         return awakening.managed(item) ? k >= 3 && awakening.rankOf(item) >= 5 &&
           !awakening.full(item) && candidates(item).length > 0 : k === 0;
