@@ -183,7 +183,7 @@ const Salvage = (() => {
   // facts: {rarity, kind, base, wornBase, tier}; wornBase null means there is nothing to be lower than.
   function filterReason(filter, {rarity, kind, base, wornBase, tier}) {
     if (filter.rarity && !filter.rarity.includes(rarity)) return rarityNames[rarity];
-    if (filter.kinds && !filter.kinds.includes(kind)) return kindNames[kind];
+    if (filter.kinds && !filter.kinds.includes(kind)) return kindNames[kind] || "종류";
     if (filter.base === "worn" ? wornBase === null || base >= wornBase : filter.base && !filter.base.includes(base)) return baseName(base);
     if (filter.tier !== null && tier > filter.tier) return tier + "티어";
     return "";

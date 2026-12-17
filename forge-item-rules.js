@@ -277,7 +277,7 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     base:item.base, wornBase:worn[type === "outfit" ? kind : type] ?? null, tier:salvage.topTier(item)});
 
   salvage.bindJudge((s, item, type) => {
-    const entry = {item, type:{weapon:"blade", armor:"chest"}[type] ?? type, kind:item.kind};
+    const slot = {weapon:"blade", armor:"chest"}[type] ?? type, entry = {item, type:slot, kind:slot === "chest" ? "chest" : item.kind};
     return {better:() => better(s, entry), facts:() => factsOf(entry, wornBases(s))};
   });
 
