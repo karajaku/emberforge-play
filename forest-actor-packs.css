@@ -19,9 +19,12 @@
 }
 
 .hm-mob:is([data-grade=magic], [data-grade=rare]) .forest-pack-picture {
-  filter: drop-shadow(1px 0 0 var(--edge)) drop-shadow(-1px 0 0 var(--edge))
-    drop-shadow(0 -1px 0 var(--edge)) drop-shadow(1px 3px 1px #17281f99);
+  filter: drop-shadow(var(--rim) 0 0 var(--glow-edge)) drop-shadow(calc(-1 * var(--rim)) 0 0 var(--glow-edge))
+    drop-shadow(0 calc(-1 * var(--rim)) 0 var(--glow-edge)) drop-shadow(0 0 var(--glow-size) var(--glow));
 }
+
+.hm-mob[data-grade=magic] {--rim:1px;--glow-edge:#6fc4ff;--glow-size:5px;--glow:#3f9dffcc}
+.hm-mob[data-grade=rare] {--rim:1.5px;--glow-edge:#ffd75a;--glow-size:9px;--glow:#ffae2be6}
 
 .forest-pack-legacy {
   aspect-ratio: 1;

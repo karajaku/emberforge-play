@@ -30,7 +30,66 @@ window.ForestActorPacks = (() => {
     image.addEventListener("error", repaint, {once:true});
   }
 
-  function pose(node, kind, action, elapsed = 0) {
+  // Magic and rare monsters keep their drawing and its shading; only the hue moves to the grade's colour.
+  // Each sheet is coloured once and reused, so no colour filter runs while the hunt is animating.
+  const tintMix = .74;
+  const tints = {
+    magic: [[.03,.12,.36,.85], [.07,.34,.70,.97], [.20,.72,1,1]],
+    rare: [[.14,.62,1,1], [.04,.32,.74,.97], [.02,.05,.20,.72]],
+  };
+  const coloured = new Map();
+
+  function tint(pixels, grade) {
+    const ramps = tints[grade].map(stops => Float32Array.from({length:256}, (_, light) => {
+      const at = light / 85, low = Math.min(2, Math.floor(at));
+      return 255 * tintMix * (stops[low] + (stops[low + 1] - stops[low]) * (at - low));
+    }));
+    const lightAt = i => Math.round(.3 * pixels[i] + .59 * pixels[i + 1] + .11 * pixels[i + 2]);
+    // A dark species reaches the same bright colour: its lightest tenth is lifted to one common level.
+    const count = new Uint32Array(256);
+    let left = 0, top = 255;
+    for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 3]) { count[lightAt(i)]++; left += .1; }
+    while (top > 1 && (left -= count[top]) > 0) top--;
+    const lift = Math.min(2, Math.max(1, 190 / top));
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (!pixels[i + 3]) continue;
+      const light = Math.min(255, Math.round(lightAt(i) * lift));
+      for (let c = 0; c < 3; c++) pixels[i + c] = ramps[c][light] + (1 - tintMix) * pixels[i + c];
+    }
+    return pixels;
+  }
+
+  // The plain sheet stands until the coloured one is decoded, and stays if the browser refuses to read pixels.
+  function sheet(kind, grade, repaint) {
+    if (!Object.hasOwn(tints, grade) || !ready(kind)) return url(kind);
+    const key = kind + "/" + grade;
+    if (!coloured.has(key)) {
+      const entry = {url:null};
+      coloured.set(key, entry);
+      try {
+        const image = images.get(kind), canvas = document.createElement("canvas");
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext("2d", {willReadFrequently:true});
+        context.drawImage(image, 0, 0);
+        const data = context.getImageData(0, 0, canvas.width, canvas.height);
+        tint(data.data, grade);
+        context.putImageData(data, 0, 0);
+        canvas.toBlob(blob => {
+          if (!blob) return;
+          const picture = entry.image = new Image();
+          picture.src = URL.createObjectURL(blob);
+          picture.decode().then(() => {
+            entry.url = picture.src;
+            repaint?.();
+          }, () => {});
+        });
+      } catch { /* The outline, glow and size still mark the grade. */ }
+    }
+    return coloured.get(key).url || url(kind);
+  }
+
+  function pose(node, kind, action, elapsed = 0, repaint) {
     const pack = packs[kind];
     const clip = pack.clips[action];
     if (!clip) return 0;
@@ -39,12 +98,14 @@ window.ForestActorPacks = (() => {
     if (loop) age %= duration(kind, action);
     let index = 0;
     while (index < clip.ms.length - 1 && age >= clip.ms[index]) age -= clip.ms[index++];
-    if (node.dataset.packPicture !== kind || node.dataset.actorPose !== action || Number(node.dataset.actorFrame) !== index) {
+    const picture = sheet(kind, node.closest(".hm-mob")?.dataset.grade, repaint);
+    if (node.packSheet !== picture || node.dataset.packPicture !== kind || node.dataset.actorPose !== action || Number(node.dataset.actorFrame) !== index) {
+      node.packSheet = picture;
       node.dataset.packPicture = kind;
       node.dataset.actorPose = action;
       node.dataset.actorFrame = index;
       if (clip.heads) node.closest(".hm-body").style.setProperty("--head", (clip.heads[index] * 100) + "%");
-      node.style.backgroundImage = "url(" + url(kind) + ")";
+      node.style.backgroundImage = "url(" + picture + ")";
       node.style.backgroundSize = pack.columns * 100 + "% " + pack.rows * 100 + "%";
       node.style.backgroundPosition = (100 * index / (pack.columns - 1)) + "% " + (100 * clip.row / (pack.rows - 1)) + "%";
     }
@@ -81,10 +142,10 @@ window.ForestActorPacks = (() => {
     return verdict === "hurt" || verdict === "critical-hurt" || verdict === "guard-damage";
   }
 
-  function mapFrame(node, unit, kind, cues, now, motion, active) {
+  function mapFrame(node, unit, kind, cues, now, motion, active, repaint) {
     delete node.dataset.actorEvent;
     if (!motion) {
-      pose(node, kind, "rest");
+      pose(node, kind, "rest", 0, repaint);
       return Infinity;
     }
     const hurtDuration = duration(kind, "hurt");
@@ -119,7 +180,7 @@ window.ForestActorPacks = (() => {
       age = walking ? cycle * duration(kind, action) : active ? now + Number(unit.dataset.cell || 0) * 197 : 0;
       if (walking) next = Math.min(next, 24);
     }
-    const delay = pose(node, kind, action, age);
+    const delay = pose(node, kind, action, age, repaint);
     return delay > 0 && (event || active) ? Math.min(delay, next) : next;
   }
 
@@ -149,7 +210,7 @@ window.ForestActorPacks = (() => {
       }
       unit.removeAttribute("data-pack-wait");
       const node = mount(unit, kind);
-      if (node) next = Math.min(next, mapFrame(node, unit, kind, current.get(unit.dataset.unit) || [], now, motion, active));
+      if (node) next = Math.min(next, mapFrame(node, unit, kind, current.get(unit.dataset.unit) || [], now, motion, active, repaint));
     }
     for (const ghost of scene.querySelectorAll(".hm-monster-ghost[data-monster-ghost]")) {
       const cue = ghosts.get(ghost.dataset.monsterGhost);
@@ -162,5 +223,5 @@ window.ForestActorPacks = (() => {
     return Number.isFinite(next) ? next : 0;
   }
 
-  return {available, ready, waiting, whenReady, pose, duration, pictureMarkup, draw};
+  return {available, ready, waiting, whenReady, pose, duration, pictureMarkup, draw, tint};
 })();

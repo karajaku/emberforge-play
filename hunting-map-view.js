@@ -1106,12 +1106,12 @@ const HuntingMapView = (() => {
     if(!c.ghost || age<0 || age>=MonsterMotion.duration.death)return '';
     const [x,y,w,h]=c.pose;
     if(window.ForestActorPacks?.ready(c.kind))
-      return '<div class="hm-mob hm-monster-ghost" data-monster-ghost="'+html(c.key)+'" data-monster-unit="'+html(c.hit.enemyId)+'" data-monster-at="'+c.hit.at+'" aria-hidden="true" style="--x:'+x+'%;--y:'+y+'%;--w:'+w+'%;--h:'+h+'%">'+
+      return '<div class="hm-mob hm-monster-ghost" data-monster-ghost="'+html(c.key)+'" data-monster-unit="'+html(c.hit.enemyId)+'" data-monster-at="'+c.hit.at+'" data-grade="'+html(c.grade)+'" aria-hidden="true" style="--x:'+x+'%;--y:'+y+'%;--w:'+w+'%;--h:'+h+'%">'+
         '<div class="hm-body" style="--body-ratio:'+c.ghost.ratio+'">'+ForestActorPacks.pictureMarkup(c.kind)+'</div></div>';
     if(stillFor(c.kind) || window.ForestActorPacks?.waiting(c.kind))return '';
     const pixels=c.ghost.picture,flight=monsterFlight(c,c.contact);
     if(age>=0 && c.ghost.transform===undefined)c.ghost.transform=flight?MonsterMotion.transformAt(flight.close,c.contact-flight.start):'none';
-    return '<div class="hm-mob hm-monster-ghost" data-monster-ghost="'+html(c.key)+'" data-monster-unit="'+html(c.hit.enemyId)+'" data-monster-at="'+c.hit.at+'" data-monster-family="'+MonsterMotion.family(c.kind)+'" aria-hidden="true" style="--x:'+x+'%;--y:'+y+'%;--w:'+w+'%;--h:'+h+'%;--monster-age:-'+Math.floor(age)+'ms">'+
+    return '<div class="hm-mob hm-monster-ghost" data-monster-ghost="'+html(c.key)+'" data-monster-unit="'+html(c.hit.enemyId)+'" data-monster-at="'+c.hit.at+'" data-grade="'+html(c.grade)+'" data-monster-family="'+MonsterMotion.family(c.kind)+'" aria-hidden="true" style="--x:'+x+'%;--y:'+y+'%;--w:'+w+'%;--h:'+h+'%;--monster-age:-'+Math.floor(age)+'ms">'+
       '<div class="hm-body" style="--body-ratio:'+c.ghost.ratio+'"><div class="hm-ghost-location" style="transform:'+(c.ghost.transform||'none')+'"><div class="hm-death-pose">'+pixels+'</div></div></div></div>';
   }
   // Tip and grip coordinates in the approved 384×512 foreground artwork.

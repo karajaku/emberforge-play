@@ -71,6 +71,8 @@ window.ForestEncounter=(()=>{
       top,left:forest.left-scene.left,ground:growth?Math.min(ground,scene.height-12):ground,growth,
       flank:wide ? .97 : small ? .925 : .9};
   }
+  // 매직·레어는 그림과 자리가 함께 커진다. 앞줄 중앙의 레어(55%)도 보스(66%)보다 작다.
+  const gradeSize={magic:1.15,rare:1.3};
   // 일반 몬스터는 한 마리만 남아도 같은 자리에서 같은 배율을 쓴다.
   function frameWidth(box,lane,boss=false,aspect=1){
     const size=boss ? .66 : lane ? .365 : .425;
@@ -118,7 +120,7 @@ window.ForestEncounter=(()=>{
     // 정면 원화의 99칸을 중앙 도착 시 116px로 맞추고 양옆은 기존 깊이 비율을 따른다.
     const width=v.kind==='hollow-stag'?Math.min(116*128/99,box.w*.52,box.h*.55)*(lane ? .365/.425 : 1):
       frameWidth(box,lane,v.boss,v.aspect);
-    const w=Math.round(width*depth);
+    const w=Math.round(width*depth*(gradeSize[v.unit.dataset.grade]||1));
     const h=w/v.aspect;
     const height=path.horizon*ratio;
     const z=path.depth((height+(box.ground-box.top-height)*(lane?box.flank:1)*depth)/ratio);
