@@ -61,7 +61,9 @@ const SkillLoadout = (() => {
     owned.revision++;
     return {ok:true, message:skills[id].name + " 2단계 · 기술 피해 10% 증가"};
   }
-  function claimDraw(s, id) {
+  function claimDraw(s, id, open = false) {
+    // A test draw (skill-draw.js gratis) opens the book for a save that has not met a skill yet.
+    if (open) s.skillLoadout ??= book();
     const owned = s.skillLoadout, entry = owned?.[id];
     if (!known(id) || !entry || owned.revision >= Number.MAX_SAFE_INTEGER ||
         (entry.rank !== 0 && (entry.rank !== 1 || entry.copies !== 0))) return false;

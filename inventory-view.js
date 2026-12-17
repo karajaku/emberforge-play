@@ -289,7 +289,10 @@ const InventoryView = (() => {
     // The entry always stands once the first journey is over: without a ticket the screen says where tickets come from.
     const draw = stock && (!Game.firstJourney.growing(s) || stock.tickets || stock.diamondOwned || guide?.id && !guide.done)
       ? openBtn("equipmentDraw","장비 뽑기"+(stock.tickets?" · "+fmt(stock.tickets):""),"action") : "";
-    const skill=s.skillLoadout?openBtn('skillLoadout','기술','action'):'';
+    // While the test switch stands, a save that has met no skill yet enters the skill draw from here;
+    // once it has one, the draw is inside 기술 as before (three buttons do not fit at 320).
+    const skill=s.skillLoadout?openBtn('skillLoadout','기술','action'):
+      Game.skillDraw.quote(s).free && !Game.firstJourney.growing(s)?openBtn('skillDraw','기술 뽑기','action'):'';
     return '<section class="bag-loadout" aria-labelledby="bag-worn-title"><div class="bag-gear-heading"><h2 id="bag-worn-title">착용 장비 <small>방어력 ' + fmt(Game.blades.armorStats(s).armorRating) + '</small></h2>'+skill+draw+'</div>' +
       '<div class="bag-loadout-grid">' + cells.join("") + '</div></section>';
   }

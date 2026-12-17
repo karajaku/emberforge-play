@@ -32,7 +32,7 @@ const SkillDrawView = (() => {
     const label = candidate?.name || (choices.length ? "획득 후보" : offer.tickets ? "획득 후보 없음" : "기술 뽑기권 없음");
     return head("기술 뽑기", offer.tickets) +
       hero(candidate?.id, label, list ? '<div class="skill-draw-candidates">' + list + '</div>' : "") +
-      (ok ? '<p class="skill-draw-price">기술 뽑기권 1장 사용</p>' : "") + status(message) +
+      (ok ? '<p class="skill-draw-price">' + (offer.free ? "테스트 중 · 재화 없이 뽑습니다" : "기술 뽑기권 1장 사용") + '</p>' : "") + status(message) +
       '<div class="skill-acts">' + button("한 번 뽑기", "draw", true, !ok) + '</div>';
   }
   function role(id, label) {
