@@ -20,10 +20,14 @@ window.ForestActorPacks = (() => {
     return image.complete && image.naturalWidth > 0;
   }
 
+  // Still on its way. A pack that failed to load is not waited for: the earlier picture stands in for it.
+  const waiting = kind => available(kind) && !ready(kind) && !images.get(kind).complete;
+
   function whenReady(kind, repaint) {
-    if (!available(kind) || ready(kind)) return;
+    if (!waiting(kind)) return;
     const image = images.get(kind);
-    if (!image.complete) image.addEventListener("load", repaint, {once:true});
+    image.addEventListener("load", repaint, {once:true});
+    image.addEventListener("error", repaint, {once:true});
   }
 
   function pose(node, kind, action, elapsed = 0) {
@@ -139,8 +143,11 @@ window.ForestActorPacks = (() => {
       if (!available(kind) || unit.dataset.fallen === "true" || unit.dataset.monsterHidden) continue;
       if (!ready(kind)) {
         whenReady(kind, repaint);
+        // The earlier drawing of this monster is never shown first and swapped. A still of the pack itself may stand.
+        unit.toggleAttribute("data-pack-wait", waiting(kind) && !unit.querySelector('.hm-pixels img[src*="/moss-v1/"]'));
         continue;
       }
+      unit.removeAttribute("data-pack-wait");
       const node = mount(unit, kind);
       if (node) next = Math.min(next, mapFrame(node, unit, kind, current.get(unit.dataset.unit) || [], now, motion, active));
     }
@@ -155,5 +162,5 @@ window.ForestActorPacks = (() => {
     return Number.isFinite(next) ? next : 0;
   }
 
-  return {available, ready, whenReady, pose, duration, pictureMarkup, draw};
+  return {available, ready, waiting, whenReady, pose, duration, pictureMarkup, draw};
 })();

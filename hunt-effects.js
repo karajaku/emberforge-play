@@ -48,7 +48,8 @@ const HuntEffects=(()=>{
       if(motion&&(shown==='idle'||elapsed<length))goblinFrame=requestAnimationFrame(draw);
     };
     if(ready)draw();
-    else packs.whenReady('goblin',draw);
+    // The wait also ends when the sheet fails: the original picture then stays.
+    else packs.whenReady('goblin',()=>{if(packs.ready('goblin'))draw();});
     return true;
   }
 

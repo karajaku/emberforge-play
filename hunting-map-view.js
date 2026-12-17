@@ -1108,7 +1108,7 @@ const HuntingMapView = (() => {
     if(window.ForestActorPacks?.ready(c.kind))
       return '<div class="hm-mob hm-monster-ghost" data-monster-ghost="'+html(c.key)+'" data-monster-unit="'+html(c.hit.enemyId)+'" data-monster-at="'+c.hit.at+'" aria-hidden="true" style="--x:'+x+'%;--y:'+y+'%;--w:'+w+'%;--h:'+h+'%">'+
         '<div class="hm-body" style="--body-ratio:'+c.ghost.ratio+'">'+ForestActorPacks.pictureMarkup(c.kind)+'</div></div>';
-    if(stillFor(c.kind))return '';
+    if(stillFor(c.kind) || window.ForestActorPacks?.waiting(c.kind))return '';
     const pixels=c.ghost.picture,flight=monsterFlight(c,c.contact);
     if(age>=0 && c.ghost.transform===undefined)c.ghost.transform=flight?MonsterMotion.transformAt(flight.close,c.contact-flight.start):'none';
     return '<div class="hm-mob hm-monster-ghost" data-monster-ghost="'+html(c.key)+'" data-monster-unit="'+html(c.hit.enemyId)+'" data-monster-at="'+c.hit.at+'" data-monster-family="'+MonsterMotion.family(c.kind)+'" aria-hidden="true" style="--x:'+x+'%;--y:'+y+'%;--w:'+w+'%;--h:'+h+'%;--monster-age:-'+Math.floor(age)+'ms">'+
@@ -3307,6 +3307,8 @@ const HuntingMapView = (() => {
       gateHeldId='';
     }
     if(held)watchGate();
+    // The boss this gate leads to is fetched now, so that it walks in with its own picture.
+    window.ForestActorPacks?.ready(Game.firstJourney.fieldOpen(s)?'elder':Game.mapRules.stageBossKind(Game.mapStage(s)));
     if(Game.firstJourney.fieldOpen(s))return {held,markup:FirstForestView.journeyGate(s,held)};
     return {held,markup:stageGate(s,m,held,now)};
   }
