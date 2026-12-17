@@ -53,6 +53,23 @@ const EquipmentTooltip = (() => {
     return found ? '<p class="equipment-same-level" data-same-level>같은 +' + found.level + '이면 장비 점수 ' + found.score.toLocaleString("ko-KR",{maximumFractionDigits:2}) +
       ' <i aria-hidden="true">▲</i> · 착용보다 +' + found.gain.toLocaleString("ko-KR",{maximumFractionDigits:2}) + '</p>' : "";
   }
+  // A lock keeps a piece from every way it can disappear (docs/salvage-awakening/plan.md §5.5). Only gear in storage has one.
+  const lockIcon = '<svg class="gear-lock-mark" viewBox="0 0 24 24" aria-hidden="true">' + ICONS["lock-keyhole"] + '</svg>';
+  function lockButton(s, item) {
+    if (!Game.forgeItems.lockable(s,item) || !Game.forgeItems.list(s).some(entry => entry.item === item)) return "";
+    return '<button type="button" class="gear-lock" data-gear-lock="' + escapeHtml(item.id) + '" aria-pressed="' + !!item.locked +
+      '" aria-label="장비 잠금">' + lockIcon + (item.locked ? "잠금 중" : "잠금") + '</button>';
+  }
+  // What taking one piece apart pays, and why it deserves a second look; the stones put into it come back whole (§3.3).
+  function salvageGain(q) {
+    const n = Game.salvage.format;
+    return (q.stones ? "각성석 +" + n(q.stones) + (q.refund ? " (넣어 둔 " + n(q.refund) + " 포함)" : "") + " · " : "") + "각인석 +" + n(q.ore);
+  }
+  function salvageLines(s, q) {
+    const seen = Game.forgeItems.bulkScan(s).find(entry => entry.id === q.id);
+    const why = [seen?.rarity === "unique" ? "유니크" : "", seen?.invested, seen?.better ? "지금 착용한 것보다 좋음" : ""].filter(Boolean).join(" · ");
+    return line("받는 것",salvageGain(q)) + (why ? line("다시 볼 이유",'<span data-tone="down" data-salvage-why>' + escapeHtml(why) + '</span>') : "");
+  }
   function render(s, item, type, options = {}) {
     const comparison = options.comparison || Game.compareGear(s,item,type);
     const kind = type === "blade" ? Game.blades.weaponProfile(item).name : type === "chest" || type === "legacyArmor" ? "흉갑" :
@@ -68,14 +85,15 @@ const EquipmentTooltip = (() => {
       const value=comparison.equipped?now[prop]:now[prop]+" → "+read(weapon?"sword":"armor")[prop];
       return paragraph(weapon?"한 대 피해":"일반 적에게 받는 피해",value);
     };
-    const warning = item.corrupted ? '<p class="equipment-warning">잠김 · 타락 · 불씨 사용 불가 · 재련·승급 가능</p>' : "";
+    const warning = item.corrupted ? '<p class="equipment-warning">타락 · 불씨 사용 불가 · 재련·승급 가능</p>' : "";
     return '<article class="equipment-tooltip" data-type="' + type + '" data-item-id="' + escapeHtml(item.id || item.recordId || type) + '">' +
       '<div class="equipment-meta">' + escapeHtml(meta) + '</div>' +
       section(lesson?statsInForest():stats(comparison,type,s,item),"equipment-stats","장비 수치") +
       section(effects(item),"equipment-effects","장비 특성") +
       section(affixes(item),"equipment-affixes","접두·접미 옵션") +
-      '<footer class="equipment-summary">' + GearCompareView.score(comparison) + '<span class="equipment-status">' + escapeHtml(options.status || (comparison.equipped ? "착용 중" : "미착용")) + '</span></footer>' + sameLevel(s,item,type) + warning +
+      '<footer class="equipment-summary">' + GearCompareView.score(comparison) + '<span class="equipment-status">' + escapeHtml(options.status || (comparison.equipped ? "착용 중" : "미착용")) + '</span>' +
+        (options.lock === false ? "" : lockButton(s,item)) + '</footer>' + sameLevel(s,item,type) + warning +
       '<div class="equipment-actions">' + (options.actions || "") + '</div></article>';
   }
-  return {render,fold,effects};
+  return {render,fold,effects,lockIcon,salvageGain,salvageLines};
 })();

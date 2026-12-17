@@ -34,14 +34,14 @@ const GearAwakening = (() => {
       (item.awakening === undefined || Number.isInteger(item.awakening) && item.awakening >= 1 && item.awakening <= maxRank) &&
       (item.awakeningFloor === undefined || Number.isInteger(item.awakeningFloor) && item.awakeningFloor >= 4 && item.awakeningFloor <= 6);
   }
-  const sameOriginal = (a, b) => managed(a) && managed(b) && a.base === b.base && a.type === b.type;
-  const ordinarySpare = item => managed(item) && item.level === 0 && item.mods.length === 0;
-  function bind(blades, forgeItems) {
-    function quote(s, id, materialId) {
+  function bind(blades) {
+    const salvage = typeof module !== "undefined" ? require("./salvage-rules.js") : Salvage;
+    // Paid in awakening stones (docs/salvage-awakening/plan.md §3.2); a lock does not stop it.
+    function quote(s, id) {
       const rack = blades.state(s);
       const items = (typeof id === "string" && id.startsWith("a")) ? blades.armors(s) : rack.items;
       const item = items.find(i => i.id === id);
-      if (!managed(item)) return {ok:false, reason:"원형이 있는 한손검이나 흉갑을 선택하세요.", item, materials:[]};
+      if (!managed(item)) return {ok:false, reason:"원형이 있는 한손검이나 흉갑을 선택하세요.", item, cost:0, held:salvage.held(s)};
       const rank = rankOf(item), nextRank = Math.min(maxRank, rank + 1);
       const eligible = blades.itemRarity(item).key === "rare" && item.mods.length >= 3;
       const next = {...item, awakening:nextRank};
@@ -50,39 +50,33 @@ const GearAwakening = (() => {
       const currentLimit = limit(item);
       const unlockAt = thresholds.find((n, index) => n > rank && 4 + index > currentLimit);
       const info = {item, rank, nextRank, maxRank, limit:currentLimit, nextLimit:limit(next), unlockAt,
-        stat:isArmor ? "방어도" : "공격력", currentStat:statValue(item), nextStat:statValue(next), materials:[]};
+        stat:isArmor ? "방어도" : "공격력", currentStat:statValue(item), nextStat:statValue(next),
+        cost:rank < maxRank ? salvage.awakenCost(item.base, nextRank) : 0, held:salvage.held(s), spent:salvage.spentOn(item)};
       const fail = reason => ({...info, ok:false, reason});
       if (!eligible) return fail("세공 옵션이 3개 이상인 희귀 장비에서 각성할 수 있습니다.");
       if (rank >= maxRank) return fail("30회 각성을 마쳤습니다.");
       if (s.affixWallet?.pending) return fail("결제한 세공 후보를 먼저 선택하세요.");
-      if (item.corrupted || item.locked || item.soulChoice || item.work || item.finalTrial ||
+      if (item.corrupted || item.soulChoice || item.work || item.finalTrial ||
           [rack.deployed, rack.extraDeployed, s.hunt?.bladeId, s.hunt?.armorId, ...(s.hunt?.affixGearIds || [])].includes(id))
-        return fail("잠금·배치·타락·진행 중인 공정을 확인하세요.");
-      info.materials = forgeItems.bulkEntries(s)
-        .filter(e => !e.blocked && e.id !== id && sameOriginal(item, e.item) && ordinarySpare(e.item) &&
-          blades.itemRarity(e.item).key === "normal")
-        .map(e => e.item);
-      if (!info.materials.length) return fail("같은 원형의 미착용 일반 장비가 1개 필요합니다.");
-      const material = info.materials.find(i => i.id === materialId);
-      if (!material) return fail(materialId ? "사용할 여분 장비를 다시 확인하세요." : "사용할 여분 장비를 선택하세요.");
-      return {...info, ok:true, reason:"", token:JSON.stringify([s._save?.generation ?? s.created, s._save?.revision ?? 0, id, rank, item, material])};
+        return fail("배치·타락·진행 중인 공정을 확인하세요.");
+      // short: everything but the stones is in place.
+      if (info.held < info.cost) return {...fail("각성석이 " + salvage.format(info.cost - info.held) + "개 모자랍니다."), short:info.cost - info.held};
+      return {...info, ok:true, reason:"", token:JSON.stringify([s._save?.generation ?? s.created, s._save?.revision ?? 0, id, rank, item, info.cost, info.held])};
     }
     function perform(s, arg) {
-      const {id, materialId, token} = arg || {};
-      const q = quote(s, id, materialId);
+      const {id, token} = arg || {};
+      const q = quote(s, id);
       if (!q.ok || q.token !== token) return {ok:false, message:q.reason || "각성 전 장비 상태를 다시 확인하세요."};
-      const items = q.item.type === "armor" ? blades.armors(s) : blades.state(s).items;
-      const index = items.findIndex(item => item.id === materialId);
-      if (index < 0) return {ok:false, message:"사용할 여분 장비를 다시 확인하세요."};
+      salvage.spend(s, q.cost);
       retainLimit(q.item);
       q.item.awakening = q.nextRank;
-      items.splice(index, 1);
-      return {ok:true, kind:"win", rank:q.nextRank, itemId:id, materialId,
+      q.item.awakeningSpent = q.spent + q.cost;
+      return {ok:true, kind:"win", rank:q.nextRank, itemId:id, cost:q.cost,
         message:"각성 " + q.nextRank + "회" + (q.nextLimit > q.limit ? " · 세공 칸 해금" : "")};
     }
     return {quote, perform};
   }
 
-  return {rankOf, supported, managed, limit, full, fullMessage, marked, uniqueBlock, retainLimit, valid, sameOriginal, ordinarySpare, bind, attackBonus, armorBonus};
+  return {rankOf, supported, managed, limit, full, fullMessage, marked, uniqueBlock, retainLimit, valid, bind, attackBonus, armorBonus};
 })();
 if (typeof module !== "undefined") module.exports = GearAwakening;

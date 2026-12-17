@@ -2,7 +2,7 @@
 
 function createForgeItems(blades, outfit, craft, price, compareGear) {
   const economy = blades.economy;
-  const awakening = typeof module !== "undefined" ? require("./gear-awakening.js") : GearAwakening;
+  const salvage = typeof module !== "undefined" ? require("./salvage-rules.js") : Salvage;
   const journey = typeof module !== "undefined" ? require("./first-journey.js") : FirstJourney;
   const salvageOre = (type, item) => type === "outfit" ? outfit.salvageOre(item) : blades.salvageOre(item);
   function list(s) {
@@ -127,11 +127,12 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     const rack = blades.state(s);
     const deployed = id === rack.deployed || id === rack.extraDeployed;
     const hunting = id === s.hunt?.bladeId || id === s.hunt?.armorId;
+    const held = blades.heldBy(s, item);
     const recall = deployed ? "사냥터에 배치한 무기를 먼저 회수하세요." : "";
     let disposeBlocked = recall;
     if (wornSlot) disposeBlocked = "착용 중인 장비입니다.";
-    else if (hunting) disposeBlocked = "현재 사냥에서 사용 중인 장비입니다.";
-    else if (item.soulChoice) disposeBlocked = "영혼각인 후보를 먼저 확정하세요.";
+    else if (held) disposeBlocked = held.message;
+    else if (item.locked) disposeBlocked = salvage.lockedMessage;
     if (journey.requiredItem(s,item)) disposeBlocked = journey.protectedReason;
     let enhanceBlocked = recall;
     if (item.finalTrial) enhanceBlocked = "진행 중인 마지막 돌파를 먼저 마치세요.";
@@ -153,6 +154,8 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     const baseOdds = {success:base.success, hold:100-base.success-base.drop-base.destroy, drop:base.drop, destroy:base.destroy};
     const {cost, baseCost, success, drop, destroy, hold} = economy.guardedQuote(s, base);
     const permitId = s.artisanCache?.status === "claimed" && canUsePermit(s, entry) ? s.artisanCache.id : undefined;
+    const lockBlocked = item.locked && destroy > 0 && permitId === undefined;
+    if (lockBlocked) enhanceBlocked ||= salvage.lockedRisk;
     const token = JSON.stringify([item, wornSlot, hunting, deployed, cost, success, value, ore, permitId, baseOdds, drop, destroy, economy.version,
       ...s.charms.map((count, i) => s.enabled[i] ? count : 0), base.scrolled ? s.scrolls : 0]);
     // Present only while this level can reset the item; a 0% table leaves every screen as it was.
@@ -168,7 +171,8 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     } : null;
     return {...entry, cost, baseCost, baseOdds, success, hold, drop, destroy, risk, hunting, scrolled:base.scrolled,
       unscrolledSuccess:enhancementQuote(type, item).success,
-      value, productionCost, ore, enhanceBlocked, disposeBlocked, equipBlocked, equipTargets, token,
+      value, productionCost, ore, stones:salvage.stones(item), refund:salvage.refund(item), lockBlocked,
+      locked:item.locked === true, lockable:lockable(s, item), enhanceBlocked, disposeBlocked, equipBlocked, equipTargets, token,
       permitId, permitApplies: permitId !== undefined};
   }
 
@@ -209,78 +213,93 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     }
     if (action !== "forgeItemSell") return {ok:false, message:"대장간 작업을 확인하세요."};
     const items = type === "outfit" ? outfit.state(s).items : type === "chest" ? blades.armors(s) : blades.state(s).items;
+    if (!salvage.fits(s, q.refund)) return {ok:false, message:salvage.fullMessage};
     items.splice(items.indexOf(item), 1);
     s.gold += q.value;
-    return {ok:true, kind:"win", message:itemName + " 판매 · +" + q.value.toLocaleString("ko-KR") + " G"};
+    salvage.earn(s, q.refund);
+    return {ok:true, kind:"win", message:itemName + " 판매 · +" + q.value.toLocaleString("ko-KR") + " G" +
+      (q.refund ? " · 각성석 +" + salvage.format(q.refund) : "")};
   }
 
-  function hasInvestment(item) {
-    return item.level !== 0 || item.growthLevel !== undefined || item.promotionGrade ||
-      item.ascended || item.work || item.finalTrial || item.marks?.length || item.grind?.length ||
-      item.awakening || item.awakeningFloor || item.corrupted || item.sockets?.length || item.inherited || item.luckUsed || item.lungUsed ||
-      item.bossProofs || Object.values(item.proofs || {}).some(Boolean) ||
-      item.mods?.some(mod => mod.ascended);
+  // What was put into a piece, as the short word its slot shows; "" for a plain one (plan §5.3).
+  function investment(item) {
+    if (item.level) return "강화 +" + item.level;
+    if (item.awakening) return "각성 " + item.awakening + "회";
+    if (item.crafted || item.firstForestItem && item.mods?.length || item.awakeningFloor || item.sockets?.length || item.luckUsed || item.lungUsed) return "세공함";
+    if (item.inherited) return "전승";
+    if (item.ascended || item.mods?.some(mod => mod.ascended)) return "초월";
+    if (item.corrupted) return "타락";
+    if (item.promotionGrade || item.growthLevel !== undefined || item.marks?.length || item.grind?.length || item.bossProofs ||
+        Object.values(item.proofs || {}).some(Boolean)) return "가공함";
+    return "";
   }
 
+  // Stronger than what is worn now, or at the worn piece's enhancement level; an empty slot counts as weaker.
+  function better(s, {item, type}) {
+    const now = compareGear(s, item, type), worn = now.current;
+    if (!worn || now.delta > 0) return true;
+    if (!(worn.level > item.level) || worn.growthLevel !== undefined || item.growthLevel !== undefined) return false;
+    return compareGear(s, {...item, level:worn.level}, type).delta > 0;
+  }
+
+  // The base "lower than worn" compares with; null when the slot is empty or a record sword fights (plan §5.1).
+  function wornBases(s) {
+    const rack = blades.state(s), kit = outfit.state(s), result = {};
+    result.blade = s.affixWallet?.journeyId ? null : rack.items.find(item => item.id === rack.equipped)?.base ?? null;
+    result.chest = blades.armors(s).find(item => item.id === rack.armorEquipped)?.base ?? null;
+    for (const {key, kind} of outfit.slots) {
+      if (kind === "armor") continue;
+      const base = kit.items.find(item => item.id === kit.equipped[key])?.base ?? null;
+      result[kind] = result[kind] === null || base === null ? null : Math.min(base, result[kind] ?? base);
+    }
+    return result;
+  }
+
+  // Every piece with what each way of taking it apart asks: blocked — nothing may take it; the rest is judged by bulkPick.
   function bulkEntries(s) {
     const rack = blades.state(s);
-    const hero = s.mapHunt?.run?.hero;
-    const huntIds = new Set([s.hunt?.bladeId, s.hunt?.armorId, ...(s.hunt?.affixGearIds || []),
-      hero?.bladeId, hero?.armorId]);
     return list(s).map(entry => {
       const {id, item, type, wornSlot} = entry;
-      let blocked = "";
-      if (journey.requiredItem(s,item)) blocked = journey.protectedReason;
-      else if (wornSlot) blocked = "착용 중인 장비";
-      else if (id === rack.deployed || id === rack.extraDeployed) blocked = "사냥터에 배치한 장비";
-      else if (huntIds.has(id)) blocked = "진행 중인 사냥의 장비";
-      else if (id === s.affixWallet?.pending?.id || item.soulChoice || item.work || item.finalTrial)
-        blocked = "작업 중인 장비";
-      else if (item.recordId || item.locked) blocked = "보호 장비";
-      else if (item.unique) blocked = "유니크 장비";
-      else if (hasInvestment(item)) blocked = "강화 또는 가공 이력이 있는 장비";
-      return {...entry, blocked, ore:salvageOre(type, item)};
+      let blocked = "", mark = "";
+      const held = blades.heldBy(s, item);
+      const block = (why, word) => { blocked = why; mark = word; };
+      if (journey.requiredItem(s,item)) block(journey.protectedReason, "첫 여정");
+      else if (wornSlot) block("착용 중인 장비", "착용");
+      else if (id === rack.deployed || id === rack.extraDeployed) block("사냥터에 배치한 장비", "배치");
+      else if (held) block(held.key === "hunt" ? "진행 중인 사냥의 장비" : "작업 중인 장비", held.key === "hunt" ? "사냥 중" : "작업 중");
+      else if (item.recordId) block("기록 장비", "기록");
+      else if (item.locked) block("잠근 장비", "잠금");
+      return {...entry, blocked, mark, ore:salvageOre(type, item), stones:salvage.stones(item)};
     });
   }
 
-  function duplicateKey({type, kind, item}) {
-    if (blades.itemRarity(item).key !== "normal" || hasInvestment(item) ||
-        (type === "outfit" ? item.affixVersion !== 1 :
-          item.lootVersion !== 1 || ![undefined, 1].includes(item.affixVersion))) return null;
-    const effect = type === "outfit" ? [item.element, item.mode] : type === "blade" ? [item.weaponKind || "sword"] : [];
-    return JSON.stringify([type, kind, ...effect, item.base, item.grade, item.rank, item.itemLevel, item.lootVersion, item.affixVersion]);
+  const factsOf = ({item, type, kind}, worn) => ({rarity:salvage.rarityOf(item), kind:type === "blade" ? item.weaponKind || "sword" : kind,
+    base:item.base, wornBase:worn[type === "outfit" ? kind : type] ?? null, tier:salvage.topTier(item)});
+
+  // The facts a filter reads, worked out once per bag; changing a condition only re-reads them (bulkPick).
+  function bulkScan(s) {
+    const worn = wornBases(s);
+    return bulkEntries(s).map(entry => {
+      const {item, blocked} = entry;
+      return {...entry, rarity:salvage.rarityOf(item), invested:investment(item), better:!blocked && better(s, entry), facts:factsOf(entry, worn)};
+    });
+  }
+  // Whether a filter would take anything that gives stones: the comparison with worn gear is worked out last and stops at the first hit.
+  function bulkAny(s, filter) {
+    const worn = wornBases(s);
+    return bulkEntries(s).some(entry => !entry.blocked && !investment(entry.item) && salvage.stones(entry.item) > 0 &&
+      !salvage.filterReason(filter, factsOf(entry, worn)) && !better(s, entry));
   }
 
-  function bulkList(s, selectedIds = []) {
-    const entries = bulkEntries(s);
-    const groups = new Map();
-    const recommended = new Set();
-    const selected = new Set(selectedIds);
-    const awakeningBases = entries.filter(({item}) => awakening.managed(item) && item.mods.length >= 3 && !item.corrupted);
-    for (const entry of entries) {
-      if (selected.has(entry.id)) continue;
-      if (awakening.ordinarySpare(entry.item) && awakeningBases.some(({item}) => awakening.sameOriginal(item, entry.item))) continue;
-      const key = duplicateKey(entry);
-      if (key === null) continue;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(entry);
-    }
-    for (const group of groups.values()) {
-      const keep = group[0].kind === "ring" ? 2 : 1;
-      if (group.length <= keep) continue;
-      const free = group.filter(entry => !entry.blocked);
-      if (!free.length) continue;
-      const {item, type, kind} = free[0];
-      const slots = type === "outfit" ? outfit.slots.filter(slot => slot.kind === kind).map(slot => slot.key) : [kind];
-      if (slots.some(slot => {
-        const {current, delta, rows} = compareGear(s, item, type, slot);
-        return !current || delta > 0 || rows.some(row => row.format === "interval" ? row.delta < 0 : row.delta > 0);
-      })) continue;
-      const reserve = Math.max(0, keep - (group.length - free.length));
-      free.sort((a,b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
-      for (const entry of free.slice(reserve)) recommended.add(entry.id);
-    }
-    return entries.map(({id, blocked, ore}) => ({id, blocked, ore, recommended:recommended.has(id)}));
+  // Which pieces go, and the one reason each of the others stays (plan §5.3). invested: take worked-on gear too.
+  // put and out are the pieces pressed in or out by hand; nothing puts in a blocked one.
+  function bulkPick(scan, filter, {invested = false, put = new Set(), out = new Set()} = {}) {
+    return scan.map(entry => {
+      const {id} = entry;
+      const reason = entry.mark || (put.has(id) ? "" : !invested && entry.invested || (entry.better ? "더 좋음" : "") ||
+        salvage.filterReason(filter, entry.facts) || (out.has(id) ? "뺐음" : ""));
+      return {...entry, pick:!reason, reason};
+    });
   }
 
   function bulkQuote(s, ids) {
@@ -292,10 +311,12 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     const selection = Array.from(ids, id => byId.get(id));
     if (selection.some(entry => !entry || entry.blocked)) return changed;
     const ore = selection.reduce((sum, entry) => sum + entry.ore, 0);
+    const stones = selection.reduce((sum, entry) => sum + entry.stones, 0);
     if (!Number.isSafeInteger(blades.state(s).ore + ore))
       return {ok:false, message:"각인석 보유 한도에 도달했습니다."};
-    const token = JSON.stringify(selection.map(({item, ore}) => [item, ore]));
-    return {ok:true, ids:[...ids], ore, token};
+    if (!salvage.fits(s, stones)) return {ok:false, message:salvage.fullMessage};
+    const token = JSON.stringify(selection.map(({item, ore, stones}) => [item, ore, stones]));
+    return {ok:true, ids:[...ids], ore, stones, token};
   }
 
   function bulkSalvage(s, request) {
@@ -310,9 +331,20 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     rack.armors = remaining(rack.armors);
     kit.items = remaining(kit.items);
     rack.ore += q.ore;
-    return {ok:true, kind:"win", ore:q.ore, count:ids.size,
-      message:ids.size.toLocaleString("ko-KR") + "개 분해 · 각인석 +" + q.ore.toLocaleString("ko-KR")};
+    salvage.earn(s, q.stones);
+    return {ok:true, kind:"win", ore:q.ore, stones:q.stones, count:ids.size,
+      message:ids.size.toLocaleString("ko-KR") + "개 분해 · " + salvage.gains(q.stones, q.ore)};
   }
-  return {list, quote, act, successor, destroy, hasPermitTarget, bulkEntries, bulkList, bulkQuote, bulkSalvage};
+
+  const lockable = (s, item) => !item.recordId && !item.firstForestItem && !item.firstJourneyEmpty && !journey.requiredItem(s, item);
+  function lock(s, {id, on} = {}) {
+    const item = list(s).find(entry => entry.id === id)?.item;
+    if (!item || typeof on !== "boolean" || !lockable(s, item)) return {ok:false, message:"잠글 장비를 확인하세요."};
+    salvage.state(s);
+    if (on) item.locked = true;
+    else delete item.locked;
+    return {ok:true, kind:"info", message:on ? "장비를 잠갔습니다." : "잠금을 풀었습니다."};
+  }
+  return {list, quote, act, successor, destroy, hasPermitTarget, bulkEntries, bulkScan, bulkPick, bulkAny, bulkQuote, bulkSalvage, lockable, lock};
 }
 if (typeof module !== "undefined") module.exports = createForgeItems;

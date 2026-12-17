@@ -11,6 +11,7 @@ const FirstForestView = (() => {
     woodMaterial:"assets/hud/wood.webp", hammer:"assets/hammer.png",
     // The guide reward's mark (Codex-generated, art/diamond.aseprite; docs/diamond-draw/assets.md).
     diamond:"assets/draw/diamond-96.png",
+    stone:"assets/draw/stone-96.png",
   };
   function trainingArt(item,kind) {
     const artPath=escapeHtml(item.art);
@@ -609,7 +610,7 @@ const FirstForestView = (() => {
       else cue(null);
       return;
     }
-    if(lesson.place==="forest"){point(tab("world"),"모험으로 돌아가세요");return;}
+    if(lesson.place==="forest" || lesson.press==="main-salvage" || lesson.press==="main-awakening"){point(tab("world"),"모험으로 돌아가세요");return;}
     if(lesson.place==="bag"){
       if(id!=="bag"){point(tab("bag"),"보관함을 여세요");return;}
       const item=CSS.escape(t.item||"");
@@ -672,7 +673,7 @@ const FirstForestView = (() => {
   function lessonLines(lesson) {
     const sheet=document.querySelector("#screen [data-hero-sheet]");
     const pressable=lesson.press==="sheet" && !!sheet && sheet.getAttribute("aria-disabled")!=="true";
-    const mark='<img src="'+art[lesson.mark==="map"?"mapicon":lesson.mark==="diamond"?"diamond":"coin"]+'" alt="">';
+    const mark='<img src="'+art[lesson.mark==="map"?"mapicon":["diamond","stone"].includes(lesson.mark)?lesson.mark:"coin"]+'" alt="">';
     const lines=mark+'<span class="journey-guide-copy"><b>'+escapeHtml(lesson.bold)+'</b>'+
       (lesson.fact?'<small class="journey-guide-fact">'+escapeHtml(lesson.fact)+'</small>':'')+'</span>';
     // A finished guide's reward (plan §9.3-2): the pressed card, its word 수령; the claim itself opens no window.
@@ -683,6 +684,8 @@ const FirstForestView = (() => {
     if(lesson.press==="main-craft")
       return '<button type="button" data-guide-open="craft" data-forge-item="'+escapeHtml(lesson.tip.item)+
         '" data-ember-preselect="'+lesson.tip.n+'">'+lines+'<strong>대장간</strong></button>';
+    if(lesson.press==="main-salvage")
+      return '<button type="button" data-salvage-guide>'+lines+'<strong>정리</strong></button>';
     if(lesson.press==="main-awakening")
       return '<button type="button" data-awakening-guide data-open="awakening:'+escapeHtml(lesson.tip.item)+'">'+lines+'<strong>각성</strong></button>';
     if(lesson.press==="main-draw")

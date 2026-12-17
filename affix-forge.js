@@ -13,6 +13,7 @@ function createAffixForge({
   const journey = typeof module !== "undefined" ? require("./first-journey.js") : FirstJourney;
   // GD1: the old hunt's repeating ember (no map revision to seal) reads drop revision 1.
   const dropTables = typeof module !== "undefined" ? require("./drop-tables.js") : DropTables;
+  const salvage = typeof module !== "undefined" ? require("./salvage-rules.js") : Salvage;
   const awakening = typeof module !== "undefined" ? require("./gear-awakening.js") : GearAwakening;
   const milestone = [1, 2, 3, 5];
   const materials = [1, 2, 3, 5];
@@ -118,19 +119,19 @@ function createAffixForge({
     let reason = "";
     const journey = typeof module !== "undefined" ? require("./first-journey.js") : FirstJourney;
     if (n === 9 && journey.requiredItem(s,entry.source)) reason = journey.protectedReason;
+    else if (n === 9 && item.locked) reason = salvage.lockedMessage;
     else if (n === 9 && awakening.uniqueBlock(item)) reason = awakening.uniqueBlock(item);
     else if (item.mods && !rules.validLines(item, blades.modDefs)) reason = "기존 옵션 구성을 확인하세요.";
     else if (item.corrupted) reason = "타락한 장비입니다.";
     else if (
       entry.deployed ||
-      item.locked ||
       item.soulChoice ||
       item.work ||
       item.finalTrial ||
       id === b.deployed ||
       id === b.extraDeployed
     )
-      reason = "잠금·배치·진행 중인 공정을 확인하세요.";
+      reason = "배치·진행 중인 공정을 확인하세요.";
     else if (
       !preparingAddition &&
       ((entry.source.recordId && entry.source.recordId === hunt?.weaponKey) ||
@@ -242,7 +243,7 @@ function createAffixForge({
     const {base:item} = cardBase(before, offer.removedIndex);
     item.mods.push({...card.mod});
     if (!item.mods.some(m => m.ascended)) delete item.ascended;
-    writeItem(entry.source, offer.id, item);
+    writeItem(s, entry.source, offer.id, item);
     w.revision++;
     delete w.pending;
     return {ok:true, id:offer.id, n:offer.n, operationId:offer.operationId, consumed:0, before, item,
@@ -255,7 +256,7 @@ function createAffixForge({
         !rules.candidates(entry.item).includes(key)) return {ok:false,message:"지정 세공할 장비를 다시 확인하세요."};
     const before = structuredClone(entry.item), item = {...before, mods:[...before.mods, rules.rollMod(before,key,rng)]};
     if (!rules.validLines(item,blades.modDefs)) return {ok:false,message:"현재 옵션 구성에는 새길 수 없습니다."};
-    writeItem(entry.source,id,item);
+    writeItem(s, entry.source, id, item);
     w.counts[2]--;
     w.revision++;
     return {ok:true,id,n:3,consumed:1,before,item,kind:"win",outcome:"added",message:"세 번째 옵션을 새겼습니다."};
@@ -283,7 +284,7 @@ function createAffixForge({
       if (!inventory) return { ok: false, message: "착용 장비를 확인하세요." };
       inventory.splice(inventory.indexOf(entry.source), 1);
     } else {
-      writeItem(entry.source, id, item);
+      writeItem(s, entry.source, id, item);
     }
     const w = wallet(s);
     w.counts[n - 1]--;
@@ -307,7 +308,7 @@ function createAffixForge({
     const entry = list(s).find((e) => e.id === q.id), before = structuredClone(q.item);
     const def = rules.defs[card];
     const item = { ...structuredClone(q.item), mods: [{ key: card, tier: 1, value: def.fixed }] };
-    writeItem(entry.source, q.id, item);
+    writeItem(s, entry.source, q.id, item);
     // A save holding crafted gear keeps a wallet (the save check asks for one). It stays empty: no count, no revision, so
     // the graduate's guarantee map (MapExpedition.neverHeldEmber) and the chapter guide's `crafted` are unchanged.
     wallet(s);
@@ -316,7 +317,10 @@ function createAffixForge({
       operationId: [s._save?.generation || s.created, q.id, "first-ember"].join(":"),
       outcome: "added", kind: "win", before, item, card, message: "첫불씨 사용 · " + def.name + " 새김" };
   }
-  function writeItem(target, id, item) {
+  function writeItem(s, target, id, item) {
+    // The record sword (j:) is never taken apart, so it carries no mark; first-journey gear shows
+    // its own line (forge-item-rules investment) and needs none.
+    if (!id.startsWith("j:") && !target.firstForestItem) salvage.markCrafted(s, target);
     awakening.retainLimit(item, Math.max(target.mods?.length || 0, item.mods.length));
     if (item.awakeningFloor !== undefined) target.awakeningFloor = item.awakeningFloor;
     target.affixVersion = 1;

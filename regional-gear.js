@@ -128,6 +128,7 @@ const RegionalGear = (() => {
     }
     return parts;
   }
+  const salvage = typeof module !== "undefined" ? require("./salvage-rules.js") : Salvage;
   const legacyCapacity = 64;
   const capacity = 128;
   function dropChance(s, rank) {
@@ -180,9 +181,12 @@ const RegionalGear = (() => {
     if (index < 0) return fail("장비를 확인하세요.");
     const item=kit.items[index], worn=Object.values(kit.equipped).includes(arg);
     if (action === "outfitSalvage" && !worn) {
+      const held = blades.heldBy(s,item);
+      if (held) return fail(held.message);
+      const taken = salvage.dismantle(s,item,salvageOre(item));
+      if (!taken.ok) return fail(taken.message);
       kit.items.splice(index,1);
-      s.bladeForge.ore += salvageOre(item);
-      return ok(name(item)+" 분해 · 각인석 +"+salvageOre(item));
+      return ok(name(item)+" 분해 · "+taken.message);
     }
     if (action!=="outfitForge" || !worn) return fail("장비의 착용 상태를 확인하세요.");
     return blades.enhance(s,item,quote(item),name(item),rng,pay);
@@ -198,7 +202,7 @@ const RegionalGear = (() => {
   }
   function valid(kit) {
     if (!record(kit) || kit.version!==1 || !between(kit.serial,0,Number.MAX_SAFE_INTEGER) ||
-        !Array.isArray(kit.items) || kit.items.length>capacity || !record(kit.equipped)) return false;
+        !Array.isArray(kit.items) || kit.items.length>capacity+salvage.spare || !record(kit.equipped)) return false;
     if (!kit.items.every(i=>validItem(i,kit.serial)) || new Set(kit.items.map(i=>i.id)).size!==kit.items.length) return false;
     const ids=Object.values(kit.equipped);
     return new Set(ids).size===ids.length && ids.filter(id=>kit.items.find(i=>i.id===id)?.unique==="ring").length<=1 && Object.entries(kit.equipped).every(([key,id])=>{

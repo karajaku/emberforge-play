@@ -2826,7 +2826,8 @@ const HuntingMapView = (() => {
     const fallback=next?.name?html(next.name)+' +'+fmt(next.level)+' 착용':'착용 칸 비움';
     const odds=q?.item?'성공 '+q.success+'% · 유지 '+q.hold+'% · 하락 '+q.drop+'% · '+
       (q.destroy?'<b>파괴 '+q.destroy+'%</b>':'파괴 0%'):'';
-    const risk=q?.risk?'<p class="hm-growth-risk">장비 소실 시 '+fallback+'</p>':'';
+    const stoneLoss=q?.refund?' · 각성석 '+Game.salvage.format(q.refund)+'개도 사라집니다':'';
+    const risk=q?.risk?'<p class="hm-growth-risk">장비 소실 시 '+fallback+stoneLoss+'</p>':'';
     return '<p class="hm-growth-quote">'+(itemLabel || html(blocked))+'</p><p class="hm-growth-risk">'+odds+'</p>'+risk+
       '<div class="hm-growth-choices">'+targets+action+'</div>';
   }

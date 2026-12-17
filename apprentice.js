@@ -405,14 +405,25 @@ const Apprentice = (() => {
         s.affixWallet?.pending || (extra && !s.affixWallet?.counts?.[4])) return null;
     const gear = game.forgeItems.list(s).filter(({item}) => item.mods?.length >= 3);
     if (!extra && gear.some(({item}) => item.awakening)) return null;
-    const choice = gear.find(({id, item}) => extra ?
-      (item.awakening >= 5 || item.awakeningFloor >= 4) && !game.affixQuote(s, id, 5).reason :
-      game.awakening.quote(s, id).materials.length > 0);
-    if (!choice) return null;
     const id = extra ? "main.awakening.craft" : "main.awakening.first";
-    const bold = extra ? "열린 세공 칸에 별금 쓰기" : "같은 장비로 각성하기";
+    if (!extra) {
+      // docs/salvage-awakening/plan.md §8: take spare gear apart for stones, then awaken — one card, worn gear first.
+      const offers = [...gear.filter(entry => entry.wornSlot), ...gear.filter(entry => !entry.wornSlot)]
+        .map(entry => ({entry, offer:game.awakening.quote(s, entry.id)})).filter(({offer}) => offer.ok || offer.short);
+      const body = offers.find(({offer}) => offer.ok) ?? offers[0];
+      if (!body) return null;
+      const {offer, entry} = body;
+      if (!offer.ok && !game.forgeItems.bulkAny(s, game.salvage.defaults.guide)) return null;
+      const bold = offer.ok ? "각성하기" : "장비 분해하기";
+      const fact = "각성석 " + game.salvage.format(offer.held) + " / " + game.salvage.format(offer.cost);
+      return {id, bold, fact, voice:bold + " · " + fact, mark:"stone", place:"forge", hand:"card",
+        press:offer.ok ? "main-awakening" : "main-salvage", tip:{id, item:entry.id}};
+    }
+    const choice = gear.find(({id, item}) => (item.awakening >= 5 || item.awakeningFloor >= 4) && !game.affixQuote(s, id, 5).reason);
+    if (!choice) return null;
+    const bold = "열린 세공 칸에 별금 쓰기";
     return {id, bold, fact:game.blades.name(choice.item), voice:bold, mark:"coin", place:"forge", hand:"card",
-      press:extra ? "main-craft" : "main-awakening", tip:{id, item:choice.id, n:5}};
+      press:"main-craft", tip:{id, item:choice.id, n:5}};
   }
   function skillCard(s, ctx) {
     const field = map(s).run;

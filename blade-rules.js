@@ -89,6 +89,7 @@ const BladeRules = (() => {
   }
   const armorNames = ["순철 흉갑", ...names.map(n=>n+" 흉갑")];
   const awakening = typeof module !== "undefined" ? require("./gear-awakening.js") : GearAwakening;
+  const salvage = typeof module !== "undefined" ? require("./salvage-rules.js") : Salvage;
   const value = (item, key) => affixes.effectiveValue(item,item.mods.find((m) => m.key === key) || {value:0});
   const craft = typeof module !== "undefined" ? require("./swordcraft.js") : Swordcraft;
   const marks = (item, key) => (item.marks || []).filter((mark) => mark === key).length;
@@ -437,9 +438,18 @@ const BladeRules = (() => {
     }
     return gearDrops;
   }
+  // What holds a piece in place right now, whoever asks to take it: salvage one by one or in bulk, sell it (docs/salvage-awakening/plan.md §5.3).
+  function heldBy(s, item) {
+    const hero = s.mapHunt?.run?.hero, id = item.id;
+    if ([s.hunt?.bladeId, s.hunt?.armorId, hero?.bladeId, hero?.armorId, ...(s.hunt?.affixGearIds || [])].includes(id))
+      return {key:"hunt", message:"현재 사냥에서 사용 중인 장비입니다."};
+    const message = item.soulChoice ? "영혼각인 후보를 먼저 확정하세요." : id === s.affixWallet?.pending?.id ? "진행 중인 세공을 먼저 마치세요." :
+      item.work ? "진행 중인 제작 공정을 먼저 마치세요." : item.finalTrial ? "진행 중인 마지막 돌파를 먼저 마치세요." : "";
+    return message ? {key:"work", message} : null;
+  }
   function rewardText({gearDrops,materialPrize}) {
     const gear = gearDrops.map(item =>
-      name(item) + " · " + loot.baseGradeNames[item.grade] + " · 옵션 " + item.lines + "줄");
+      name(item) + " · " + loot.qualityName(item.grade) + " · 옵션 " + item.lines + "줄");
     return [...gear, materialPrize].join(" · ");
   }
   function reward(s,h,rng) {
@@ -453,6 +463,8 @@ const BladeRules = (() => {
     // ST1: an equipped 10% scroll joins every ordinary strike (not a guarantee, which passes useGuards=false).
     if (useGuards) base = economy.scrolledQuote(s, base);
     const quote = useGuards ? economy.guardedQuote(s, base) : base;
+    // A lock stops only a strike that can destroy; a guard or a guarantee brings that to 0.
+    if (item.locked && quote.destroy > 0) return {ok:false, message:salvage.lockedRisk};
     if (s.gold < quote.cost) return {ok:false, message:"강화 골드가 부족합니다."};
     const destroy = Math.max(0, Math.min(100 - base.success, base.destroy || 0));
     const drop = Math.max(0, Math.min(100 - base.success - destroy, base.drop || 0));
@@ -519,10 +531,12 @@ const BladeRules = (() => {
         if (index<0 || arg===item.id || arg===s.hunt?.armorId || rack[index].soulChoice) return fail("전투·장착 중인 방어구는 분해할 수 없습니다.");
         // Same guard as bulk salvage: a map run, running or stopped, keeps the armor it bound.
         if (arg===s.mapHunt?.run?.hero?.armorId) return fail("사냥 중인 장비는 지도가 끝난 뒤 분해할 수 있습니다.");
-        const ore=salvageOre(rack[index]);
+        const held=heldBy(s,rack[index]);
+        if (held) return fail(held.message);
+        const taken=salvage.dismantle(s,rack[index],salvageOre(rack[index]));
+        if (!taken.ok) return fail(taken.message);
         rack.splice(index,1);
-        b.ore+=ore;
-        return ok("방어구 분해 · 각인석 +"+ore);
+        return ok("방어구 분해 · "+taken.message);
       }
       case "bladeEquip": {
         const target = b.items.find((x) => x.id === arg);
@@ -558,10 +572,12 @@ const BladeRules = (() => {
         if (i < 0 || arg === b.equipped || arg === s.hunt?.bladeId || deployed(arg) || b.items[i].soulChoice)
           return fail("전투·장착 중인 무기는 분해할 수 없습니다.");
         if (arg === s.mapHunt?.run?.hero?.bladeId) return fail("사냥 중인 장비는 지도가 끝난 뒤 분해할 수 있습니다.");
-        const n = salvageOre(b.items[i]);
+        const held = heldBy(s, b.items[i]);
+        if (held) return fail(held.message);
+        const taken = salvage.dismantle(s, b.items[i], salvageOre(b.items[i]));
+        if (!taken.ok) return fail(taken.message);
         b.items.splice(i, 1);
-        b.ore += n;
-        return ok("무기 분해 · 각인석 +" + n);
+        return ok("무기 분해 · " + taken.message);
       }
       case "bladeArmor":
       case "bladeForge": {
@@ -577,6 +593,7 @@ const BladeRules = (() => {
         if (!addMod(item, arg, rng)) return fail("빈 접두·접미 자리와 중복 옵션을 확인하세요.");
         b.ore -= charge;
         if (arg) b.seals--;
+        salvage.markCrafted(s, item);
         const m = item.mods.at(-1);
         return ok(modDefs[m.key].name + " +" + m.value + (m.key==="plating" ? "%p" : "%") + " 각인");
       }
@@ -588,6 +605,7 @@ const BladeRules = (() => {
         if (m.value >= hi) return fail("이미 이 등급의 최고 수치입니다.");
         b.ore -= 3;
         m.value = integer(lo, hi, rng);
+        salvage.markCrafted(s, item);
         return ok(modDefs[m.key].name + " 연마 · " + m.value + (m.key==="plating" ? "%p" : "%"));
       }
     }
@@ -608,12 +626,12 @@ const BladeRules = (() => {
       !Object.hasOwn(styles, b.style) ||
       !Array.isArray(b.items) ||
       !b.items.length ||
-      b.items.length > rackCapacity
+      b.items.length > rackCapacity + salvage.spare
     )
       return false;
     if (b.armors === undefined) {
       if (b.armorSerial !== undefined || b.armorEquipped !== undefined || b.items.some(i=>i?.lootVersion !== undefined)) return false;
-    } else if (!Array.isArray(b.armors) || !b.armors.length || b.armors.length>rackCapacity || !nat(b.armorSerial) ||
+    } else if (!Array.isArray(b.armors) || !b.armors.length || b.armors.length>rackCapacity+salvage.spare || !nat(b.armorSerial) ||
       !b.armors.some(i=>i?.id===b.armorEquipped) || b.armors.some(i=>i?.type!=="armor")) return false;
     if (b.items.some(i=>i?.type!==undefined)) return false;
     for (const i of [...b.items,...(b.armors||[])]) {
@@ -716,7 +734,7 @@ const BladeRules = (() => {
     armorRate,
     skills,
     available, maxTier, integer, rollMod, rollValue, validMod,
-    reward, rollReward, rollGear, rewardText,
+    reward, rollReward, rollGear, rewardText, heldBy,
     act,
     valid,
   };

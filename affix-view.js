@@ -131,7 +131,7 @@ const AffixView = (() => {
     const effects = EquipmentTooltip.effects(item), affixes = rows(item);
     return '<section class="item-readout affix-readout" data-item-id="' + escapeHtml(item.id || (item.recordId ? "j:" + item.recordId : "")) + '">' +
       '<header class="item-readout-title">' + ItemDisplay.name(item) + ItemDisplay.meta(item) + '</header>' +
-      (item.corrupted ? '<p class="affix-warning">잠김 · 타락 · 불씨 사용 불가 · 재련·승급 가능</p>' : '') +
+      (item.corrupted ? '<p class="affix-warning">타락 · 불씨 사용 불가 · 재련·승급 가능</p>' : '') +
       (effects ? '<div class="equipment-effects">' + effects + '</div>' : '') +
       (affixes ? '<div class="equipment-affixes">' + affixes + '</div>' : '') +
       (changed.length ? '<details class="item-option-original"><summary>옵션 원값·실효값</summary>' + changed.map(mod =>

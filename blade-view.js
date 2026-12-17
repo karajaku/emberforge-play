@@ -106,7 +106,7 @@ const BladeView = (() => {
     const mapBound = item.id===s.mapHunt?.run?.hero?.bladeId;
     const guideBound = Game.firstJourney.requiredItem(s,item);
     // ID1 §5 (사용자 결정 2026-12-11): 장착·세공·분해를 한 줄에 짧은 글로. 못 누르는 분해만 이유를 둘째 줄에.
-    const why = guideBound ? "첫 여정" : mapBound || item.id===s.hunt?.bladeId ? "사냥 중" : deployed ? "배치 중" : item.soulChoice ? "옵션 선택 중" : "";
+    const why = guideBound ? "첫 여정" : mapBound || item.id===s.hunt?.bladeId ? "사냥 중" : deployed ? "배치 중" : item.soulChoice ? "옵션 선택 중" : item.locked ? "잠금" : "";
     const first = on ? openBtn("bladeCraft","옵션 제작","primary") + AffixView.link(item.id) :
       btn("bladeEquip",short("장착",deployed ? "배치 중" : ""),item.id,"primary",deployed) + AffixView.link(item.id) +
       openBtn("bladeSalvage-" + item.id,short("분해",why),"action",!!why);
@@ -166,7 +166,7 @@ const BladeView = (() => {
       status:equipped?"착용 중":"미착용", actions:equipped?"":actionRow(btn("bladeArmorEquip","장착",item.id,"primary"))});
     const mapBound = item.id===s.mapHunt?.run?.hero?.armorId;
     const guideBound = Game.firstJourney.requiredItem(s,item);
-    const why = guideBound ? "첫 여정" : mapBound || item.id===s.hunt?.armorId ? "사냥 중" : item.soulChoice ? "옵션 선택 중" : "";
+    const why = guideBound ? "첫 여정" : mapBound || item.id===s.hunt?.armorId ? "사냥 중" : item.soulChoice ? "옵션 선택 중" : item.locked ? "잠금" : "";
     return EquipmentTooltip.render(s,item,"chest",{
       actions:actionRow(equipped ? openBtn("bladeArmorCraft","옵션 제작","primary") :
         btn("bladeArmorEquip","장착",item.id,"primary") + openBtn("bladeArmorSalvage-"+item.id,short("분해",why),"action",!!why)) + soulActions(s,item)});
@@ -182,9 +182,9 @@ const BladeView = (() => {
     if (target) {
       if (key.startsWith("bladeArmorSalvage-")) return ["방어구 분해",
         line("분해할 방어구",GearGradeView.colored(target,label(target))+" · "+target.id.toUpperCase()) +
-        line("받는 각인석",1+target.mods.length+"개") + desc("방어구 한 벌과 강화·옵션이 함께 소모됩니다.") +
+        EquipmentTooltip.salvageLines(s,Game.forgeItems.quote(s,target.id)) + desc("방어구 한 벌과 강화·옵션이 함께 소모됩니다.") +
         (SoulView.canOffer(s,target) ? SoulView.open("offer:"+target.id,"환생 보상 보기 · 영혼 5 P와 전승 재료") : "") + openBtn("bladeArmorItem-"+target.id,"방어구로 돌아가기") +
-        btn("bladeArmorSalvage","각인석으로 분해",target.id,"action",target.id===item.id || target.id===s.hunt?.armorId || !!target.soulChoice)];
+        btn("bladeArmorSalvage","분해 확정",target.id,"action",!!Game.forgeItems.quote(s,target.id).disposeBlocked)];
       return [label(target),armorDetail(s,target),b.itemRarity(target)];
     }
     return ["방어구 보관함",OutfitView.loadout() + line("흉갑",list.length+" / 120벌") + (Game.endgame.info(s).gift ? SoulView.open("lessons","첫 +20 선물 선택","primary") : "") + list.slice().reverse().map(it=>
@@ -251,8 +251,8 @@ const BladeView = (() => {
     const target=b.state(s).items.find(it=>key==="bladeItem-"+it.id || key==="bladeSalvage-"+it.id);
     if (!target) return ["무기 보관함",collection(s)];
     if (key.startsWith("bladeSalvage-")) return ["무기 분해", line("분해할 무기",GearGradeView.colored(target,label(target))+" · "+target.id.toUpperCase()) +
-      line("받는 각인석",1 + target.mods.length + "개") + desc("강화와 옵션을 포함해 무기 한 자루를 소모합니다.") + (SoulView.canOffer(s,target) ? SoulView.open("offer:"+target.id,"환생 보상 보기 · 영혼 5 P와 전승 재료") : "") + openBtn("bladeItem-"+target.id,"무기로 돌아가기") +
-      btn("bladeSalvage","각인석으로 분해",target.id,"action",target.id===item.id)];
+      EquipmentTooltip.salvageLines(s,Game.forgeItems.quote(s,target.id)) + desc("강화와 옵션을 포함해 무기 한 자루를 소모합니다.") + (SoulView.canOffer(s,target) ? SoulView.open("offer:"+target.id,"환생 보상 보기 · 영혼 5 P와 전승 재료") : "") + openBtn("bladeItem-"+target.id,"무기로 돌아가기") +
+      btn("bladeSalvage","분해 확정",target.id,"action",!!Game.forgeItems.quote(s,target.id).disposeBlocked)];
     return [label(target),itemDetail(s,target),b.itemRarity(target)];
   }
   return {forge, armor, switches, modal, sprite, artwork, artPath, firstArt, sceneArt, damageRange, hitLine, hitMark, itemDetail, armorDetail, label, processes, soulActions};

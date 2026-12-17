@@ -146,6 +146,8 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    // 68: awakening stones, gear locks and craft marks (docs/salvage-awakening/plan.md §6).
+    if (state?.salvage !== undefined) return 68;
     // 67: the board's guides run by the engine (docs/tutorial-growth/guide-board-apply/plan.md §5.2). Earlier builds
     // read the save as a future one and leave it alone.
     if (state?.guideRun !== undefined) return 67;
@@ -665,6 +667,8 @@ const SaveStore = (() => {
     }
     const guideCheck = game.guideEngine.check(data);
     if (guideCheck !== "ok") throw fault(guideCheck);
+    const salvageCheck = game.salvage.check(data);
+    if (salvageCheck !== "ok") throw fault(salvageCheck);
     const diamondCheck = game.diamond.check(data);
     if (diamondCheck !== "ok") throw fault(diamondCheck);
     if (data.equipmentDraw?.version > 1) throw fault("future");

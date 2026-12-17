@@ -2,6 +2,7 @@
 const BladeEndgame = (() => {
   const blades = typeof module !== "undefined" ? require("./blade-rules.js") : BladeRules;
   const affixes=typeof module!=="undefined"?require("./affix-craft.js"):AffixCraft;
+  const salvage = typeof module !== "undefined" ? require("./salvage-rules.js") : Salvage;
   const awakening = typeof module !== "undefined" ? require("./gear-awakening.js") : GearAwakening;
   const names = { luck: "행운", lung: "폐활량", land: "영토" };
   const costs = { luck: 5, lung: 10, land: 15 };
@@ -157,17 +158,23 @@ const BladeEndgame = (() => {
           item.level !== 20 ||
           item.id === (armor ? b.armorEquipped : b.equipped) ||
           item.id === (armor ? s.hunt?.armorId : s.hunt?.bladeId) ||
+          item.id === (armor ? s.mapHunt?.run?.hero?.armorId : s.mapHunt?.run?.hero?.bladeId) ||
           !mod ||
           mod.ascended
         )
           return fail("장착·사냥 중인 장비를 보존하고 여분의 +20 장비에서 전승할 일반 옵션을 선택하세요.");
+        if (item.locked) return fail(salvage.lockedMessage);
+        const refund = salvage.refund(item);
+        if (!salvage.fits(s, refund)) return fail(salvage.fullMessage);
+        salvage.earn(s, refund);
         const token = { id: item.id, key: mod.key, tier: mod.tier };
         r.tokens.push(token);
         rack.splice(rack.indexOf(item), 1);
         s.souls += 5;
         s.lifeSouls += 5;
         s.rebirths++;
-        return ok(blades.name(item) + " 환생 · 영혼 +5 P · " + blades.modDefs[mod.key].name + " 전승 재료");
+        return ok(blades.name(item) + " 환생 · 영혼 +5 P · " + blades.modDefs[mod.key].name + " 전승 재료" +
+          (refund ? " · 각성석 +" + salvage.format(refund) : ""));
       }
       case "soulTransfer": {
         const index = r.tokens.findIndex((t) => t.id === arg.token),
@@ -177,6 +184,7 @@ const BladeEndgame = (() => {
         const tier = Math.min(token.tier, blades.maxTier(item.rank));
         item.mods.push(blades.rollValue(token.key, tier, rng));
         item.inherited = true;
+        salvage.markCrafted(s, item);
         r.tokens.splice(index, 1);
         return ok(blades.modDefs[token.key].name + " 전승 · " + tier + "등급");
       }
@@ -213,6 +221,7 @@ const BladeEndgame = (() => {
           awakening.retainLimit(item);
         } else item.mods[item.mods.findIndex((m) => m.key === choice.key)] = choice;
         delete item.soulChoice;
+        salvage.markCrafted(s, item);
         return ok(
           blades.modDefs[choice.key].name +
             " +" +
@@ -245,6 +254,7 @@ const BladeEndgame = (() => {
         line.ascended = style;
         line.value = 0;
         item.ascended = { style, family };
+        salvage.markCrafted(s, item);
         r.bossSeals[family] -= change.cost;
         return ok(blades.name(item) + " · " + change.name + " 초월");
       }

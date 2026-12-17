@@ -1,7 +1,9 @@
 "use strict";
 const HuntLoot = (() => {
   const dropTables = typeof module !== "undefined" ? require("./drop-tables.js") : DropTables;
-  const baseGradeNames = ["베이스 I", "베이스 II", "베이스 III", "베이스 IV"];
+  // The record sword's promotions. A drop's own quality reads as 품질 1~4 in its detail (docs/salvage-awakening/plan.md §7).
+  const baseGradeNames = ["승급 I", "승급 II", "승급 III", "승급 IV"];
+  const qualityName = grade => "품질 " + (grade + 1);
   function equipmentLevelName(level) {
     return Number.isSafeInteger(level) && level >= 1 ? "Lv." + level.toLocaleString("ko-KR") : "";
   }
@@ -76,6 +78,6 @@ const HuntLoot = (() => {
   mod("suffix", "lastWard", "체력 절반 이하 피격 감소", small);
   mod("suffix", "retaliation", "반격 후 다음 피격 감소", small);
   const armorStageNames = ["흉갑 연마", "수문장의 내구 시험", "이중 담금질"];
-  return { baseGradeNames, equipmentLevelName, itemRarity, baseGradeRules, dropOdds, rollGrade, armorDefs, armorStageNames };
+  return { baseGradeNames, qualityName, equipmentLevelName, itemRarity, baseGradeRules, dropOdds, rollGrade, armorDefs, armorStageNames };
 })();
 if (typeof module !== "undefined") module.exports = HuntLoot;

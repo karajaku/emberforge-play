@@ -490,12 +490,7 @@ body.ui-game {
   flex-direction:column;
   gap:6px;
 }
-.bag-cleanup-scroll { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
-.bag-cleanup-tools {
-  display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:6px;
-}
+.bag-cleanup-scroll { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#aa8854 #242720; }
 .bag-cleanup-rarities {
   display:flex;
   flex-wrap:wrap;
@@ -507,33 +502,79 @@ body.ui-game {
   font-size:13px;
   font-weight:700;
 }
-.bag-cleanup-scroll .bag-slot { padding-bottom:24px; }
-.bag-cleanup-scroll .bag-slot:disabled { color:#fff3d7; opacity:1; filter:none; }
-.bag-cleanup-scroll .bag-slot[aria-pressed="true"] {
-  box-shadow:inset 0 0 0 2px #d0e7dc,0 2px 3px #12140ec9;
+/* The cleanup's small cells (docs/salvage-awakening/mockups 1·3): what goes first, what stays below it. */
+.salvage-title { margin:2px 3px 4px; color:#ffe5b2; font-size:13px; font-weight:750; line-height:1.35; text-shadow:0 1px 2px #100b07,0 0 5px #100b07,0 0 9px #100b07,0 0 14px #100b07; }
+.salvage-title small { margin-left:4px; color:#d9cfb8; font-size:11px; font-weight:600; }
+/* The lower list's title waits at the bottom edge until its cells come up, so a short screen shows there is more. */
+.salvage-title.stay { position:sticky; bottom:-1px; z-index:2; margin:7px 0 2px; padding:5px 3px 4px; background:linear-gradient(90deg,#1a1a15e0 30%,#1a1a1500 80%); }
+body:has(.salvage-tray) .salvage-title.stay { position:static; }
+.salvage-title.care { color:#ffb59c; }
+.salvage-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; padding:0 1px 2px; }
+.salvage-grid.wide { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.ui-game .bag-slot.salvage-cell { align-content:center; min-height:72px; padding:14px 2px 18px; }
+.salvage-cell .bag-slot-art { height:38px; }
+.salvage-cell .bag-slot-art > * { width:40px; height:40px; }
+.salvage-cell:disabled { color:#fff3d7; opacity:1; filter:none; }
+.salvage-base { position:absolute; left:5px; top:4px; color:#e8d9b4; font-size:11px; font-weight:700; line-height:1; }
+.salvage-name { font-size:12px; line-height:1.15; word-break:keep-all; }
+.salvage-foot { position:absolute; inset:auto 2px 4px; color:#e6dcc4; font-size:11px; font-weight:700; line-height:1.2; text-align:center; white-space:nowrap; }
+.salvage-foot .gear-score small { display:none; }
+.salvage-foot .gear-score { font-size:11px; }
+.salvage-cell[data-pick="true"] { box-shadow:inset 0 0 0 2px #d0e7dc,0 2px 3px #12140ec9; }
+.salvage-cell[data-pick="true"] .salvage-foot { inset-inline:5px; border-radius:3px; background:#d0e7dc; color:#102821; }
+.salvage-cell[data-pick="false"] .bag-slot-art { opacity:.6; }
+.salvage-cell[data-pick="false"] .salvage-foot { color:#f5d39d; }
+.gear-lock-mark { width:13px; height:13px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; vertical-align:-2px; margin-right:2px; }
+.bag-slot-status .gear-lock-mark, .bag-worn-lock .gear-lock-mark { width:16px; height:16px; margin:0; color:#ffe49d; filter:drop-shadow(0 1px 1px #000); }
+.bag-worn-lock { position:absolute; top:20px; left:2px; line-height:1; }
+.salvage-stone { image-rendering:pixelated; object-fit:contain; vertical-align:middle; }
+.salvage-ore { display:inline-block; background:url("assets/hud/items.webp") 100% 0 / 400% 400% no-repeat; image-rendering:pixelated; vertical-align:middle; }
+.salvage-dock { display:grid; gap:5px; padding:0 3px 4px; }
+.salvage-chips { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+.ui-game :is(.salvage-chip,.salvage-option) {
+  min-width:44px; min-height:44px; margin:0; padding:3px 2px; color:#ffefd1; border:1px solid #a98e61; border-radius:8px;
+  background:linear-gradient(#17261fc2,#121814de),var(--control-plate) center/100% 100% no-repeat,#29271f;
+  font-size:13px; font-weight:750; line-height:1.15; box-shadow:0 2px #110e0a;
 }
-.bag-cleanup-mark {
-  position:absolute;
-  inset:auto 3px 4px;
-  justify-self:center;
-  padding:1px 4px;
-  border-radius:3px;
-  background:#1b2923;
-  color:#f5f6df;
-  font-size:11px;
-  font-weight:800;
-  line-height:1.15;
-  visibility:hidden;
+.ui-game :is(.salvage-chip[aria-expanded=true],.salvage-option[aria-pressed=true]) {
+  border-color:#f0cd8c; color:#ffe49d;
+  background:linear-gradient(#7d541c8c,#4a2f19a6),var(--control-plate) center/100% 100% no-repeat,#4b351d;
+  box-shadow:0 2px #110e0a,inset 0 0 0 1px #e0b768;
 }
-.bag-cleanup-mark[data-visible] { visibility:visible; }
-.bag-cleanup-scroll [aria-pressed="true"] .bag-cleanup-mark { background:#d0e7dc; color:#102821; }
-.bag-cleanup-scroll [disabled] .bag-cleanup-mark { background:#2c281f; color:#f5d39d; }
-.bag-cleanup-controls .bag-cleanup-buttons,
-.bag-cleanup-tools { padding:3px; }
+.ui-game .salvage-option[data-within] { border-color:#c9a25e; background:linear-gradient(#61401766,#37251580),#33291b; }
+.ui-game :is(.salvage-chip,.salvage-option):focus-visible { outline:2px solid #fff4ae; outline-offset:1px; }
+.salvage-chip { display:grid; align-content:center; justify-items:center; gap:2px; overflow:hidden; }
+.salvage-chip small { color:#cfc4a8; font-size:11px; font-weight:600; white-space:nowrap; }
+.salvage-chip b { font-size:12.5px; white-space:nowrap; }
+.salvage-tray { display:grid; gap:5px; padding:6px; border:1px solid #a98e61; border-radius:9px; background:#151d19f2; }
+.salvage-tray p { margin:0 2px; color:#e9dfc8; font-size:12px; line-height:1.3; word-break:keep-all; }
+.salvage-tray p b { color:#ffe49d; }
+.salvage-options { display:grid; gap:4px; }
+.salvage-options.two { grid-template-columns:1fr 1fr; }
+.salvage-options:is(.five,.kinds) { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.salvage-options.six { grid-template-columns:repeat(6,minmax(0,1fr)); }
+.salvage-option small { display:block; font-size:11px; font-weight:650; }
+.salvage-kind { display:grid; place-items:center; height:25px; }
+.ui-game .salvage-kind > * { --art-size:24px; width:24px; height:24px; }
+:is(.ui-game .salvage-option,.bag-cleanup-rarities li)[data-rarity="magic"] { color:#a8d7ff; }
+:is(.ui-game .salvage-option,.bag-cleanup-rarities li)[data-rarity="rare"] { color:#ffe091; }
+:is(.ui-game .salvage-option,.bag-cleanup-rarities li)[data-rarity="unique"] { color:#ffb784; }
+.salvage-empty { display:grid; justify-items:center; gap:6px; padding:10px 8px 8px; color:#ffe5b2; text-align:center; text-shadow:0 1px 2px #100b07,0 0 5px #100b07,0 0 9px #100b07,0 0 14px #100b07; }
+.salvage-empty b { font-size:16px; }
+.salvage-empty p { margin:0; font-size:13px; font-weight:700; word-break:keep-all; }
+.ui-game .salvage-empty .salvage-option { padding:3px 14px; }
+.salvage-total { display:flex; justify-content:center; gap:18px; padding:2px 0 3px; color:#ffe5b2; font-size:15px; font-weight:700; text-shadow:0 1px 3px #100b07,0 0 7px #100b07; }
+.salvage-total b { color:#c7efcf; font-size:17px; }
+@media (min-width:380px) { .salvage-options.kinds { grid-template-columns:repeat(7,minmax(0,1fr)); } }
+@media (max-width:359px) {
+  .ui-game .salvage-grid:not(.wide) .salvage-cell { min-height:70px; }
+  .salvage-title.stay { margin-top:3px; }
+}
+.bag-cleanup-controls .bag-cleanup-buttons { padding:3px; }
 .bag-cleanup-buttons { display:flex; justify-content:flex-end; gap:6px; }
 .bag-cleanup-controls .bag-cleanup-buttons > :only-child,
 .bag-cleanup-buttons > .primary { flex:1; }
-.ui-game :is(.bag-cleanup-tools,.bag-cleanup-buttons) button {
+.ui-game .bag-cleanup-buttons button {
   min-width:44px;
   min-height:44px;
   padding:4px 10px;
@@ -545,18 +586,20 @@ body.ui-game {
   font-weight:750;
   box-shadow:0 2px #110e0a;
 }
-.ui-game :is(.bag-cleanup-tools,.bag-cleanup-buttons) button:focus-visible {
+.ui-game .bag-cleanup-controls .bag-cleanup-buttons button { min-height:58px; }
+.ui-game .bag-cleanup-buttons [data-bag-cleanup="review"] { display:grid; align-content:center; justify-items:center; gap:1px; }
+.bag-cleanup-buttons [data-bag-cleanup="review"] b { font-size:14px; }
+.bag-cleanup-buttons [data-bag-cleanup="review"] small { font-size:12px; font-weight:650; white-space:nowrap; }
+.ui-game .bag-cleanup-buttons button:focus-visible {
   outline:2px solid #fff4ae;
   outline-offset:1px;
 }
-.ui-game .bag-cleanup-tools button[aria-pressed="true"],
 .ui-game .bag-cleanup-buttons .primary {
   border-color:#e3bf81;
   background:linear-gradient(#61401775,#372515a6),var(--control-plate) center/100% 100% no-repeat,#4b351d;
   box-shadow:0 2px #110e0a,inset 0 0 0 1px #ba985a8c;
 }
-.ui-game .bag-cleanup-tools button:disabled,
-.ui-game .bag-cleanup-buttons button:disabled { opacity:.62; }
+.ui-game .bag-cleanup-buttons button:is(:disabled,[aria-disabled="true"]) { opacity:.62; }
 .bag-cleanup-buttons [data-bag-cleanup="start"] {
   --art-size:28px;
   display:flex;
@@ -586,13 +629,7 @@ body.ui-game {
 .bag-cleanup-result h2 { font-size:21px; }
 .bag-cleanup-result p { font-size:17px; }
 .bag-cleanup-result strong { color:#c7efcf; }
-.bag-cleanup-reward {
-  width:64px;
-  height:64px;
-  background:url("assets/hud/items.webp") 100% 0 / 400% 400% no-repeat;
-  image-rendering:pixelated;
-  filter:drop-shadow(0 2px 4px #16130c);
-}
+.bag-cleanup-result p small { color:#e9dfc8; font-size:13px; }
 .bag-slot-art, .bag-detail-art { display: grid; place-items: center; }
 .bag-slot-art { height: 50px; color: #e1c790; }
 .bag-slot-art .gear-portrait { width: 52px; height: 54px; }
@@ -805,6 +842,10 @@ body[data-motion="on"] #noticeSlot[hidden] { transition:opacity .15s linear, vis
 .journey-odds .forge-four-odds { grid-column:1/-1; display:flex; justify-content:center; flex-wrap:wrap; gap:0 10px; line-height:1.25; }
 .forge-four-odds > span { white-space:nowrap; }
 .forge-four-odds .forge-loss-odds { color:#ffd2a2; }
+.journey-odds .forge-stone-loss { grid-column:1/-1; color:#ffb9a7; font-size:12px; line-height:1.25; text-align:center; }
+.forge-control-layout .journey-odds:has(.forge-lock-note) { display:grid; justify-items:center; gap:4px; }
+.journey-odds .forge-lock-note { color:#ffd58a; font-size:12px; line-height:1.25; text-align:center; word-break:keep-all; }
+.ui-game .forge-unlock { min-height:44px; padding:4px 18px; font-size:13px; }
 .forge-guard-button {
   grid-column:1/-1; display:grid; grid-template-columns:auto repeat(3,minmax(0,1fr));
   align-items:center; gap:4px; width:100%; min-height:44px; margin-top:2px; padding:3px 8px;
@@ -859,6 +900,17 @@ body[data-motion="on"] #noticeSlot[hidden] { transition:opacity .15s linear, vis
 #shade[data-modal="forgeGuards"] .listrow {border-color:#5d5340;}
 #shade[data-modal="forgeGuards"] .guard-return {width:100%;margin-top:8px;}
 .forge-risk-open { position:relative; }
+@media (max-height:650px) {
+  .forge-control-layout .journey-odds:has(.forge-lock-note):has(.forge-guard-button) { grid-template-columns:minmax(0,1fr) minmax(135px,46%); align-content:center; }
+  .journey-odds .forge-lock-step { display:none; }
+  .journey-odds .forge-lock-note { grid-column:1; grid-row:1; font-size:11.5px; }
+  .ui-game .journey-odds .forge-unlock { grid-column:1; grid-row:2; width:auto; min-height:44px; padding:4px 12px; white-space:nowrap; }
+  .journey-odds:has(.forge-lock-note) .forge-guard-button:not([data-wide]) { grid-column:2; grid-row:1/3; }
+  /* The stone line takes the step line's room (the title already says +12), so the strike buttons stay put. */
+  .forge-control-layout .journey-odds:has(.forge-stone-loss) > b { display:none; }
+  .journey-odds:has(.forge-guard-button:not([data-wide])) .forge-stone-loss { grid-column:1/3; grid-row:4; font-size:11px; line-height:1.15; word-break:keep-all; }
+  .journey-odds:has(.forge-stone-loss) .forge-guard-button:not([data-wide]) { grid-row:1/5; }
+}
 .forge-risk-open > :not(.forge-risk-scene) { visibility:hidden; }
 .forge-risk-scene { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center; gap:5px; color:#ffebcc; text-shadow:0 2px 2px #160c03; }
 .forge-risk-scene p { margin:0; text-align:center; font-size:12px; line-height:1.35; }

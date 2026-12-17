@@ -435,9 +435,9 @@ const DropData = /*JSON*/{
   {
    "key": "baseGrade.rare",
    "group": "tune",
-   "name": "베이스 II 가중치",
+   "name": "품질 2 가중치",
    "unit": "만분율 · 만분율/단계 · 단계",
-   "meaning": "장비 베이스 II의 가중치 = from 단계부터 base + slope × (단계 − from). 5단계마다 보스 보너스(잠김)를 곱할 수 있다. 베이스 I은 10000 − (II + III + IV)",
+   "meaning": "장비 품질 2의 가중치 = from 단계부터 base + slope × (단계 − from). 5단계마다 보스 보너스(잠김)를 곱할 수 있다. 품질 1은 10000 − (2 + 3 + 4의 가중치)",
    "basis": "GD1 이전 코드 값(hunt-loot.js:27 400 + 20 × (단계 − 1))",
    "shape": "byKey",
    "parts": [
@@ -477,9 +477,9 @@ const DropData = /*JSON*/{
   {
    "key": "baseGrade.epic",
    "group": "tune",
-   "name": "베이스 III 가중치",
+   "name": "품질 3 가중치",
    "unit": "만분율 · 만분율/단계 · 단계",
-   "meaning": "장비 베이스 III의 가중치 = from 단계부터 base + slope × (단계 − from), 그 전에는 0",
+   "meaning": "장비 품질 3의 가중치 = from 단계부터 base + slope × (단계 − from), 그 전에는 0",
    "basis": "GD1 이전 코드 값(hunt-loot.js:28 11단계부터 50 + 10 × (단계 − 11))",
    "shape": "byKey",
    "parts": [
@@ -519,9 +519,9 @@ const DropData = /*JSON*/{
   {
    "key": "baseGrade.legend",
    "group": "tune",
-   "name": "베이스 IV 가중치",
+   "name": "품질 4 가중치",
    "unit": "만분율 · 만분율/단계 · 단계",
-   "meaning": "장비 베이스 IV의 가중치 = from 단계부터 base + slope × (단계 − from), 그 전에는 0",
+   "meaning": "장비 품질 4의 가중치 = from 단계부터 base + slope × (단계 − from), 그 전에는 0",
    "basis": "GD1 이전 코드 값(hunt-loot.js:29 31단계부터 2 + 2 × (단계 − 31))",
    "shape": "byKey",
    "parts": [
@@ -563,7 +563,7 @@ const DropData = /*JSON*/{
    "group": "locked",
    "name": "5단계마다 보스 보너스 배수",
    "unit": "배",
-   "meaning": "보스 보너스를 켠 굴림에서 5의 배수 단계의 베이스 II·III·IV 가중치에 곱하는 배수",
+   "meaning": "보스 보너스를 켠 굴림에서 5의 배수 단계의 품질 2·3·4 가중치에 곱하는 배수",
    "basis": "GD1 이전 코드 값(hunt-loot.js:27-29의 1.5, 2, 2.5)",
    "shape": "byKey",
    "parts": [

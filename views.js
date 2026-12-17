@@ -130,18 +130,24 @@ const ItemDisplay = {
   equipmentLevel(item) {
     return Game.blades.equipmentLevelName(item?.itemLevel);
   },
+  // One word, one meaning (docs/salvage-awakening/plan.md §7): 베이스 is the piece's original form, 품질 its drop quality
+  // and 승급 the record sword's promotion.
+  promotion(grade) { return Game.blades.baseGradeNames[grade] || ""; },
   baseGrade(item) {
-    return Game.blades.baseGradeNames[item?.grade] || "";
+    // A loot receipt written before it kept the form says nothing about it: its grade is the drop's quality.
+    if (!Object.hasOwn(item || {},"base")) return Object.hasOwn(item || {},"count") ? "" : this.promotion(item?.grade);
+    return item.firstForestItem && !item.base ? "" : Game.salvage.baseName(item.base);
   },
   metadata(item, options = {}) {
     const level = this.equipmentLevel(item);
     const grade = this.baseGrade(item);
-    const levelText = options.detail ? (level ? "아이템 레벨 " + level : "아이템 레벨 기록 없음") : level;
-    const gradeText = options.detail && grade ? grade.replace("베이스 ", "베이스 등급 ") : grade;
-    return [levelText,gradeText,item.promotionGrade ? "승급 " + item.promotionGrade + "등급" : "",item.unique ? "유니크" : "",item.corrupted ? "타락" : ""].filter(Boolean).join(" · ");
+    const levelText = options.detail ? (level ? "아이템 레벨 " + level.replace("Lv.","") : "아이템 레벨 기록 없음") : level;
+    const based = Object.hasOwn(item,"base");
+    const quality = options.detail && based && Number.isInteger(item.grade) ? "품질 " + (item.grade + 1) : "";
+    return [levelText,grade,quality,based && item.promotionGrade ? "승급 " + item.promotionGrade + "등급" : "",item.unique ? "유니크" : "",item.corrupted ? "타락" : ""].filter(Boolean).join(" · ");
   },
   meta(item) {
-    return '<span class="item-meta" data-item-id="' + escapeHtml(item.id || (item.recordId ? "j:" + item.recordId : "")) + '">' + escapeHtml(this.metadata(item)) + '</span>';
+    return '<span class="item-meta" data-item-id="' + escapeHtml(item.id || (item.recordId ? "j:" + item.recordId : "")) + '">' + escapeHtml(this.metadata(item)).replace(/베이스 [IVX]+/,'<span class="item-base">$&</span>') + '</span>';
   },
 };
 const tier = (g, type) => [ItemDisplay.equipmentLevel(g) || ItemDisplay.baseGrade(g), type === "armor" ? "방어구" : "무기"].filter(Boolean).join(" ");
@@ -175,7 +181,7 @@ function scene(id, heading, english, loc, sprite = "", grade = 0, enemy = null, 
 function adventureMap(s) {
   const details = {
     forest: s.hunt ? s.hunt.rank + (s.hunt.exploration ? "단계 보상 선택" : "구역 전투 중") : Math.min(60, s.huntBest + 1) + "구역 사냥",
-    mine: s.autoMine ? "자동 탐사 " + s.autoMine.completed + " / " + s.autoMine.limit : s.dive ? fmt(s.dive.depth) + " m 탐사 중" : Game.canDive(s.weapon) ? "산소통 " + fmt(s.tanks) + "개" : "+19 또는 베이스 II 이상 필요",
+    mine: s.autoMine ? "자동 탐사 " + s.autoMine.completed + " / " + s.autoMine.limit : s.dive ? fmt(s.dive.depth) + " m 탐사 중" : Game.canDive(s.weapon) ? "산소통 " + fmt(s.tanks) + "개" : "+19 또는 승급 II 이상 필요",
     tower: "무한의 탑 " + fmt(s.tower) + "층",
     altar: "별의 파편 " + fmt(s.shards) + "개",
   };
@@ -197,7 +203,7 @@ function portals() {
           '.png)"><small>' +
           {
             forest: "토벌 · 배치 수익",
-            mine: "무기 +19 또는 베이스 II 이상",
+            mine: "무기 +19 또는 승급 II 이상",
             tower: "전투 · 층별 보상",
             altar: "장비 옵션 부여",
           }[id] +
@@ -298,7 +304,7 @@ function journeyForgeControls(s, type, plan) {
     button: go('forge/craft', icon(process.icon) + '공정 열기<small>' + process.title + '</small>', 'primary'),
   };
   if (plan.canPromote) {
-    const title = ItemDisplay.baseGrade({grade:plan.targetGrade}) + ' 승급';
+    const title = ItemDisplay.promotion(plan.targetGrade);
     const hint = plan.targetGrade === 2 ? '특성 선택' : '검 벼리기';
     return { heading: title, detail: '승급 조건 달성',
       button: openBtn('swordPromotion', icon('sparkles') + title + '<small>' + hint + '</small>', 'primary') };
@@ -317,16 +323,16 @@ function journeyForgeControls(s, type, plan) {
 }
 function journeyDetails(s, type, plan) {
   const controls = journeyForgeControls(s, type, plan);
-  const nextGrade = ItemDisplay.baseGrade({grade:plan.targetGrade});
+  const nextGrade = ItemDisplay.promotion(plan.targetGrade);
   let html = line('장비', ItemDisplay.name(s[type],{legacy:true,type,label:Game.name(s[type],type)+" +"+fmt(plan.level)}) + ItemDisplay.meta(s[type]));
   const smith = Game.journeySmith(s);
   html += line('대장장이 Lv.' + smith.level, fmt(smith.xp) + (smith.next ? ' / ' + fmt(smith.next) : '') + ' XP') +
     line('즉시 제작 상한', '+' + fmt(smith.cap)) + desc('재련비 1 G를 쓸 때마다 1 XP를 얻습니다. 검이 파괴되면 검의 등급과 강화 단계에 따라 추가 XP를 얻습니다.');
   if (s.hunt) html += desc('재련한 장비의 능력치는 다음 토벌부터 적용됩니다.');
-  if (type === 'weapon' && Number.isInteger(s.weapon.journeyTrait)) html += line('베이스 III 특성', Game.journeyTraits[s.weapon.journeyTrait]);
+  if (type === 'weapon' && Number.isInteger(s.weapon.journeyTrait)) html += line('승급 III 특성', Game.journeyTraits[s.weapon.journeyTrait]);
   if (plan.canChooseTrait) {
     const lock = s.weapon.finalTrial ? ' · 돌파 중' : '';
-    html += openBtn('swordTrait', icon('sparkles') + '베이스 III 특성 새기기' + lock, 'action', !!lock);
+    html += openBtn('swordTrait', icon('sparkles') + '승급 III 특성 새기기' + lock, 'action', !!lock);
   }
   if (type === 'weapon' && nextGrade) {
     html += line('다음 승급', nextGrade + ' · +' + fmt(plan.threshold)) +
@@ -348,9 +354,9 @@ function swordPromotionView(s, traitOnly = false) {
   const p = Game.journeyForge(s, 'weapon');
   const available = traitOnly ? p?.canChooseTrait : p?.canPromote;
   if (!available) return ['검의 기록', desc('대장간에서 이 검의 현재 조건을 확인하세요.')];
-  const title = traitOnly ? '베이스 III 특성 새기기' : ItemDisplay.baseGrade({grade:p.targetGrade}) + ' 승급';
+  const title = traitOnly ? '승급 III 특성 새기기' : ItemDisplay.promotion(p.targetGrade);
   const summary = line('현재 검', ItemDisplay.name(s.weapon,{label:Game.name(s.weapon)+" +"+fmt(p.level)}) + ItemDisplay.meta(s.weapon)) +
-    line('베이스 등급', ItemDisplay.baseGrade({grade:p.grade}) + (traitOnly ? '' : ' → ' + ItemDisplay.baseGrade({grade:p.targetGrade})));
+    line('승급', ItemDisplay.promotion(p.grade) + (traitOnly ? '' : ' → ' + ItemDisplay.promotion(p.targetGrade)));
   if (!traitOnly && p.targetGrade !== 2) return [title, summary + btn('promoteSword', icon('hammer') + title, 0, 'primary')];
   return [title, summary + section('검에 새길 특성') + '<div class="journey-traits">' +
     Game.journeyTraits.map((name, index) => btn(traitOnly ? 'chooseSwordTrait' : 'promoteSword', icon(['shield','sword','heart','flame'][index]) + '<b>' + name + '</b><small>' +
@@ -737,7 +743,7 @@ function miningStatus(s) {
       d.oxygen <= 20 ? "red" : "mint") : "—")) + feverBar +
     (d ? btn("mine", icon("pickaxe") + (d.fever ? "피버 ×10 · " : "") + "50 m 하강 · " + Math.ceil(d.oxygen / 10) + "회 남음", "", "primary")
       : btn("dive", fever >= rules.feverCost ? "피버 탐사 ×10 · 산소통 1개 + 피버 100" : "직접 탐사 · 산소통 1개", "", "primary", !allowed || !s.tanks)) +
-    (!allowed && !d ? line("입장 조건", "무기 +19 또는 베이스 II 이상") : "") +
+    (!allowed && !d ? line("입장 조건", "무기 +19 또는 승급 II 이상") : "") +
     '<div class="actions">' +
     (d ? (s.journeyEconomy ? "" : btn("air", "산소 보충", "", "action", d.fever || !s.tanks)) + btn("surface", "지상 복귀")
       : openBtn("autoMineSetup", "자동 탐사 예약")) +

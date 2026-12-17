@@ -1,8 +1,10 @@
 "use strict";
 
+// Awakening, paid in stones (docs/salvage-awakening/plan.md §3.2; layout: mockup 7). Short of stones, the scene leads
+// to the bag's cleanup and that cleanup comes back here.
 const GearAwakeningView = (() => {
   let host, id = "", origin = "", fromGuide = false;
-  let materialId = "", picking = false, sending = false, notice = "";
+  let sending = false, notice = "";
   let pending = null, receipt = null;
   const routeId = key => /^awakening:([ab][1-9]\d*)$/.exec(key)?.[1] || "";
   const number = value => Number(value).toLocaleString("ko-KR", {maximumFractionDigits:3});
@@ -10,20 +12,26 @@ const GearAwakeningView = (() => {
     escapeHtml(BladeView.sprite(item)) + '" aria-hidden="true"></canvas>';
   const title = item => escapeHtml(Game.blades.name(item)) + " +" + fmt(item.level);
 
-  function button(label, action, {primary = false, disabled = false} = {}) {
+  function button(label, action, {primary = false, disabled = false, sub = ""} = {}) {
     return '<button type="button" class="' + (primary ? "primary" : "action") +
       '" data-awaken-act="' + action + '"' + (disabled ? " disabled" : "") +
-      '>' + escapeHtml(label) + '</button>';
+      '>' + escapeHtml(label) + (sub ? "<small>" + escapeHtml(sub) + "</small>" : "") + '</button>';
   }
 
   function enter(key, previous, guide) {
     id = routeId(key);
     origin = ForgeItemView.copyDetailId(previous) === id ? previous : "";
     fromGuide = guide;
-    materialId = "";
-    picking = false;
     notice = "";
     pending = receipt = null;
+  }
+  // Opened by the bag's cleanup: closing leads to that piece's own detail.
+  function fromBag(target, guide) {
+    const previous = "inventory-" + (target.startsWith("a") ? "huntarmor-" : "blade-") + target;
+    enter("awakening:" + target, previous, guide);
+    modal = "awakening:" + target;
+    displayModal();
+    focus("confirm");
   }
 
   function head() {
@@ -33,41 +41,18 @@ const GearAwakeningView = (() => {
 
   function body(item, rank) {
     return '<div class="awakening-body">' + art(item) + '<h3>' + title(item) +
-      '</h3><p>남길 장비 · 각성 ' + fmt(rank) + '회</p></div>';
+      '</h3><p>각성 ' + fmt(rank) + '회</p></div>';
   }
 
-  function identify(item, materials) {
-    const index = materials.findIndex(entry => entry.id === item.id);
-    return '<span>+0 · 일반</span><span>아이템 레벨 ' + fmt(item.itemLevel ?? item.rank) +
-      '</span><small>' + fmt(index + 1) + '번 여분</small>';
-  }
-
-  function slot(q, selected) {
-    let control = '<strong>0개</strong>';
-    if (selected) {
-      control = '<button type="button" class="awakening-slot-button selected" data-awaken-act="pick">' +
-        art(selected) + '<b>선택됨</b>' + identify(selected, q.materials) + '</button>';
-    } else if (q.materials.length) {
-      control = '<button type="button" class="awakening-slot-button" data-awaken-act="pick">' +
-        '여분 고르기<small>보유 ' + fmt(q.materials.length) + '개</small></button>';
-    }
-    return '<div class="awakening-material"><p>소모할 여분</p>' + control + '</div>';
-  }
-
-  function candidates(q) {
-    const choices = q.materials.map(item =>
-      '<button type="button" class="awakening-slot-button" data-awaken-act="choose" data-awaken-id="' +
-      escapeHtml(item.id) + '" aria-pressed="' + (item.id === materialId) + '">' +
-      art(item) + identify(item, q.materials) + '</button>').join("");
-    return head() + '<div class="awakening-field list">' + body(q.item, q.rank) +
-      '<div class="awakening-choices"><p>소모할 여분 · ' + escapeHtml(Game.blades.name(q.item)) +
-      '</p><div class="awakening-options" aria-label="여분 목록">' + choices + '</div></div></div>' +
-      '<div class="awakening-footer">' + button("선택 취소", "cancel") + '</div>';
+  function price(q) {
+    const n = Game.salvage.format, short = q.cost - q.held;
+    return '<div class="awakening-price">' + InventoryView.stoneArt(44) + '<span>각성석</span><strong data-awaken-price' + (short > 0 ? ' data-short' : '') + '>' +
+      n(q.held) + ' / ' + n(q.cost) + '</strong><span>' + (short > 0 ? n(short) + '개 부족' : '쓰고 나면 ' + n(-short)) + '</span></div>';
   }
 
   function stats(q) {
     return '<p>기본 ' + escapeHtml(q.stat) + '</p><strong data-awaken-stats>' + number(q.currentStat) +
-      ' → ' + number(q.nextStat) + '</strong>';
+      (q.nextStat > q.currentStat ? ' → ' + number(q.nextStat) : '') + '</strong>';
   }
 
   function nextUnlock(q) {
@@ -79,37 +64,36 @@ const GearAwakeningView = (() => {
     if (receipt) {
       const unlocked = receipt.nextLimit > receipt.limit;
       const info = unlocked ? fmt(receipt.nextLimit) + "번째 세공 칸 해금" : "각성 " + fmt(receipt.nextRank) + "회 완료";
+      const again = !!q.stat && q.rank < q.maxRank;
       return head() + '<div class="awakening-field result">' + body(q.item ?? receipt.item, receipt.nextRank) +
         '<div class="awakening-readout" role="status">' + stats(receipt) +
-        '<b>' + info + '</b><p>여분 1개 사용 · ' + nextUnlock(q.item ? q : {...receipt, rank:receipt.nextRank, limit:receipt.nextLimit}) +
-        '</p></div></div><div class="awakening-footer">' +
-        button(origin ? "장비로 돌아가기" : "모험으로 돌아가기", "finish", {primary:true}) + '</div>';
+        '<b>' + info + '</b><p>각성석 ' + Game.salvage.format(receipt.cost) + '개 사용 · 보유 ' + Game.salvage.format(q.held) + '</p><p>' +
+        nextUnlock(q.stat ? q : {...receipt, rank:receipt.nextRank, limit:receipt.nextLimit}) +
+        '</p></div></div><div class="awakening-footer"' + (again ? ' data-pair' : '') + '>' +
+        button(origin ? "장비로 돌아가기" : "모험으로 돌아가기", "finish", {primary:!again}) +
+        (again ? button("이어서 각성", "again", {primary:true}) : "") + '</div>';
     }
     if (!q.item || !q.stat) {
       return head() + '<p role="status" class="awakening-empty">' + escapeHtml(q.reason || "이 장비를 찾을 수 없습니다.") +
         '</p><div class="awakening-footer">' + button("돌아가기", "close") + '</div>';
     }
-    const selected = q.materials.find(item => item.id === materialId);
     const complete = q.rank >= q.maxRank;
     const n = q.nextLimit > q.limit ? fmt(q.limit) + " → " + fmt(q.nextLimit) : fmt(q.limit);
-    const note = notice || (q.materials.length ? "" : q.reason);
+    const note = notice || (q.short ? "안 쓰는 장비를 분해하면 얻습니다." : q.reason);
     const limit = complete ? "세공 한도 " + fmt(q.limit) + "줄" : "세공 한도 " + n + "줄";
-    const help = !q.materials.length && q.reason?.startsWith("같은 원형") ?
-      '<p>사냥·장비 뽑기에서 같은 원형을 찾으세요.</p>' : '';
+    const strike = button(fmt(q.nextRank) + "회 각성", "confirm", {primary:!q.short, disabled:sending || !q.ok, sub:"각성석 " + Game.salvage.format(q.cost) + "개"});
+    const left = fromGuide ? button("나중에", "defer", {disabled:sending}) : "";
     const footer = complete ? button("돌아가기", "close", {primary:true}) :
-      (fromGuide ? button("나중에", "defer", {disabled:sending}) : "") +
-      button(fmt(q.nextRank) + "회 각성 · 여분 1개", "confirm", {primary:true, disabled:sending || !q.ok});
-    return head() + '<div class="awakening-field">' + body(q.item, q.rank) + slot(q, selected) +
+      left + strike + (q.short ? button("장비 정리", "salvage", {primary:true, disabled:sending}) : "");
+    return head() + '<div class="awakening-field' + (complete ? ' complete' : '') + '">' + body(q.item, q.rank) + (complete ? "" : price(q)) +
       '<div class="awakening-readout">' + stats(q) + '<b>' + escapeHtml(complete ? "최고 각성" : nextUnlock(q)) +
-      '</b><p data-awaken-limit>' + limit + '</p>' + help +
+      '</b><p data-awaken-limit>' + limit + '</p>' +
       '<p class="awakening-notice" role="status" tabindex="-1">' + escapeHtml(note || "") +
-      '</p></div></div><div class="awakening-footer">' + footer + '</div>';
+      '</p></div></div><div class="awakening-footer"' + (q.short && !complete ? ' data-pair' : '') + '>' + footer + '</div>';
   }
 
-  function focus(action = "close", itemId = "") {
-    const selector = '[data-awaken-act="' + CSS.escape(action) + '"]' +
-      (itemId ? '[data-awaken-id="' + CSS.escape(itemId) + '"]' : "") + ':not(:disabled)';
-    (host?.querySelector(selector) || host?.querySelector("button"))?.focus();
+  function focus(action = "close") {
+    (host?.querySelector('[data-awaken-act="' + CSS.escape(action) + '"]:not(:disabled)') || host?.querySelector("button"))?.focus();
   }
 
   function display(s) {
@@ -122,12 +106,11 @@ const GearAwakeningView = (() => {
     }
     const panel = host.firstElementChild;
     const target = panel.contains(document.activeElement) && document.activeElement;
-    const q = Game.awakening.quote(s, id, materialId || undefined);
-    picking = picking && !!q.materials.length;
+    const q = Game.awakening.quote(s, id);
     host.hidden = false;
     panel.awakeningQuote = q;
-    swapContent(panel, picking ? candidates(q) : scene(q));
-    if (target && !target.isConnected) focus(target.dataset.awakenAct, target.dataset.awakenId);
+    swapContent(panel, scene(q));
+    if (target && !target.isConnected) focus(target.dataset.awakenAct);
   }
 
   function hide() {
@@ -146,11 +129,7 @@ const GearAwakeningView = (() => {
   }
 
   function back() {
-    if (sending) return;
-    if (!picking) return leave();
-    picking = false;
-    display(state);
-    focus("pick");
+    if (!sending) leave();
   }
 
   function saved() {
@@ -169,7 +148,7 @@ const GearAwakeningView = (() => {
       if (modal !== key) return;
       const result = action === "defer" ?
         Game.perform(state, "awakeningDefer", {id}) :
-        Game.perform(state, "equipmentAwaken", {id, materialId, token:q.token});
+        Game.perform(state, "equipmentAwaken", {id, token:q.token});
       if (result.ok) {
         if (action === "confirm") pending = q;
         try { save(); }
@@ -178,7 +157,6 @@ const GearAwakeningView = (() => {
       sending = false;
       if (result.ok && action === "defer") return leave();
       notice = result.ok ? "" : result.message;
-      if (!result.ok) materialId = "";
       render();
       display(state);
       if (receipt) focus("finish");
@@ -190,19 +168,17 @@ const GearAwakeningView = (() => {
     if (!routeId(modal) || !host?.contains(b) || sending || storageError) return;
     const action = b.dataset.awakenAct;
     if (action === "close" || action === "finish") return leave();
-    if (action === "cancel") return back();
+    if (action === "salvage") return InventoryView.visitCleanup({from:id});
     if (action === "confirm" || action === "defer") return submit(b, action);
-    if (action === "pick") picking = true;
-    if (action === "choose") {
-      materialId = b.dataset.awakenId;
-      picking = false;
+    if (action === "again") {
+      receipt = null;
+      fromGuide = false;
       notice = "";
+      display(state);
+      focus("confirm");
     }
-    display(state);
-    if (picking) focus("choose", materialId);
-    else focus("confirm");
   }
 
-  return {routeId, enter, display, hide, press, focus, back, saved,
+  return {routeId, enter, fromBag, display, hide, press, focus, back, saved,
     get host() { return host; }, get visible() { return !!host && !host.hidden; }};
 })();

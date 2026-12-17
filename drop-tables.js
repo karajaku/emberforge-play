@@ -111,9 +111,9 @@ const DropTables = (() => {
   function checkBaseGrade(p) {
     for (let rank = 1; rank <= 60; rank++) for (const bonus of [true, false]) {
       const w = baseGradeWeights(p, rank, bonus), top = w[1] + w[2] + w[3];
-      const at = "베이스 등급: " + rank + "단계" + (bonus && rank % 5 === 0 ? "(보스)" : "") + "에서 ";
+      const at = "품질: " + rank + "단계" + (bonus && rank % 5 === 0 ? "(보스)" : "") + "에서 ";
       if (w.slice(1).some(n => n < 0)) fail(at + "가중치가 0보다 작습니다.");
-      if (top > 10000) fail(at + "II·III·IV 합이 " + josa(fmt(top), "으로/로") + " 10,000을 넘습니다.");
+      if (top > 10000) fail(at + "2·3·4 합이 " + josa(fmt(top), "으로/로") + " 10,000을 넘습니다.");
     }
   }
   const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;

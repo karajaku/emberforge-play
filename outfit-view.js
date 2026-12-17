@@ -147,7 +147,7 @@ const OutfitView = (() => {
           item.id,"primary",s.gold < q.cost);
       actions += btn("outfitUnequip", current.name + " 해제", current.key + ":" + item.id);
     }
-    if (!current) actions += openBtn("outfit:salvage:" + item.id, "분해");
+    if (!current) actions += openBtn("outfit:salvage:" + item.id, "분해" + (item.locked ? '<small class="equipment-action-why">잠금</small>' : ""),"action",!!item.locked);
     actions += AffixView.link(item.id) + openBtn("outfit:slots","착용 장비로");
     return [label(item),EquipmentTooltip.render(s,item,"outfit",{comparison,
       status:current ? current.name + " 착용" : "미착용",actions}),Game.blades.itemRarity(item)];
@@ -222,7 +222,8 @@ const OutfitView = (() => {
     const item = api().state(s).items.find(item => item.id === arg);
     if (!item) return ["보관 장비", loadout()];
     if (page === "salvage") return ["장비 분해",line("분해 장비",ItemDisplay.name(item) + ItemDisplay.meta(item)) +
-      desc("장비와 재련 단계가 사라집니다.") + btn("outfitSalvage","분해 · 각인석 +" + (1 + item.grade),item.id,"action",!!slotFor(s,item.id)) +
+      EquipmentTooltip.salvageLines(s,Game.forgeItems.quote(s,item.id)) + desc("장비와 재련 단계가 사라집니다.") +
+      btn("outfitSalvage","분해 확정",item.id,"action",!!Game.forgeItems.quote(s,item.id).disposeBlocked) +
       openBtn("outfit:item:"+item.id,"돌아가기")];
     return itemView(s,item,target);
   }

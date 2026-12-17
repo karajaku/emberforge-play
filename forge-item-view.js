@@ -96,16 +96,17 @@ const ForgeItemView = (() => {
     if (q.item.level === 20 && q.wornSlot && q.type !== "outfit")
       return openBtn(chest ? "bladeArmorCollection" : "bladeCollection",icon("check")+"강화 완료<small>+20 · 교체</small>","primary");
     // The first journey's cap (pd-approval.md condition 1): the button says it is locked; the sentence stands over the odds.
-    const fee = capped(q) ? "+" + Game.firstJourney.swordCap + " 잠김" : q.enhanceBlocked ? escapeHtml(q.enhanceBlocked) : q.journeyMaterial ? "흉갑 강화 재료 1개" :
+    const fee = q.lockBlocked ? "잠금 중" : capped(q) ? "+" + Game.firstJourney.swordCap + " 잠김" : q.enhanceBlocked ? escapeHtml(q.enhanceBlocked) : q.journeyMaterial ? "흉갑 강화 재료 1개" :
       fmt(q.cost) + " G" + (s.gold < q.cost ? " · 부족 " + fmt(q.cost - s.gold) + " G" : "");
     const blocked = q.enhanceBlocked || s.gold < q.cost;
     // The first risky hit of a save opens the notice instead of striking.
     const target = !blocked && q.risk?.noticeNeeded ? 'data-forge-preview="risk"' : 'data-forge-action="forgeItemEnhance"';
-    const name = capped(q) ? ' aria-label="강화 · ' + escapeHtml(q.enhanceBlocked) + '"' :
+    const name = capped(q) || q.lockBlocked ? ' aria-label="강화 · ' + escapeHtml(q.enhanceBlocked) + '"' :
       q.success !== undefined ? ' aria-label="강화 · ' + fee + ' · 판정 확률 ' + oddsText(q.baseOdds) + '"' : "";
     return '<button class="primary" ' + target + (blocked ? " disabled" : "") + name +
       '>' + controlArt("hammer") + '강화<small>' + fee + '</small></button>';
   }
+  const stoneLoss = q => '파괴되면 각성석 ' + Game.salvage.format(q.refund) + '개도 사라집니다';
   const capped = q => !!q.enhanceBlocked && q.enhanceBlocked === Game.firstJourney.swordCapReason;
   const oddsText = q => "성공 " + pct(q.success) + " · 유지 " + pct(q.hold) + " · 하락 " + pct(q.drop || 0) + " · 파괴 " + pct(q.destroy);
 
@@ -117,12 +118,17 @@ const ForgeItemView = (() => {
     // No odds for a strike that cannot be made: the reason in their place.
     if (capped(q)) return '<b>판정 +' + q.item.level + ' → +' + (q.item.level + 1) + '</b><span class="forge-cap" data-enhance-cap>' +
       escapeHtml(q.enhanceBlocked) + '</span>';
+    // A locked piece is not struck while the strike could destroy it; the lock is undone here, away from the hammer.
+    if (q.lockBlocked) return '<b class="forge-lock-step">판정 +' + q.item.level + ' → +' + (q.item.level + 1) + '</b><span class="forge-lock-note">' +
+      escapeHtml(q.enhanceBlocked) + '</span><button type="button" class="action forge-unlock" data-gear-lock="' + escapeHtml(q.id) +
+      '" aria-pressed="true">' + EquipmentTooltip.lockIcon + '잠금 풀기</button>' + forgeGuardButton(state);
     const raw = q.baseOdds;
     const bar = '<b>판정 +' + q.item.level + ' → +' + (q.item.level + 1) + '</b><div class="odds-bar" aria-hidden="true">' +
       [['success',raw.success],['hold',raw.hold],['drop',raw.drop],['destroy',raw.destroy]].map(([key,value]) =>
         value > 0 ? '<i class="odds-' + key + '" style="width:' + pct(value) + '"></i>' : '').join('') + '</div>';
     return bar + '<span class="forge-four-odds"><span>성공 ' + pct(raw.success) + ' · 유지 ' + pct(raw.hold) +
-      '</span><span' + ((raw.drop || raw.destroy) ? ' class="forge-loss-odds"' : '') + '>하락 ' + pct(raw.drop) + ' · 파괴 ' + pct(raw.destroy) + '</span></span>' + (q.enhanceBlocked ? '' : forgeGuardButton(state));
+      '</span><span' + ((raw.drop || raw.destroy) ? ' class="forge-loss-odds"' : '') + '>하락 ' + pct(raw.drop) + ' · 파괴 ' + pct(raw.destroy) + '</span></span>' +
+      (q.destroy > 0 && q.refund ? '<span class="forge-stone-loss">' + stoneLoss(q) + '</span>' : '') + (q.enhanceBlocked ? '' : forgeGuardButton(state));
   }
 
   function hold(outcome, before, after) {
@@ -166,7 +172,8 @@ const ForgeItemView = (() => {
   const huntingNote = q => !q.hunting ? "" : desc(state.hunt?.powerHeld ?
     "멈춘 전투에 쓰는 장비입니다. 파괴되면 바뀐 장비로 전투력을 다시 비교합니다." :
     "지금 사냥에 쓰는 장비입니다. 파괴되어도 이번 사냥은 지금 능력치로 끝까지 싸우고, 다음 사냥부터 바뀐 장비로 싸웁니다.");
-  const resetNote = () => '<p class="forge-risk-reset">파괴되면 이 장비는 사라집니다. 돌려받는 것은 없습니다.</p>';
+  const resetNote = q => '<p class="forge-risk-reset">파괴되면 이 장비는 사라집니다. 돌려받는 것은 없습니다.' +
+    (q.refund ? ' ' + stoneLoss(q) + '.' : '') + '</p>';
   // What goes with the item, without its name: the level alone when it carries nothing else.
   function lostParts({item, type}) {
     const marks = type === "outfit" ? 0 : item.marks?.length || 0, lines = item.mods?.length || 0;
@@ -197,7 +204,7 @@ const ForgeItemView = (() => {
     const permit = paths.permit ?
       '<button class="action" data-forge-preview="permit">성공 보장 사용 · ' + fmt(q.baseCost) + ' G</button>' : "";
     return '<section class="forge-risk-detail" aria-label="강화 파괴">' +
-      line("강화 파괴", '<b data-tone="down">이번 강화 파괴 ' + pct(q.destroy) + '</b>') + resetNote() + lossLines(q) +
+      line("강화 파괴", '<b data-tone="down">이번 강화 파괴 ' + pct(q.destroy) + '</b>') + resetNote(q) + lossLines(q) +
       line("보호 전 판정", oddsText(q.baseOdds)) + line("장착 보호",forgeGuardMode(state)) +
       (rows.length ? '<h3>파괴 없는 경로</h3>' + pathList(rows) + breakthrough + permit :
         '<p class="forge-risk-none"><b>파괴 없는 경로 없음</b> ' + noPathReason[paths.reason] + '</p>') + huntingNote(q) +
@@ -311,8 +318,8 @@ const ForgeItemView = (() => {
     // A weapon's interval and one hit open the summary (hand-over §7.5).
     const compactLevel = ItemDisplay.equipmentLevel(q.item) || ItemDisplay.baseGrade(q.item);
     const grade = (q.type === "blade" ? BladeView.hitMark(s,q.item) + " · " : "") + Game.blades.itemRarity(q.item).name + " · " + ItemDisplay.meta(q.item);
-    const status = q.wornSlot ? (q.kind === "ring" ? slotName(q.wornSlot) + " 착용" : "착용 중") : (q.disposeBlocked ? "미착용 · " + q.disposeBlocked : "미착용");
-    return '<div class="forge-item-summary"><span>' + grade + ' · ' + status + '</span>' +
+    const status = q.wornSlot ? (q.kind === "ring" ? slotName(q.wornSlot) + " 착용" : "착용 중") : (q.disposeBlocked ? "미착용 · " + (q.locked ? "잠금" : q.disposeBlocked) : "미착용");
+    return '<div class="forge-item-summary"><span>' + grade + ' · <span class="forge-item-state">' + status + '</span></span>' +
       (compactLevel ? '<span class="forge-item-compact-level">' + compactLevel + '</span>' : '') + '<span>점수 <b>' +
       fmt(c.score) + '</b> <i data-tone="' + (c.delta > 0 ? "up" : c.delta < 0 ? "down" : "same") + '">' +
       baseline + ' ' + delta + '</i>' + sameLevel(s,q) + '</span><span class="forge-item-value">' + icon("coins") + '가치 <b>' + fmt(q.value) +
@@ -501,7 +508,8 @@ const ForgeItemView = (() => {
     if (!q) return ["장비 확인", desc("대장간에서 장비를 다시 선택하세요.")];
     const verb = sell ? "판매" : "분해";
     return ["장비 " + verb, line("선택한 장비",ItemDisplay.name(q.item) + ItemDisplay.meta(q.item)) +
-      line(sell ? "받는 골드" : "받는 각인석",sell ? fmt(q.value) + " G" : fmt(q.ore) + "개") +
+      (sell ? line("받는 골드",fmt(q.value) + " G") + (q.refund ? desc("넣어 둔 각성석 " + Game.salvage.format(q.refund) + "개는 돌려받습니다.") : "") :
+        EquipmentTooltip.salvageLines(state,q)) +
       desc(q.disposeBlocked || "강화 단계와 옵션을 포함해 이 장비 한 개가 사라집니다.") +
       '<div class="forge-dialog-actions"><button class="action" data-close>취소</button><button class="primary" data-forge-action="' +
       (sell ? "forgeItemSell" : "forgeItemSalvage") + '"' + (q.disposeBlocked ? " disabled" : "") + '>' + verb + ' 확정</button></div>'];

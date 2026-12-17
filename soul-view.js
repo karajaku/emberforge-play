@@ -28,7 +28,7 @@ const SoulView = (() => {
   }
   const identity = item => ItemDisplay.name(item) + ItemDisplay.meta(item) + " · " + escapeHtml(item.id.toUpperCase());
   const normMods = item => item.mods.filter(m => !m.ascended);
-  const canOffer = (s, item) => item.level === 20 && where(s,item) === "보관 중" && !item.soulChoice && normMods(item).length>0;
+  const canOffer = (s, item) => item.level === 20 && where(s,item) === "보관 중" && !item.locked && !item.soulChoice && normMods(item).length>0;
   const mark = () => '<div class="progression-stage" aria-hidden="true"></div>';
   function growth(s, page) {
     const g = Game.endgame.info(s), b = Game.blades.state(s);
@@ -71,7 +71,7 @@ const SoulView = (() => {
     return ["환생 미리보기",line("소모할 "+kind(item), identity(item)) + line("전승 재료",grade(m.tier)+" "+AffixView.compatibility(m.key).name) +
       line("지금 전승 가능한 장비",targets.length+"개") + (targets.length === 1 ? line("전승 가능",identity(targets[0])) :
         targets.length ? "" : desc("재료는 보관됩니다. 같은 부위에 맞는 빈 옵션이 생기면 전승할 수 있습니다.")) +
-      line("추가 보상","영혼 5 P") + (item.ascended ? line("함께 소멸",recipes(item)[item.ascended.style].name) : "") + desc("환생하면 이 장비와 남은 옵션을 잃습니다. 같은 부위에 전승할 때 수치를 다시 뽑습니다.") +
+      line("추가 보상","영혼 5 P") + (Game.salvage.refund(item) ? desc("넣어 둔 각성석 " + Game.salvage.format(Game.salvage.refund(item)) + "개는 돌려받습니다.") : "") + (item.ascended ? line("함께 소멸",recipes(item)[item.ascended.style].name) : "") + desc("환생하면 이 장비와 남은 옵션을 잃습니다. 같은 부위에 전승할 때 수치를 다시 뽑습니다.") +
       open("offer:"+item.id,"다시 선택") + soulAction("soulRebirth",{id:item.id,key}, kind(item)+" 바치고 환생",!canOffer(s,item),"primary")];
   }
   function transfer(s,item,tokenId) {

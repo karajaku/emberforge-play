@@ -11,7 +11,8 @@ const Game = (() => {
   const craft = typeof module !== "undefined" ? require("./swordcraft.js") : Swordcraft;
   const forgeItems = createForge(blades, outfit, craft, price, (...args) => compareGear(...args));
   const awakeningRules = typeof module !== "undefined" ? require("./gear-awakening.js") : GearAwakening;
-  const awakening = awakeningRules.bind(blades, forgeItems);
+  const awakening = awakeningRules.bind(blades);
+  const salvage = typeof module !== "undefined" ? require("./salvage-rules.js") : Salvage;
   // Every enhancement entry point ends a destroy through the same removal, hand-over and reference move.
   blades.setDestroyFinisher(forgeItems.destroy);
   const finale = typeof module !== "undefined" ? require("./breakthrough.js") : Breakthrough;
@@ -1736,6 +1737,8 @@ const Game = (() => {
       if (result.ok) success(result.message, result.kind);
       return result;
     }
+    if (act === "gearLock") return forgeItems.lock(s, arg);
+    if (act === "salvageFilter") return salvage.saveFilter(s, arg?.filter);
     if (act === "baseCopyExchange") {
       const result = mapRewards.baseCopySupply.exchange(s, arg ?? {});
       if (result.ok) {
@@ -1746,7 +1749,8 @@ const Game = (() => {
       return result;
     }
     if (act === "awakeningDefer") {
-      if (!s.mainEntry || s.mainEntry.awakeningGuide || !awakening.quote(s, arg?.id).materials.length)
+      const offer = awakening.quote(s, arg?.id);
+      if (!s.mainEntry || s.mainEntry.awakeningGuide || !offer.ok && !offer.short)
         return fail("각성 안내 대상이 바뀌었습니다.");
       s.mainEntry.awakeningGuide = "deferred";
       return {ok:true, message:""};
@@ -1972,7 +1976,7 @@ const Game = (() => {
         const from = s.weapon.grade, to = from + 1;
         if (to === 2) s.weapon.journeyTrait = Number(arg);
         s.weapon.grade = to;
-        return { ...success(grades[to] + " 승급 · " + name(s.weapon), "win"), promotion:{from,to} };
+        return { ...success(grades[to] + " · " + name(s.weapon), "win"), promotion:{from,to} };
       }
       case "craftHuntLining": {
         if (!s._save || arg?.generation !== s._save.generation || arg.revision !== s._save.revision ||
@@ -3330,7 +3334,7 @@ const Game = (() => {
     return 1 - Math.abs((elapsed % 1800) / 900 - 1);
   }
   const api = {
-    firstJourney, fieldGrowth, baseCopySupply: mapRewards.baseCopySupply, equipmentDraw, diamond, awakening,
+    firstJourney, fieldGrowth, baseCopySupply: mapRewards.baseCopySupply, equipmentDraw, diamond, awakening, salvage,
     profileRules, entryHero, profilePower,
     monsterGold,validChallengeKillLoot, mapRules, mapSnapshot, skillLoadout, skillDraw, essence, mapBalance, mapFoodAvailable, huntGoldTally, huntBag,
     foodRetired, validHuntBagItems:bagReceipts.validItems, mapStatus:expeditions.status, mapStage:s=>expeditions.stageOf(expeditions.status(s)),

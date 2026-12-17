@@ -62,3 +62,6 @@
   .item-affix > .equipment-affix-text { font-size:13px; }
   .item-readout-title .item-name { font-size:15px; }
 }
+
+.item-base { white-space:nowrap; }
+.forge-item-state { white-space:nowrap; }

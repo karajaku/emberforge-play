@@ -71,6 +71,9 @@
 #shade.equipment-sheet [data-tone="down"] { color:#ffaaa5; }
 #shade.equipment-sheet [data-tone="same"] { color:#d6cfbd; }
 .equipment-status { color:#b6b29d; font-size:12px; }
+.equipment-summary:has(.gear-lock) { align-items:center; }
+#shade.equipment-sheet .gear-lock { width:auto; min-width:84px; min-height:44px; margin:0; padding:3px 10px; border:1px solid #a98e61; border-radius:8px; background:#22302a; color:#ffefd1; font-size:13px; font-weight:750; }
+#shade.equipment-sheet .gear-lock[aria-pressed="true"] { border-color:#f0cd8c; background:#5a3d1c; color:#ffe49d; }
 #shade.equipment-sheet .equipment-warning { color:#ffc18e; font-size:13px; margin:5px 0 9px; }
 .equipment-details { margin:7px 0; text-align:left; }
 .equipment-details > summary {

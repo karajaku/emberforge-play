@@ -93,6 +93,7 @@ const MapRewards = (() => {
     const result={type,grade:item.grade,rarity:blades.itemRarity(item).key,
       name:blades.itemRarity(item).name+" · "+(type==="outfit"?outfit.name(item):blades.name(item)),count:1};
     if (item.itemLevel !== undefined) result.itemLevel = item.itemLevel;
+    if (Number.isInteger(item.base)) result.base = item.base;
     // RL2: a display reference to the owned item. Older builds ignore the extra key.
     if (typeof item.id === "string" && /^[abg][1-9]\d*$/.test(item.id)) result.itemId = item.id;
     if(type==="outfit") {result.kind=item.kind;result.icon="assets/outfit-atlas.webp";}
