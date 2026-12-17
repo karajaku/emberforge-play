@@ -18,13 +18,16 @@
   visibility: hidden;
 }
 
-.hm-mob:is([data-grade=magic], [data-grade=rare]) .forest-pack-picture {
+/* The drawing keeps its own colours: a grade shows only as an outline and two layers of light around it. */
+.hm-mob:is([data-grade=magic], [data-grade=rare], [data-grade=unique]) .forest-pack-picture {
   filter: drop-shadow(var(--rim) 0 0 var(--glow-edge)) drop-shadow(calc(-1 * var(--rim)) 0 0 var(--glow-edge))
-    drop-shadow(0 calc(-1 * var(--rim)) 0 var(--glow-edge)) drop-shadow(0 0 var(--glow-size) var(--glow));
+    drop-shadow(0 calc(-1 * var(--rim)) 0 var(--glow-edge)) drop-shadow(0 0 var(--glow-near) var(--glow))
+    drop-shadow(0 0 var(--glow-far) var(--glow-wide));
 }
 
-.hm-mob[data-grade=magic] {--rim:1px;--glow-edge:#6fc4ff;--glow-size:5px;--glow:#3f9dffcc}
-.hm-mob[data-grade=rare] {--rim:1.5px;--glow-edge:#ffd75a;--glow-size:9px;--glow:#ffae2be6}
+.hm-mob[data-grade=magic] {--rim:1.5px;--glow-edge:#6fc4ff;--glow-near:4px;--glow:#3f9dff;--glow-far:9px;--glow-wide:#2f86ffb0}
+.hm-mob[data-grade=rare] {--rim:2px;--glow-edge:#ffd75a;--glow-near:5px;--glow:#ffb52e;--glow-far:12px;--glow-wide:#ff9d1ec0}
+.hm-mob[data-grade=unique] {--rim:2.5px;--glow-edge:#ff6a5c;--glow-near:6px;--glow:#ff2f3c;--glow-far:16px;--glow-wide:#ff1f2fd0}
 
 .forest-pack-legacy {
   aspect-ratio: 1;

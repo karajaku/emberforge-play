@@ -71,8 +71,8 @@ window.ForestEncounter=(()=>{
       top,left:forest.left-scene.left,ground:growth?Math.min(ground,scene.height-12):ground,growth,
       flank:wide ? .97 : small ? .925 : .9};
   }
-  // 매직·레어는 그림과 자리가 함께 커진다. 앞줄 중앙의 레어(55%)도 보스(66%)보다 작다.
-  const gradeSize={magic:1.15,rare:1.3};
+  // 등급이 오르면 그림과 자리가 함께 커진다. 앞줄 중앙의 유니크(59.5%)도 보스(66%)보다 작다.
+  const gradeSize={magic:1.15,rare:1.3,unique:1.4};
   // 일반 몬스터는 한 마리만 남아도 같은 자리에서 같은 배율을 쓴다.
   function frameWidth(box,lane,boss=false,aspect=1){
     const size=boss ? .66 : lane ? .365 : .425;
