@@ -262,7 +262,8 @@ const FirstForestView = (() => {
   //   tab    a bottom tab: down onto the tab's picture, clear of the tab's name
   //   press  the card's word and the forge's strike: down onto the upper edge, clear of their words
 //   reward the first journey's card that gives now: down onto its reward box, 10px below the box's upper edge, clear
-//          of the amounts under the pictures (reward-button plan §4.5)
+//          of the amounts under the pictures (reward-button plan §4.5); keep: always the left lean it has
+  //          stood in, so a loot button on the ground does not turn it onto the title (GT1)
   //   slot   a storage cell: up onto the top of the item's picture, the hand over the picture and clear of the name
   //   boss   the boss button under the currency row: up onto its lower edge, always (the menu stands over it); the hand
   //          may cover the word under the face, which the cue's own words repeat (docs/boss-auto/design-pre.md §4.5)
@@ -273,7 +274,7 @@ const FirstForestView = (() => {
   const cueContact={
     tab:[{flip:true,from:"art",dy:0}],
     press:[{flip:true,from:"top",dy:2}],
-    reward:[{flip:true,from:"rewardTop",dy:10}],
+    reward:[{flip:true,from:"rewardTop",dy:10,keep:true}],
     slot:[{flip:false,from:"artTop",dy:0}],
     boss:[{flip:false,from:"bottom",dy:-2}],
     stageBoss:[{flip:true,from:"art",dy:4}],
@@ -282,6 +283,12 @@ const FirstForestView = (() => {
     // The fingertip stands 12px past the word, so the ring (21px) round it leaves the word clear.
     choose:[{flip:false,from:"art",dy:0}],
     else:[{flip:true,from:"top",dy:2},{flip:false,from:"bottom",dy:-2}],
+    // GT1 §6.2 H2 (measured at 320, 390 and 414): on a training card the turned hand comes down on the upper edge, the
+    // fingertip at 85% of the card's width, so it stands right of the `성장 기록` button over the panel and covers the
+    // head line's empty middle only. On the enhance button it hangs from the lower edge at 60%, over the plate of the
+    // gear tab beside its word: from above it would cover my health on the head line.
+    growthCard:[{flip:true,from:"top",dy:2,at:.85}],
+    growthPress:[{flip:false,from:"bottom",dy:-2,at:.6}],
     body:{lean:40,back:14,length:48},
     // A board guide's words over a bottom tab give way to the hand alone once they cover more than this share of my
     // health number or of the bag's picture (GA1 plan §9.3 D3, PD's condition).
@@ -293,6 +300,8 @@ const FirstForestView = (() => {
       target.matches('[data-journey-card] button,.forge-strike,[data-forge-action="forgeItemEnhance"]')?"press":
       target.closest("#screen .bag-slot")?"slot":target.matches('[data-map-action="stage-boss"]')?"stageBoss":
       target.matches(".journey-boss-button")?"boss":
+      target.matches('.hm-growth [data-map-action^="growth-apply-"]')?"growthCard":
+      target.matches('.hm-growth :is([data-map-action="growth-enhance"],[data-map-action="growth-risk-ack"],[data-map-action="growth-unlock"])')?"growthPress":
       target.matches("[data-ember-journey-choose],[data-growth-confirm]")?"choose":"else";
   }
 
@@ -305,7 +314,8 @@ const FirstForestView = (() => {
     const word=reward || card && guideTarget.querySelector("strong")?.getBoundingClientRect();
     const chooseWord=guideTarget.matches("[data-ember-journey-choose],[data-growth-confirm]") && guideTarget.querySelector("b")?.getBoundingClientRect();
     const equip=guideContext?.g?.growth && guideTarget.matches('[data-act="bladeEquip"],[data-act="bladeArmorEquip"]');
-    const point=chooseWord?chooseWord.right+12:word?word.left+word.width/2:box.left+box.width*(equip ? .82 : .5);
+    const share=cueContact[cueKind(guideTarget)][0].at;
+    const point=chooseWord?chooseWord.right+12:word?word.left+word.width/2:box.left+box.width*(share ?? (equip ? .82 : .5));
     const phone=document.querySelector("#mobileNav")?.getBoundingClientRect();
     const viewport=window.visualViewport;
     const viewLeft=viewport?.offsetLeft??0, viewTop=viewport?.offsetTop??0;
@@ -321,7 +331,7 @@ const FirstForestView = (() => {
     const details=modal?
       ".journey-notice h2,.journey-notice img,.journey-notice strong,.journey-notice p,"+
       ".dialog-head":
-      ".hm-heading,.hm-player,.journey-gate,.journey-gate-bar,[data-journey-card],"+
+      ".hm-heading,.hm-player,.journey-gate,.journey-gate-bar,[data-journey-card],.hm-growth-status,.hm-growth-hp,"+
       ".forge-step-stat,.forge-four-odds,.forge-layout .caption,.ff-drill-heading,.ff-drill-loadout,#ff-drill-gold,"+
       ".hm-trophy h3,.hm-trophy>b,.hm-elder-left,.hm-auto-clock,[data-journey-applied]";
     const scene=modal||document.querySelector("main");
@@ -353,6 +363,7 @@ const FirstForestView = (() => {
       Math.max(0,Math.min(a.bottom,rect.bottom)-Math.max(a.top,rect.top));
     let hand=null;
     for(const way of cueContact[cueKind(guideTarget)])for(const mirrored of [false,true]){
+      if(way.keep && mirrored)continue;
       const y=(way.from==="top"?box.top:way.from==="bottom"?box.bottom:way.from==="rewardTop"?reward.top:
         way.from==="artTop"?art.top:art.top+art.height/2)+way.dy;
       // Unturned, the hand leans right and hangs below its fingertip; turned over, it leans left and stands above.
@@ -524,11 +535,50 @@ const FirstForestView = (() => {
   // steps in the board's order and the control that ends the objective; of these the hand takes the last one that is
   // on this screen and can be pressed now. A step's words show only when the board gave it words. Nothing of a
   // guide is written here: the controls below are the materials' (guide-engine.js materials.controls).
+  // The bottom menu's cell by its name (growth, forge, world, bag, shop). The growth cell goes nowhere and the middle
+  // cell closes the panel while it is drawn, so a cell is not found by where it leads.
+  const navCell=name=>document.querySelector('#mobileNav [data-nav="'+name+'"]');
+  const growthDrawn=()=>!!document.querySelector("#screen .hunt-map[data-growth-open]");
+  // GT1 §6.3: what the guide asks of the growth panel now ({mode,slot,otherGear}), or null. The cell opens the panel
+  // on it (ui.js pressGrowthTab). A board guide asks by its steps (guide-engine.js materials.controls).
+  function growthAsk() {
+    const lesson=guideContext?.lesson;
+    if(!lesson)return null;
+    if(lesson.engine){
+      const named=name=>lesson.engine.steps.some(step=>step.control===name) || lesson.engine.closing===name;
+      if(lesson.engine.ready)return null;
+      return named("growth.enhance") || named("growth.gear")?{mode:"gear",slot:lesson.engine.slot,exact:true}:
+        named("growth.train")?{mode:"train"}:null;
+    }
+    if(lesson.press!=="main-growth")return null;
+    return lesson.tip.guide==="main.gear.next"?{mode:"gear",slot:lesson.tip.slot,otherGear:lesson.tip.id}:
+      {mode:lesson.tip.mode,slot:lesson.tip.slot};
+  }
+  // H2: where a step stands in the drawn panel. train: the attack card; gear: the gear tab; enhance: the button that
+  // enhances (or unlocks a locked piece, or asks the risk, first). A step on the other tab, or on the other piece, is led there first.
+  function growthControl(step,slot) {
+    const panel=document.querySelector("#screen .hm-growth[data-growth-panel]");
+    if(!panel)return null;
+    const button=name=>available('[data-map-action="growth-'+name+'"]',panel);
+    const gear=panel.dataset.growthMode==="gear";
+    if(step==="train")return gear?button("train"):button("apply-attack");
+    if(!gear)return button("gear");
+    if(step==="gear")return null;
+    if(slot && panel.dataset.growthSlot!==slot)return button("slot-"+slot);
+    return button("unlock") || button("risk-ack") || button("enhance");
+  }
+  // H3: the reward is on the covered card, so the hand stands on the cell that closes the panel.
+  function closeForReward() {
+    cue(document.querySelector("#mobileNav [data-nav-close]"),"닫고 보상을 받으세요",false,"silent");
+  }
   function engineTarget(s,id,modalOpen,resting) {
     const lesson=guideContext.lesson, e=lesson.engine;
     const find=selector=>document.querySelector(selector);
-    const tab=name=>find('#mobileNav [data-go="'+name+'"]');
+    const tab=navCell;
     const forest=id==="forest", blocked=modalOpen || (typeof modal==="string" && !!modal);
+    // GT1 §6.2: while the growth panel is drawn the card rests and its hand with it, but for the panel's own target
+    // (H2) and the close cell when a reward waits on the covered card (H3).
+    const growing=forest && growthDrawn();
     if(typeof EmberScene!=="undefined" && EmberScene.visible){cue(null);return;}
     // The card rests with the bag and the detail windows; so does its hand. A side page of the forest has no card.
     if(forest && !blocked && (resting || !guidePanel?.isConnected)){cue(null);return;}
@@ -539,6 +589,7 @@ const FirstForestView = (() => {
     if(e.ready){
       // The reward is taken on the forest's card: the hand on its reward box with the data's words, else the way back.
       if(!forest){home();return;}
+      if(growing){closeForReward();return;}
       cue(blocked?null:guidePanel.querySelector("button[data-act]"),e.bubble||lesson.voice,false,e.bubble?"reward":"silent");
       return;
     }
@@ -564,6 +615,10 @@ const FirstForestView = (() => {
         find('#modalBody [data-open="awakening:'+item+'"]'),
       "boss.button":()=>!blocked && forest?available('[data-map-action="stage-boss"]',document.getElementById("screen")):null,
       "card":()=>!blocked && forest?guidePanel.querySelector("button"):null,
+      "tab.growth":()=>!blocked && forest && !growing?tab("growth"):null,
+      "growth.train":()=>growing?growthControl("train"):null,
+      "growth.gear":()=>growing?growthControl("gear"):null,
+      "growth.enhance":()=>growing?growthControl("enhance",e.slot):null,
     };
     // Taking apart and awakening are in the bag: their way there is pointed at even when the board named no step.
     const way=e.closing==="bag.cleanup"?["tab.bag"]:e.closing==="sheet.awaken"?["tab.bag","bag.item"]:[];
@@ -571,6 +626,7 @@ const FirstForestView = (() => {
     const steps=[...way.filter(unnamed).map(control=>({control,bubble:""})),...e.steps,
       ...[e.closing].filter(unnamed).map(control=>({control,bubble:""}))];
     for(let i=steps.length-1;i>=0;i--){
+      if(growing && !steps[i].control.startsWith("growth."))continue;
       const target=controls[steps[i].control]?.();
       if(!target)continue;
       const words=steps[i].bubble;
@@ -583,12 +639,16 @@ const FirstForestView = (() => {
   }
   function lessonTarget(s,id,modalOpen,resting) {
     const lesson=guideContext.lesson;
+    // GT1 §6.2 H2: the panel opened for the guide's other-gear offer keeps the hand on its enhance button. The offer's
+    // own card stands on a clear field only, so it is not the lesson while the panel is drawn.
+    const offered=id==="forest" && !modalOpen && !InventoryView.cleanupActive && growthDrawn() && HuntingMapView.growthPanel.otherGear;
+    if(offered && !growthAsk()){cue(growthControl("enhance",HuntingMapView.growthPanel.slot),"강화",false,"silent");return;}
     if(!lesson || InventoryView.cleanupActive){cue(null);return;}
     if(lesson.engine){engineTarget(s,id,modalOpen,resting);return;}
     const find=selector=>document.querySelector(selector);
     const screen=document.getElementById("screen");
     const pick=selector=>available(selector,screen);
-    const tab=name=>find('#mobileNav [data-go="'+name+'"]');
+    const tab=navCell;
     const point=(target,hint)=>cue(target||null,hint,false,"silent");
     const t=lesson.tip, mainCraft=lesson.press==="main-craft";
     const craft=mainCraft || t.id==="c1.craft" || t.id==="q.craft";
@@ -607,10 +667,16 @@ const FirstForestView = (() => {
     if(id==="forest"){
       // The card rests with the bag and the detail windows; so does its hand. A side page of the forest has no card.
       if(resting || !guidePanel?.isConnected){cue(null);return;}
-      if(lesson.press==="main-growth"){
-        point(HuntingMapView.fieldGrowthOpen?null:guidePanel.querySelector("button"),lesson.bold);
+      // GT1 §6.2: the bottom menu's growth cell (H1), then the panel's own target (H2). While the panel is drawn every
+      // other hand rests but the close cell's, when a reward waits on the covered card (H3).
+      if(growthDrawn()){
+        const ask=growthAsk();
+        if(ask)point(growthControl(ask.mode==="gear"?"enhance":"train",ask.slot),lesson.bold);
+        else if(guidePanel.querySelector("button [data-guide-reward], button[data-act=guideRewardClaim]"))closeForReward();
+        else cue(null);
         return;
       }
+      if(lesson.press==="main-growth"){point(tab("growth"),lesson.bold);return;}
       if(lesson.hand==="card"){
         const hint=lesson.press==="main-draw"?lesson.voice:lessonHints[lesson.press]||lesson.bold;
         point(guidePanel.querySelector("button"),hint);
@@ -711,14 +777,8 @@ const FirstForestView = (() => {
       return '<button type="button" data-open="skillLoadout" data-skill-focus="'+escapeHtml(lesson.tip.id)+'">'+lines+'<strong>기술</strong></button>';
     if(lesson.press==="main-other-compare")
       return '<button type="button" data-other-gear="'+escapeHtml(lesson.tip.id)+'" data-guide-open="other-gear">'+lines+'<strong>비교</strong></button>';
-    if(lesson.press==="main-growth"){
-      const other=lesson.tip.guide==="main.gear.next";
-      const mode=other?"gear":lesson.tip.mode;
-      const target=other?' data-other-gear="'+escapeHtml(lesson.tip.id)+'"':
-        lesson.tip.slot?' data-growth-slot="'+escapeHtml(lesson.tip.slot)+'"':'';
-      return '<button type="button" data-map-action="growth-open" data-growth-mode="'+mode+
-        '" data-guide-open="growth"'+target+'>'+lines+'<strong>'+(mode==="gear"?"강화":"수련")+'</strong></button>';
-    }
+    // GT1 §6.3: training and enhancing are entered from the bottom menu's growth cell alone, so their card is not
+    // pressed: it says the task, and the hand stands on the cell.
     return pressable?'<button type="button" data-map-action="hero-sheet" data-guide-open="sheet">'+lines+'<strong>열기</strong></button>':
       '<span class="journey-guide-progress">'+lines+'</span>';
   }
@@ -733,7 +793,7 @@ const FirstForestView = (() => {
     // A rest of the forest's scene (a stop that asks, the character sheet) rests the hand too (plan-C §5.1 rule 6).
     if(id==="forest" && find("#screen .hunt-map:is([data-sheet-mode],[data-level-mode],[data-discovery-mode])")){cue(null);return;}
     const forest=id==="forest";
-    const tab=name=>find('#mobileNav [data-go="'+name+'"]');
+    const tab=navCell;
     // One place at a time.
     const lead=(name,hint)=>cue(tab(name),hint);
     const home=hint=>cue(tab("world"),hint);
@@ -980,7 +1040,7 @@ const FirstForestView = (() => {
   }
   // The guide is drawn inside the render that follows a saved action; a slip here must not read as a failed save.
   const guarded=fn=>(...args)=>{try{return fn(...args);}catch(error){console.error(error);}};
-  return {training,trainedValues,drillReady,noticeReady,craftNumbers,mountGuide:guarded(mountGuide),journeyGate,gateMarkup,journeyNotice,
+  return {training,trainedValues,drillReady,noticeReady,craftNumbers,growthAsk,mountGuide:guarded(mountGuide),journeyGate,gateMarkup,journeyNotice,
     placeGuideCard:guarded(placeGuideCard),selectGuideTarget:guarded(selectGuideTarget),placeGuide:scheduleGuidePlacement};
 })();
 if(typeof window!=="undefined")window.FirstForestView=FirstForestView;

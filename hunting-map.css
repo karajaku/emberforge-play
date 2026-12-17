@@ -688,16 +688,47 @@ body[data-motion=on] .hm-won-linger {animation:hm-won-linger 2.6s linear both;an
 .hm-base {position:relative;z-index:24;display:flex;align-items:flex-end;justify-content:space-between;padding:76px 0 14px;pointer-events:none}
 .hm-base>* {pointer-events:auto}
 
-/* B1: the clearing shortens while its own controls are open. The guide and footer keep their original bounds. */
-.hm-growth {position:relative;z-index:22;flex:none;box-sizing:border-box;margin:0 0 -26px;padding-bottom:2px;text-align:left}
+/* GT1 (docs/growth-tab/plan.md §5.2~§5.5): the growth panel stands right above the bottom menu, over the bottom group
+   (the map's foot is the menu's top edge), on the profile window's iron plate. What it covers (the guide card, the
+   health line, the experience bar, the bag, the flask) keeps its place, is not seen and takes no press. My health is
+   read on the panel's head line; my hit results and the flask's heal stand over its upper edge on the right, and the
+   one button to the old growth screen over its upper edge on the left. */
+.hunt-map>.hm-growth {position:absolute;z-index:25;left:0;right:0;bottom:0;box-sizing:border-box;margin:0 -9px;padding:1px 3px 2px;text-align:left;
+  border:6px solid transparent;border-image:url("assets/hud/iron.webp") 48 fill / 12px}
+.hunt-map[data-growth-open] :is(.hm-base>*,.journey-guide,[data-field-bag-dock]) {visibility:hidden;pointer-events:none}
+/* §5.3 (measured over 15 packs a size): the fight stands clear of the panel and of the records button. The enemies
+   stand on the forest's ground, so the forest and the scene (enemies, numbers, loot, my weapon) rise together by
+   --growth-lift while the panel is drawn; the strip this bares at the foot is under the panel. Tall screens need it for
+   the taller gear panel only. On a 568px screen the feet reach 37px under the scene's foot, so both panels need it. */
+.hunt-map[data-growth-open] .hm-scene, body:has(.hunt-map[data-growth-open]) .hm-depth {translate:0 calc(-1 * var(--growth-lift,0px))}
+body:has(.hm-growth[data-growth-mode=gear]) {--growth-lift:40px}
+@media(max-height:640px) {
+  body:has(.hunt-map[data-growth-open]) {--growth-lift:74px}
+  body:has(.hm-growth[data-growth-mode=gear]) {--growth-lift:110px}
+}
+.hm-growth>.hm-incoming {bottom:calc(100% + 8px);right:11px}
+/* The head line: the state or the last result on the left (two rows at most: a destroyed piece's result names what was
+   lost and what is worn now), my health on the right. */
+.hm-growth-head {display:flex;align-items:flex-start;gap:8px;min-height:16px}
+.hunt-map .hm-growth .hm-growth-head .hm-growth-status {flex:1 1 0;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.hm-growth-hp {flex:none;display:grid;grid-template-columns:auto auto;column-gap:4px;align-items:baseline;padding:0 2px;color:#fff3cd;
+  font:700 11px/1.25 system-ui;font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:0 1px 2px #17120d}
+.hm-growth-hp b {font-weight:800}
+.hm-growth-hp .hm-meter {grid-column:1/-1;height:3px;margin:0}
+.hm-growth-hp .hm-meter i {background:#82cf78}
+.hm-growth-hp[data-crisis=true] {color:#ff8f78}
+.hm-growth-hp[data-crisis=true] .hm-meter i {background:#e46852}
+.hunt-map .hm-growth .hm-growth-records {position:absolute;left:5px;bottom:calc(100% + 10px);display:block;min-width:76px;min-height:44px;padding:3px 10px;
+  text-align:center;border-color:#8a744f;background:linear-gradient(#333a2ded,#1f261ff2)}
+/* A 320px screen: the button keeps 44px and gives its side room to the guide's hand on the attack card (§5.3). */
+@media(max-width:350px) {.hunt-map .hm-growth .hm-growth-records {min-width:60px;padding:3px 2px}}
+.hunt-map .hm-growth .hm-growth-records small {color:#d9ccaa;font-weight:700}
 .hunt-map .hm-growth button {min-width:44px;min-height:44px;box-sizing:border-box;font:800 12px/1.1 system-ui;touch-action:manipulation}
 .hunt-map .hm-growth button[aria-disabled=true] {filter:saturate(.55);opacity:.77;cursor:default}
 .hm-growth img,.hm-growth .gear-portrait {width:29px;height:29px;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 1px 2px #17120e)}
-.hunt-map .hm-growth-open {display:flex;align-items:center;gap:6px;margin-left:1px;padding:2px 9px;border-radius:5px}
-.hm-growth-open img,.hm-growth-apply img {width:24px;height:27px}
-.hm-growth-tools {display:flex;align-items:center;gap:4px;margin-top:2px}
-.hunt-map .hm-growth-tools button {min-width:49px;padding:2px 10px}
-.hm-growth-close {margin-left:auto}
+.hm-growth-apply img {width:24px;height:27px}
+.hm-growth-tools {display:flex;align-items:center;gap:4px;margin-top:4px}
+.hunt-map .hm-growth-tools button {flex:1 1 0;min-width:49px;padding:2px 10px}
 .hm-growth-choices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:4px}
 .hunt-map .hm-growth-choices button {display:grid;grid-template-columns:32px minmax(0,1fr);gap:3px;align-items:center;min-height:52px;padding:1px 3px;text-align:left}
 .hunt-map .hm-growth-train {border:2px solid transparent;border-image:url("assets/hud/level-pick.webp") 48 fill / 9px;background:none;box-shadow:none}
@@ -705,6 +736,8 @@ body[data-motion=on] .hm-won-linger {animation:hm-won-linger 2.6s linear both;an
 .hunt-map .hm-growth-gear[aria-pressed=true],.hunt-map .hm-growth-apply,.hunt-map .hm-growth-tools [aria-pressed=true] {
   color:#ffe6a6;background:linear-gradient(#694c30,#3e3224);border-color:#ce9f63;
 }
+/* The chosen page: the bottom menu's golden underline (thumb-ui.css .navitem.active). */
+.hunt-map .hm-growth-tools [aria-pressed=true] {box-shadow:0 3px 0 #182219,inset 0 -3px #efc77b}
 .hunt-map .hm-growth-choices .hm-growth-apply {grid-template-columns:25px minmax(0,1fr)}
 .hunt-map .hm-growth-choices .hm-growth-unlock {grid-template-columns:minmax(0,1fr);text-align:center}
 .hm-growth button b,.hm-growth button small {display:block;white-space:nowrap}

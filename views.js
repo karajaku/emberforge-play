@@ -92,12 +92,14 @@ const zones = {
 function controlArt(name) {
   return '<i aria-hidden="true" class="control-art" data-art="' + name + '"></i>';
 }
+// GT1 (user 2026-12-17): 성장 first, 모험 in the middle. 성장 opens the growth panel over the adventure instead of a
+// screen, and while the panel is open the middle cell closes it (ui.js renderMobileNav).
 const navItems = [
+  ["growth", "성장", "growth"],
   ["forge", "대장간", "anvil"],
   ["world", "모험", "compass"],
   ["bag", "보관함", "bag"],
   ["shop", "상점", "shop"],
-  ["growth", "성장", "growth"],
 ];
 const GearGradeView = {
   emphasized(rarity) {

@@ -675,11 +675,16 @@ const HuntingMap = (() => {
   // BC1 §5.3 (map version 13): a pack in progress takes the gear as it is now. Whatever changed it (a swap, an enhancement, a
   // refinement that keeps the id), the level-free hero is built again; the health keeps its share of the new maximum (never
   // below 1) and every living enemy takes the health its kind has under the new hero (the kill-time cap moves with the
-  // weapon), keeping its share too. A boss fight keeps the gear of the moment the challenge was pressed.
+  // weapon), keeping its share too.
+  // GT1 §4.2 (BG2·BG3·BG5, user 2026-12-17 "보스전떄도 성장 등 능력치 변화 가능하도록"): the stage boss fight takes it too. Only
+  // the hero is built again; the boss holds its own sealed health and blow (monster() reads nothing of the hero for it), and
+  // the flask, the clock and the dice value are left as they are. The first journey's boss still keeps the hero it met (BG6).
+  // A boss fight that is over is not built again (a fallen hero must stay at 0); the pack's own condition is as BC1 left it.
   // BC1 §7: would the front enemy's announced skill land × 1.5 as the map stands now? The same condition the fight applies.
   const surge = run => { const e=run?.enemies?.find(unit=>unit.front) ?? run?.enemies?.[0]; return !!e && combat.amplifies(e.skill,{hp:run.hp,maxHp:run.maxHp,lastMove:run.lastMove}); };
   function rearmField(run, snapshot) {
-    if (!run || run.version<stageVersion || !isField(run)) return false;
+    const stageBoss=!!run && isStageBoss(run) && !run.firstJourney;
+    if (!run || run.version<stageVersion || !(isField(run) || (stageBoss && run.phase==="combat"))) return false;
     const {lifeParts,...whole}=snapshot, base=unitHero(whole,run.balance);
     if (JSON.stringify(base)===JSON.stringify(run.heroBase) && JSON.stringify(lifeParts)===JSON.stringify(run.lifeParts)) return false;
     const max=run.maxHp, hp=run.hp;
@@ -687,6 +692,7 @@ const HuntingMap = (() => {
     run.lifeParts={...lifeParts};
     applyLevel(run,true);
     run.hp=Math.max(1,Math.min(run.maxHp,Math.round(hp*run.maxHp/max)));
+    if (stageBoss) return true;
     for (const e of run.enemies) {
       const top=monster(run,e.id,-1,e.grade).maxHp;
       if (top===e.maxHp) continue;

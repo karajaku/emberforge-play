@@ -849,27 +849,61 @@ function forgeScrollRow(s) {
 function renderMobileNav(parent, step) {
   const menu = el("mobileNav");
   if (!menu.firstElementChild) {
-    menu.innerHTML = navItems.map(([, label, art]) =>
-      '<button type="button" class="navitem">' + controlArt(art) + label + '</button>').join("");
+    menu.innerHTML = navItems.map(([key, label, art]) =>
+      '<button type="button" class="navitem" data-nav="' + key + '">' + controlArt(art) + label + '</button>').join("");
   }
   const daily = dailyAvailable(state);
-  const points = heroPointsLeft(state);
+  // GT1 (docs/growth-tab/plan.md §5.1): `성장` opens and closes the growth panel instead of going to a screen, and
+  // while the panel is drawn the middle cell (`모험`) is `닫기`. Cells are found by name (data-nav), never by place.
+  const gate = Game.fieldGrowth.gate(state), open = HuntingMapView.growthPanel.open;
+  navGrowthOpen = open;
   // Keep the buttons connected while combat redraws, including during a native press.
-  navItems.forEach(([key], index) => {
+  navItems.forEach(([key, label], index) => {
     const button = menu.children[index];
-    const active = parent === key;
+    const growth = key === "growth", closing = key === "world" && open;
+    const active = growth ? open || parent === key : parent === key && !closing;
     const route = key === "shop" ? ShopView.tabTarget() : key;
-    button.disabled = !!step && key !== "world" && lessonRoute(key,step) === "world";
-    const alert = step ? null : key === "shop" && daily ? "상점 · 오늘의 보급품 받을 수 있음" :
-      key === "growth" && points ? "성장 · 능력 포인트 " + points : null;
+    button.disabled = (!!step && key !== "world" && lessonRoute(key,step) === "world") || (growth && gate.reason === "journey");
+    const alert = step ? null : key === "shop" && daily ? "상점 · 오늘의 보급품 받을 수 있음" : closing ? "닫기" : null;
     button.classList.toggle("active", active);
-    if (active) button.setAttribute("aria-current", "page");
+    if (active && !(growth && parent !== key)) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
-    if (button.dataset.go !== route) button.dataset.go = route;
-    button.toggleAttribute("data-alert", !!alert);
+    const word = closing ? "닫기" : label;
+    if (button.lastChild.data !== word) button.lastChild.data = word;
+    if (growth) {
+      button.setAttribute("aria-expanded", String(open));
+      button.setAttribute("aria-controls", "growthPanel");
+      // A hunt the panel does not serve (the older map rules): the cell is dimmed and says why when pressed.
+      const dim = gate.reason === "legacy";
+      button.toggleAttribute("data-nav-dim", dim);
+      if (dim) button.setAttribute("aria-disabled", "true"); else button.removeAttribute("aria-disabled");
+    } else if (closing) {
+      delete button.dataset.go;
+      button.dataset.navClose = "";
+    } else {
+      delete button.dataset.navClose;
+      if (button.dataset.go !== route) button.dataset.go = route;
+    }
+    button.toggleAttribute("data-alert", !!alert && !closing);
     if (alert) button.setAttribute("aria-label", alert);
     else button.removeAttribute("aria-label");
   });
+}
+let navGrowthOpen = false;
+// GT1 §4.3: the bottom menu's `성장`. Closed → open (from another screen: to the adventure, opening there); open → close.
+function pressGrowthTab() {
+  if (!state || modal === "firstJourneyNotice") return;
+  const gate = Game.fieldGrowth.gate(state);
+  if (!gate.ok) {
+    if (gate.reason === "legacy") notify("이 사냥에서는 성장을 열 수 없습니다.");
+    return;
+  }
+  if (HuntingMapView.growthPanel.open) return void HuntingMapView.closeGrowthPanel();
+  const here = current() === "forest" && phonePage("forest") === "hunt";
+  if (here && modal) closeModal(false);
+  // A guide that speaks of training or enhancing opens its own tab and piece (plan §6.3); else the last one used.
+  if (!HuntingMapView.openGrowthPanel(FirstForestView.growthAsk() || {}) || here) return;
+  nav("world");
 }
 
 // A control taken out of the page between pointerdown and pointerup loses the browser's click, even when the same
@@ -1171,6 +1205,8 @@ function render() {
   }
   HuntWatch.afterRender();
   HuntingMapView.afterRender();
+  // The panel can close inside this draw (the hero fell): the bottom menu follows in the same draw.
+  if (HuntingMapView.growthPanel.open !== navGrowthOpen) renderMobileNav(parent, step);
   // Food is the old hunt screen's entry cost only (plan §3.4): its wallet shows while that screen stands.
   document.querySelector(".ticket-wallet").hidden = Game.foodRetired() || !screen.querySelector(".watch-ground");
   if (id !== "forest") FirstForestView.mountGuide(state,id);
@@ -2252,6 +2288,9 @@ document.addEventListener("click", (e) => {
   }
   // LP1 (PD G2): a growth page tab pressed over the character sheet closes it and opens that page.
   if (d.go && HuntingMapView.sheetOpen === "growth" && b.closest("#pageNav")) HuntingMapView.dropSheet();
+  // GT1: the bottom menu's 성장 and, while the panel is open, its middle cell.
+  if (d.nav === "growth" && b.closest("#mobileNav")) return pressGrowthTab();
+  if ("navClose" in d && b.closest("#mobileNav")) return void HuntingMapView.closeGrowthPanel();
   if (d.go) return nav(d.go);
   if (current() === "shop" && ShopView.click(d, state)) return;
   if (ProfileView.click(d, b)) return;

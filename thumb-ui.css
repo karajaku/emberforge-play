@@ -68,6 +68,12 @@ body.ui-game {
   box-shadow:inset 0 -3px #efc77b;
 }
 .ui-game #mobileNav .active .control-art { filter:drop-shadow(0 0 2px #fec66e); }
+/* GT1 (docs/growth-tab/plan.md §4.3): `성장` over a hunt its panel does not serve reads as the first journey's switched-off
+   cell (first-forest-view.css) and says why when pressed. */
+.ui-game #mobileNav .navitem[data-nav-dim] { opacity:.38; filter:grayscale(.8); }
+/* §5.1·§9: while the growth panel is drawn the middle cell closes it: the close picture (art/growth-tab, 64px shown at
+   the cell's picture size) in the compass's place, over the word `닫기`. */
+.ui-game #mobileNav .navitem[data-nav-close] .control-art { background:url("assets/nav-close.png") center / 100% 100% no-repeat; }
 
 .ui-game .forge-actions .forge-strike,
 .ui-game .watch-home-actions .watch-start {

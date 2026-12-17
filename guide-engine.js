@@ -39,7 +39,10 @@ const GuideEngine = (() => {
       {type:"무기", pay:"gear", slot:"weapon"},
       {type:"흉갑", pay:"gear", slot:"armor"},
     ].map(Object.freeze)),
-    controls: Object.freeze(["tab.bag", "tab.forge", "tab.world", "bag.item", "sheet.equip", "bag.cleanup", "sheet.awaken", "boss.button", "card"]),
+    // GT1 (docs/growth-tab/plan.md §6.4): the bottom menu's growth cell and the growth panel's training card, gear tab
+    // and enhance button. Where each stands on the screen is the view's (first-forest-view.js engineTarget).
+    controls: Object.freeze(["tab.bag", "tab.forge", "tab.world", "bag.item", "sheet.equip", "bag.cleanup", "sheet.awaken", "boss.button", "card",
+      "tab.growth", "growth.train", "growth.gear", "growth.enhance"]),
     settings: Object.freeze({pay:Object.freeze(["guide", "show"]), stuck:Object.freeze(["wait", "skip"]),
       offClaims:Object.freeze(["auto", "hold"])}),
     // The save's own bounds (plan §5.1): the format's, not the data's current values.
@@ -253,7 +256,7 @@ const GuideEngine = (() => {
       g.action === "salvage" && found ? "bag.cleanup" : g.action === "awaken" && found ? "sheet.awaken" : "";
     return {id:g.id, title:g.title, fact, claim:g.claim && due.length > 0, ready, action:g.action, progress:count, prep:!!prep,
       yield:g.yield && !!prep, rewards:g.rewards.map(({type, amount, icon, pay, slot}) => ({type, amount, icon, pay, slot})),
-      open:g.open, steps:complete ? [] : g.steps.map(step => ({...step})), closing, target,
+      slot:g.slot, open:g.open, steps:complete ? [] : g.steps.map(step => ({...step})), closing, target,
       bubble:ready ? table.claimBubble : ""};
   }
 

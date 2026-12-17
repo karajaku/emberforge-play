@@ -1632,6 +1632,8 @@ const Game = (() => {
     const before = activeField && [activeField.hero.bladeId,activeField.hero.armorId];
     // BC1 §5.3: a version 13 pack is rebuilt whenever the gear a command left differs from the sealed one (not a list of commands).
     const pack = !activeField && s.mapHunt?.run?.stage==="field" ? s.mapHunt.run : null;
+    // GT1 §4.2 BG5: the stage boss fight in progress takes the gear a command left too (not the first journey's boss).
+    const bossFight = !pack && s.mapHunt?.run?.stage==="boss" && !s.mapHunt.run.firstJourney ? s.mapHunt.run : null;
     // Titles (docs/profile/plan.md §7.2): held as soon as their record stands, written here and nowhere else. Only a title
     // this command reached is announced (result.titles) — not one an older save already met, and none during the first journey.
     const titlesBefore = s.profile ? profileRules.met(s, firstJourney.graduated(s)) : null;
@@ -1653,10 +1655,12 @@ const Game = (() => {
       const got = profileRules.collect(s, firstJourney.graduated(s)).filter(id => !titlesBefore.includes(id));
       if (got.length && !firstJourney.active(s)) result.titles = got.map(id => profileRules.titleOf(id).name);
     }
-    if (result.ok && pack && s.mapHunt?.run?.id === pack.id) {
-      const sealedRecordWeapon = recordGearRetired(s) && pack.hero?.bladeId?.startsWith("j:");
-      // Let the first encounter saved with the retired weapon finish before the pack switches gear.
-      if (sealedRecordWeapon ? result.mapDrops?.length : pack === s.mapHunt.run && !String(rest[0]).startsWith("map"))
+    const fighting = pack ?? bossFight;
+    if (result.ok && fighting && s.mapHunt?.run?.id === fighting.id) {
+      const sealedRecordWeapon = recordGearRetired(s) && fighting.hero?.bladeId?.startsWith("j:");
+      // Let the first encounter saved with the retired weapon finish before the pack switches gear; a boss fight
+      // saved with it goes to its end as it was sealed (docs/record-gear-retirement.md).
+      if (sealedRecordWeapon ? pack && result.mapDrops?.length : fighting === s.mapHunt.run && !String(rest[0]).startsWith("map"))
         mapRules.rearmField(s.mapHunt.run,mapSnapshot(s,{armorRule:2,heroLevel:heroLevel.BASE}));
     }
     // Keep a placeholder while a sealed encounter still refers to it.
@@ -1734,7 +1738,8 @@ const Game = (() => {
 
   function fieldGrowthQuote(s, kind) {
     const run = s.mapHunt?.run;
-    if (!run || run.stage !== "field" || run.phase !== "combat" || run.version < mapRules.stageVersion ||
+    // GT1 §4.2 BG1: the stage boss fight quotes like a pack does. The first journey's maps do not (BG6).
+    if (!run || !["field", "boss"].includes(run.stage) || run.phase !== "combat" || run.version < mapRules.stageVersion ||
         run.firstJourney || firstJourney.fieldOpen(s) || s.affixWallet?.pending) return null;
     const context = {kind, tier:run.tier, runId:run.id, attempt:fieldGrowthAttempt(s)};
     const limitReached = context.attempt >= Number.MAX_SAFE_INTEGER ? "성장 기록 한도에 도달했습니다." : "";
@@ -1757,8 +1762,21 @@ const Game = (() => {
     return record;
   }
 
+  // GT1 §4.3: may the growth panel open on this save, and if not, why. Not "is a fight running" — the panel opens between
+  // packs and after a defeat too; only the quote says whether a button can act now.
+  //   journey: the first journey (its own training and enhancing)   pending: a refinement waits to be paid
+  //   legacy:  a hunt the panel does not serve (the older map rules, the old hunt screen, the stage rules switched off)
+  function fieldGrowthGate(s) {
+    const run = s.mapHunt?.run;
+    if (firstJourney.fieldOpen(s) || run?.firstJourney) return {ok:false, reason:"journey"};
+    if (s.affixWallet?.pending) return {ok:false, reason:"pending"};
+    if (!mapRules.stageAdmissible() || s.hunt || (run && run.version < mapRules.stageVersion)) return {ok:false, reason:"legacy"};
+    return {ok:true};
+  }
+
   const fieldGrowth = {
     quote:fieldGrowthQuote,
+    gate:fieldGrowthGate,
     history:s => ({trained:Object.values(firstJourney.trainingSteps(s)).some(n => n > 0), enhanced:s.fieldGrowth?.enhanced ?? false}),
   };
 

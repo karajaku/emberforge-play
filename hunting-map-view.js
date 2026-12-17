@@ -374,7 +374,7 @@ const HuntingMapView = (() => {
   // it is measured from the bottom group's bottom edge, which is the same in every hunt state, so a pack, a boss, a
   // find or a result never moves it. The bottom clears my health where it stands highest (a lost map's
   // result, above the entry line): 8px there, 27px (24px on a short screen) above it in a fight.
-  // 전투 성장 stands 168px over that edge (44px, above the guide card) in every size, so the column ends 6px above it.
+  // The column ends above the guide card in every size (the room was measured for the 전투 성장 button, gone with GT1).
   const railFloorGap=174;
   function railLayout(root){
     const b=root.getBoundingClientRect(),base=root.querySelector('.hm-base')?.getBoundingClientRect();
@@ -2412,7 +2412,9 @@ const HuntingMapView = (() => {
         if(!q || q.enhanceBlocked || !(q.cost<=(s.gold||0)))continue;
         if(!best || q.cost<best.cost)best={slot,item,cost:q.cost};
       }
-      if(best)return '<button class="hm-go" data-go="forge" data-gear="'+best.slot+'" data-defeat-grow="enhance"><b>장비 강화</b><small>'+
+      // GT1 §7.3: the hunt goes on and the growth panel opens on this piece. Where the panel cannot open, the forge.
+      if(best)return '<button class="hm-go" '+(Game.fieldGrowth.gate(s).ok?'data-map-action="defeat-enhance"':'data-go="forge"')+
+        ' data-gear="'+best.slot+'" data-defeat-grow="enhance"><b>장비 강화</b><small>'+
         slotWord(best.slot)+' +'+best.item.level+' → +'+(best.item.level+1)+' · '+fmt(best.cost)+' G</small></button>';
     }
     if(said!=='craft'){
@@ -2800,34 +2802,71 @@ const HuntingMapView = (() => {
   const growthDrills={attack:['공격','sword-icon'],life:['체력','health-symbol'],guard:['방어','guard-symbol']};
   const growthSlots={weapon:'무기',armor:'흉갑'};
   const growthHammer='<img src="assets/hammer.png" alt="">';
+  // GT1 (docs/growth-tab/plan.md §4.3·§5, handoff-view.md): the growth panel. The bottom menu's `성장` opens it over the
+  // adventure, right above the menu; the hunt and a boss fight go on under it. fieldGrowthView: the panel is wanted open
+  // (it is drawn while nothing stands over the hunt). growthMemory: the page and the gear last looked at, this visit only.
+  // growthWanted: `성장` pressed on another screen — the panel opens as the adventure is drawn.
   let fieldGrowthView=null, fieldGrowthFocus='', fieldGrowthBusy=false, fieldGrowthPending=null, fieldGrowthRiskTimer;
+  let growthMemory={mode:'train',slot:'weapon'}, growthWanted=null;
 
+  // focus: the `성장` tab takes the keyboard focus (Esc); a press on a tab keeps the focus where it was pressed.
   function closeFieldGrowth(focus=false){
-    fieldGrowthView=null;
+    if(fieldGrowthView)growthMemory={mode:fieldGrowthView.mode,slot:fieldGrowthView.slot};
+    fieldGrowthView=null;growthWanted=null;
     clearTimeout(fieldGrowthRiskTimer);
-    fieldGrowthFocus=focus?'growth-open':'';
+    fieldGrowthFocus=focus?'tab':'';
   }
-  function growthRoom(){
-    return allowed() && !modal && !menuOpen() && !sheet && !fieldBagOpen && !bossQueued;
-  }
-  function openFieldGrowth(mode='train', otherGear='', guidedSlot=''){
-    const quote=Game.fieldGrowth.quote(state,'attack');
-    if(!growthRoom() || !quote)return false;
+  // Drawn: the adventure's hunt screen with no window over it. Acting needs no boss press on its way besides.
+  const growthShown=()=>allowed() && !modal && !menuOpen() && !sheet && !fieldBagOpen;
+  const growthRoom=()=>growthShown() && !bossQueued;
+  const growthHere=()=>current()==='forest' && phonePage()==='hunt';
+  // The panel's page and gear for an opening: what was asked, else what this visit last showed. A guide's other-gear
+  // offer (otherGear) and a guided slot keep the rules the guide card's buttons had. false: that guided target is gone.
+  // exact: a board guide counts only the piece it names, so the panel opens on that one, short of gold or not.
+  function growthTarget({mode,slot,otherGear='',exact=false}={}){
     const offer=otherGear && Game.nextGearGuide.candidate(state);
     if(otherGear && (offer?.id!==otherGear || offer.mode!=="enhance"))return false;
-    let slot=offer?.slot || "weapon";
-    if(!otherGear && mode==='gear' && Object.hasOwn(growthSlots,guidedSlot)){
-      const otherSlot=guidedSlot==='weapon'?'armor':'weapon';
-      const available=[guidedSlot,otherSlot].find(kind=>{
-        const current=Game.fieldGrowth.quote(state,kind);
-        return current && !current.blocked;
+    const kept=fieldGrowthView ?? growthMemory;
+    let nextMode=offer?'gear':mode==='gear' || mode==='train'?mode:kept.mode;
+    let nextSlot=offer?.slot || (Object.hasOwn(growthSlots,slot)?slot:kept.slot);
+    if(!offer && !exact && mode==='gear' && Object.hasOwn(growthSlots,slot) && Game.fieldGrowth.quote(state,'attack')){
+      const otherSlot=slot==='weapon'?'armor':'weapon';
+      const available=[slot,otherSlot].find(kind=>{
+        const now=Game.fieldGrowth.quote(state,kind);
+        return now && !now.blocked;
       });
       if(!available)return false;
-      slot=available;
+      nextSlot=available;
     }
-    fieldGrowthView={mode:mode==='gear'?'gear':'train',slot,tier:quote.tier,notice:'',riskKey:'',readyAt:0,confirmedAt:0,otherGear};
-    fieldGrowthFocus=fieldGrowthView.mode==='gear'?'growth-slot-'+slot:'growth-apply-attack';
+    return {mode:nextMode,slot:nextSlot,notice:'',riskKey:'',readyAt:0,confirmedAt:0,otherGear};
+  }
+  // Opens the panel ({mode:'train'|'gear', slot:'weapon'|'armor', otherGear}). On another screen the request waits for
+  // the adventure (the caller goes there: ui.js pressGrowthTab). Whatever stands over the hunt closes first; a defeat
+  // guide is answered as `사냥 계속` does (§3.3 나). Returns whether the panel opens.
+  function openGrowthPanel(options={}){
+    if(typeof state==='undefined' || !state || !ready || storageError || restarting)return false;
+    if(!Game.fieldGrowth.gate(state).ok)return false;
+    if(!growthHere()){growthWanted={options,at:performance.now()};return true;}
+    if(modal)return false;
+    const next=growthTarget(options);
+    if(!next)return false;
+    document.querySelector('.ui-utilities[open]')?.removeAttribute('open');
+    if(fieldBagOpen){fieldBagOpen=false;updateFieldBag();}
+    if(panel){panel='';moveAsked=false;}
+    if(sheet){sheet=null;sheetFocus=false;sheetReturn=false;}
+    const m=Game.mapStatus(state);
+    if(defeatStands(state,m))defeatContinue();
+    fieldGrowthView=next;
+    fieldGrowthFocus=next.mode==='gear'?'growth-slot-'+next.slot:'growth-apply-attack';
     render();
+    return true;
+  }
+  // Closes it ({focus:true}: the `성장` tab takes the focus). A guide's other-gear offer it was opened for is put off.
+  function closeGrowthPanel({focus=false}={}){
+    if(!fieldGrowthView)return false;
+    const id=fieldGrowthView.otherGear;
+    closeFieldGrowth(focus);render();
+    if(id)void deferNextGear(id);
     return true;
   }
   function growthButton(action,face,{cls='',pressed=undefined,off='',quote=null,label=''}={}){
@@ -2883,15 +2922,27 @@ const HuntingMapView = (() => {
     return '<p class="hm-growth-quote">'+(itemLabel || html(blocked))+'</p><p class="hm-growth-risk">'+odds+'</p>'+risk+
       '<div class="hm-growth-choices">'+targets+action+'</div>';
   }
-  function growthMarkup(s,m,defeat){
-    const r=m.run;
-    const quote=Game.fieldGrowth.quote(s,'attack');
-    if(fieldGrowthView && (r?.stage==='boss' || fieldGrowthView.tier!==Game.mapStage(s) || defeat))closeFieldGrowth();
-    if(!growthRoom() || r?.phase==='level' || Game.mapRules.discovery(r) || s.affixWallet?.pending)return '';
+  // §4.3: the panel stays over a pack's end, a boss's start, its win and the next stage. It closes when the hero falls
+  // (the defeat guide takes the scene), when a refinement waits to be paid, and where the panel does not serve the hunt.
+  // hero: the health the covered health line would read ({player, hpShown}); the panel's head line shows it (§5.4).
+  function growthMarkup(s,m,hero){
+    if(growthWanted){
+      const {options,at}=growthWanted;
+      growthWanted=null;
+      if(performance.now()-at<3000 && growthHere() && !modal && Game.fieldGrowth.gate(s).ok){
+        const next=growthTarget(options);
+        // (Leaving the adventure already answered a defeat guide, so none stands on the way back.)
+        if(next){
+          fieldGrowthView=next;
+          fieldGrowthFocus=next.mode==='gear'?'growth-slot-'+next.slot:'growth-apply-attack';
+        }
+      }
+    }
+    if(fieldGrowthView && (defeatStands(s,m) || !Game.fieldGrowth.gate(s).ok))closeFieldGrowth();
     const growth=fieldGrowthView;
-    if(!growth)return quote?'<section class="hm-growth" aria-label="전투 성장">'+
-      growthButton('open',growthHammer+' 전투 성장',{cls:'hm-growth-open'})+'</section>':'';
-    const waiting=fieldGrowthBusy?'저장 중':!quote?'다음 전투 준비':'';
+    if(!growth || !growthShown())return '';
+    const quote=Game.fieldGrowth.quote(s,'attack');
+    const waiting=fieldGrowthBusy?'저장 중':!quote || bossQueued?'다음 전투 준비':'';
     const train=growth.mode==='train';
     const choices=train?'<div class="hm-growth-choices">'+Object.entries(growthDrills).map(([kind,[label,icon]])=>{
       const q=Game.fieldGrowth.quote(s,kind);
@@ -2904,12 +2955,21 @@ const HuntingMapView = (() => {
       return growthButton('apply-'+kind,face,{cls:'hm-growth-train',off:waiting || q?.blocked,quote:q,
         label:'기초 '+label+' '+gain+' 증가 · '+fmt(cost)+' 골드 · 수련 '+count+'/'+limit});
     }).join('')+'</div>':growthGear(s,growth,waiting);
-    const buttons=growthButton('train','수련',{pressed:train})+growthButton('gear','강화',{pressed:!train})+
-      growthButton('close','닫기',{cls:'hm-growth-close'});
-    const status=waiting || [train?'기초 능력':'',growth.notice].filter(Boolean).join(' · ');
-    return '<section class="hm-growth" data-growth-mode="'+growth.mode+'" aria-label="전투 성장">'+
-      '<p class="hm-growth-status" role="status">'+html(status)+'</p>'+choices+
-      '<div class="hm-growth-tools">'+buttons+'</div></section>';
+    const buttons=growthButton('train','수련',{pressed:train})+growthButton('gear','강화',{pressed:!train});
+    const status=waiting || (train?['기초 능력',growth.notice].filter(Boolean).join(' · '):growth.notice || '장비 강화');
+    // §5.4: my health on the head line's right end (the health line is covered). It turns to the crisis colour where
+    // the flask's cell would (crisisShare), in a pack as in a boss fight. Not pressed.
+    const {player,hpShown}=hero ?? {};
+    const hp=player?'<span class="hm-growth-hp"'+(hpShown>0 && hpShown<=player.maxHp*crisisShare?' data-crisis="true"':'')+
+      ' role="img" aria-label="내 체력 '+Math.ceil(hpShown)+' / '+Math.ceil(player.maxHp)+'">체력 <b>'+Math.ceil(hpShown)+' / '+Math.ceil(player.maxHp)+'</b>'+
+      meter(hpShown,player.maxHp)+'</span>':'';
+    // §5.3: the one button over the panel's upper edge, on the left: the old growth screen (the hunt holds there).
+    // §5.5: my hit results and the flask's heal stand over the upper edge on the right while the panel is drawn.
+    const records='<button type="button" class="hm-growth-records" data-map-action="growth-records" aria-label="성장 기록 · 사냥 멈춤"><b>성장 기록</b><small>사냥 멈춤</small></button>';
+    return '<section class="hm-growth" id="growthPanel" role="region" data-growth-panel data-growth-mode="'+growth.mode+'" data-growth-slot="'+growth.slot+'" aria-label="성장">'+
+      '<div class="hm-incoming" data-map-signals="player"></div>'+
+      '<div class="hm-growth-head"><p class="hm-growth-status" role="status">'+html(status)+'</p>'+hp+'</div>'+choices+
+      '<div class="hm-growth-tools">'+buttons+'</div>'+records+'</section>';
   }
   function finishFieldGrowth(growth,result,action){
     if(fieldGrowthView!==growth)return;
@@ -2969,17 +3029,9 @@ const HuntingMapView = (() => {
     if(!storageError)render();
   }
   function pressFieldGrowth(button,action){
-    if(action==='growth-open'){
-      openFieldGrowth(button.dataset.growthMode,button.dataset.otherGear,button.dataset.growthSlot);
-      return;
-    }
     if(!fieldGrowthView)return;
-    if(action==='growth-close'){
-      const id=fieldGrowthView.otherGear;
-      closeFieldGrowth(true);render();
-      if(id)void deferNextGear(id);
-      return;
-    }
+    // The old growth screen (rebirth, imprint, transcendence, guild): the hunt holds there, as on any other screen.
+    if(action==='growth-records'){openGrowthRecords();return;}
     if(action==='growth-train' || action==='growth-gear'){
       fieldGrowthView.mode=action==='growth-train'?'train':'gear';
       fieldGrowthView.notice='';render();return;
@@ -2991,6 +3043,7 @@ const HuntingMapView = (() => {
     void applyFieldGrowth(button,action==='growth-risk-ack'?'fieldGrowthRiskAck':
       action==='growth-enhance'?'fieldGrowthEnhance':'fieldGrowthTrain');
   }
+  function openGrowthRecords(){nav('growth');}
   function view(s) {
     const m=Game.mapStatus(s);
     const visibleRun=frames.length && (shownRun?.id===(m.run?.id ?? m.last?.id) || !!seamFrom && shownRun?.id===seamFrom)?shownRun:m.run;
@@ -3074,11 +3127,14 @@ const HuntingMapView = (() => {
       '<header class="hm-heading"><h2>'+n+'단계 · '+(r?.rally===1?'고목왕 설욕':'땅의 이끼숲')+'</h2><small>'+headLine+'</small></header>'+
       '<div class="hm-tools">'+btn('select','지도 선택')+way+'</div>';
     const currentForest=approach || !r && (fieldOpen || staged);
-    return '<section class="hunt-map" data-stage-tier="'+n+'" data-playing="'+!!(active&&!find&&!picking)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(currentForest?' data-current-forest':'')+(find&&!sheeting?' data-discovery-mode':'')+(picking?' data-level-mode':'')+(sheeting?' data-sheet-mode':'')+(fieldOpen||Game.firstJourney.guide(s)?' data-journey-map':'')+(staged?' data-boss-gate':'')+'>'+head+
+    // GT1: while the panel is drawn the things it covers (the guide card, the health line, the bag, the flask) keep
+    // their places and take no press (hunting-map.css [data-growth-open]).
+    const growthPanel=growthMarkup(s,m,{player,hpShown});
+    return '<section class="hunt-map"'+(growthPanel?' data-growth-open':'')+' data-stage-tier="'+n+'" data-playing="'+!!(active&&!find&&!picking)+'" data-path-run="'+html(pathRun?.id ?? '')+'" data-path-kills="'+(pathRun?.kills ?? 0)+'" data-path-walk="'+!!walk+'"'+path+(currentForest?' data-current-forest':'')+(find&&!sheeting?' data-discovery-mode':'')+(picking?' data-level-mode':'')+(sheeting?' data-sheet-mode':'')+(fieldOpen||Game.firstJourney.guide(s)?' data-journey-map':'')+(staged?' data-boss-gate':'')+'>'+head+
       // RL2: the rail's buttons come after the tools and before the hunt's own buttons in keyboard order.
       '<div class="recent-loot-host" data-recent-loot-host></div>'+
-      '<div class="hm-scene">'+scene+'</div>'+growthMarkup(s,m,defeat)+'<footer class="hm-base"><div class="hm-incoming" data-map-signals="player"></div>'+line+
-      '<div class="hm-flask-slot">'+(potion?flask(r):'')+'</div>'+xpBar(s,r)+pickupSlot()+'</footer>'+overlay+fieldBagHosts()+'</section>';
+      '<div class="hm-scene">'+scene+'</div><footer class="hm-base">'+(growthPanel?'':'<div class="hm-incoming" data-map-signals="player"></div>')+line+
+      '<div class="hm-flask-slot">'+(potion?flask(r):'')+'</div>'+xpBar(s,r)+pickupSlot()+'</footer>'+growthPanel+overlay+fieldBagHosts()+'</section>';
   }
   const journeyBagBounds = new ResizeObserver(([entry])=>{
     const root=entry?.target;
@@ -3100,7 +3156,8 @@ const HuntingMapView = (() => {
     observeRecent();updateRail();
     const scene=document.querySelector('.hunt-map');
     if(fieldGrowthFocus){
-      scene?.querySelector('.hm-growth [data-map-action="'+fieldGrowthFocus+'"]')?.focus({preventScroll:true});
+      (fieldGrowthFocus==='tab'?document.querySelector('#mobileNav [data-nav="growth"]'):
+        scene?.querySelector('.hm-growth [data-map-action="'+fieldGrowthFocus+'"]'))?.focus({preventScroll:true});
       fieldGrowthFocus='';
     }
     if(effectsFocus){
@@ -3506,7 +3563,7 @@ const HuntingMapView = (() => {
   document.addEventListener('keydown',e=>{if(e.key==='Escape' && sheet && !modal){e.preventDefault();closeSheet();}});
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape' && !e.defaultPrevented && !modal && !panel && !sheet && !fieldBagOpen && fieldGrowthView){
-      e.preventDefault();closeFieldGrowth(true);render();
+      e.preventDefault();closeGrowthPanel({focus:true});
     }
     if(e.repeat && [' ','Enter'].includes(e.key) && e.target.closest('.hm-growth button'))e.preventDefault();
   });
@@ -3615,7 +3672,7 @@ const HuntingMapView = (() => {
         if(prefs.sound)GameSound.unlock();
         autoHold=null;dropAutoWait();
         await act('mapStage',{stage,id:r?.id??null});
-        if(Game.mapStage(state)===stage){panel='';stagePick=0;}
+        if(Game.mapStage(state)===stage){panel='';stagePick=0;closeFieldGrowth();}
         render();return;
       }
       case 'close':if(moveAsked){moveAsked=false;render();return;}if(panel==='effects')effectsFocus='menu';panel='';render();return;
@@ -3658,6 +3715,12 @@ const HuntingMapView = (() => {
         GameMusic.unlock();
         defeatContinue();return;
       }
+      case 'defeat-enhance':{
+        if(!defeatResult(state,m) || r || startPending)return;
+        if(prefs.sound)GameSound.unlock();
+        GameMusic.unlock();
+        openGrowthPanel({mode:'gear',slot:button.dataset.gear});return;
+      }
       case 'level-pick':await chooseLevel(button.dataset.levelPick);return;
       case 'level-later':await bankLevel();return;
       case 'hero-sheet':if(button.getAttribute('aria-disabled')!=='true')openSheet(current()==='growth'?'growth':'hunt');return;
@@ -3682,6 +3745,11 @@ const HuntingMapView = (() => {
     return !legacy && !panel && !startPending && !m.run && !!m.last && !drops.length && !frames.length &&
       !levelChosen && !sheet && !fieldBagOpen;
   }
-  return {get resultSettled(){return resultSettled();},get fieldGrowthOpen(){return !!fieldGrowthView;},openFieldGrowth,fieldGrowthSaved,
+  return {get resultSettled(){return resultSettled();},get fieldGrowthOpen(){return !!fieldGrowthView;},
+    // GT1 (docs/growth-tab/handoff-view.md): open — the panel is drawn now; held — it is wanted open but a window covers it.
+    get growthPanel(){return {open:!!fieldGrowthView && growthShown(),held:!!fieldGrowthView,mode:(fieldGrowthView ?? growthMemory).mode,slot:(fieldGrowthView ?? growthMemory).slot,
+      // The guide's other-gear offer it was opened for (the guide's hand stays on it: first-forest-view.js).
+      otherGear:fieldGrowthView?.otherGear || ''};},
+    openGrowthPanel,closeGrowthPanel,openGrowthRecords,fieldGrowthSaved,
     railDetail,view,beforeRender,afterRender,refreshDiscoveryClock,refreshFieldBag:updateFieldBag,placeFieldBag(){const root=document.querySelector('.hunt-map');if(root&&root.contains(fieldBagDock))placeFieldBag(root,false);},fieldBagHosts,pickupSlot,receiveLoot,receiveHits,receiveHeals,receiveLevel,menuLink,usesLegacy,sheetView,sheetTier,dropSheet,get sheetOpen(){return sheet?.from||'';},legacyLink,pause,get active(){return playing;}};
 })();
