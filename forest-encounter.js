@@ -10,6 +10,8 @@ window.ForestEncounter=(()=>{
   const feet={boar:9/144,golem:7/144,wolf:1/64,goblin:5/256,tree:5/256,moth:5/256,'mud-person':8/128,'hollow-stag':8/128};
   // 적은 길 위의 한 자리에 서 있고 카메라만 다가간다. 전열은 이 걸음 수만큼 떨어져 선다.
   const spacing=4;
+  // 새 무리는 이만큼 먼 길 끝에서 작게 나타난다. 먼 만큼 화면에서 걷는 시간도 길다(전투 규칙의 시각은 그대로).
+  const entry={steps:14,near:10,ms:1300,full:900,seen:.12};
   // 적마다 처음 정한 길 위의 자리. 도착할 때까지 바꾸지 않는다.
   let posts=new Map();
   function creature(e,elapsed,html,mark) {
@@ -214,6 +216,17 @@ window.ForestEncounter=(()=>{
     return list;
   }
 
+  // 새 무리가 나타날 거리. 굽은 길에서는 무리가 화면 안에 보이는 데까지 당기고,
+  // 밀린 타격 때문에 걸을 시간이 짧으면 그만큼 가까이에서 시작해 지나치게 빨리 달리지 않는다.
+  function reach(box,ms){
+    const w=box.forestWidth,ratio=w/PathScene.frame.width;
+    const f=ForestPath.frame(camera.distance,PathScene.frame.width,PathScene.frame.height,0);
+    const stop=f.depth((box.ground-box.top)/ratio);
+    let steps=entry.steps;
+    while(steps>entry.near&&Math.abs(f.center(stop+steps)*ratio/w-.5)>.27)steps--;
+    return Math.max(spacing,steps*Math.min(1,ms/entry.full));
+  }
+
   // 처치 장면은 규칙보다 늦게 보이므로 준비 시각에 맞추면 걸을 시간이 거의 남지 않는다.
   // 규칙의 전진 시간만큼 화면에서 걷고, 그 무리의 첫 타격이 먼저 잡히면 그 시작 전에 도착한다.
   function march(state,now){
@@ -231,8 +244,10 @@ window.ForestEncounter=(()=>{
       const landed=signals.some(c=>c.runId===run&&c.contact<=now);
       const next=camera.run===run||camera.run!==undefined&&+scene.dataset.pathKills===0&&!landed;
       const phase=motion&&(wait>0||next)?0:1;
-      const duration=Math.max(Game.mapRules.approachMs,wait);
-      const stopAt=phase?camera.distance:(previous?camera.stopAt:camera.distance)+spacing*(previous?row-camera.row:1);
+      const duration=Math.max(previous?Game.mapRules.approachMs:entry.ms,wait);
+      const first=Math.min(...signals.filter(c=>c.runId===run&&c.contact>now&&
+        nearest.some(v=>v.id===String(c.hit.enemyId))).map(c=>c.start));
+      const stopAt=phase?camera.distance:(previous?camera.stopAt+spacing*(row-camera.row):camera.distance+reach(state.box,Math.max(0,Math.min(duration,first-now))));
       Object.assign(camera,{group:key,run,row,previous,duration,phase,stopAt,left:duration,tick:now,begin:now,
         steps:stopAt-camera.distance});
     }
@@ -253,7 +268,7 @@ window.ForestEncounter=(()=>{
     if(motion)camera.distance=camera.stopAt-remaining;
     else camera.stopAt=camera.distance;
     // 짧은 전진에서도 손과 시선은 0.41초에 한 걸음보다 빠르게 흔들리지 않는다.
-    const cadence=Math.min(1,camera.duration/410/spacing);
+    const cadence=Math.min(1,camera.duration/410/Math.max(spacing,camera.steps));
     if(active||!motion)ForestPath.setStride(moving?smooth(Math.min(phase,1-phase)*5):0,cadence);
     HuntDepth.sync('forest-march',0,moving,false,{march:true,distance:camera.distance});
     sway();
@@ -271,7 +286,7 @@ window.ForestEncounter=(()=>{
       // 새 무리는 숲 안개에서 드러난다. 이미 보이던 뒤쪽 전열은 그대로 둔다.
       post.fresh=posts.get(v.id)?.fresh??(camera.previous?null:camera.group);
       next.set(v.id,post);
-      v.unit.style.opacity=active&&motion&&post.fresh===camera.group&&phase<.3?smooth(phase/.3):'';
+      v.unit.style.opacity=active&&motion&&post.fresh===camera.group&&phase<entry.seen?smooth(phase/entry.seen):'';
       project(state.box,path,v,post,remaining+spacing*row);
     }
     posts=next;
@@ -293,12 +308,16 @@ window.ForestEncounter=(()=>{
   }
   // 이 전열로 걷기 시작하는 화면 시각과 남은 걸음 시간. 다음 전열이나 다음 묶음이 아직
   // 그려지지 않았으면 앞 장면(shownAt)과 쓰러지는 모습이 끝난 뒤부터 걷는다.
-  function arrival(run,distance,signals,shownAt){
+  // 같은 무리의 다음 전열이 아니면 먼 길 끝에서 오는 새 무리다.
+  function arrival(run,row,distance,signals,shownAt){
     if(!live?.active||!live.motion)return null;
     const death=MonsterMotion.duration.death,now=performance.now();
     const fallen=Math.max(0,...signals.filter(c=>c.hit.defeated).map(c=>c.contact+death));
-    if(camera.group!==run+':'+live.row+':'+distance)return {from:Math.max(shownAt,fallen),left:Game.mapRules.approachMs};
-    return camera.phase<1?{from:Math.max(now,fallen),left:camera.left}:null;
+    if(camera.group!==run+':'+row+':'+distance){
+      const far=!(camera.run===run&&camera.row<row);
+      return {far,from:Math.max(shownAt,fallen),left:far?entry.ms:Game.mapRules.approachMs};
+    }
+    return camera.phase<1?{far:!camera.previous,from:Math.max(now,fallen),left:camera.left}:null;
   }
   function follow(state,now){
     const {active,arena,motion,box,run,signals,epoch,bodyPoint,movingBodyPoint}=state;

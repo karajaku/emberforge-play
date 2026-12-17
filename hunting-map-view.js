@@ -928,9 +928,12 @@ const HuntingMapView = (() => {
     // further behind; past 1200ms of delay the walk shortens to 250ms and catches up.
     const ahead=fixedApproach(before);
     if(ahead && window.ForestEncounter){
-      const now=performance.now(),walk=ForestEncounter.arrival(id,ahead.distance,signals,start);
-      const least=start-now>1200?250:450;
-      if(walk)start=Math.max(start,Math.min(walk.from+walk.left,Math.max(now+700,walk.from+Math.min(walk.left,least))));
+      const now=performance.now(),walk=ForestEncounter.arrival(id,ahead.row,ahead.distance,signals,start);
+      const behind=start-now;
+      // A new wave is met from far down the path: its walk is longer and may hold its first blow longer,
+      // and gives that time back little by little as the display falls behind.
+      const least=walk?.far?Math.min(900,Math.max(250,1300-.8*behind)):behind>1200?250:450,hold=walk?.far?1300:700;
+      if(walk)start=Math.max(start,Math.min(walk.from+walk.left,Math.max(now+hold,walk.from+Math.min(walk.left,least))));
     }
     // Rules and saves settle immediately. Hold the previous formation on screen through contact:
     // a fallen unit receives its own blow before the next one can take its place.
@@ -3377,6 +3380,8 @@ const HuntingMapView = (() => {
   async function sendBoss(action){
     const r=Game.mapStatus(state).run;
     startPending=true;
+    // The pack left for the boss plays out the blows already settled, as one pack does over the next.
+    if(r && signalMapId===r.id && allowed()){seamFrom=r.id;pause(true);}
     try{
       const serial=state.hunting.serial+1;
       if(action==='first-boss')await act('mapFirstBoss',{id:r?.id??null,serial});
