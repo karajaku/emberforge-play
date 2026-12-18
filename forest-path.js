@@ -66,23 +66,26 @@ window.ForestPath=(()=>{
       float z=nearZ/t;
       float across=(p.x-center)/(t*spanRatio);
       float along=(z-nearZ)/tileDepth;
-      vec2 uv=vec2(.5+across,1.-fract(phase.x+along));
-      vec2 forestUV=vec2(across*195./180.+.5,-phase.y-along*488./206.);
-      vec3 verge=texture2D(floorMap,texel(abs(mod(forestUV,2.)-1.),vec2(180.,206.),t)).rgb;
-      vec3 path=texture2D(road,texel(uv,vec2(195.,488.),t)).rgb;
+      float edge=smoothstep(.435,.50,abs(across));
       float footprint=z/((depthPixels+eyeY)*t*tileDepth);
-      vec3 avg=distant(uv,footprint);
-      // 길 한 장마다 좌우를 번갈아 쓴다. 가장자리만 겹쳐서 반사 방향을 잇는다.
-      {
-        float mirror=smoothstep(-.16,.16,-sin(3.14159265*(phase.x+along)));
+      float fade=smoothstep(.002,.011,footprint);
+      // 길과 이끼는 한 단계의 선형 필터만 쓴다. 가중치 0인 항만 생략한다.
+      vec3 verge=vec3(0.),avg=vec3(0.);
+      if(edge>0.){
+        vec2 forestUV=vec2(across*195./180.+.5,-phase.y-along*488./206.);
+        verge=texture2D(floorMap,texel(abs(mod(forestUV,2.)-1.),vec2(180.,206.),t)).rgb;
+      }
+      // 가중치 1에서도 mix의 반올림을 보존하려면 첫 번째 색이 필요하다.
+      vec2 uv=vec2(.5+across,1.-fract(phase.x+along));
+      vec3 path=texture2D(road,texel(uv,vec2(195.,488.),t)).rgb;
+      if(fade>0.)avg=distant(uv,footprint);
+      float mirror=smoothstep(-.16,.16,-sin(3.14159265*(phase.x+along)));
+      if(mirror>0.){
         vec2 flipped=vec2(1.-uv.x,uv.y);
         path=mix(path,texture2D(road,texel(flipped,vec2(195.,488.),t)).rgb,mirror);
-        avg=mix(avg,distant(flipped,footprint),mirror);
+        if(fade>0.)avg=mix(avg,distant(flipped,footprint),mirror);
       }
-      float edge=smoothstep(.435,.50,abs(across));
       vec3 colour=mix(path,verge,edge);
-      // 먼 길에서 한 화면 행이 원화의 여러 행을 덮을 때에만 평균을 낸다.
-      float fade=smoothstep(.002,.011,footprint);
       colour=mix(colour,mix(avg,vec3(.0902,.1765,.1490),edge),fade*.62);
       float fog=1.-smoothstep(.065,.305,t);
       colour=mix(colour,vec3(.1255,.2863,.2863),.84*fog);
