@@ -11,7 +11,7 @@ const DropTables = (() => {
     "map.gear.riskRarePlus", "map.gear.riskUnique", "map.gear.riskMax", "map.gear.magicShare", "map.gear.typeWeights",
     "clear.ore", "clear.shards", "clear.seals", "clear.charm", "clear.fiber", "clear.ember", "charm.kindWeights", "ember.kindWeights",
     "baseGrade.rare", "baseGrade.epic", "baseGrade.legend", "baseGrade.bossBonus", "baseGrade.legacyItemPercent",
-    "lines.magic", "lines.rare", "lines.unrated"]);
+    "lines.magic", "lines.rare", "lines.unrated", "stage.monsterGradeShare", "stage.bossRareFloor"]);
   const SHAPES = ["number", "byKey", "list", "steps"];
   const DEF_FIELDS = ["key", "group", "name", "unit", "meaning", "basis", "shape", "parts", "range", "integer", "decimals", "sum", "reason", "used"];
   // Korean names of the parts, for the messages only.
@@ -211,8 +211,9 @@ const DropTables = (() => {
       roll < odds.rarePlus + (odds.gear - odds.rarePlus) * p["map.gear.magicShare"] ? "magic" : "normal";
   }
   // The grade of a regular: roll < thresholds[0] normal, < [1] magic, < [2] rare, otherwise unique (cumulative ÷ 10000).
-  function gradeThresholds(p) {
-    const s = p["monster.gradeShare"];
+  const gradeShare = (p, fieldTier) => fieldTier >= 6 ? p["stage.monsterGradeShare"] : p["monster.gradeShare"];
+  function gradeThresholds(p, fieldTier) {
+    const s = gradeShare(p, fieldTier);
     return Object.freeze([s.normal / 10000, (s.normal + s.magic) / 10000, (s.normal + s.magic + s.rare) / 10000]);
   }
   // The kind of a piece: typeRoll × total against the running sum (weights 1·1·1 give floor(typeRoll × 3)).
@@ -273,7 +274,7 @@ const DropTables = (() => {
     error = "게임 자료 확인 필요 · " + e.message;
   }
 
-  return Object.freeze({KEYS, validate, revision, revisionEntry, latest, legacy, forRun, maxOver, mapOdds, displayMapOdds, threeLineMagicShare, pickRarity, gradeThresholds, pickType,
+  return Object.freeze({KEYS, validate, revision, revisionEntry, latest, legacy, forRun, maxOver, mapOdds, displayMapOdds, threeLineMagicShare, pickRarity, gradeShare, gradeThresholds, pickType,
     baseGradeWeights, fiber, get error() { return error; }, get data() { if (error) fail(error); return data; }, testReplace});
 })();
 if (typeof module !== "undefined") module.exports = DropTables;

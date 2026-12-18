@@ -1956,8 +1956,8 @@ const HuntingMapView = (() => {
     // A pack's gear odds carry the stage's sealed share (hunting-map.js gearShare); the boss leaves one piece on its first win.
     const share=Game.mapEquations.stage(rev,pick)?.gearFactor ?? 1,f=n=>Number((n*share).toPrecision(2))+'%';
     const more=stageMore?'<div class="hm-stage-more" id="hm-stage-more"><p>처치당 장비 획득 확률</p><ul>'+
-      ['normal','magic','rare','unique'].map(id=>'<li>'+html(grades[id] || id)+' · 희귀 이상 '+f(p.displayOdds[id].rarePlus)+' · 유니크 '+f(p.odds[id].unique)+'</li>').join('')+
-      '<li>보스 · 처음 이길 때 장비 1개</li></ul><p data-map-gold-rule>골드는 처치 즉시 받습니다. 스테이지 보스는 처음 이길 때 골드를 더 줍니다.</p></div>':'';
+      ['normal','magic','rare','unique'].map(id=>'<li>'+html(grades[id] || id)+' · 등장 '+p.gradeShare[id]/100+'% · 희귀 이상 '+f(p.displayOdds[id].rarePlus)+' · 유니크 '+f(p.odds[id].unique)+'</li>').join('')+
+      '<li>보스 · 처음 이길 때 '+(p.bossRareFloor?'레어 이상 ':'')+'장비 1개</li></ul><p data-map-gold-rule>골드는 처치 즉시 받습니다. 스테이지 보스는 처음 이길 때 골드를 더 줍니다.</p></div>':'';
     const cells=[];
     for(let i=1;i<=top;i++){
       const tag=i===now?'지금':i===top?'최고':'';

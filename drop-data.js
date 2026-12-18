@@ -783,6 +783,53 @@ const DropData = /*JSON*/{
    "used": [
     "affix-craft.js generateDrop"
    ]
+  },
+  {
+   "key": "stage.monsterGradeShare",
+   "group": "tune",
+   "name": "6단계 이후 몬스터 등급 출현률",
+   "unit": "만분율",
+   "meaning": "6단계부터 일반 무리의 몬스터 등급별 등장 비중. 1~5단계와 첫 여정 및 옛 지도는 기존 출현표 사용.",
+   "basis": "이끼숲 드랍·등장 조율 v1.0. 20처치 내 레어 이상 조우 90% 이상, 유니크 조우 30~40%.",
+   "shape": "byKey",
+   "parts": [
+    "normal",
+    "magic",
+    "rare",
+    "unique"
+   ],
+   "range": [
+    0,
+    10000
+   ],
+   "integer": true,
+   "decimals": 0,
+   "sum": {
+    "eq": 10000
+   },
+   "used": [
+    "hunting-map.js fieldGrade",
+    "hunting-map-view.js 스테이지 자세히"
+   ]
+  },
+  {
+   "key": "stage.bossRareFloor",
+   "group": "tune",
+   "name": "첫 보스 장비 레어 하한",
+   "unit": "0·1",
+   "meaning": "1이면 스테이지 보스 첫 승리의 기본 장비를 레어 이상으로 지급. 유니크 확률은 그대로 적용.",
+   "basis": "이끼숲 드랍·등장 조율 v1.0. 첫 돌파 장비 1개에 등급 하한 적용.",
+   "shape": "number",
+   "range": [
+    0,
+    1
+   ],
+   "integer": true,
+   "decimals": 0,
+   "used": [
+    "hunting-map.js stageBossGear",
+    "hunting-map-view.js 스테이지 자세히"
+   ]
   }
  ],
  "revisions": [
@@ -932,7 +979,14 @@ const DropData = /*JSON*/{
      450,
      135,
      15
-    ]
+    ],
+    "stage.monsterGradeShare": {
+     "normal": 7000,
+     "magic": 2000,
+     "rare": 800,
+     "unique": 200
+    },
+    "stage.bossRareFloor": 0
    }
   },
   {
@@ -1081,7 +1135,170 @@ const DropData = /*JSON*/{
      450,
      135,
      15
-    ]
+    ],
+    "stage.monsterGradeShare": {
+     "normal": 7000,
+     "magic": 2000,
+     "rare": 800,
+     "unique": 200
+    },
+    "stage.bossRareFloor": 0
+   }
+  },
+  {
+   "id": 3,
+   "date": "2026-12-18",
+   "note": "이끼숲 드랍·등장 조율 v1.0",
+   "params": {
+    "monster.gradeShare": {
+     "normal": 7000,
+     "magic": 2000,
+     "rare": 800,
+     "unique": 200
+    },
+    "monster.gradeHp": {
+     "normal": 1,
+     "magic": 1.3,
+     "rare": 1.7,
+     "unique": 2.8
+    },
+    "monster.gradeAttack": {
+     "normal": 1,
+     "magic": 1.1,
+     "rare": 1.25,
+     "unique": 1.5
+    },
+    "monster.gradeGold": {
+     "normal": 1,
+     "magic": 2,
+     "rare": 4,
+     "unique": 8
+    },
+    "monster.gradeXp": {
+     "normal": 1,
+     "magic": 2,
+     "rare": 3,
+     "unique": 5
+    },
+    "map.gear.chance": {
+     "normal": 3,
+     "magic": 7,
+     "rare": 25,
+     "unique": 91
+    },
+    "map.gear.bossChance": 60,
+    "map.gear.rarePlus": {
+     "normal": 6,
+     "magic": 15,
+     "rare": 38,
+     "unique": 65,
+     "boss": 60
+    },
+    "map.gear.unique": {
+     "normal": 0.12,
+     "magic": 0.3,
+     "rare": 1,
+     "unique": 3,
+     "boss": 4
+    },
+    "map.gear.riskRarePlus": 0.85,
+    "map.gear.riskUnique": 0.08,
+    "map.gear.riskMax": 19,
+    "map.gear.magicShare": 0.45,
+    "map.gear.typeWeights": {
+     "weapon": 1,
+     "armor": 1,
+     "outfit": 1
+    },
+    "clear.ore": 1.35,
+    "clear.shards": 0.65,
+    "clear.seals": 1,
+    "clear.charm": 0.05,
+    "clear.fiber": [
+     {
+      "from": 1,
+      "count": 1
+     },
+     {
+      "from": 6,
+      "count": 2
+     },
+     {
+      "from": 16,
+      "count": 3
+     }
+    ],
+    "clear.ember": {
+     "normal": 0.2,
+     "fifth": 0.4
+    },
+    "charm.kindWeights": {
+     "spirit": 60,
+     "smith": 30,
+     "god": 10
+    },
+    "ember.kindWeights": [
+     2200,
+     1700,
+     800,
+     600,
+     2500,
+     600,
+     100,
+     800,
+     100,
+     600
+    ],
+    "baseGrade.rare": {
+     "base": 400,
+     "slope": 20,
+     "from": 1
+    },
+    "baseGrade.epic": {
+     "base": 50,
+     "slope": 10,
+     "from": 11
+    },
+    "baseGrade.legend": {
+     "base": 2,
+     "slope": 2,
+     "from": 31
+    },
+    "baseGrade.bossBonus": {
+     "rare": 1.5,
+     "epic": 2,
+     "legend": 2.5
+    },
+    "baseGrade.legacyItemPercent": {
+     "normal": 20,
+     "bossOrFirst": 100
+    },
+    "lines.magic": [
+     50,
+     35,
+     15
+    ],
+    "lines.rare": [
+     70,
+     25,
+     5
+    ],
+    "lines.unrated": [
+     5000,
+     2100,
+     1400,
+     900,
+     450,
+     135,
+     15
+    ],
+    "stage.monsterGradeShare": {
+     "normal": 7000,
+     "magic": 1800,
+     "rare": 1000,
+     "unique": 200
+    },
+    "stage.bossRareFloor": 1
    }
   }
  ]

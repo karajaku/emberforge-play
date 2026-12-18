@@ -209,7 +209,14 @@ const HuntingMap = (() => {
   }
   // The stage window's odds of a stage (hunting-map-view.js '자세히', §4.3 R4 and [v2-c5]): the stage of the version 13 map in
   // progress shows the revision that map sealed, every other stage the latest.
-  const stageOdds = (tier,run) => preview(tier,run && run.version>=stageVersion && run.tier===tier ? runDrops(run) : drops.latest());
+  function stageOdds(tier,run) {
+    const latest=drops.latest();
+    const running=run?.version>=stageVersion && run.tier===tier;
+    const rev=running ? runDrops(run) : latest, params=drops.revision(rev);
+    // A challenge opened from an active field pack is a new expedition with the latest boss rule.
+    const bossParams=running && isStageBoss(run) ? params : drops.revision(latest);
+    return {...preview(tier,rev),gradeShare:drops.gradeShare(params,tier),bossRareFloor:bossParams["stage.bossRareFloor"]};
+  }
   function randomAt(seed,index,salt) {
     let n=(seed ^ Math.imul(index+1,0x9e3779b9) ^ Math.imul(salt,0x27d4eb2d))>>>0;
     n=Math.imul(n^(n>>>16),0x85ebca6b);
@@ -275,13 +282,19 @@ const HuntingMap = (() => {
   }
   // BC1 §5.5 (v3.1): the stage boss's first win always leaves one boss-grade piece. The dice of whether it drops is gone (the
   // same roll, scaled into the gear part of the odds), the dice of its rarity and its kind stay as they are.
-  const stageBossGear = run => rollGear(run.tier,"boss",randomAt(run.seed,63,11)*preview(run.tier,runDrops(run)).odds.boss.gear/100,
-    randomAt(run.seed,63,12),1,runDrops(run));
-  // A regular's grade: the cumulative shares ÷ 10000 of monster.gradeShare (7000/10000 is the same number as .70, §4.9).
-  function gradeFor(roll,params=drops.legacy()) {
-    const [normal,magic,rare]=drops.gradeThresholds(params);
+  function stageBossGear(run) {
+    const rev=runDrops(run), odds=preview(run.tier,rev).odds.boss;
+    const item=rollGear(run.tier,"boss",randomAt(run.seed,63,11)*odds.gear/100,randomAt(run.seed,63,12),1,rev);
+    if (drops.forRun(run)["stage.bossRareFloor"] && (item?.rarity==="normal" || item?.rarity==="magic")) item.rarity="rare";
+    return item;
+  }
+  // A regular's grade comes from its saved seed and the weights of the expedition it entered.
+  function gradeFor(roll,params=drops.legacy(),fieldTier) {
+    const [normal,magic,rare]=drops.gradeThresholds(params,fieldTier);
     return roll<normal?"normal":roll<magic?"magic":roll<rare?"rare":"unique";
   }
+  const fieldGrade = (run,id) => gradeFor(randomAt(run.seed,id,1),drops.forRun(run),
+    run.version>=stageVersion && isField(run) && !run.firstJourney ? run.tier : undefined);
   // docs/monster-grade-power/plan.md §3: a version 13 pack that sealed drop revision 2 or later reads its grades' health,
   // attack, gold and experience from that revision. null: the rules before it (gradeHp, 1 + g × .08, the weight, one flat share).
   const gradeRatioRevision = 2;
@@ -296,8 +309,7 @@ const HuntingMap = (() => {
     const ratio=gradeRatios(run);
     if (!ratio) return run.threat.killXp*run.kills;
     if (!Array.isArray(run.defeatedIds)) return 0;
-    const params=drops.forRun(run);
-    return run.defeatedIds.reduce((sum,id)=>sum+Math.round(run.threat.killXp*ratio.xp[gradeFor(randomAt(run.seed,id,1),params)]),0);
+    return run.defeatedIds.reduce((sum,id)=>sum+Math.round(run.threat.killXp*ratio.xp[fieldGrade(run,id)]),0);
   }
   function depth(tier) {
     return 1 + .038 * Math.min(tier-1,59) + .6 * Math.log2(1+Math.max(0,tier-60)/20);
@@ -347,9 +359,8 @@ const HuntingMap = (() => {
   // Derive the one substitution from the pack's seed and sealed drop table at both spawn and decode.
   function mudPersonId(run) {
     if (run.rosterRevision!==1 || !validRoster(run.rosterRevision,run.tier,run.version,run.stage,run.firstJourney)) return 0;
-    const table = drops.forRun(run);
     const eligible = id => Math.floor(randomAt(run.seed,id,2)*packs.length)===0 &&
-      gradeFor(randomAt(run.seed,id,1),table)==="normal" && randomAt(run.seed,id,47)>=1/3;
+      fieldGrade(run,id)==="normal" && randomAt(run.seed,id,47)>=1/3;
     for (let id=6;id<=14;id++) if (eligible(id)) return id;
     for (let id=1;id<=5;id++) if (eligible(id)) return id;
     for (let id=15;id<=20;id++) if (eligible(id)) return id;
@@ -360,7 +371,7 @@ const HuntingMap = (() => {
     const boss=bossIndex>=0, id=boss ? 61+bossIndex : sequence;
     const roll=salt=>randomAt(run.seed,id,salt);
     const staged=run.version>=stageVersion, stageBoss=staged && boss && isStageBoss(run) && !run.firstJourney;
-    const grade=boss?"boss":run.lesson?"normal":gradeOverride || gradeFor(roll(1),drops.forRun(run)), g=grades.indexOf(grade);
+    const grade=boss?"boss":run.lesson?"normal":gradeOverride || fieldGrade(run,id), g=grades.indexOf(grade);
     const kind=stageBoss?stageBossKind(run.tier):boss?bosses[bossIndex][0]:run.firstJourney==="field"?"boar":
       grade==="normal" && id===mudPersonId(run)?"mud-person":packs[Math.floor(roll(2)*packs.length)];
     const def=trail.enemy(1,kind);
@@ -1299,9 +1310,9 @@ const HuntingMap = (() => {
       return saved?.type===item.type && saved.rarity===item.rarity;
     }
     if(recordedIds){
-      for(const id of r.defeatedIds) if(!checkDrop(id,id>60?"boss":gradeFor(randomAt(r.seed,id,1),drops.forRun(r)))) return false;
+      for(const id of r.defeatedIds) if(!checkDrop(id,id>60?"boss":fieldGrade(r,id))) return false;
     } else for(let id=1;id<=r.kills;id++){
-        if(!checkDrop(id,gradeFor(randomAt(r.seed,id,1),drops.forRun(r))))return false;
+        if(!checkDrop(id,fieldGrade(r,id)))return false;
         if(id%20===0 && id/20<=r.bossWins && !checkDrop(60+id/20,"boss")) return false;
       }
     return r.loot.length===cursor;
@@ -1310,6 +1321,6 @@ const HuntingMap = (() => {
     loadoutSkills:combat.loadoutSkills, validLoadoutSkill:combat.validLoadoutSkill, loadoutSkillStatus,
     levelVersion,pointsVersion,stageVersion,rosterVersion,stageAdmissible,stageGauge,stageBossKind,stageKinds,stageRosterRevision,lastVersion,rallyRevision,gradRevision,enterDraftRevision,levelOf,pickLevel,foodHeld,revisionFor,useEquations,allowDraftBalance,unitAdmissible,approachMs,entryDelay,unitHero,gradeHp,gradeProfiles,threatAt,strikeFor,heal,hasFixedFormation,holdFormation,approach,create,fitJourneyBoss,journeyBossBlows,preview,step,choose,validRun,rollGear,formation,weaponArea,rearmFirstField,
     discovery,discoveryTable,discoveryRewardTable,discoveryTiers,discoveryTiersAt,rewardProfiles,goldReferenceProfiles,
-    gradeFor,stageBossGear,randomAt,stageOdds,openingLeadMs};
+    gradeFor,fieldGrade,stageBossGear,randomAt,stageOdds,openingLeadMs};
 })();
 if(typeof module!=="undefined")module.exports=HuntingMap;
