@@ -23,11 +23,12 @@ window.PathScene=(()=>{
   function create(assets,variation){
     const ground=window.ForestPath?.ground(assets);
     if(!ground)return null;
-    return function draw(ctx,distance,W,H,lookX,f=ForestPath.frame(distance,W,H)){
+    return function draw(ctx,distance,W,H,lookX,lookY=0,f=ForestPath.frame(distance,W,H)){
       // 1인칭 조준은 시선을 옮길 뿐 길의 폭이나 전진 거리를 바꾸지 않는다.
       const sidePad=W/2,up=Math.ceil(H*.12),down=Math.ceil(H*.20);
       const canvas=ctx.canvas;
-      if(canvas.width!==W+2*sidePad||canvas.height!==H+up+down){
+      const resized=canvas.width!==W+2*sidePad||canvas.height!==H+up+down;
+      if(resized){
         canvas.width=W+2*sidePad;
         canvas.height=H+up+down;
         Object.assign(canvas.style,{position:'absolute',left:-sidePad/2+'px',top:-up/2+'px',
@@ -37,21 +38,36 @@ window.PathScene=(()=>{
       ctx.save();
       ctx.translate(sidePad,up);
       frame=f;
-      // 보행 중 이전 시선 주위에 양쪽 6%를 더 그린다. 좌표·가림 판정은 전체 폭을 쓴다.
+      // 하늘과 가로 화면은 높이를 유지한다. 정면에서는 2배 캔버스 보간 폭만,
+      // 위아래로 조준하는 동안에는 직전 시선보다 화면 높이의 2%를 더 그린다.
       let band;
-      if(Number.isFinite(lookX)&&ground.accelerated()){
-        const guard=Math.ceil(W*.06);
+      if(!resized&&Number.isFinite(lookX)&&Number.isFinite(lookY)&&ground.accelerated()){
+        const guard=Math.ceil(W*.06),vertical=lookY===0?2:Math.ceil(H*.02);
         const origin=Math.max(-sidePad,Math.min(sidePad,Math.round(-2*lookX)));
         const left=Math.max(-sidePad,origin-guard),right=Math.min(W+sidePad,origin+W+guard);
-        band={left,width:right-left};
+        const y0=Math.max(-up,Math.min(down,Math.round(-2*lookY)));
+        const top=-up,bottom=H>W?Math.min(H+down,y0+H+vertical):H+down;
+        band={left,width:right-left,top,bottom};
         ctx.beginPath();
-        ctx.rect(left,-up,band.width,canvas.height);
+        ctx.rect(left,top,band.width,bottom-top);
         ctx.clip();
         // 새 시선은 적의 발 위치 계산 뒤 확정된다. 여유를 넘으면 이동 전에 같은 눈높이로 복원한다.
-        f.ensureView=x=>{
-          if(Number.isFinite(x)&&-2*x>=left+2&&W-2*x<=right-2)return;
+        f.ensureView=(x,y=0)=>{
+          const insideX=Number.isFinite(x)&&-2*x>=left+2&&W-2*x<=right-2;
+          // 아래쪽만 벗어나면 아직 그리지 않은 발밑만 채운다. 하늘을 두 번 합성하지 않는다.
+          if(insideX){
+            if(band.bottom===H+down||H-2*y<=band.bottom-2)return;
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(left+sidePad,up+bottom,band.width,H+down-bottom);
+            ctx.clip();
+            draw(ctx,distance,W,H,undefined,0,f);
+            ctx.restore();
+            band.bottom=H+down;
+            return;
+          }
           delete f.ensureView;
-          draw(ctx,distance,W,H,undefined,f);
+          draw(ctx,distance,W,H,undefined,0,f);
         };
       }
       const horizon=f.horizon, skyX=-f.turn*.054*H+f.eye.x*.18;
@@ -204,7 +220,8 @@ window.PathScene=(()=>{
         }else ctx.drawImage(image,x,y,w,h);
       }
       for(const row of rows){
-        if(band&&!row.angle&&!row.tip&&(row.x+row.w<band.left-1||row.x>band.left+band.width+1))continue;
+        if(band&&!row.angle&&!row.tip&&(row.x+row.w<band.left-1||row.x>band.left+band.width+1||
+          row.y+row.h<band.top-1||row.y>band.bottom+1))continue;
         ctx.globalAlpha=row.opacity;
         drawRow(ctx,row);
       }
@@ -242,8 +259,8 @@ window.PathScene=(()=>{
     if(!ctx)return null;
     canvas.className='hm-forest-canvas';
     host.append(canvas);
-    return (distance,width,height,lookX)=>{
-      if(width&&height)draw(ctx,distance,width*2,height*2,lookX);
+    return (distance,width,height,lookX,lookY)=>{
+      if(width&&height)draw(ctx,distance,width*2,height*2,lookX,lookY);
     };
   }
   return {mount,assetUrl,get frame(){return frame;}};

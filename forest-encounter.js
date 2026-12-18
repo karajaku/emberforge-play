@@ -275,7 +275,7 @@ window.ForestEncounter=(()=>{
     const cadence=Math.min(1,camera.duration/410/Math.max(spacing,camera.steps));
     if(active||!motion)ForestPath.setStride(moving?smooth(Math.min(phase,1-phase)*5):0,cadence);
     // 도착 직전부터 조준 여백을 모두 갱신해 하늘 이음새에도 직전의 숲이 비치게 한다.
-    HuntDepth.sync('forest-march',0,moving,false,{march:true,distance:camera.distance,lookX:phase<.9?focus.x:undefined});
+    HuntDepth.sync('forest-march',0,moving,false,{march:true,distance:camera.distance,lookX:phase<.9?focus.x:undefined,lookY:focus.y});
     sway();
     state.moving=moving||closing&&phase<1;
     const path=PathScene.frame;
@@ -356,7 +356,7 @@ window.ForestEncounter=(()=>{
         if(!pan.cue&&u===1)pan=null;
       }
     }
-    PathScene.frame.ensureView?.(focus.x);
+    PathScene.frame.ensureView?.(focus.x,focus.y);
     const shift=focus.x+'px '+focus.y+'px';
     arena.style.setProperty('--mw-look',shift);
     arena.style.setProperty('--mw-x',focus.x+'px');

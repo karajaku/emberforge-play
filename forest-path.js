@@ -159,14 +159,16 @@ window.ForestPath=(()=>{
         gl.texSubImage2D(target,0,0,0,1,h,gl.RGBA,gl.UNSIGNED_BYTE,rows);
         const cycle=2*period;
         gl.uniform2f(phase,(f.distance%cycle)/period,2*(f.distance%mossPeriod)/mossPeriod);
-        // 전체 투영과 텍스처 좌표는 고정하고, 전진 중에는 보이는 열만 계산해 옮긴다.
+        // 지면은 수평선에서 시작한다. 캔버스는 위에서, WebGL은 아래에서 행을 센다.
         if(band){
           const {left,width}=band;
+          const sy=Math.max(0,(band.top??top)-top);
+          const height=Math.min(h,(band.bottom??(top+h))-top)-sy;
           gl.enable(gl.SCISSOR_TEST);
-          gl.scissor(left+padX,0,width,h);
+          gl.scissor(left+padX,h-sy-height,width,height);
           gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
           gl.disable(gl.SCISSOR_TEST);
-          ctx.drawImage(surface,left+padX,0,width,h,left,top,width,h);
+          ctx.drawImage(surface,left+padX,sy,width,height,left,top+sy,width,height);
         }else{
           gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
           ctx.drawImage(surface,-padX,top);
