@@ -46,7 +46,7 @@ const HuntingMapView = (() => {
   const fieldBagHosts=()=>'<div class="field-bag-dock-host" data-field-bag-dock-host></div><div class="field-bag-reader-host" data-field-bag-reader-host></div>';
   // RL1 recent loot rail (docs/recent-loot-rail.md §5). The record is RecentLoot's; this screen only
   // decides when a recorded row may be seen (when its flight reaches the bag) and where its cell stands.
-  const recentLog=RecentLoot.create(),railLedger=new Map(),railClaims=new Set();
+  const recentLog=RecentLoot.create(),railLedger=new Map();
   let rail=null,railCells={cells:[],floor:0,limit:0},railLayoutKey='',railTimer=0,railEdge=0,railFocus=null;
   const railCell=44,railLeft=4,railRight=48;
   const railGuard=RecentLoot.detailGuard();
@@ -145,7 +145,7 @@ const HuntingMapView = (() => {
     const meta=[gear?ItemDisplay.metadata(item):'',rarity].filter(Boolean).join(' · ');
     return {name,meta};
   }
-  function updateFieldBag(){
+  function updateFieldBag(deferRail=false){
     const root=document.querySelector('.hunt-map,.watch-ground');
     if(!root||current()!=='forest'||phonePage()!=='hunt'){
       fieldBagOpen=false;fieldBagKey='';fieldBagDock=null;fieldBagReader=null;fieldBagFocus=null;fieldBagScroll={top:0,left:0};fieldBagItemsSignature='';return;
@@ -225,7 +225,7 @@ const HuntingMapView = (() => {
     // Detached scroll containers can report zero until their measured header
     // slot exists again. Restore after placement and focus, not before them.
     list.scrollTop=fieldBagScroll.top;list.scrollLeft=fieldBagScroll.left;
-    if(rail&&!isLegacy)updateRail();
+    if(rail&&!isLegacy&&!deferRail)updateRail();
     refreshDiscoveryClock();
   }
   function placeFieldBag(root,isLegacy){
@@ -276,7 +276,7 @@ const HuntingMapView = (() => {
   function fieldBagReceipt(root,receiving,age,motion){
     const button=root.querySelector('[data-field-bag]');
     if(!button)return;
-    button.dataset.received=String(receiving);
+    if(button.dataset.received!==String(receiving))button.dataset.received=String(receiving);
     button.style.setProperty('--receive-scale',receiving&&motion?1+Math.sin(age/240*Math.PI)*.2:1);
   }
   // ---- RL1 recent loot rail -------------------------------------------------------------
@@ -312,9 +312,9 @@ const HuntingMapView = (() => {
     for(const d of drops){
       if(d.at+pickupAt<=now)continue;
       for(let i=0;i<d.items.length;i++){
-        const claim=d.eventKey+':'+d.enemyId+':'+i;
-        if(railClaims.has(claim)||railKey(d.items[i])!==key)continue;
-        railClaims.add(claim);
+        // The receipt already has a unique map, enemy and hit. Only its own flights need claims.
+        if(d.claims?.has(i)||railKey(d.items[i])!==key)continue;
+        (d.claims??=new Set()).add(i);
         return d.at+pickupAt;
       }
     }
@@ -331,7 +331,9 @@ const HuntingMapView = (() => {
   }
   function stoneRow(now){
     const count=stoneTally.adds.reduce((sum,add)=>sum+(add.at<=now?add.count:0),0);
-    if(stoneTally.adds.length>60 && stoneTally.adds.every(add=>add.at<=now))stoneTally.adds=[{at:now,count}];
+    if(stoneTally.adds.length>60 && count){
+      stoneTally.adds=[{at:now,count},...stoneTally.adds.filter(add=>add.at>now)];
+    }
     return count?{id:'stone',ids:['stone'],key:'stone',item:flown({type:'stone',count}),count}:null;
   }
   const stoneText=()=>[['auto','자동 분해'],['full','가득 참']].filter(([key])=>stoneTally[key].n).map(([key,word])=>
@@ -362,13 +364,15 @@ const HuntingMapView = (() => {
       let row=railLedger.get(entry.id);
       if(!row){row={total:0,adds:[]};railLedger.set(entry.id,row);}
       if(entry.count>row.total){row.adds.push({at:seeding?now:railRevealAt(entry.item,now),count:entry.count-row.total,quiet:seeding});row.total=entry.count;}
+      // Keep pending flights and the one-second arrival highlight, including filtered stones.
+      for(let i=row.adds.length-1;i>=0;i--)if(now-row.adds[i].at>=1000)row.adds.splice(i,1);
     }
     for(const id of railLedger.keys())if(!live.has(id))railLedger.delete(id);
   }
   function railShown(entry,now){
     const row=railLedger.get(entry.id);
     if(!row)return entry.count;
-    return row.adds.reduce((sum,add)=>sum+(add.at<=now?add.count:0),0);
+    return row.adds.reduce((sum,add)=>sum-(add.at>now?add.count:0),row.total);
   }
   // RL2 §R2-3: one fixed column of buttons over the forest. Its place depends on the screen size only:
   // it is measured from the bottom group's bottom edge, which is the same in every hunt state, so a pack, a boss, a
@@ -428,7 +432,9 @@ const HuntingMapView = (() => {
     const finale=drops.some(d=>d.finale&&now>=d.at&&now<d.at+lifetime);
     const free=railCells.cells,limit=free.length;
     const shown={entries:recentLog.entries.filter(entry=>entry.item.icon!=='stone').map(entry=>({...entry,count:railShown(entry,now)})).filter(entry=>entry.count>0)};
-    const stones=on.size?stoneRow(now):null;
+    // Even when all filters are off, compact old salvage payments during long hunts.
+    const tally=on.size||stoneTally.adds.length>60?stoneRow(now):null;
+    const stones=on.size?tally:null;
     const rows=on.size?RecentLoot.visible(shown,on,limit-(stones?1:0)):[];
     if(stones)rows.push(stones);
     // The open growth panel stands where the column does; its choices are the next press.
@@ -604,10 +610,6 @@ const HuntingMapView = (() => {
     const height=Math.min(W*w/100/ratio,H*h/100);
     return [W*x/100,Math.min(H-18,H*(1-y/100-h/200)+height*.44)];
   }
-  function rootPoint(point,arena,root){
-    const a=arena.getBoundingClientRect(),r=root.getBoundingClientRect();
-    return [point[0]+r.left-a.left,point[1]+r.top-a.top];
-  }
   function prepareDrop(d,arena,root){
     if(d.layout)return;
     const a=arena.getBoundingClientRect(),r=root.getBoundingClientRect();
@@ -654,8 +656,7 @@ const HuntingMapView = (() => {
       return {floor,size,noteWidth,angle,index:i,caption,number};
     });
   }
-  function lootReceiverPoint(arena,root){
-    const a=arena.getBoundingClientRect();
+  function lootReceiverPoint(a,root){
     const mouth=root.querySelector('[data-field-bag-mouth]')?.getBoundingClientRect();
     if(mouth)return [mouth.left+mouth.width/2-a.left,mouth.top+mouth.height/2-a.top];
     const player=root.querySelector('.hm-player,.player>.watch-readout');
@@ -665,30 +666,33 @@ const HuntingMapView = (() => {
     const y=p?p.top-a.top+13:a.height-7;
     return [x,y];
   }
-  function paintDrops(now){
+  // Keep the four layers tied to this scene. A full render or clearPickups discards them.
+  function updateLootLayer(layer,markup,event){
+    if(layer.lootMarkup===markup&&layer.lootEvent===event)return;
+    layer.innerHTML=markup;
+    layer.lootMarkup=markup;
+    layer.lootEvent=event;
+  }
+  function paintDrops(now,focusGroups,focused,live){
     const arena=document.querySelector('.hm-scene,.watch-arena[data-fp]');
     if(!arena)return;
     const root=arena.closest('.hunt-map,.watch-ground');
     let host=arena.querySelector('[data-loot-drops]');
     if(!host){host=document.createElement('div');host.className='hunt-loot-drops';host.dataset.lootDrops='';arena.append(host);}
+    if(!host.firstElementChild)host.innerHTML='<div class="hunt-loot-ground" aria-hidden="true"></div><div class="hunt-loot-effects" aria-hidden="true"></div><div class="hunt-loot-objects" aria-hidden="true"></div><div class="hunt-loot-notes" data-loot-notes></div>';
+    const [ground,lights,pieces,labels]=host.children;
     const motion=motionEnabled(),W=arena.clientWidth,H=arena.clientHeight;
     const health=root.querySelector('.hm-player,.player>.watch-readout')?.getBoundingClientRect(),bounds=arena.getBoundingClientRect();
     const protectedHealth=health?{left:health.left-bounds.left,right:health.right-bounds.left,top:health.top-bounds.top}:null;
-    const railSafe=railEdge?railEdge-(bounds.left-root.getBoundingClientRect().left):0;
-    const receiver=lootReceiverPoint(arena,root),objects=[],notes=[],materialCaptions=[],receivedNotes=[],shadows=[],effects=[],audible=new Map(),focusGroups=new Map();
-    for(const d of drops){
-      if(now>=d.at+lifetime)continue;
-      const key=lootGroupKey(d);
-      if(!focusGroups.has(key))focusGroups.set(key,[]);
-      focusGroups.get(key).push(d);
-    }
-    const focused=new Map([...focusGroups].map(([key,group])=>[key,selectLoot(group)]));
-    let receiving=false,visible=false,finale=false,receiveAge=Infinity;
-    for(const d of drops){
+    const scene=root.getBoundingClientRect();
+    const rootPoint=point=>[point[0]+scene.left-bounds.left,point[1]+scene.top-bounds.top];
+    const railSafe=railEdge?railEdge-(bounds.left-scene.left):0;
+    const receiver=lootReceiverPoint(bounds,root),objects=[],notes=[],materialCaptions=[],receivedNotes=[],shadows=[],effects=[],audible=new Map();
+    let receiving=false,finale=false,receiveAge=Infinity;
+    for(const d of live){
       const age=now-d.at;
-      if(age<0||age>=lifetime)continue;
-      prepareDrop(d,arena,root);visible=true;finale||=d.finale;
-      const origin=rootPoint(d.origin,arena,root);
+      prepareDrop(d,arena,root);finale||=d.finale;
+      const origin=rootPoint(d.origin);
       receiving||=age>=pickupAt&&age<pickupAt+240;
       if(age>=pickupAt&&age<pickupAt+240)receiveAge=Math.min(receiveAge,age-pickupAt);
       if(age<pickupAt&&!d.dropSounded){
@@ -698,7 +702,7 @@ const HuntingMapView = (() => {
       }
       const materialNotes=[];
       d.items.forEach((item,i)=>{
-        const layout=d.layout[i],land=rootPoint(layout.floor,arena,root),major=important(item);
+        const layout=d.layout[i],land=rootPoint(layout.floor),major=important(item);
         const selected=focused.get(lootGroupKey(d)),focus=major&&selected?.drop===d&&selected.index===i;
         const identity=lootIdentity(item),data=lootData(item,focus,motion);
         const phase=age<dropFor?'scatter':age<flyAt?'rest':age<pickupAt?'fly':'received';
@@ -739,7 +743,7 @@ const HuntingMapView = (() => {
             return;
           }
           const inline=d.finale&&major,below=false;
-          const caption=layout.caption?rootPoint(layout.caption,arena,root):null;
+          const caption=layout.caption?rootPoint(layout.caption):null;
           // A flying label passes beside the recent loot rail, never across it (RL1 §5).
           const x=inline?caption[0]:clamp(land[0],Math.max(layout.noteWidth/2+3,railSafe+layout.noteWidth/2+2),W-layout.noteWidth/2-3);
           let y=inline?caption[1]:land[1]-layout.size/2-(d.finale?4:major?24:8);
@@ -756,10 +760,16 @@ const HuntingMapView = (() => {
     }
     const recent=[...grouped.values()].sort((a,b)=>Number(important(b.item))-Number(important(a.item)));
     recent.forEach(({item,unit,focus},i)=>notes.push('<span class="hunt-loot-note hunt-loot-receipt" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(unit)+'" data-received="true" data-rarity="'+html(item.rarity)+'"'+lootData(item,focus,motion)+' aria-label="'+html(pickupLabel(item)+' 획득')+'" style="left:'+W*.73+'px;top:'+(H-7-(recent.length-1-i)*32)+'px;width:'+W*.51+'px"><em>획득 </em>'+html(pickupLabel(item))+'</span>'));
-    root.dataset.lootFinale=String(finale);
-    host.innerHTML='<div class="hunt-loot-ground" aria-hidden="true">'+shadows.join('')+'</div><div class="hunt-loot-effects" aria-hidden="true">'+effects.join('')+'</div><div class="hunt-loot-objects" aria-hidden="true">'+objects.join('')+'</div><div class="hunt-loot-notes" data-loot-notes>'+notes.join('')+materialCaptions.join('')+'</div>';
+    if(root.dataset.lootFinale!==String(finale))root.dataset.lootFinale=String(finale);
+    const event=live.map(d=>d.eventKey+':'+d.enemyId).join('|');
+    updateLootLayer(labels,notes.join('')+materialCaptions.join(''),event);
     fieldBagReceipt(root,receiving,receiveAge,motion);
+    // Combat text can move even when caption markup is identical. Measure it before
+    // changing the independent, absolutely positioned flight layers.
     settleLootNotes(host,root);
+    updateLootLayer(ground,shadows.join(''),event);
+    updateLootLayer(lights,effects.join(''),event);
+    updateLootLayer(pieces,objects.join(''),event);
     for(const group of audible.values())dropSound(group,'drop');
   }
   // Caption rows use the actual font metrics, not guessed line counts. Keep
@@ -812,7 +822,9 @@ const HuntingMapView = (() => {
       if(!eventGroups.has(key))eventGroups.set(key,[]);
       eventGroups.get(key).push(d);
     }
-    for(const d of drops)if(!d.pickupSounded&&now>=d.at+pickupAt){
+    for(const d of drops)if(now>=d.at+pickupAt){
+      d.claims=null;
+      if(d.pickupSounded)continue;
       const key=lootGroupKey(d),group=eventGroups.get(key);
       group.forEach(drop=>{drop.pickupSounded=true;});groups.set(key,group);
     }
@@ -826,8 +838,18 @@ const HuntingMapView = (() => {
     const live=drops.filter(d=>now>=d.at);
     const slot=document.querySelector('[data-hunt-pickups]');
     if(slot){const text=live.flatMap(d=>d.items.map(pickupLabel)).join(' · ');if(slot.textContent!==text)slot.textContent=text;}
-    paintDrops(now);
-    const tails=new Map([...eventGroups].map(([key,group])=>[key,lootTail(selectLoot(group))]));
+    // The sound and timer include the expiring receipts. Only the remaining members
+    // can win the visible accent. Most groups have exactly the same members here.
+    const focusGroups=new Map(),focused=new Map(),tails=new Map();
+    for(const [key,group] of eventGroups){
+      const selected=selectLoot(group);
+      tails.set(key,lootTail(selected));
+      const visible=group.some(d=>now>=d.at+lifetime)?group.filter(d=>now<d.at+lifetime):group;
+      if(!visible.length)continue;
+      focusGroups.set(key,visible);
+      focused.set(key,visible===group?selected:selectLoot(visible));
+    }
+    paintDrops(now,focusGroups,focused,live);
     const times=drops.flatMap(d=>[d.at,d.at+dropFor,d.at+dropFor+140,d.at+flyAt,d.at+pickupAt-4,d.at+pickupAt,d.at+pickupAt+240,d.at+pickupAt+tails.get(lootGroupKey(d)),d.at+lifetime]).filter(t=>t>now);
     if(drops.some(d=>now>=d.at&&now<d.at+pickupAt+tails.get(lootGroupKey(d)))&&motionEnabled())times.push(now+24);
     if(times.length)pickupTimer=setTimeout(paintPickups,Math.max(1,Math.min(...times)-now+1));
@@ -861,7 +883,6 @@ const HuntingMapView = (() => {
   function clearPickups(){
     clearTimeout(pickupTimer);drops.length=0;lootContext=null;receiptPlayer=null;
     // Without the flights, every row still waiting for the bag is seen at once.
-    railClaims.clear();
     const now=performance.now();
     for(const row of railLedger.values())for(const add of row.adds)if(add.at>now)add.at=now;
     document.querySelectorAll('[data-hunt-pickups],[data-loot-drops]').forEach(el=>el.replaceChildren());
@@ -3168,7 +3189,7 @@ const HuntingMapView = (() => {
     FirstForestView.placeGuideCard();
   });
   function afterRender() {
-    updateFieldBag();
+    updateFieldBag(true); // observeRecent below updates the rail once with the new pickups.
     journeyBagBounds.disconnect();
     const journeyMap=document.querySelector(".hunt-map[data-journey-map]");
     if(journeyMap)journeyBagBounds.observe(journeyMap);
