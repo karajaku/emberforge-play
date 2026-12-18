@@ -133,7 +133,7 @@ window.ForestPath=(()=>{
       const eyeY=location('eyeY');
       let rows;
       surface.addEventListener('webglcontextlost',onLost,{once:true});
-      return function draw(ctx,f,padX=0,bottom=0){
+      return function draw(ctx,f,padX=0,bottom=0,band){
         if(gl.isContextLost())return false;
         // 조준 중 드러날 옆길과 발밑까지 같은 눈높이·원근으로 투영한다.
         const top=Math.round(f.horizon),w=f.width+2*padX,h=f.height+bottom-top;
@@ -156,8 +156,18 @@ window.ForestPath=(()=>{
         gl.texSubImage2D(target,0,0,0,1,h,gl.RGBA,gl.UNSIGNED_BYTE,rows);
         const cycle=2*period;
         gl.uniform2f(phase,(f.distance%cycle)/period,2*(f.distance%mossPeriod)/mossPeriod);
-        gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
-        ctx.drawImage(surface,-padX,top);
+        // 전체 투영과 텍스처 좌표는 고정하고, 전진 중에는 보이는 열만 계산해 옮긴다.
+        if(band){
+          const {left,width}=band;
+          gl.enable(gl.SCISSOR_TEST);
+          gl.scissor(left+padX,0,width,h);
+          gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+          gl.disable(gl.SCISSOR_TEST);
+          ctx.drawImage(surface,left+padX,0,width,h,left,top,width,h);
+        }else{
+          gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+          ctx.drawImage(surface,-padX,top);
+        }
         return true;
       };
     }catch(error){
@@ -224,12 +234,14 @@ window.ForestPath=(()=>{
   function ground(assets){
     let accelerated=acceleratedGround(assets,()=>{accelerated=null;});
     let software;
-    return (ctx,f,padX,bottom)=>{
-      if(accelerated?.(ctx,f,padX,bottom))return;
+    const draw=(ctx,f,padX,bottom,band)=>{
+      if(accelerated?.(ctx,f,padX,bottom,band))return;
       accelerated=null;
       software ??= softwareGround(assets);
       software(ctx,f,padX,bottom);
     };
+    draw.accelerated=()=>!!accelerated;
+    return draw;
   }
   return {frame,ground,setStride(value,rate=1){strength=value;cadence=rate;}};
 })();

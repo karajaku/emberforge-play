@@ -78,14 +78,14 @@ const HuntDepth = (() => {
     return true;
   }
 
-  function paint(distance, step = 0) {
+  function paint(distance, step = 0, lookX) {
     position = distance;
     bob = step;
     scenery.dataset.huntPosition = distance.toFixed(2);
     const width = scenery.clientWidth, height = scenery.clientHeight;
     if (forest) {
       forestPosition=distance;
-      drawForest(distance,width,height);
+      drawForest(distance,width,height,lookX);
       return;
     }
     layer(far, fixed ? 1.02 + distance * .0105 : 1.018 + distance * .0021, distance * .06 + step * .18);
@@ -142,7 +142,8 @@ const HuntDepth = (() => {
     if (forest && formation?.march) {
       scenery.toggleAttribute('data-walking',active);
       destination=formation.distance;
-      if (route!==id || position!==destination) paint(destination);
+      if (route!==id || position!==destination) paint(destination,0,active&&route===id?formation.lookX:undefined);
+      else if (!active) window.PathScene.frame?.ensureView?.();
       route=id;
       return;
     }

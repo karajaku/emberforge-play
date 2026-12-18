@@ -23,7 +23,7 @@ window.PathScene=(()=>{
   function create(assets,variation){
     const ground=window.ForestPath?.ground(assets);
     if(!ground)return null;
-    return (ctx,distance,W,H)=>{
+    return function draw(ctx,distance,W,H,lookX,f=ForestPath.frame(distance,W,H)){
       // 1인칭 조준은 시선을 옮길 뿐 길의 폭이나 전진 거리를 바꾸지 않는다.
       const sidePad=W/2,up=Math.ceil(H*.12),down=Math.ceil(H*.20);
       const canvas=ctx.canvas;
@@ -36,8 +36,24 @@ window.PathScene=(()=>{
       }
       ctx.save();
       ctx.translate(sidePad,up);
-      const f=ForestPath.frame(distance,W,H);
       frame=f;
+      // 보행 중 이전 시선 주위에 양쪽 6%를 더 그린다. 좌표·가림 판정은 전체 폭을 쓴다.
+      let band;
+      if(Number.isFinite(lookX)&&ground.accelerated()){
+        const guard=Math.ceil(W*.06);
+        const origin=Math.max(-sidePad,Math.min(sidePad,Math.round(-2*lookX)));
+        const left=Math.max(-sidePad,origin-guard),right=Math.min(W+sidePad,origin+W+guard);
+        band={left,width:right-left};
+        ctx.beginPath();
+        ctx.rect(left,-up,band.width,canvas.height);
+        ctx.clip();
+        // 새 시선은 적의 발 위치 계산 뒤 확정된다. 여유를 넘으면 이동 전에 같은 눈높이로 복원한다.
+        f.ensureView=x=>{
+          if(Number.isFinite(x)&&-2*x>=left+2&&W-2*x<=right-2)return;
+          delete f.ensureView;
+          draw(ctx,distance,W,H,undefined,f);
+        };
+      }
       const horizon=f.horizon, skyX=-f.turn*.054*H+f.eye.x*.18;
       const groveX=-f.turn*.098*H+f.eye.x*.47;
       const rows=[];
@@ -70,7 +86,7 @@ window.PathScene=(()=>{
         ctx.drawImage(image,x,y,w,h);
       }
       ctx.globalAlpha=1;
-      ground(ctx,f,sidePad,down);
+      ground(ctx,f,sidePad,down,band);
       // 모든 그림은 땅의 폭을 단위로 삼고 세로 길이는 원화의 종횡비에서만 얻는다.
       function add(kind,index,side,z,offset,breadth,lift=0,label){
         if(z<=1||z>88)return;
@@ -188,6 +204,7 @@ window.PathScene=(()=>{
         }else ctx.drawImage(image,x,y,w,h);
       }
       for(const row of rows){
+        if(band&&!row.angle&&!row.tip&&(row.x+row.w<band.left-1||row.x>band.left+band.width+1))continue;
         ctx.globalAlpha=row.opacity;
         drawRow(ctx,row);
       }
@@ -225,8 +242,8 @@ window.PathScene=(()=>{
     if(!ctx)return null;
     canvas.className='hm-forest-canvas';
     host.append(canvas);
-    return (distance,width,height)=>{
-      if(width&&height)draw(ctx,distance,width*2,height*2);
+    return (distance,width,height,lookX)=>{
+      if(width&&height)draw(ctx,distance,width*2,height*2,lookX);
     };
   }
   return {mount,assetUrl,get frame(){return frame;}};
