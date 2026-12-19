@@ -8,6 +8,7 @@ window.ForestActorPacks = (() => {
   const url = kind => "assets/monsters/moss-v1/" + (packs[kind].asset || kind + ".png");
   const available = kind => !window.MoleTiming && Object.hasOwn(packs, kind);
   const usesFinalWolf = () => packs.wolf?.asset === "wolf-final-motion.png";
+  const usesFinalFern = () => packs["hollow-stag"]?.asset === "fern-stag-final-motion.png";
   const holdContact = 55;
 
   function ready(kind) {
@@ -53,14 +54,15 @@ window.ForestActorPacks = (() => {
   }
 
   function pictureMarkup(kind) {
-    const forward = kind === "wolf" && usesFinalWolf() ? " data-pack-forward" : "";
+    const forward = (kind === "wolf" && usesFinalWolf()) ||
+      (kind === "hollow-stag" && usesFinalFern()) ? " data-pack-forward" : "";
     return '<div class="hm-pixels forest-pack-picture" data-pack-picture="' + kind + '"' + forward + ' aria-hidden="true"></div>';
   }
 
   function mount(unit, kind) {
     const body = unit.querySelector(".hm-body");
     if (!body) return null;
-    const art = body.querySelector(".hm-boss-art, .hm-boar-art, .hm-wolf-art") || body;
+    const art = body.querySelector(".hm-boss-art, .hm-boar-art, .hm-wolf-art, .hm-fern-art") || body;
     let node = art.querySelector(".forest-pack-picture");
     if (!node) {
       art.insertAdjacentHTML("beforeend", pictureMarkup(kind));
@@ -163,5 +165,5 @@ window.ForestActorPacks = (() => {
     return Number.isFinite(next) ? next : 0;
   }
 
-  return {available, ready, waiting, whenReady, pose, duration, pictureMarkup, draw, usesFinalWolf};
+  return {available, ready, waiting, whenReady, pose, duration, pictureMarkup, draw, usesFinalWolf, usesFinalFern};
 })();

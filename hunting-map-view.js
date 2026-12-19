@@ -920,7 +920,7 @@ const HuntingMapView = (() => {
     // HS1: the second third of the remaining ordinary boars, for both the formation and its cues.
     if(run.rosterRevision===1 && run.tier>=6 && run.tier<=9 && e.grade==='normal' &&
         coat>=1/3 && coat<2/3 && window.ForestActorPacks?.available('hollow-stag'))
-      return {...e,kind:'hollow-stag',name:'속빈 사슴'};
+      return {...e,kind:'hollow-stag',name:finalFernFor('hollow-stag')?'고사리뿔 사슴':'속빈 사슴'};
     return e;
   }
   function usesBareHand(run,item){
@@ -1722,7 +1722,8 @@ const HuntingMapView = (() => {
         incoming.push('<span data-attack-from="'+html(h.enemyId)+'" data-hit-at="'+h.at+'"><b data-critical="'+critical+'">'+hitText(label)+'</b></span>');
       }else if(scene.querySelector('.hm-pack')){
         const pos='left:'+point[0]+'px;top:'+point[1]+'px';
-        const chest=c.kind==='hollow-stag'?' data-stag-chest="'+Math.round(c.pose[2]*W/100)+'"':'';
+        const oldStag=c.kind==='hollow-stag'&&!finalFernFor(c.kind);
+        const chest=oldStag?' data-stag-chest="'+Math.round(c.pose[2]*W/100)+'"':'';
         // PB1 §7.1: one number above one enemy, the newest; at 690 ms an older number would still be up.
         const prior=outgoing.get(h.enemyId);
         const hitLabel=skillName && !h.secondary?skillName+' · '+label:label;
@@ -1740,7 +1741,8 @@ const HuntingMapView = (() => {
         const row=kind==='mace'||scene.querySelector('.hm-bare-hand')?4:kind==='axe'?1:0, frame=Math.min(7,2+Math.floor(impactAge/47));
         // 사슴 피격 시 잔광과 불꽃은 튕기는 어깨(128칸 정면에서 화면 오른쪽)에 남긴다.
         // 검의 접촉점과 전투 시계, 중앙을 향한 카메라, 판정문은 원래 좌표를 쓴다.
-        const shoulder=c.kind==='hollow-stag' && packed && ['hurt','critical-hurt','guard-damage'].includes(monsterReaction(c));
+        const shoulder=c.kind==='hollow-stag' && !finalFernFor(c.kind) && packed &&
+          ['hurt','critical-hurt','guard-damage'].includes(monsterReaction(c));
         const unitPx=shoulder?Math.min(c.pose[2]*W,c.pose[3]*H)/12800:0;
         const x=point[0]+15*unitPx,y=point[1]-19*unitPx;
         const attrs='data-fx-from="player" data-fx-unit="'+html(h.enemyId)+'" data-fx-kind="'+html(kind || '')+'" data-fx-small="'+!!h.secondary+'"';
@@ -2021,8 +2023,10 @@ const HuntingMapView = (() => {
   const bossFace=kind=>'assets/hunt/boss-face-'+kind+'.png';
   const mudPersonStill='assets/monsters/moss-v1/mud-person-rest.png';
   const finalWolfFor=kind=>kind==='wolf'&&window.ForestActorPacks?.usesFinalWolf?.();
+  const finalFernFor=kind=>kind==='hollow-stag'&&window.ForestActorPacks?.usesFinalFern?.();
   const stillFor=kind=>kind==='boar'?'assets/monsters/moss-v1/boar-final-rest.png':
     finalWolfFor(kind)?'assets/monsters/moss-v1/wolf-final-rest.png':
+    finalFernFor(kind)?'assets/monsters/moss-v1/fern-stag-final-rest.png':
     kind==='mud-person'?mudPersonStill:kind==='hollow-stag'?'assets/monsters/moss-v1/hollow-stag-rest.png':null;
   // Visible head and centre of each approved image (mirrored), measured inside its
   // square canvas or native boss image. Bars and contacts follow the ink, not the cell.
@@ -2038,15 +2042,15 @@ const HuntingMapView = (() => {
   }
   function creature(e,elapsed){
     const mark=gradeMarks[e.grade]?'<i class="hm-grade-mark" role="img" aria-label="'+grades[e.grade]+'">'+gradeMarks[e.grade]+'</i>':'';
-    const finalWolf=finalWolfFor(e.kind);
+    const finalWolf=finalWolfFor(e.kind),finalFern=finalFernFor(e.kind);
     if(e.kind==='wolf' && !finalWolf && window.ForestEncounter)return ForestEncounter.creature(e,elapsed,html,mark);
-    const kind=bodies[e.kind]?e.kind:'tree', [ratio,oldHead]=bodies[kind],head=finalWolf?13/176:oldHead;
+    const kind=bodies[e.kind]?e.kind:'tree', [ratio,oldHead]=bodies[kind],head=finalWolf?13/176:finalFern?14/256:oldHead;
     const boar=kind==='boar',sheet=kind==='golem' || kind==='mole',boss=['alpha','elder','wyrm','tusk'].includes(kind);
     const src=stillFor(kind) || (sheet?'assets/'+(kind==='mole'?'boar':kind)+'-sheet.png':'assets/hunt/'+(boss?'boss-':'')+kind+'.webp');
     const health=e.hp>0 && e.hp<e.maxHp;
     const phase=Math.round((playing?performance.now():elapsed)+e.id*397);
     const figure='<div class="hm-action-pose" data-monster-role="attack"><div class="hm-react-pose" data-monster-role="reaction"><div class="hm-idle-pose"'+(kind==='hollow-stag'?' style="animation:none"':'')+'><div class="hm-pixels'+(sheet?' hm-sheet':'')+'"><img alt="" draggable="false" src="'+src+'"></div></div></div></div>'+mark;
-    const artClass=boss?'hm-boss-art':boar?'hm-boar-art':finalWolf?'hm-wolf-art':'';
+    const artClass=boss?'hm-boss-art':boar?'hm-boar-art':finalWolf?'hm-wolf-art':finalFern?'hm-fern-art':'';
     return '<div class="hm-body" style="--body-ratio:'+ratio+';--head:'+head*100+'%;--idle-phase:-'+phase+'ms">'+
       (artClass?'<div class="'+artClass+'">'+figure+'</div>':figure)+
       (health?'<span class="hm-mob-hp" role="meter" aria-label="'+html(e.name)+' 체력" aria-valuemin="0" aria-valuemax="'+e.maxHp+'" aria-valuenow="'+e.hp+'"><i style="width:'+100*e.hp/e.maxHp+'%"></i></span>':'')+
