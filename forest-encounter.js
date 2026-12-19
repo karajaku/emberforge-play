@@ -133,11 +133,15 @@ window.ForestEncounter=(()=>{
   function project(box,path,v,post,ahead){
     const lane=v.cell%3-1,ratio=box.forestWidth/path.width;
     const z=post.z+ahead,scale=path.scale(z)*ratio;
-    // 돼지의 176칸 시트를 승인 비교 화면의 몸체 폭으로 표시한다.
-    const pictureScale=v.kind==='boar'?9/8:1;
-    const w=Math.round(post.width*post.z/z*pictureScale),h=w/v.aspect;
-    const baseY=path.y(z)*ratio,center=path.center(z)*ratio,baseX=center+post.offset*scale;
-    const sole=feet[v.kind]||0;
+    // 승인 비교 화면의 몸체 폭을 기준으로 그림만 같은 비율로 키운다.
+    const finalWolf=v.kind==='wolf'&&window.ForestActorPacks?.usesFinalWolf?.();
+    const pictureScale=v.kind==='boar'?9/8:finalWolf?5/4:1;
+    const slotWidth=post.width*post.z/z;
+    const w=Math.round(slotWidth*pictureScale),h=w/v.aspect;
+    // 늑대가 서 있던 자리는 이전 그림의 실제 발끝을 기준으로 잇는다.
+    const oldWolfFootLift=finalWolf?Math.round(slotWidth)/64:0;
+    const baseY=path.y(z)*ratio-oldWolfFootLift,center=path.center(z)*ratio,baseX=center+post.offset*scale;
+    const sole=finalWolf?8/176:feet[v.kind]||0;
     v.point={baseX,baseY,z,center,offset:post.offset,weightX:0,sole};
     v.pose=[100*(box.left+baseX)/box.w,100*(1-(box.top+baseY+h*sole)/box.h),100*w/box.w,100*h/box.h];
     v.unit.forestPoint=v.point;
@@ -212,7 +216,7 @@ window.ForestEncounter=(()=>{
       return {unit,kind:data.kind,cell:+data.cell,id:data.unit,row:Math.floor(+data.cell/3)-row,
         boss:data.boss==='true',elapsed:+data.elapsed,ready:+data.readyAt,
         aspect:+unit.querySelector('.hm-body').style.getPropertyValue('--body-ratio')||1,
-        art:unit.querySelector('.hm-boss-art,.hm-boar-art'),bar:data.boss==='true'?unit.querySelector('.hm-mob-hp'):null,
+        art:unit.querySelector('.hm-boss-art,.hm-boar-art,.hm-wolf-art'),bar:data.boss==='true'?unit.querySelector('.hm-mob-hp'):null,
         pixels:unit.querySelector('.mw-pixels')};
     });
     return list;
