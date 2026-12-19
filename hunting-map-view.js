@@ -1691,7 +1691,7 @@ const HuntingMapView = (() => {
           }
         }
       }
-      if(c.kind!=='wolf' && !stillFor(c.kind) && enemy && unit)badges.set(unit.dataset.unit,skill);
+      if(c.kind!=='wolf' && (c.kind==='boar' || !stillFor(c.kind)) && enemy && unit)badges.set(unit.dataset.unit,skill);
       if(impactAge<0){
         if(moving && !h.secondary){
           // WS2 carries its own white arc. The fist and the wooden sword both
@@ -2020,10 +2020,11 @@ const HuntingMapView = (() => {
   // The face of the picture the boss fights with, cut from its pack by tools/boss-faces.lua.
   const bossFace=kind=>'assets/hunt/boss-face-'+kind+'.png';
   const mudPersonStill='assets/monsters/moss-v1/mud-person-rest.png';
-  const stillFor=kind=>kind==='mud-person'?mudPersonStill:kind==='hollow-stag'?'assets/monsters/moss-v1/hollow-stag-rest.png':null;
+  const stillFor=kind=>kind==='boar'?'assets/monsters/moss-v1/boar-final-rest.png':
+    kind==='mud-person'?mudPersonStill:kind==='hollow-stag'?'assets/monsters/moss-v1/hollow-stag-rest.png':null;
   // Visible head and centre of each approved image (mirrored), measured inside its
   // square canvas or native boss image. Bars and contacts follow the ink, not the cell.
-  const bodies={boar:[1,.40,.53,.68],golem:[1,.10,.48,.53],tree:[1,.08,.47,.55],
+  const bodies={boar:[1,14/176,.50,.62],golem:[1,.10,.48,.53],tree:[1,.08,.47,.55],
     moth:[1,.16,.48,.55],wolf:[1,.03,.50,.50],goblin:[1,.12,.47,.55],mole:[1,.37,.50,.68],'mud-person':[1,.15,.50,.59],
     'hollow-stag':[1,21/128,.50,.58],
     tusk:[1.5,0,.50,.54],elder:[285/280,0,.50,.56],alpha:[300/239,0,.49,.54],wyrm:[282/280,0,.49,.55]};
@@ -2037,13 +2038,13 @@ const HuntingMapView = (() => {
     const mark=gradeMarks[e.grade]?'<i class="hm-grade-mark" role="img" aria-label="'+grades[e.grade]+'">'+gradeMarks[e.grade]+'</i>':'';
     if(e.kind==='wolf' && window.ForestEncounter)return ForestEncounter.creature(e,elapsed,html,mark);
     const kind=bodies[e.kind]?e.kind:'tree', [ratio,head]=bodies[kind];
-    const sheet=kind==='boar' || kind==='golem' || kind==='mole',boss=['alpha','elder','wyrm','tusk'].includes(kind);
+    const boar=kind==='boar',sheet=kind==='golem' || kind==='mole',boss=['alpha','elder','wyrm','tusk'].includes(kind);
     const src=stillFor(kind) || (sheet?'assets/'+(kind==='mole'?'boar':kind)+'-sheet.png':'assets/hunt/'+(boss?'boss-':'')+kind+'.webp');
     const health=e.hp>0 && e.hp<e.maxHp;
     const phase=Math.round((playing?performance.now():elapsed)+e.id*397);
     const figure='<div class="hm-action-pose" data-monster-role="attack"><div class="hm-react-pose" data-monster-role="reaction"><div class="hm-idle-pose"'+(kind==='hollow-stag'?' style="animation:none"':'')+'><div class="hm-pixels'+(sheet?' hm-sheet':'')+'"><img alt="" draggable="false" src="'+src+'"></div></div></div></div>'+mark;
     return '<div class="hm-body" style="--body-ratio:'+ratio+';--head:'+head*100+'%;--idle-phase:-'+phase+'ms">'+
-      (boss?'<div class="hm-boss-art">'+figure+'</div>':figure)+
+      (boss||boar?'<div class="'+(boss?'hm-boss-art':'hm-boar-art')+'">'+figure+'</div>':figure)+
       (health?'<span class="hm-mob-hp" role="meter" aria-label="'+html(e.name)+' 체력" aria-valuemin="0" aria-valuemax="'+e.maxHp+'" aria-valuenow="'+e.hp+'"><i style="width:'+100*e.hp/e.maxHp+'%"></i></span>':'')+
       '<small class="hm-attacker-cue"></small></div>';
   }

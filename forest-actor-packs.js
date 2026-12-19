@@ -58,7 +58,7 @@ window.ForestActorPacks = (() => {
   function mount(unit, kind) {
     const body = unit.querySelector(".hm-body");
     if (!body) return null;
-    const art = body.querySelector(".hm-boss-art") || body;
+    const art = body.querySelector(".hm-boss-art, .hm-boar-art") || body;
     let node = art.querySelector(".forest-pack-picture");
     if (!node) {
       art.insertAdjacentHTML("beforeend", pictureMarkup(kind));

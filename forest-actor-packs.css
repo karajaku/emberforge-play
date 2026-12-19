@@ -1,17 +1,38 @@
 /* A decoded pack occupies the original actor's width and foot line. While it loads, the earlier drawing stays out of sight. */
 .hm-mob[data-pack-wait] .hm-action-pose,
 .hm-body[data-forest-pack] > .hm-action-pose,
-.hm-body[data-forest-pack] > .hm-boss-art > .hm-action-pose {
+.hm-body[data-forest-pack] > :is(.hm-boss-art, .hm-boar-art) > .hm-action-pose {
   visibility: hidden;
 }
 
-:is(.hm-body, .hm-boss-art) > .forest-pack-picture {
+:is(.hm-body, .hm-boss-art, .hm-boar-art) > .forest-pack-picture {
   inset: auto 0 0;
   width: 100%;
   aspect-ratio: 1;
   background-repeat: no-repeat;
   image-rendering: pixelated;
   pointer-events: none;
+}
+
+.hm-boar-art {
+  position: absolute;
+  inset: 0;
+  mask-repeat: no-repeat;
+  mask-clip: no-clip;
+}
+
+.hm-boar-art .hm-pixels,
+.forest-pack-picture[data-pack-picture=boar] {
+  transform: none;
+  image-rendering: pixelated;
+}
+
+body[data-motion=on] .hunt-map[data-playing=true] .hm-boar-art .hm-idle-pose {
+  animation: none;
+}
+
+.hm-mob[data-kind=boar] .hm-mob-hp {
+  translate: -50% calc(-100% - 6px);
 }
 
 .hm-mob:is([data-monster-hidden=true], [data-fallen=true]) .forest-pack-picture {

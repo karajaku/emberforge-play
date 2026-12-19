@@ -7,7 +7,7 @@ window.ForestEncounter=(()=>{
   const focus={x:0,y:0,id:null,contact:null};
   const camera={distance:0,group:null};
   let live=null,pan=null,raf=0,observer=null;
-  const feet={boar:9/144,golem:7/144,wolf:1/64,goblin:5/256,tree:5/256,moth:5/256,'mud-person':8/128,'hollow-stag':8/128};
+  const feet={boar:8/176,golem:7/144,wolf:1/64,goblin:5/256,tree:5/256,moth:5/256,'mud-person':8/128,'hollow-stag':8/128};
   // 적은 길 위의 한 자리에 서 있고 카메라만 다가간다. 전열은 이 걸음 수만큼 떨어져 선다.
   const spacing=4;
   // 새 무리는 이만큼 먼 길 끝에서 작게 나타난다. 먼 만큼 화면에서 걷는 시간도 길다(전투 규칙의 시각은 그대로).
@@ -133,7 +133,9 @@ window.ForestEncounter=(()=>{
   function project(box,path,v,post,ahead){
     const lane=v.cell%3-1,ratio=box.forestWidth/path.width;
     const z=post.z+ahead,scale=path.scale(z)*ratio;
-    const w=Math.round(post.width*post.z/z),h=w/v.aspect;
+    // 돼지의 176칸 시트를 승인 비교 화면의 몸체 폭으로 표시한다.
+    const pictureScale=v.kind==='boar'?9/8:1;
+    const w=Math.round(post.width*post.z/z*pictureScale),h=w/v.aspect;
     const baseY=path.y(z)*ratio,center=path.center(z)*ratio,baseX=center+post.offset*scale;
     const sole=feet[v.kind]||0;
     v.point={baseX,baseY,z,center,offset:post.offset,weightX:0,sole};
@@ -210,7 +212,7 @@ window.ForestEncounter=(()=>{
       return {unit,kind:data.kind,cell:+data.cell,id:data.unit,row:Math.floor(+data.cell/3)-row,
         boss:data.boss==='true',elapsed:+data.elapsed,ready:+data.readyAt,
         aspect:+unit.querySelector('.hm-body').style.getPropertyValue('--body-ratio')||1,
-        art:unit.querySelector('.hm-boss-art'),bar:data.boss==='true'?unit.querySelector('.hm-mob-hp'):null,
+        art:unit.querySelector('.hm-boss-art,.hm-boar-art'),bar:data.boss==='true'?unit.querySelector('.hm-mob-hp'):null,
         pixels:unit.querySelector('.mw-pixels')};
     });
     return list;
