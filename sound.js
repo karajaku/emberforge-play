@@ -23,13 +23,13 @@ const GameSound = (() => {
     for (const voice of voices) { try { voice.stop(); } catch {} }
     voices.clear();
   }
-  function voice(source, at, duration, volume, filter) {
+  function voice(source, at, duration, volume, filter, attack = 0.003) {
     const gain = context.createGain();
     // A fractional-sample onset can precede its first automation event by one
     // sample. Start muted so a delayed texture cannot click at unity gain.
     gain.gain.value = 0.0001;
     gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.linearRampToValueAtTime(volume, at + 0.003);
+    gain.gain.linearRampToValueAtTime(volume, at + attack);
     gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
     if (filter) { source.connect(filter); filter.connect(gain); }
     else source.connect(gain);
@@ -235,7 +235,15 @@ const GameSound = (() => {
       else if (kind === "coins") coins(at, 8);
       else if (kind === "dice") { [0,.09,.21,.36].forEach(dt=>hit(at+dt,.22,.18)); tone(680,at+.56,.07,.025); }
       else if (["block", "parry", "counter", "mine"].includes(kind)) hit(at, kind === "parry" ? 1.35 : .8, .65);
-      else if (kind === "slash") {
+      else if (kind === "miss") {
+        // Air passing by: softer onset and no contact transient or low impact tone.
+        const source = context.createBufferSource(), filter = context.createBiquadFilter();
+        source.buffer = noise;
+        filter.type = "bandpass";
+        filter.frequency.setValueAtTime(1900, at);
+        filter.frequency.exponentialRampToValueAtTime(720, at + .09);
+        voice(source, at, .14, .19, filter, .024);
+      } else if (kind === "slash") {
         const source = context.createBufferSource(), filter = context.createBiquadFilter();
         source.buffer = noise;
         filter.type = "bandpass"; filter.frequency.value = 2600; filter.Q.value = .6;

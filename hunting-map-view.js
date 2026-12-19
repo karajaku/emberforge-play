@@ -1963,7 +1963,11 @@ const HuntingMapView = (() => {
       }
       if(!c.sounded){
         c.sounded=true;
-        if(prefs.sound && !h.secondary)GameSound.play(h.result==='blocked'?'block':'slash',0,true);
+        if(prefs.sound && !h.secondary){
+          // A wound can still tick on a miss. Follow the strike verdict, not total damage.
+          const sound=h.result==='miss'?'miss':h.result==='blocked'?'block':'slash';
+          GameSound.play(sound,0,true);
+        }
       }
       if(moving && h.damage && enemy)restartPhase(scene.querySelector('.hm-player'),'hm-foe-hit',c,impactAge);
       if(c.kind!=='wolf' && moving && !enemy && unit && !h.defeated){
