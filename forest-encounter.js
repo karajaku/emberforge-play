@@ -337,6 +337,20 @@ window.ForestEncounter=(()=>{
     }
     return camera.phase<1?{far:!camera.previous,from:Math.max(now,fallen),left:camera.left}:null;
   }
+  // 물건을 놓은 길의 거리와 길 중심에서의 가로 간격. 시선 이동은 숲 표면과 한 번만 합친다.
+  function groundPin(arena,x,y){
+    if(live?.arena!==arena)return;
+    const {box}=live,path=PathScene.frame,ratio=box.forestWidth/path.width;
+    const z=path.depth((y-box.top-focus.y)/ratio);
+    return {distance:path.distance+z,lane:((x-box.left-focus.x)/ratio-path.center(z))/path.scale(z)};
+  }
+  function groundPosition(arena,pin){
+    if(live?.arena!==arena)return;
+    const {box}=live,path=PathScene.frame,ratio=box.forestWidth/path.width;
+    const z=Math.max(1,pin.distance-path.distance);
+    return [box.left+focus.x+ratio*(path.center(z)+pin.lane*path.scale(z)),
+      box.top+focus.y+ratio*path.y(z)];
+  }
   function follow(state,now){
     const {active,arena,motion,box,run,signals,epoch,bodyPoint,movingBodyPoint}=state;
     if(!motion){
@@ -376,10 +390,14 @@ window.ForestEncounter=(()=>{
     arena.style.setProperty('--mw-y',focus.y+'px');
     const surface=state.forest.querySelector('.hm-forest-canvas');
     if(surface)surface.style.translate=shift;
+    if(state.lastLook!==shift||state.lastPath!==PathScene.frame||state.lastBox!==box){
+      state.lastLook=shift;state.lastPath=PathScene.frame;state.lastBox=box;
+      state.onView?.(arena);
+    }
     return active&&pan&&now<pan.end+(pan.goal.x!==pan.rest.x||pan.goal.y!==pan.rest.y?177:0);
   }
 
-  function prepare(scene,signals,stamp,motion,epoch,canMarch,bodyPoint,movingBodyPoint,onStep){
+  function prepare(scene,signals,stamp,motion,epoch,canMarch,bodyPoint,movingBodyPoint,onStep,onView){
     hold();
     const forest=document.querySelector('.hm-depth[data-forest=ready]');
     const arena=scene?.querySelector('.hm-scene');
@@ -389,7 +407,7 @@ window.ForestEncounter=(()=>{
     const active=scene.dataset.playing==='true'&&!scene.querySelector('.hm-details')&&!!canMarch?.();
     const box=geometry(arena,forest.getBoundingClientRect());
     if(!box.w||!box.h)return;
-    live={scene,arena,view,signals,stamp,motion,epoch,active,canMarch,forest,row,run,box,bodyPoint,movingBodyPoint,onStep,ghosts:[]};
+    live={scene,arena,view,signals,stamp,motion,epoch,active,canMarch,forest,row,run,box,bodyPoint,movingBodyPoint,onStep,onView,ghosts:[]};
     march(live,performance.now());
   }
 
@@ -444,5 +462,5 @@ window.ForestEncounter=(()=>{
       observer.observe(forest);
     }
   }
-  return {creature,prepare,sync,aim,arrival,hold,focus};
+  return {creature,prepare,sync,aim,arrival,hold,focus,groundPin,groundPosition};
 })();

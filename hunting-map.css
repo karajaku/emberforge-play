@@ -586,7 +586,7 @@ body[data-motion=off] .hunt-map :is(.hm-idle-pose,.hm-sheet img,.hm-action-pose,
 .hunt-loot-note strong {font:inherit;color:#fff3cf}
 /* WD1: a flat caption attached to a drop, outside the tap order. */
 .hunt-map .hunt-world-note {
-  translate:none;box-sizing:border-box;width:max-content;max-width:calc(100% - 4px);padding:2px 7px;
+  top:0;left:0;translate:none;box-sizing:border-box;width:max-content;max-width:calc(100% - 4px);padding:2px 7px;
   font:900 15px/19px system-ui,sans-serif;text-shadow:none;word-break:keep-all;
   background:#10171b;color:#fff6e4;border:1px solid #b4b5ae;box-shadow:0 1px 2px #0b100cb3;
 }

@@ -69,7 +69,13 @@ const HuntingMapView = (() => {
     // Use the existing 2.1 s boss result window to read the larger pile before it flies.
     const start=Math.max(now,...group.map(d=>d.at+(terminal?lifetime-worldTail-flightFor:d.still?0:dropFor)));
     const sweep={start,arrival:start+flightFor};
-    for(const d of group){d.sweep=sweep;d.still||=still;}
+    for(const d of group){
+      d.sweep=sweep;d.still||=still;
+      // The first step precedes the forest redraw. Launch from the last displayed ground.
+      if(start===now&&!d.still)for(const layout of d.layout||[]){
+        if(layout.pin)layout.launch=groundOrigin(layout);
+      }
+    }
     if(terminal)return;
     // One wake-up also covers a step from the independent forest animation loop.
     clearTimeout(pickupTimer);
@@ -747,7 +753,7 @@ const HuntingMapView = (() => {
     layer.lootEvent=event;
   }
   // WD1. Keep separate equipment rolls, but count each material only once on the ground.
-  function worldNotes(rows){
+  function worldNotes(rows,host){
     const grouped=new Map();
     for(const row of rows){
       const {item}=row;
@@ -758,6 +764,8 @@ const HuntingMapView = (() => {
     }
     const priority=({item})=>important(item)?3+lootIdentity(item).rank:item.type==='gold'?0:item.rarity==='rare'||item.icon==='stone'?2:1;
     const entries=[...grouped.values()].sort((a,b)=>priority(b)-priority(a));
+    // A merged material keeps its first landing site, even as the quantity grows.
+    host.noteLayouts=entries.map(row=>row.layout);
     return entries.map(({item,x,y,unit,data})=>{
       const grade=gearPickup(item)?gearRarity[item.rarity]:item.type==='ember'?lootGrades[item.rarity]:item.type==='skill'?'스킬':'';
       const name=grade&&!item.name.startsWith(grade+' ')?grade+' '+item.name:item.name.replace(' · ',' ');
@@ -765,6 +773,32 @@ const HuntingMapView = (() => {
       return '<span class="hunt-loot-note hunt-world-note" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(unit)+'" data-received="false" data-rarity="'+html(item.rarity)+'"'+data+
         ' data-x="'+Math.round(x)+'" data-y="'+Math.round(y)+'" aria-label="'+html(pickupLabel(item))+'">'+html(text)+'</span>';
     }).join('');
+  }
+  // Store the ground coordinate once. Only the flight uses a fixed screen-space origin.
+  function groundOrigin({base,shiftX,shiftY}){
+    return [base[0]+shiftX,base[1]+shiftY];
+  }
+  function projectGroundLoot(arena,layout){
+    const point=ForestEncounter.groundPosition(arena,layout.pin);
+    if(!point)return;
+    layout.shiftX=point[0]-layout.base[0];
+    layout.shiftY=point[1]-layout.base[1];
+  }
+  function moveGroundLoot(arena,project=true){
+    const host=arena.lootHost;
+    if(!host?.pins?.length||!host.isConnected)return;
+    const [ground,lights,pieces]=host.children;
+    for(const {layout,index,fx,flight} of host.pins){
+      if(project)projectGroundLoot(arena,layout);
+      const x=layout.shiftX.toFixed(2)+'px',y=layout.shiftY.toFixed(2)+'px';
+      const shift='translate('+x+','+y+')';
+      ground.children[index].style.transform=shift;
+      if(!flight){
+        pieces.children[index].style.translate=x+' '+y;
+        if(fx>=0)lights.children[fx].style.transform=shift;
+      }
+    }
+    if(project)moveWorldNotes(host);
   }
   function paintDrops(now,focusGroups,focused,live){
     const arena=document.querySelector('.hm-scene,.watch-arena[data-fp]');
@@ -781,7 +815,8 @@ const HuntingMapView = (() => {
     const rootPoint=point=>[point[0]+scene.left-bounds.left,point[1]+scene.top-bounds.top];
     const railSafe=railEdge?railEdge-(bounds.left-scene.left):0;
     const receiver=lootReceiverPoint(bounds,root),objects=[],notes=[],materialCaptions=[],receivedNotes=[],shadows=[],effects=[],audible=new Map();
-    const world=[];
+    const world=[],pins=[];
+
     let receiving=false,finale=false,receiveAge=Infinity;
     for(const d of live){
       const age=dropAge(d,now);
@@ -801,6 +836,16 @@ const HuntingMapView = (() => {
         const identity=lootIdentity(item),data=lootData(item,focus,motion);
         const phase=age<dropFor?'scatter':age<flyAt?'rest':age<pickupAt?'fly':'received';
         if(age<pickupAt){
+          let pin;
+          if(d.world&&!d.still&&!d.finale&&motion){
+            layout.pin??=window.ForestEncounter?.groundPin(arena,...land);
+            if(layout.pin){
+              layout.base=land;
+              projectGroundLoot(arena,layout);
+              pin={layout,index:objects.length,fx:-1,flight:age>=flyAt};
+              pins.push(pin);
+            }
+          }
           const fall=clamp(age/dropFor,0,1),travel=clamp((age-flyAt)/(pickupAt-flyAt),0,1);
           const flight=clamp(travel/.94,0,1),approach=1-Math.pow(1-flight,3),arc=(major?49:32)+(i%3)*8;
           let x=origin[0]+(land[0]-origin[0])*fall;
@@ -808,8 +853,9 @@ const HuntingMapView = (() => {
           let scale=.65+.35*fall,angle=layout.angle+(1-fall)*(i%2?100:-95);
           if(age>=dropFor){x=land[0];y=land[1];scale=1;angle=layout.angle;}
           if(age>=flyAt){
-            x=land[0]+(receiver[0]-land[0])*approach;
-            y=land[1]+(receiver[1]-land[1])*flight*flight-Math.sin(flight*Math.PI)*(major?55:32);
+            const from=layout.pin?(layout.launch??=groundOrigin(layout)):land;
+            x=from[0]+(receiver[0]-from[0])*approach;
+            y=from[1]+(receiver[1]-from[1])*flight*flight-Math.sin(flight*Math.PI)*(major?55:32);
             const growing=1+.72*Math.sin(travel*Math.PI/2),tuck=clamp((travel-.84)/.16,0,1);
             scale=growing+(1.14-growing)*tuck;
             if(d.legacy){
@@ -827,12 +873,18 @@ const HuntingMapView = (() => {
           shadows.push('<i class="hunt-loot-shadow" style="left:'+land[0]+'px;top:'+(land[1]+layout.size*.30)+'px;width:'+layout.size*.8+'px;opacity:'+shadow*.46+'"></i>');
           const sheen=identity.family==='gear'&&identity.rank&&age>=dropFor?'<span class="hunt-loot-metal-sheen" style="--sheen-position:'+((motion?(age-dropFor)%280/280:.5)*160-30)+'%;opacity:'+(focus ? .9 : .35)+'">'+pickupArt(item)+'</span>':'';
           objects.push('<span class="hunt-loot-piece" data-drop-unit="'+html(d.enemyId)+'" data-drop-item="'+html(item.type)+'" data-drop-at="'+d.at+'" data-phase="'+(motion?phase:'still')+'" data-rarity="'+html(item.rarity)+'"'+data+' data-origin-x="'+origin[0]+'" data-origin-y="'+origin[1]+'" data-land-x="'+land[0]+'" data-land-y="'+land[1]+'" style="--loot-size:'+layout.size+'px;--loot-light:'+identity.light+';left:'+x.toFixed(2)+'px;top:'+y.toFixed(2)+'px;transform:translate(-50%,-50%) scale('+scale.toFixed(3)+') rotate('+angle.toFixed(2)+'deg)">'+pickupArt(item)+sheen+(layout.number?'<b class="hunt-loot-number">'+layout.number+'</b>':'')+'</span>');
-          effects.push(rarityFx(item,layout,age,[x,y],focus,motion,d.enemyId,protectedHealth));
+          const effect=rarityFx(item,layout,age,[x,y],focus,motion,d.enemyId,protectedHealth);
+          if(effect){
+            if(pin)pin.fx=effects.length;
+            effects.push(effect);
+          }
+        }else{
+          const effect=rarityFx(item,layout,age,receiver,focus,motion,d.enemyId,protectedHealth);
+          if(effect)effects.push(effect);
         }
-        else effects.push(rarityFx(item,layout,age,receiver,focus,motion,d.enemyId,protectedHealth));
         if(d.world){
           if(age<pickupAt&&(!motion||age>=dropFor))
-            world.push({item,x:land[0],y:land[1]+Math.max(24,layout.size/2)+2,unit:d.enemyId,data});
+            world.push({item,layout,x:land[0],y:land[1]+Math.max(24,layout.size/2)+2,unit:d.enemyId,data});
           return;
         }
         if(((motion?age>=dropFor:age>=0)||item.type==='gold')&&!item.salvaged){
@@ -861,73 +913,92 @@ const HuntingMapView = (() => {
     recent.forEach(({item,unit,focus},i)=>notes.push('<span class="hunt-loot-note hunt-loot-receipt" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(unit)+'" data-received="true" data-rarity="'+html(item.rarity)+'"'+lootData(item,focus,motion)+' aria-label="'+html(pickupLabel(item)+' 획득')+'" style="left:'+W*.73+'px;top:'+(H-7-(recent.length-1-i)*32)+'px;width:'+W*.51+'px"><em>획득 </em>'+html(pickupLabel(item))+'</span>'));
     if(root.dataset.lootFinale!==String(finale))root.dataset.lootFinale=String(finale);
     const event=live.map(d=>d.eventKey+':'+d.enemyId).join('|');
-    updateLootLayer(labels,notes.join('')+materialCaptions.join('')+(world.length?worldNotes(world):''),event);
+    if(!world.length)host.noteLayouts=host.worldLabels=null;
+    updateLootLayer(labels,notes.join('')+materialCaptions.join('')+(world.length?worldNotes(world,host):''),event);
     fieldBagReceipt(root,receiving,receiveAge,motion);
     // Combat text can move even when caption markup is identical. Measure it before
     // changing the independent, absolutely positioned flight layers.
-    settleLootNotes(host,root);
+    if(!world.length||host.worldLabels?.boxes[0]?.el!==labels.firstElementChild)settleLootNotes(host,root);
     updateLootLayer(ground,shadows.join(''),event);
     updateLootLayer(lights,effects.join(''),event);
     updateLootLayer(pieces,objects.join(''),event);
+    arena.lootHost=host;
+    host.pins=pins;
+    moveGroundLoot(arena,false);
     for(const group of audible.values())dropSound(group,'drop');
   }
-  // Measure once before any writes. Work out each free stretch beside earlier tags
-  // in memory, starting just below the object and working back up the path.
+  // Only a new receipt or a changed obstacle needs measurements. The moving forest
+  // shares these boxes for its whole camera pass, including the flight to the bag.
   function settleWorldNotes(host,root,labels){
     const scene=host.getBoundingClientRect();
-    const blocked=[...root.querySelectorAll('.journey-gate,.journey-guide,.hm-player,.field-bag-button,.hm-base button,.hm-choice button,.hm-growth,.hm-trophy>*,.recent-loot-cell,.recent-loot-note:not([hidden]),[data-hit-at]')]
-      .map(el=>{
+    const blocked=[...root.querySelectorAll('.journey-gate,.journey-guide,.hm-player,.field-bag-button,.hm-base button,.hm-choice button,.hm-growth,.hm-trophy>*,.recent-loot-cell,.recent-loot-note:not([hidden]),[data-hit-at]'),
+      ...document.querySelectorAll('.journey-cue-hand,.journey-cue-text')].map(el=>{
         const b=el.getBoundingClientRect();
         // hm-damage-rise grows from .86 to 1.16 and rises 10px after the first read.
-        if(!el.hasAttribute('data-hit-at'))return b;
-        const dx=b.width*.18;
-        return {left:b.left-dx,right:b.right+dx,top:b.top-10-b.height*.27,bottom:b.bottom+6};
-      }).filter(b=>b.right>b.left&&b.bottom>b.top);
-    const boxes=labels.map(el=>({el,box:el.getBoundingClientRect()}));
-    const placed=[];
-    const bottom=scene.bottom+30;
-    function fit({el,box}){
-      const start=clamp(scene.top+Number(el.dataset.y||scene.height-7),scene.top+36,bottom-box.height);
-      const left=scene.left+Number(el.dataset.x||scene.width/2)-box.width/2;
-      // Leave the enemy's face clear of common extras on the smallest phone.
-      const minY=el.dataset.lootFamily==='material'&&placed.length>=4?scene.top+scene.height*.73:scene.top+24;
-      for(let y=start;y>=minY;y-=28){
-        const hits=blocked.filter(b=>b.top<y+box.height+3&&b.bottom>y-3);
-        const x=clamp(left,scene.left+1,scene.right-box.width-1);
-        const options=[x,...hits.flatMap(b=>[b.left-box.width-4,b.right+4])];
-        let best;
-        for(const opt of options){
-          if(opt<scene.left||opt+box.width>scene.right||hits.some(b=>b.left<opt+box.width+3&&b.right>opt-3))continue;
-          if(best===undefined||Math.abs(opt-x)<Math.abs(best-x))best=opt;
+        const hit=el.hasAttribute('data-hit-at'),dx=hit?b.width*.18:0;
+        return {left:b.left-scene.left-dx,right:b.right-scene.left+dx,top:b.top-scene.top-(hit?10+b.height*.27:0),
+          bottom:b.bottom-scene.top+(hit?6:0),reason:hit?'hit':'hud'};
+      }).filter(b=>b.right-b.left>1&&b.bottom-b.top>1);
+    const boxes=labels.map((el,i)=>({el,box:el.getBoundingClientRect(),layout:host.noteLayouts[i],
+      x:Number(el.dataset.x),y:Number(el.dataset.y),minor:el.dataset.lootFamily==='material'}));
+    let summary=host.querySelector('[data-world-more]');
+    if(!summary&&boxes.length>4){
+      summary=document.createElement('span');
+      summary.className='hunt-world-note';
+      summary.dataset.worldMore='';
+      summary.hidden=true;
+      host.querySelector('[data-loot-notes]').append(summary);
+    }
+    host.worldLabels={scene,blocked,boxes,summary};
+    moveWorldNotes(host);
+  }
+  function moveWorldNotes(host){
+    if(!host?.worldLabels)return;
+    const {scene,blocked,boxes,summary}=host.worldLabels;
+    const placed=[],occupied=blocked.slice();
+    // Test the projected point first. Only a clash can displace it. Recompute from
+    // the original point every frame, so a cleared obstacle leaves no drift behind.
+    function fit({el,box,x,y,layout,minor}){
+      const left=x+(layout?.shiftX||0)-box.width/2,top=y+(layout?.shiftY||0);
+      const x0=clamp(left,1,scene.width-box.width-1),y0=clamp(top,24,scene.height+30-box.height);
+      const minY=minor&&placed.length>=4?scene.height*.73:24;
+      if(y0<minY)return false;
+      let best,score=Infinity,reason=left!==x0||top!==y0?'edge':'';
+      function tryRow(ty){
+        if(ty<minY||ty+box.height>scene.height+30||Math.abs(ty-y0)>score)return;
+        const hits=occupied.filter(b=>b.top<ty+box.height+3&&b.bottom>ty-3);
+        function tryX(tx){
+          if(tx<0||tx+box.width>scene.width)return;
+          const blocker=hits.find(b=>b.left<tx+box.width+3&&b.right>tx-3);
+          if(blocker){if(!reason)reason=blocker.reason;return;}
+          const distance=Math.abs(tx-x0)+Math.abs(ty-y0);
+          if(distance<score){
+            score=distance;
+            best={left:tx,right:tx+box.width,top:ty,bottom:ty+box.height,reason:'tag'};
+          }
         }
-        if(best!==undefined){
-          const rect={left:best,right:best+box.width,top:y,bottom:y+box.height};
-          placed.push({el,rect});blocked.push(rect);return true;
-        }
+        tryX(x0);
+        if(score===0)return;
+        for(const b of hits){tryX(b.left-box.width-4);tryX(b.right+4);}
       }
-      return false;
+      tryRow(y0);
+      if(score>0)for(const b of occupied){
+        tryRow(b.top-box.height-4);tryRow(b.bottom+4);
+      }
+      if(!best)return false;
+      el.worldCorrection=reason?{x:best.left-left,y:best.top-top,reason}:null;
+      placed.push({el,rect:best});occupied.push(best);return true;
     }
     for(const row of boxes)fit(row);
-    let summary=host.querySelector('[data-world-more]');
-    if(placed.length<boxes.length){
-      if(!summary){
-        summary=document.createElement('span');
-        summary.className='hunt-world-note';
-        summary.dataset.worldMore='';
-        host.querySelector('[data-loot-notes]').append(summary);
-      }
-      // Fixed summary box. Never measure again after inserting it.
-      const more={el:summary,box:{width:66,height:23}};
-      while(!fit(more)&&placed.length){placed.pop();blocked.pop();}
+    if(summary&&placed.length<boxes.length){
+      const more={el:summary,box:{width:66,height:23},x:scene.width/2,y:scene.height-7,layout:boxes[0].layout};
+      while(!fit(more)&&placed.length){placed.pop();occupied.pop();}
       const text='외 '+(boxes.length-placed.length+1)+'종';
       if(summary.textContent!==text)summary.textContent=text;
       summary.hidden=placed.length===0;
-    }else summary?.remove();
-    const visible=new Set(placed.map(row=>row.el));
-    for(const el of labels)el.style.visibility=visible.has(el)?'':'hidden';
-    for(const {el,rect} of placed){
-      el.style.left=(rect.left-scene.left)+'px';el.style.top=(rect.top-scene.top)+'px';
-    }
+    }else if(summary)summary.hidden=true;
+    for(const {el} of boxes)el.style.visibility=placed.some(p=>p.el===el)?'':'hidden';
+    for(const {el,rect} of placed)el.style.translate=rect.left+'px '+rect.top+'px';
   }
   // Caption rows use the actual font metrics, not guessed line counts. Keep
   // the nearest free place to each object and give combat text priority.
@@ -1067,7 +1138,11 @@ const HuntingMapView = (() => {
     // Without the flights, every row still waiting for the bag is seen at once.
     const now=performance.now();
     for(const row of [...railLedger.values(),stoneTally])for(const add of row.adds)if(add.at>now)add.at=now;
-    document.querySelectorAll('[data-hunt-pickups],[data-loot-drops]').forEach(el=>el.replaceChildren());
+    document.querySelectorAll('[data-hunt-pickups]').forEach(el=>el.replaceChildren());
+    document.querySelectorAll('[data-loot-drops]').forEach(host=>{
+      delete host.parentElement.lootHost;
+      host.remove();
+    });
     document.querySelectorAll('[data-loot-finale]').forEach(el=>delete el.dataset.lootFinale);
   }
   // Signals live only in this tab. The save commits the entire batch first; a repaint
@@ -1802,7 +1877,7 @@ const HuntingMapView = (() => {
     const incoming=[],outgoing=new Map(),badges=new Map(),effects=[],ghosts=[],reactions=new Map(),boundary=frames.length?[frames[0].time-now]:[];
     const arena=scene.querySelector('.hm-scene'),W=arena?.clientWidth,H=arena?.clientHeight, motion=motionEnabled();
     window.ForestEncounter?.prepare(scene,signals,stamp,motion,MonsterMotion.epoch,
-      ()=>allowed()&&!fieldBagOpen&&!sheet,bodyPoint,movingBodyPoint,collectOnStep);
+      ()=>allowed()&&!fieldBagOpen&&!sheet,bodyPoint,movingBodyPoint,collectOnStep,moveGroundLoot);
     if((!motion||HuntDepth.forestUnavailable||!window.ForestEncounter) && scene.hasAttribute('data-approach-row'))
       collectOnStep(scene.dataset.pathRun,Number(scene.dataset.pathDistance),now,true);
     if(motion)for(const c of signals)if(c.kind!=='wolf' && c.hit.side==='enemy' && c.motionEpoch===MonsterMotion.epoch){
