@@ -584,6 +584,21 @@ body[data-motion=off] .hunt-map :is(.hm-idle-pose,.hm-sheet img,.hm-action-pose,
 
 .hunt-loot-number {position:absolute;right:-2px;top:-4px;font:900 11px/1 system-ui,sans-serif;color:#fff7d6;text-shadow:0 1px 2px #102016,1px 0 2px #102016;pointer-events:none}
 .hunt-loot-note strong {font:inherit;color:#fff3cf}
+/* WD1: a flat caption attached to a drop, outside the tap order. */
+.hunt-map .hunt-world-note {
+  translate:none;box-sizing:border-box;width:max-content;max-width:calc(100% - 4px);padding:2px 7px;
+  font:900 15px/19px system-ui,sans-serif;text-shadow:none;word-break:keep-all;
+  background:#10171b;color:#fff6e4;border:1px solid #b4b5ae;box-shadow:0 1px 2px #0b100cb3;
+}
+.hunt-map .hunt-world-note[data-rarity=magic] {color:#abe3ff;border-color:#73c7ff;background:#0b2540}
+.hunt-map .hunt-world-note[data-rarity=rare] {color:#221400;background:#ffd062;border-color:#fff4b2}
+.hunt-map .hunt-world-note[data-rarity=unique] {color:#fff8eb;background:#af3516;border-color:#ffb477}
+.hunt-map .hunt-world-note[data-pickup=ember] {color:#f5dfff;background:#3c1757;border-color:#dc98ff}
+.hunt-map .hunt-world-note[data-pickup=skill] {color:#9ffff0;background:#083535;border-color:#43dac5}
+.hunt-map .hunt-world-note:is([data-loot-family=material],[data-world-more]) {font:800 13px/17px system-ui,sans-serif;color:#cbffca;border-color:#80c595;background:#11241b;padding-inline:5px}
+.hunt-map .hunt-world-note[data-pickup=gold] {font-size:12px;line-height:16px;color:#ffdd83;background:#19150f;border-color:#967340}
+.hunt-map .hunt-world-note[data-world-more] {position:absolute;pointer-events:none;width:66px;height:23px;text-align:center;color:#f4ead3;background:#241c14;border-color:#bcab90}
+@media(max-width:340px){.hunt-map .hunt-world-note{font-size:14px}}
 
 .hunt-loot-material-caption {position:absolute;display:flex;flex-wrap:wrap;justify-content:center;align-content:start;gap:3px 7px;pointer-events:none}
 .hunt-loot-material-caption .hunt-loot-material-note {position:static;display:inline-block;translate:none;width:auto;max-width:100%;white-space:nowrap;font-size:10px;line-height:1.15}

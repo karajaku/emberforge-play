@@ -52,6 +52,52 @@ const HuntingMapView = (() => {
   const railGuard=RecentLoot.detailGuard();
   const railFilter=()=>RecentLoot.filter(prefs.recentLootFilter);
   const dropFor=240,flyAt=520,pickupAt=880,lifetime=2100;
+  // WD1: the ledger is already saved. Only the forest presentation waits for a step.
+  // Freeze the resting pose instead of running the 24 ms flight timer for the whole fight.
+  const worldTail=600,readFor=650,flightFor=pickupAt-flyAt;
+  const arrivalOf=d=>d.world ? d.sweep?.arrival ?? Infinity : d.at+pickupAt;
+  const endOf=d=>arrivalOf(d)+(d.world?worldTail:lifetime-pickupAt);
+  function dropAge(d,now){
+    if(!d.world)return now-d.at;
+    const arrival=arrivalOf(d);
+    if(now>=arrival)return pickupAt+now-arrival;
+    if(!d.sweep || d.still || now<d.sweep.start)return Math.min(now-d.at,dropFor+140);
+    return flyAt+(pickupAt-flyAt)*(now-d.sweep.start)/(arrival-d.sweep.start);
+  }
+  function sweepLoot(group,now,still=false,terminal=false){
+    if(!group.length)return;
+    // Use the existing 2.1 s boss result window to read the larger pile before it flies.
+    const start=Math.max(now,...group.map(d=>d.at+(terminal?lifetime-worldTail-flightFor:d.still?0:dropFor)));
+    const sweep={start,arrival:start+flightFor};
+    for(const d of group){d.sweep=sweep;d.still||=still;}
+    if(terminal)return;
+    // One wake-up also covers a step from the independent forest animation loop.
+    clearTimeout(pickupTimer);
+    pickupTimer=setTimeout(paintPickups,0);
+  }
+  function collectOnStep(run,distance,now,still=false){
+    const group=drops.filter(d=>d.world&&!d.sweep&&d.at<=now&&
+      (String(d.mapId)===String(run)?d.distance<distance:d.mapId===seamFrom));
+    sweepLoot(group,now,still);
+  }
+  function settleWorld(now){
+    const map=Game.mapStatus(state);
+    if(!map.run && (map.last?.stage || map.last?.firstJourney)){
+      sweepLoot(drops.filter(d=>d.world&&!d.sweep&&d.mapId===map.last.id),now,false,true);
+    }
+    for(const d of drops){
+      if(!d.world || d.labelAt!==undefined || now<d.at+(d.still?0:dropFor))continue;
+      d.labelAt=now;
+    }
+    // Count from the first painted label, even if the browser missed the landing frame.
+    for(const d of drops)if(d.sweep && !d.pickupSounded && d.labelAt!==undefined)
+      d.sweep.arrival=Math.max(d.sweep.arrival,d.labelAt+readFor);
+    for(const d of drops)if(d.sweep && now>=d.sweep.arrival && !d.pickupSounded){
+      for(const add of d.reveals||[])add.at=d.sweep.arrival;
+      d.reveals=null;
+      if(d.stones){tallyStones(d.stones,d.sweep.arrival);d.stones=null;}
+    }
+  }
   const pickupSlot=()=>'<div class="hunt-pickup-slot" data-hunt-pickups role="status" aria-live="polite" aria-atomic="true"></div>';
   const outfitKinds=new Set(['helm','shoulder','armor','legs','gloves','neck','ring','cloak']);
   const materialCells={ore:[3,0],fiber:[0,3],shards:[3,0],seal:[1,1],seals:[1,1],ascensionSeal:[3,3],proof:[3,3],spirit:[2,1],smith:[0,2],god:[3,3],charm:[2,1],'base-copy':[1,1]};
@@ -153,6 +199,27 @@ const HuntingMapView = (() => {
     const isLegacy=root.matches('.watch-ground'),bag=Game.huntBag(state,isLegacy);
     const dockHost=root.querySelector('[data-field-bag-dock-host]'),readerHost=root.querySelector('[data-field-bag-reader-host]');
     if(!dockHost||!readerHost)return;
+    // Do not show a piece in the open field bag while it is still lying on the ground.
+    // Read a copy: last.bagItems can be the actual saved receipt.
+    if(fieldBagOpen && bag && !isLegacy){
+      const pending=drops.filter(d=>d.world && d.mapId===bag.id && !d.pickupSounded);
+      if(pending.length){
+        const ids=new Set(),counts=new Map();
+        for(const d of pending)for(const stone of d.stones||[])
+          counts.set('material:각인석',(counts.get('material:각인석')||0)+stone.ore);
+        for(const d of pending)for(const item of d.items){
+          if(item.itemId)ids.add(item.itemId);
+          else if(item.type!=='gold'){
+            const key=railKey(item);
+            counts.set(key,(counts.get(key)||0)+item.count);
+          }
+        }
+        bag.items=bag.items.filter(item=>!item.itemId || !ids.has(item.itemId)).map(item=>{
+          const count=counts.get(railKey(item));
+          return count?{...item,count:item.count-count}:item;
+        }).filter(item=>item.count>0);
+      }
+    }
     const key=bag?(isLegacy?'legacy:':'map:')+bag.id:'';
     if(key!==fieldBagKey){
       fieldBagKey=key;fieldBagOpen=false;fieldBagDock=null;fieldBagReader=null;fieldBagFocus=null;fieldBagScroll={top:0,left:0};fieldBagItemsSignature='';
@@ -304,21 +371,22 @@ const HuntingMapView = (() => {
     if(item.type==='material')return 'material:'+String(item.name).replace(/ \+1$/,'');
     return [item.type,item.name,item.itemLevel??'',item.rarity].join('|');
   }
-  // A row is seen when its own flight reaches the bag; without a flight (hidden page, reload,
-  // clear rewards, reduced motion) at once.
-  function railRevealAt(item,now){
-    if(!motionEnabled())return now;
+  // The rail joins its own sweep. Hidden or restored receipts have no flight.
+  function delayReveal(d,add){
+    add.at=d.world?Infinity:arrivalOf(d);
+    if(d.world)(d.reveals??=[]).push(add);
+  }
+  function deferRailRow(item,add,now){
     const key=railKey(item);
     for(const d of drops){
-      if(d.at+pickupAt<=now)continue;
+      if(arrivalOf(d)<=now || !d.world&&!motionEnabled())continue;
       for(let i=0;i<d.items.length;i++){
         // The receipt already has a unique map, enemy and hit. Only its own flights need claims.
         if(d.claims?.has(i)||railKey(d.items[i])!==key)continue;
         (d.claims??=new Set()).add(i);
-        return d.at+pickupAt;
+        return delayReveal(d,add);
       }
     }
-    return now;
   }
   // Pieces taken apart as they arrived (docs/salvage-awakening/plan.md §6): one cell at the column's floor counts their
   // stones since this page opened, and a press says how many went and why. A reload counts the running map's own.
@@ -326,7 +394,8 @@ const HuntingMapView = (() => {
   function tallyStones(items,at){
     for(const item of items||[])if(item?.type==='stone'){
       const row=stoneTally[item.why==='full'?'full':'auto'];
-      row.n++;row.stones+=item.count;row.ore+=item.ore;stoneTally.adds.push({at,count:item.count});
+      row.n++;row.stones+=item.count;row.ore+=item.ore;
+      stoneTally.adds.push({at,count:item.count});
     }
   }
   function stoneRow(now){
@@ -363,7 +432,11 @@ const HuntingMapView = (() => {
       live.add(entry.id);
       let row=railLedger.get(entry.id);
       if(!row){row={total:0,adds:[]};railLedger.set(entry.id,row);}
-      if(entry.count>row.total){row.adds.push({at:seeding?now:railRevealAt(entry.item,now),count:entry.count-row.total,quiet:seeding});row.total=entry.count;}
+      if(entry.count>row.total){
+        const add={at:now,count:entry.count-row.total,quiet:seeding};
+        if(!seeding)deferRailRow(entry.item,add,now);
+        row.adds.push(add);row.total=entry.count;
+      }
       // Keep pending flights and the one-second arrival highlight, including filtered stones.
       for(let i=row.adds.length-1;i>=0;i--)if(now-row.adds[i].at>=1000)row.adds.splice(i,1);
     }
@@ -428,8 +501,8 @@ const HuntingMapView = (() => {
     // stand where the rail would: the rule clock is stopped in both, so the rail has nothing new to show until a pick.
     // A result's choices do the same on the narrowest screen (a lost map's two buttons at 320): they are the next press, so the rail gives way.
     const finding=[...root.querySelectorAll('.hm-discovery-slot,.hm-trophy .hm-choice button')].some(slot=>{const box=slot.getBoundingClientRect();return box.width>0&&box.left-root.getBoundingClientRect().left<railRight;});
-    // The win's loot shower owns the forest for its 2.1 s; the rail returns with what it brought.
-    const finale=drops.some(d=>d.finale&&now>=d.at&&now<d.at+lifetime);
+    // The rail returns with what the boss shower brought when it reaches the bag.
+    const finale=drops.some(d=>d.finale&&now>=d.at&&now<(d.world?arrivalOf(d):endOf(d)));
     const free=railCells.cells,limit=free.length;
     const shown={entries:recentLog.entries.filter(entry=>entry.item.icon!=='stone').map(entry=>({...entry,count:railShown(entry,now)})).filter(entry=>entry.count>0)};
     // Even when all filters are off, compact old salvage payments during long hunts.
@@ -493,7 +566,7 @@ const HuntingMapView = (() => {
     railFocus=null;
     keepBarsBesideRail(root);
     // Wake at the next arrival at the bag.
-    const finaleEnd=drops.filter(d=>d.finale).map(d=>d.at+lifetime);
+    const finaleEnd=drops.filter(d=>d.finale).map(endOf);
     const next=Math.min(...[...[...railLedger.values(),stoneTally].flatMap(row=>row.adds.map(add=>add.at)),...finaleEnd,...drops.filter(d=>d.finale).map(d=>d.at)].filter(at=>at>now));
     if(Number.isFinite(next))railTimer=setTimeout(updateRail,Math.max(1,Math.ceil(next-now)+1));
   }
@@ -673,6 +746,26 @@ const HuntingMapView = (() => {
     layer.lootMarkup=markup;
     layer.lootEvent=event;
   }
+  // WD1. Keep separate equipment rolls, but count each material only once on the ground.
+  function worldNotes(rows){
+    const grouped=new Map();
+    for(const row of rows){
+      const {item}=row;
+      const key=important(item)?row:item.type==='gold'?'gold':'material:'+item.name;
+      const prior=grouped.get(key);
+      if(prior)prior.item.count+=item.count;
+      else grouped.set(key,{...row,item:{...item}});
+    }
+    const priority=({item})=>important(item)?3+lootIdentity(item).rank:item.type==='gold'?0:item.rarity==='rare'||item.icon==='stone'?2:1;
+    const entries=[...grouped.values()].sort((a,b)=>priority(b)-priority(a));
+    return entries.map(({item,x,y,unit,data})=>{
+      const grade=gearPickup(item)?gearRarity[item.rarity]:item.type==='ember'?lootGrades[item.rarity]:item.type==='skill'?'스킬':'';
+      const name=grade&&!item.name.startsWith(grade+' ')?grade+' '+item.name:item.name.replace(' · ',' ');
+      const text=item.type==='gold'?fmt(item.count)+' G':name+(item.count>1?' ×'+fmt(item.count):'');
+      return '<span class="hunt-loot-note hunt-world-note" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(unit)+'" data-received="false" data-rarity="'+html(item.rarity)+'"'+data+
+        ' data-x="'+Math.round(x)+'" data-y="'+Math.round(y)+'" aria-label="'+html(pickupLabel(item))+'">'+html(text)+'</span>';
+    }).join('');
+  }
   function paintDrops(now,focusGroups,focused,live){
     const arena=document.querySelector('.hm-scene,.watch-arena[data-fp]');
     if(!arena)return;
@@ -681,16 +774,17 @@ const HuntingMapView = (() => {
     if(!host){host=document.createElement('div');host.className='hunt-loot-drops';host.dataset.lootDrops='';arena.append(host);}
     if(!host.firstElementChild)host.innerHTML='<div class="hunt-loot-ground" aria-hidden="true"></div><div class="hunt-loot-effects" aria-hidden="true"></div><div class="hunt-loot-objects" aria-hidden="true"></div><div class="hunt-loot-notes" data-loot-notes></div>';
     const [ground,lights,pieces,labels]=host.children;
-    const motion=motionEnabled(),W=arena.clientWidth,H=arena.clientHeight;
+    const motion=motionEnabled()&&!live.some(d=>d.still),W=arena.clientWidth,H=arena.clientHeight;
     const health=root.querySelector('.hm-player,.player>.watch-readout')?.getBoundingClientRect(),bounds=arena.getBoundingClientRect();
     const protectedHealth=health?{left:health.left-bounds.left,right:health.right-bounds.left,top:health.top-bounds.top}:null;
     const scene=root.getBoundingClientRect();
     const rootPoint=point=>[point[0]+scene.left-bounds.left,point[1]+scene.top-bounds.top];
     const railSafe=railEdge?railEdge-(bounds.left-scene.left):0;
     const receiver=lootReceiverPoint(bounds,root),objects=[],notes=[],materialCaptions=[],receivedNotes=[],shadows=[],effects=[],audible=new Map();
+    const world=[];
     let receiving=false,finale=false,receiveAge=Infinity;
     for(const d of live){
-      const age=now-d.at;
+      const age=dropAge(d,now);
       prepareDrop(d,arena,root);finale||=d.finale;
       const origin=rootPoint(d.origin);
       receiving||=age>=pickupAt&&age<pickupAt+240;
@@ -736,6 +830,11 @@ const HuntingMapView = (() => {
           effects.push(rarityFx(item,layout,age,[x,y],focus,motion,d.enemyId,protectedHealth));
         }
         else effects.push(rarityFx(item,layout,age,receiver,focus,motion,d.enemyId,protectedHealth));
+        if(d.world){
+          if(age<pickupAt&&(!motion||age>=dropFor))
+            world.push({item,x:land[0],y:land[1]+Math.max(24,layout.size/2)+2,unit:d.enemyId,data});
+          return;
+        }
         if(((motion?age>=dropFor:age>=0)||item.type==='gold')&&!item.salvaged){
           const received=age>=pickupAt;
           if(d.finale&&!major){
@@ -762,7 +861,7 @@ const HuntingMapView = (() => {
     recent.forEach(({item,unit,focus},i)=>notes.push('<span class="hunt-loot-note hunt-loot-receipt" data-pickup="'+html(item.type)+'" data-drop-unit="'+html(unit)+'" data-received="true" data-rarity="'+html(item.rarity)+'"'+lootData(item,focus,motion)+' aria-label="'+html(pickupLabel(item)+' 획득')+'" style="left:'+W*.73+'px;top:'+(H-7-(recent.length-1-i)*32)+'px;width:'+W*.51+'px"><em>획득 </em>'+html(pickupLabel(item))+'</span>'));
     if(root.dataset.lootFinale!==String(finale))root.dataset.lootFinale=String(finale);
     const event=live.map(d=>d.eventKey+':'+d.enemyId).join('|');
-    updateLootLayer(labels,notes.join('')+materialCaptions.join(''),event);
+    updateLootLayer(labels,notes.join('')+materialCaptions.join('')+(world.length?worldNotes(world):''),event);
     fieldBagReceipt(root,receiving,receiveAge,motion);
     // Combat text can move even when caption markup is identical. Measure it before
     // changing the independent, absolutely positioned flight layers.
@@ -772,12 +871,71 @@ const HuntingMapView = (() => {
     updateLootLayer(pieces,objects.join(''),event);
     for(const group of audible.values())dropSound(group,'drop');
   }
+  // Measure once before any writes. Work out each free stretch beside earlier tags
+  // in memory, starting just below the object and working back up the path.
+  function settleWorldNotes(host,root,labels){
+    const scene=host.getBoundingClientRect();
+    const blocked=[...root.querySelectorAll('.journey-gate,.journey-guide,.hm-player,.field-bag-button,.hm-base button,.hm-choice button,.hm-growth,.hm-trophy>*,.recent-loot-cell,.recent-loot-note:not([hidden]),[data-hit-at]')]
+      .map(el=>{
+        const b=el.getBoundingClientRect();
+        // hm-damage-rise grows from .86 to 1.16 and rises 10px after the first read.
+        if(!el.hasAttribute('data-hit-at'))return b;
+        const dx=b.width*.18;
+        return {left:b.left-dx,right:b.right+dx,top:b.top-10-b.height*.27,bottom:b.bottom+6};
+      }).filter(b=>b.right>b.left&&b.bottom>b.top);
+    const boxes=labels.map(el=>({el,box:el.getBoundingClientRect()}));
+    const placed=[];
+    const bottom=scene.bottom+30;
+    function fit({el,box}){
+      const start=clamp(scene.top+Number(el.dataset.y||scene.height-7),scene.top+36,bottom-box.height);
+      const left=scene.left+Number(el.dataset.x||scene.width/2)-box.width/2;
+      // Leave the enemy's face clear of common extras on the smallest phone.
+      const minY=el.dataset.lootFamily==='material'&&placed.length>=4?scene.top+scene.height*.73:scene.top+24;
+      for(let y=start;y>=minY;y-=28){
+        const hits=blocked.filter(b=>b.top<y+box.height+3&&b.bottom>y-3);
+        const x=clamp(left,scene.left+1,scene.right-box.width-1);
+        const options=[x,...hits.flatMap(b=>[b.left-box.width-4,b.right+4])];
+        let best;
+        for(const opt of options){
+          if(opt<scene.left||opt+box.width>scene.right||hits.some(b=>b.left<opt+box.width+3&&b.right>opt-3))continue;
+          if(best===undefined||Math.abs(opt-x)<Math.abs(best-x))best=opt;
+        }
+        if(best!==undefined){
+          const rect={left:best,right:best+box.width,top:y,bottom:y+box.height};
+          placed.push({el,rect});blocked.push(rect);return true;
+        }
+      }
+      return false;
+    }
+    for(const row of boxes)fit(row);
+    let summary=host.querySelector('[data-world-more]');
+    if(placed.length<boxes.length){
+      if(!summary){
+        summary=document.createElement('span');
+        summary.className='hunt-world-note';
+        summary.dataset.worldMore='';
+        host.querySelector('[data-loot-notes]').append(summary);
+      }
+      // Fixed summary box. Never measure again after inserting it.
+      const more={el:summary,box:{width:66,height:23}};
+      while(!fit(more)&&placed.length){placed.pop();blocked.pop();}
+      const text='외 '+(boxes.length-placed.length+1)+'종';
+      if(summary.textContent!==text)summary.textContent=text;
+      summary.hidden=placed.length===0;
+    }else summary?.remove();
+    const visible=new Set(placed.map(row=>row.el));
+    for(const el of labels)el.style.visibility=visible.has(el)?'':'hidden';
+    for(const {el,rect} of placed){
+      el.style.left=(rect.left-scene.left)+'px';el.style.top=(rect.top-scene.top)+'px';
+    }
+  }
   // Caption rows use the actual font metrics, not guessed line counts. Keep
   // the nearest free place to each object and give combat text priority.
   function settleLootNotes(host,root){
     const labels=[...host.querySelectorAll('.hunt-loot-note:not(.hunt-loot-material-note)')];
     const captions=host.querySelectorAll('.hunt-loot-material-caption');
     if(!labels.length&&!captions.length)return;
+    if(labels[0]?.classList.contains('hunt-world-note'))return settleWorldNotes(host,root,labels);
     const final=root.dataset.lootFinale==='true';
     const scene=host.getBoundingClientRect(),placed=[];
     const obstacles=[...root.querySelectorAll('.recent-loot-note:not([hidden]),[data-hit-at],.hm-player,.hm-base button,.hm-choice button,.hm-discovery-heading,.hm-discovery-slot,.watch-readout,.watch-start,.watch-home-actions>button,.watch-recent-loot,.watch-defeat,.field-bag-button,[data-field-bag-gold]')].map(el=>el.getBoundingClientRect());
@@ -816,21 +974,26 @@ const HuntingMapView = (() => {
       const map=Game.mapStatus(state),id=lootContext.legacy?(state.hunt?.id||state.lastHunt?.id):(map.run?.id||map.last?.id);
       if(id!==lootContext.id && lootContext.id!==seamFrom){clearPickups();return;}
     }
+    if(drops.some(d=>d.world&&!d.pickupSounded))settleWorld(now);
     const groups=new Map(),eventGroups=new Map();
     for(const d of drops){
       const key=lootGroupKey(d);
       if(!eventGroups.has(key))eventGroups.set(key,[]);
       eventGroups.get(key).push(d);
     }
-    for(const d of drops)if(now>=d.at+pickupAt){
+    for(const d of drops)if(now>=arrivalOf(d)){
       d.claims=null;
       if(d.pickupSounded)continue;
-      const key=lootGroupKey(d),group=eventGroups.get(key);
+      const key=d.sweep||lootGroupKey(d),group=d.sweep?drops.filter(x=>x.sweep===key):eventGroups.get(key);
       group.forEach(drop=>{drop.pickupSounded=true;});groups.set(key,group);
     }
     for(const group of groups.values())dropSound(group,'pickup');
+    if([...groups.values()].some(group=>group[0].world)){
+      if(fieldBagOpen)updateFieldBag(true);
+      updateRail();
+    }
     const hadDrops=drops.length>0;
-    for(let i=drops.length-1;i>=0;i--)if(now>=drops[i].at+lifetime)drops.splice(i,1);
+    for(let i=drops.length-1;i>=0;i--)if(now>=endOf(drops[i]))drops.splice(i,1);
     // A pick left over from the map (HL1 §6 ①) waits for the loot shower, then takes the clearing.
     if(hadDrops&&!drops.length&&receiptPlayer&&!Game.mapStatus(state).run){receiptPlayer=null;render();return;}
     // OB1-B: the result has settled once its loot has landed; a chapter-1 result scene (rescue, bridge) may open now.
@@ -844,23 +1007,31 @@ const HuntingMapView = (() => {
     for(const [key,group] of eventGroups){
       const selected=selectLoot(group);
       tails.set(key,lootTail(selected));
-      const visible=group.some(d=>now>=d.at+lifetime)?group.filter(d=>now<d.at+lifetime):group;
+      const visible=group.some(d=>now>=endOf(d))?group.filter(d=>now<endOf(d)):group;
       if(!visible.length)continue;
       focusGroups.set(key,visible);
       focused.set(key,visible===group?selected:selectLoot(visible));
     }
     paintDrops(now,focusGroups,focused,live);
-    const times=drops.flatMap(d=>[d.at,d.at+dropFor,d.at+dropFor+140,d.at+flyAt,d.at+pickupAt-4,d.at+pickupAt,d.at+pickupAt+240,d.at+pickupAt+tails.get(lootGroupKey(d)),d.at+lifetime]).filter(t=>t>now);
-    if(drops.some(d=>now>=d.at&&now<d.at+pickupAt+tails.get(lootGroupKey(d)))&&motionEnabled())times.push(now+24);
+    const times=[];
+    for(const d of drops){
+      const arrival=arrivalOf(d),start=d.world?d.sweep?.start:d.at+flyAt,tail=arrival+tails.get(lootGroupKey(d));
+      for(const t of [d.at,d.at+dropFor,d.at+dropFor+140,start,arrival-4,arrival,arrival+240,tail,endOf(d)])
+        if(t>now&&Number.isFinite(t))times.push(t);
+      if(!d.still && motionEnabled() && now>=d.at && now<tail && (now<d.at+dropFor+140 || now>=start))
+        times.push(now+24);
+    }
     if(times.length)pickupTimer=setTimeout(paintPickups,Math.max(1,Math.min(...times)-now+1));
     else if(autoWait && !autoWait.timer)queueMicrotask(()=>autoHunt());
   }
   function receiveLoot(items,receipts){
-    if(Array.isArray(receipts))tallyStones(items,performance.now()+(motionEnabled()?pickupAt:0));
-    if(document.hidden||storageError||modal||current()!=='forest'||phonePage()!=='hunt')return;
+    if(document.hidden||storageError||modal||current()!=='forest'||phonePage()!=='hunt'){
+      if(Array.isArray(receipts))tallyStones(items,performance.now());
+      return;
+    }
     const now=performance.now(),legacyContext=!Array.isArray(receipts),map=Game.mapStatus(state);
     const id=legacyContext?(state.hunt?.id||state.lastHunt?.id):(map.run?.id||(seamFrom && receipts[0]?.mapId===seamFrom?seamFrom:map.last?.id));
-    if(lootContext&&(lootContext.id!==id||lootContext.legacy!==legacyContext))clearPickups();
+    if(lootContext&&((lootContext.id!==id&&lootContext.id!==seamFrom)||lootContext.legacy!==legacyContext))clearPickups();
     lootContext={id,legacy:legacyContext};
     const incoming=Array.isArray(receipts)?receipts:[{mapId:'legacy-'+ ++receiptSerial,enemyId:'legacy',legacy:true,items:items||[]}];
     const arena=document.querySelector('.hm-scene,.watch-arena[data-fp]'),root=arena?.closest('.hunt-map,.watch-ground');
@@ -868,11 +1039,21 @@ const HuntingMapView = (() => {
       const key=[receipt.mapId,receipt.enemyId,receipt.at].join(':');
       if(seenDrops.has(key)||!receipt.items?.some(item=>item.count>0))continue;
       seenDrops.add(key);if(seenDrops.size>4096)seenDrops.delete(seenDrops.values().next().value);
-      const cue=signals.find(c=>c.hit.side==='player'&&c.hit.defeated&&c.hit.enemyId===receipt.enemyId&&c.hit.at===receipt.at);
+      const cue=signals.find(c=>c.runId===receipt.mapId&&c.hit.side==='player'&&c.hit.defeated&&c.hit.enemyId===receipt.enemyId&&c.hit.at===receipt.at);
       const pose=cue?.pose||(Number.isInteger(receipt.cell)?encounterPose(receipt.cell,receipt.grade==='boss',fixedApproach(shownRun || map.run)):slots[0]);
       const at=receipt.legacy?now:Math.max(now,cue?.contact||signals.at(-1)?.contact||now);
       const eventKey=[receipt.mapId,receipt.at??'legacy-'+receiptSerial].join(':');
       const drop={...receipt,pose,at,eventKey,sourceAt:receipt.at,items:receipt.items.filter(item=>item.count>0).map(flown)};
+      const source=[map.run,map.last,shownRun].find(r=>r?.id===receipt.mapId);
+      if(!legacyContext && (source?.stage || source?.firstJourney || receipt.mapId===seamFrom)){
+        drop.world=true;
+        drop.distance=cue?.distance??Number(root?.dataset.pathDistance);
+        drop.still=!motionEnabled()||HuntDepth.forestUnavailable;
+      }
+      if(drop.world){
+        const stones=receipt.items.filter(item=>item.type==='stone');
+        if(stones.length)drop.stones=stones;
+      }else if(!legacyContext)tallyStones(receipt.items,now+(motionEnabled()?pickupAt:0));
       if(cue&&arena?.style.getPropertyValue('--mw-look'))drop.forestCue=cue;
       else if(arena&&root)prepareDrop(drop,arena,root);
       drops.push(drop);
@@ -881,10 +1062,11 @@ const HuntingMapView = (() => {
     observeRecent();updateRail();
   }
   function clearPickups(){
+    for(const d of drops)if(d.stones)tallyStones(d.stones,performance.now());
     clearTimeout(pickupTimer);drops.length=0;lootContext=null;receiptPlayer=null;
     // Without the flights, every row still waiting for the bag is seen at once.
     const now=performance.now();
-    for(const row of railLedger.values())for(const add of row.adds)if(add.at>now)add.at=now;
+    for(const row of [...railLedger.values(),stoneTally])for(const add of row.adds)if(add.at>now)add.at=now;
     document.querySelectorAll('[data-hunt-pickups],[data-loot-drops]').forEach(el=>el.replaceChildren());
     document.querySelectorAll('[data-loot-finale]').forEach(el=>delete el.dataset.lootFinale);
   }
@@ -1620,7 +1802,9 @@ const HuntingMapView = (() => {
     const incoming=[],outgoing=new Map(),badges=new Map(),effects=[],ghosts=[],reactions=new Map(),boundary=frames.length?[frames[0].time-now]:[];
     const arena=scene.querySelector('.hm-scene'),W=arena?.clientWidth,H=arena?.clientHeight, motion=motionEnabled();
     window.ForestEncounter?.prepare(scene,signals,stamp,motion,MonsterMotion.epoch,
-      ()=>allowed()&&!fieldBagOpen&&!sheet,bodyPoint,movingBodyPoint);
+      ()=>allowed()&&!fieldBagOpen&&!sheet,bodyPoint,movingBodyPoint,collectOnStep);
+    if((!motion||HuntDepth.forestUnavailable||!window.ForestEncounter) && scene.hasAttribute('data-approach-row'))
+      collectOnStep(scene.dataset.pathRun,Number(scene.dataset.pathDistance),now,true);
     if(motion)for(const c of signals)if(c.kind!=='wolf' && c.hit.side==='enemy' && c.motionEpoch===MonsterMotion.epoch){
       if(stillFor(c.kind) || window.ForestActorPacks?.ready(c.kind)){delete c.close;continue;}
       const key=W+':'+H+':'+signals.filter(other=>other.hit.side==='enemy' && MonsterMotion.mode(other.hit.skill)==='melee' && Math.abs(other.contact-c.contact)<150).map(other=>other.key).join('|');

@@ -259,7 +259,7 @@ window.ForestEncounter=(()=>{
       const first=Math.min(...signals.filter(c=>c.runId===run&&c.contact>now&&
         nearest.some(v=>v.id===String(c.hit.enemyId))).map(c=>c.arrival ?? c.start));
       const stopAt=phase?camera.distance:(previous?camera.stopAt+spacing*(row-camera.row):camera.distance+reach(state.box,Math.max(0,Math.min(duration,first-now))));
-      Object.assign(camera,{group:key,run,row,previous,duration,phase,stopAt,left:duration,tick:now,begin:now,
+      Object.assign(camera,{group:key,run,row,previous,duration,phase,stopAt,left:duration,tick:now,begin:now,stepped:false,
         steps:stopAt-camera.distance});
     }
     const closing=signals.some(c=>c.hit.defeated && c.contact<=now && now<c.contact+MonsterMotion.duration.death &&
@@ -276,6 +276,11 @@ window.ForestEncounter=(()=>{
     }
     const phase=camera.phase;
     const moving=active&&motion&&phase<1&&!closing;
+    // 쓰러짐 대기 중에는 다음 줄을 보더라도 아직 한 걸음도 옮기지 않았다.
+    if(active && !closing && phase>0 && !camera.stepped){
+      camera.stepped=true;
+      state.onStep?.(run,distance,now);
+    }
     const remaining=camera.steps*(1-smooth(phase));
     if(motion)camera.distance=camera.stopAt-remaining;
     else camera.stopAt=camera.distance;
@@ -374,7 +379,7 @@ window.ForestEncounter=(()=>{
     return active&&pan&&now<pan.end+(pan.goal.x!==pan.rest.x||pan.goal.y!==pan.rest.y?177:0);
   }
 
-  function prepare(scene,signals,stamp,motion,epoch,canMarch,bodyPoint,movingBodyPoint){
+  function prepare(scene,signals,stamp,motion,epoch,canMarch,bodyPoint,movingBodyPoint,onStep){
     hold();
     const forest=document.querySelector('.hm-depth[data-forest=ready]');
     const arena=scene?.querySelector('.hm-scene');
@@ -384,7 +389,7 @@ window.ForestEncounter=(()=>{
     const active=scene.dataset.playing==='true'&&!scene.querySelector('.hm-details')&&!!canMarch?.();
     const box=geometry(arena,forest.getBoundingClientRect());
     if(!box.w||!box.h)return;
-    live={scene,arena,view,signals,stamp,motion,epoch,active,canMarch,forest,row,run,box,bodyPoint,movingBodyPoint,ghosts:[]};
+    live={scene,arena,view,signals,stamp,motion,epoch,active,canMarch,forest,row,run,box,bodyPoint,movingBodyPoint,onStep,ghosts:[]};
     march(live,performance.now());
   }
 
