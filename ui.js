@@ -1083,17 +1083,10 @@ function renderScreen(screen, view) {
 
 let mapStepRedraw = false;
 // Header gold: under 360px a million or more takes the chip's short form (docs/profile/plan.md §8.1).
-// Diamonds stand beside it from the first claim on (a save with the diamond ledger), even at 0 (docs/diamond-draw/plan.md §9.1).
-// A save without the ledger has neither the word nor the picture in the header.
-const drawGold = () => {
-  el("gold").textContent = ProfileView.gold(state.gold, document.documentElement.clientWidth, brief);
-  const gems = Game.diamond.status(state), slot = el("diamondWallet");
-  if (slot.hidden === gems.owned) {
-    slot.hidden = !gems.owned;
-    slot.title = gems.owned ? "보유 다이아" : "";
-    slot.innerHTML = gems.owned ? '<img src="assets/draw/diamond-20.png" width="20" height="20" alt="다이아"><b></b>' : "";
-  }
-  if (gems.owned) slot.lastChild.textContent = ProfileView.gold(gems.balance, document.documentElement.clientWidth, brief);
+const drawWallets = () => {
+  const width = document.documentElement.clientWidth;
+  el("gold").textContent = ProfileView.gold(state.gold, width, brief);
+  el("diamondBalance").textContent = ProfileView.gold(Game.diamond.status(state).balance, width, brief);
 };
 function render() {
   if (!state) return;
@@ -1134,7 +1127,7 @@ function render() {
   }
   if (step || InventoryView.cleanupActive) el("pageNav").hidden = true;
   renderMobileNav(parent,step);
-  drawGold();
+  drawWallets();
   ProfileView.sync(state, mapStepRedraw);
   el("profileChip").disabled = !!step;
   const wallet = Game.huntingStatus(state);
@@ -2437,7 +2430,7 @@ function flush() {
     state.points += Math.floor(state.activeMs / 60000);
     state.activeMs %= 60000;
     save();
-    drawGold();
+    drawWallets();
     const wallet = Game.huntingStatus(state);
     el("huntTickets").textContent = brief(wallet.free + wallet.purchased);
   });

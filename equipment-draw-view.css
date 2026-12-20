@@ -101,20 +101,17 @@ body[data-motion=on] .gear-draw-grid[data-fresh] .bag-slot {animation:gear-draw-
   .bag-gear-heading h2 small {font-size:10px;}
   .bag-gear-heading .action {padding-inline:6px;font-size:13px;}
 }
-/* The header's diamonds (ui.js drawGold): the gold's own readout, shown only for a save that has the ledger.
-   On a phone the gold then drops its G (its coin already names it) and the two close up, so the profile's name is
-   not cut with six digits of gold beside four of diamonds (design §3.1; measured at 320, 390 and 414). */
-.gem-wallet[hidden] {display:none !important;}
+/* The coin icons identify both balances on compact screens. */
 .gem-wallet img {flex:none;width:20px;height:20px;image-rendering:pixelated;}
 .ui-game .headwrap .gem-wallet {gap:3px;}
 @media (max-width:430px) {
-  .ui-game .resources:has(.gem-wallet:not([hidden])) .wallet small {display:none;}
-  .ui-game .resources:has(.gem-wallet:not([hidden])) .wallet {gap:3px;}
+  .ui-game .resources .wallet small {display:none;}
+  .ui-game .resources .wallet {gap:3px;}
 }
 /* 320: the two stand one over the other in the header's own height, each number whole (side by side they pushed
    the menu off the screen: 362px of content at 123,456 gold and 1,200 diamonds). */
 @media (max-width:340px) {
-  .ui-game .headwrap .resources:has(.gem-wallet:not([hidden])) {flex-direction:column;align-items:flex-end;justify-content:center;gap:1px;}
-  .ui-game .headwrap .resources:has(.gem-wallet:not([hidden])) .wallet {min-height:20px;padding-inline:2px;line-height:1;}
-  .ui-game .headwrap .resources:has(.gem-wallet:not([hidden])) .wallet b {font-size:14px;}
+  .ui-game .headwrap .resources {flex-direction:column;align-items:flex-end;justify-content:center;gap:1px;}
+  .ui-game .headwrap .resources .wallet {min-height:20px;padding:0 2px;line-height:1;}
+  .ui-game .headwrap .resources .wallet b {font-size:14px;}
 }

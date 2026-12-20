@@ -25,7 +25,7 @@
     <link rel="stylesheet" href="equipment-tooltip.css?v=3.61.0" />
     <link rel="stylesheet" href="skill-loadout-view.css?v=3.54.0" />
     <link rel="stylesheet" href="skill-draw-view.css?v=3.49.3" />
-    <link rel="stylesheet" href="equipment-draw-view.css?v=3.53.0" />
+    <link rel="stylesheet" href="equipment-draw-view.css?v=3.53.1" />
     <link rel="stylesheet" href="gear-awakening-view.css?v=3.61.0" />
     <link rel="stylesheet" href="item-display.css?v=3.52.0" />
     <link rel="stylesheet" href="hunting-map.css?v=3.70.1" />
@@ -60,7 +60,8 @@
         <div class="resources">
           <span class="wallet" title="보유 골드"
             ><i id="coinIcon"></i><b id="gold"></b><small>G</small></span
-          ><span class="wallet gem-wallet" id="diamondWallet" hidden></span
+          ><span class="wallet gem-wallet" id="diamondWallet" title="보유 다이아"
+            ><img src="assets/draw/diamond-20.png" width="20" height="20" alt="다이아"><b id="diamondBalance">0</b></span
           ><button class="ticket-wallet" hidden data-open="huntWallet" aria-labelledby="huntFoodLabel huntTickets" title="비축 식량과 보급"><img class="hunt-food-icon" src="assets/hunt-food.png" alt=""><span id="huntFoodLabel" hidden>비축 식량</span><b id="huntTickets">—</b></button>
         </div>
       </div>
@@ -220,6 +221,6 @@
     <script src="profile-view.js?v=3.32.0"></script>
     <script src="act-modal-rules.js?v=3.32.0"></script>
     <script src="field-craft-review.js?v=3.43.0"></script>
-    <script src="ui.js?v=3.73.0"></script>
+    <script src="ui.js?v=3.73.1"></script>
   </body>
 </html>
