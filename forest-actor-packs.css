@@ -70,8 +70,21 @@ body[data-motion=on] .hunt-map[data-playing=true] :is(.hm-boar-art, .hm-wolf-art
   left: calc(50% + var(--pack-edge-x, 0px));
 }
 
-.hm-mob:is([data-kind=tusk],[data-kind=alpha],[data-kind=wyrm])[data-grade=boss] .hm-body[data-final-pack] > .hm-mob-hp {
+.hm-mob:is([data-kind=tusk],[data-kind=alpha],[data-kind=wyrm],[data-kind=elder])[data-grade=boss] .hm-body[data-final-pack] > .hm-mob-hp {
   translate: -50% calc(-100% - 6px - var(--boss-hp-lift,0px));
+}
+
+@media (max-width:340px) {
+  .hunt-map[data-approach-row] .hm-mob[data-kind=elder][data-boss=true]:not([data-forest-travel]) .hm-body[data-final-pack] {
+    visibility:hidden;
+  }
+  .hm-mob[data-kind=elder][data-grade=boss] .hm-body[data-final-pack] > .hm-mob-hp {
+    /* 프레임의 머리 높이가 갱신되는 즉시 게이지보다 아래에 체력을 그린다. */
+    top:max(var(--head), calc(var(--elder-hp-floor,-100vh) + 11px + var(--boss-hp-lift,0px) + var(--elder-hp-recoil,0px)));
+  }
+  body[data-motion=on] .hm-pack[data-recoil] .hm-mob[data-kind=elder][data-grade=boss] .hm-body[data-final-pack] > .hm-mob-hp {
+    --elder-hp-recoil:1.5px;
+  }
 }
 
 .hm-body[data-final-pack] > .hm-grade-mark {

@@ -11,6 +11,7 @@ window.ForestEncounter=(()=>{
     alpha:{narrow:26,regular:32,large:33,forefoot:24,guideGap:6},
     wyrm:{narrow:23,regular:0,large:0,forefoot:0,guideGap:6,
       shiftX:{narrow:32,regular:12,large:10},entryX:{narrow:62,regular:61,large:57}},
+    elder:{narrow:22,regular:0,large:0,forefoot:4,guideGap:6,stageShiftX:{narrow:-20,regular:-12,large:-12}},
   };
   let live=null,pan=null,raf=0,observer=null;
   const feet={boar:8/176,golem:7/144,wolf:1/64,goblin:5/256,tree:5/256,moth:5/256,'mud-person':8/128,'hollow-stag':8/128};
@@ -162,7 +163,8 @@ window.ForestEncounter=(()=>{
       const viewport=window.innerWidth;
       const narrow=viewport<=340,size=narrow?'narrow':viewport<402?'regular':'large';
       const wanted=combatFrame[size]*approachProgress;
-      combatShiftX=(combatFrame.shiftX?.[size]??0)*approachProgress;
+      const horizontal=combatFrame.shiftX||(camera.elderAutoNotice?combatFrame.stageShiftX:null);
+      combatShiftX=(horizontal?.[size]??0)*approachProgress;
       // 안개 속의 첫 출현부터 알림 옆 길을 쓴다. 첫 타격 시선은 교전 자리로 이어진다.
       entryShiftX=motion?(combatFrame.entryX?.[size]??0):0;
       const forefoot=narrow?combatFrame.forefoot*w*(v.display.narrowScale??1)/(v.display.referenceWidth??v.display.width):0;
@@ -227,6 +229,16 @@ window.ForestEncounter=(()=>{
     const boss=view.find(v=>v.boss);
     const bar=boss?.bar;
     if(!bar)return;
+    const elderFloor=boss.kind==='elder'&&box.gaugeBottom!==null;
+    if(elderFloor){
+      const body=bar.parentElement,pack=boss.unit.parentElement;
+      const recoiling=pack.hasAttribute('data-recoil');
+      const transform=recoiling?getComputedStyle(pack).transform:'none';
+      const displacementY=transform==='none'?0:new DOMMatrixReadOnly(transform).f;
+      // 현재 흔들림을 빼고 측정한다. 새 타격 경계의 보정은 표시와 같은 틱에 CSS가 적용한다.
+      const floor=box.gaugeBottom+4-body.getBoundingClientRect().top+displacementY+'px';
+      if(bar.style.getPropertyValue('--elder-hp-floor')!==floor)bar.style.setProperty('--elder-hp-floor',floor);
+    }
     const slot=document.getElementById('noticeSlot');
     const oldLift=parseFloat(bar.style.getPropertyValue('--boss-hp-lift'))||0;
     let lift=0;
@@ -241,7 +253,7 @@ window.ForestEncounter=(()=>{
         if(bossCombatFrames[boss.kind]&&boss.display&&noticeGap>=-2&&noticeGap<2)lift=noticeGap-2;
         else if(top<notice.bottom&&bottom>notice.top)lift=bottom-notice.top+4;
       }
-      if(box.gaugeBottom!==null)lift=Math.min(lift,top-box.gaugeBottom-2);
+      if(box.gaugeBottom!==null&&!elderFloor)lift=Math.min(lift,top-box.gaugeBottom-2);
     }
     if(lift!==oldLift)bar.style.setProperty('--boss-hp-lift',lift+'px');
   }
@@ -310,9 +322,15 @@ window.ForestEncounter=(()=>{
       const first=Math.min(...signals.filter(c=>c.runId===run&&c.contact>now&&
         nearest.some(v=>v.id===String(c.hit.enemyId))).map(c=>c.arrival ?? c.start));
       const stopAt=phase?camera.distance:(previous?camera.stopAt+spacing*(row-camera.row):camera.distance+reach(state.box,Math.max(0,Math.min(duration,first-now))));
+      // 일반 고목왕전이 켬 알림과 함께 시작된 경우에만 같은 전투의 구도를 유지한다.
+      const elderAutoNotice=camera.run===run?camera.elderAutoNotice:
+        !!(nearest.some(v=>v.kind==='elder'&&v.boss&&v.display)&&scene.querySelector('.journey-gate[data-boss-gauge=stage]')&&
+          document.querySelector('#noticeSlot:not([hidden]) > #toast.boss-auto-on'));
       Object.assign(camera,{group:key,run,row,previous,duration,phase,stopAt,left:duration,tick:now,begin:now,stepped:false,
-        steps:stopAt-camera.distance});
+        steps:stopAt-camera.distance,elderAutoNotice});
     }
+    const elderNotice=!!camera.elderAutoNotice;
+    if(scene.hasAttribute('data-elder-auto-notice')!==elderNotice)scene.toggleAttribute('data-elder-auto-notice',elderNotice);
     const closing=signals.some(c=>c.hit.defeated && c.contact<=now && now<c.contact+MonsterMotion.duration.death &&
       (!opening || c.runId!==run || c.distance!==distance));
     const dt=Math.min(100,Math.max(0,now-camera.tick));
@@ -461,7 +479,7 @@ window.ForestEncounter=(()=>{
     if(!view.some(v=>v.row===0)||!Number.isFinite(view[0].elapsed))return;
     const active=scene.dataset.playing==='true'&&!scene.querySelector('.hm-details')&&!!canMarch?.();
     const protectGuide=view.some(v=>v.boss&&v.display&&bossCombatFrames[v.kind]);
-    const protectGauge=view.some(v=>v.boss&&v.display&&v.kind==='wyrm');
+    const protectGauge=view.some(v=>v.boss&&v.display&&(v.kind==='wyrm'||v.kind==='elder'));
     const box=geometry(arena,forest.getBoundingClientRect(),protectGuide,protectGauge);
     if(!box.w||!box.h)return;
     live={scene,arena,view,signals,stamp,motion,epoch,active,canMarch,forest,row,run,box,protectGuide,protectGauge,bodyPoint,movingBodyPoint,onStep,onView,ghosts:[]};

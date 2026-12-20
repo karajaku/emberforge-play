@@ -866,6 +866,12 @@ body:has(#shade:is([data-modal^="blade"],[data-modal^="outfit:"],[data-modal^="i
   .ui-game:has(.hm-mob[data-kind=wyrm][data-grade=boss] .hm-body[data-final-pack]) #toast.boss-auto-on {
     width:130px;
   }
+  .ui-game:has(.hunt-map[data-elder-auto-notice]) #noticeSlot:has(> #toast.boss-auto-on) {
+    justify-content:flex-end;
+  }
+  .ui-game:has(.hunt-map[data-elder-auto-notice]) #toast.boss-auto-on {
+    width:126px;
+  }
 }
 body[data-motion="on"] #noticeSlot { transition:opacity .15s linear; }
 body[data-motion="on"] #noticeSlot[hidden] { transition:opacity .15s linear, visibility 0s .15s; }
