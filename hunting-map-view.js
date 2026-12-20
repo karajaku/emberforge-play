@@ -1165,6 +1165,7 @@ const HuntingMapView = (() => {
     signals.length=0;signalMapId=null;clearTimeout(signalTimer);
     document.querySelectorAll('[data-map-signals],.hm-attacker-cue,.hm-fx').forEach(el=>{el.replaceChildren();delete el.dataset.content;});
     const scene=document.querySelector('.hunt-map');
+    window.ForestActorPacks?.resetApproaches?.();
     if(scene){showHandReaction(scene,null,0);showPunch(scene,null);showWood(scene,null);MonsterMotion.reset(scene);}
   }
   // Use the second boar art slot for the wolf. Reading the original roll is pure:

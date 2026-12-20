@@ -53,6 +53,23 @@ window.ForestActorPacks = (() => {
   const holdContact = 55;
   const counterWindup = 55;
   const impactReturn = 150; // Settle on the return pose, before the next paint at 180ms.
+  // Face anchors measured on the final contact cells. Entries are [x, y, maximum scale].
+  const approachProfiles = {
+    boar: [[.50, .43, 1.70], [.50, .65, 1.70]],
+    wolf: [[.50, .35, 1.62], [.50, .72, 1.62]],
+    golem: [[.50, .40, 1.55], [.50, .46, 1.55]],
+    moth: [[.50, .49, 1.65]],
+    tree: [[.50, .53, 1.52]],
+    tusk: [[.61, .33, 1.45], [.50, .68, 1.45]],
+    alpha: [[.51, .55, 1.40], [.54, .67, 1.40]],
+    wyrm: [[.52, .39, 1.38]],
+    elder: [[.50, .51, 1.34]],
+    mole: [[.50, .52, 1.60]],
+    "hollow-stag": [[.50, .48, 1.62], [.50, .50, 1.62]],
+    "mud-person": [[.28, .37, 1.55], [.50, .43, 1.55]],
+  };
+  const approaches = new Map();
+  let approachFrame = 0;
   // In these shipped sheets the first attack, technique and hurt cells are the rest drawing.
   const restLead = new Set(["golem", "moth", "tree", "tusk", "alpha", "wyrm", "elder"]);
 
@@ -130,6 +147,78 @@ window.ForestActorPacks = (() => {
     return pack.clips.technique && cue.hit.skill === pack.skill ? "technique" : "attack";
   }
 
+  const smooth = t => t * t * (3 - 2 * t);
+
+  function stopApproach(node) {
+    const previous = approaches.get(node);
+    if (!previous) return;
+    approaches.delete(node);
+    previous.body.removeAttribute("data-pack-approach");
+    node.style.removeProperty("transform");
+    node.style.removeProperty("transform-origin");
+  }
+
+  function resetApproaches() {
+    cancelAnimationFrame(approachFrame);
+    approachFrame = 0;
+    for (const node of approaches.keys()) stopApproach(node);
+  }
+
+  function paintApproach(node, approach, now) {
+    if (now >= approach.end || !node.isConnected || document.hidden || document.body.dataset.motion !== "on") {
+      stopApproach(node);
+      return;
+    }
+    const { max, advance, contact, hold, end } = approach;
+    const strength = now < contact ? smooth(Math.max(0, (now - advance) / (contact - advance)))
+      : now <= hold ? 1 : smooth((end - now) / (end - hold));
+    const scale = (1 + (max - 1) * strength).toFixed(4);
+    const transform = "scale(" + scale + ")";
+    if (node.style.transform !== transform) node.style.transform = transform;
+  }
+
+  function paintApproaches() {
+    const now = performance.now();
+    for (const [node, approach] of approaches) paintApproach(node, approach, now);
+    approachFrame = approaches.size ? requestAnimationFrame(paintApproaches) : 0;
+  }
+
+  function approachAttack(node, unit, kind, action, event, now) {
+    const profile = approachProfiles[kind]?.[action === "technique" ? 1 : 0];
+    if (!profile || event?.hit.side !== "enemy" || MonsterMotion.mode(event.hit.skill) !== "melee") {
+      stopApproach(node);
+      return;
+    }
+    const advance = Math.min(event.contact - 1, event.start + 40);
+    const end = event.contact + duration(kind, action) - packs[kind].clips[action].contact;
+    if (now < advance || now >= end) {
+      stopApproach(node);
+      return;
+    }
+    let approach = approaches.get(node);
+    if (approach?.key !== event.key || approach.width !== innerWidth || approach.height !== innerHeight) {
+      stopApproach(node);
+      const [x, y, preferred] = profile;
+      const body = node.closest(".hm-body");
+      const rect = node.getBoundingClientRect();
+      const map = unit.closest(".hunt-map");
+      const scene = unit.closest(".hm-scene").getBoundingClientRect();
+      const lower = map.querySelector("[data-journey-card], .hm-player")?.getBoundingClientRect().top ?? innerHeight;
+      const faceX = rect.left + x * rect.width, faceY = rect.top + y * rect.height;
+      const sideRoom = Math.min(faceX - scene.left, scene.right - faceX) / (rect.width * .20);
+      const verticalRoom = Math.min(faceY - scene.top, lower - faceY) / (rect.height * .15);
+      const max = Math.min(preferred - (innerWidth <= 340 ? .10 : 0), sideRoom, verticalRoom);
+      if (max <= 1 || !Number.isFinite(max)) return;
+      approach = { key: event.key, body, max, advance, contact: event.contact,
+        hold: Math.min(event.contact + 40, end - 1), end, width: innerWidth, height: innerHeight };
+      node.style.transformOrigin = (x * 100) + "% " + (y * 100) + "%";
+      body.setAttribute("data-pack-approach", "");
+      approaches.set(node, approach);
+    }
+    paintApproach(node, approach, now);
+    if (!approachFrame && approaches.size) approachFrame = requestAnimationFrame(paintApproaches);
+  }
+
   function physical(cue) {
     const hit = cue.hit;
     if (hit.side !== "player" || hit.defeated) return false;
@@ -160,6 +249,7 @@ window.ForestActorPacks = (() => {
   function mapFrame(node, unit, kind, cues, now, motion, active) {
     delete node.dataset.actorEvent;
     if (!motion) {
+      stopApproach(node);
       impact(node, unit, Infinity);
       pose(node, kind, "rest");
       return Infinity;
@@ -168,7 +258,8 @@ window.ForestActorPacks = (() => {
     const attack = cues.findLast(cue => {
       if (cue.hit.side !== "enemy" || now < cue.start) return false;
       const name = attackClip(kind, cue);
-      return now < cue.contact + duration(kind, name) - packs[kind].clips[name].contact;
+      const clip = packs[kind].clips[name];
+      return clip && now < cue.contact + duration(kind, name) - clip.contact;
     });
     let action, age, event, counter = false, next = Infinity;
     const reaction = cues.findLast(cue => cue.contact <= now && now < cue.contact + hurtDuration + holdContact && physical(cue));
@@ -212,7 +303,13 @@ window.ForestActorPacks = (() => {
       (action === "attack" || action === "technique" || action === "hurt")) ||
       (counter && action === "hurt" && (kind === "wolf" || kind === "boar"));
     const delay = pose(node, kind, action, age, useSecond);
+    if (action === "hurt") stopApproach(node);
     impact(node, unit, action === "hurt" ? age : Infinity);
+    if (active) {
+      approachAttack(node, unit, kind, action, event, now);
+      const advance = event?.hit.side === "enemy" ? event.start + 40 - now : 0;
+      if (advance > 0 && MonsterMotion.mode(event.hit.skill) === "melee") next = Math.min(next, advance);
+    } else stopApproach(node);
     return delay > 0 && (event || active) ? Math.min(delay, next) : next;
   }
 
@@ -235,8 +332,11 @@ window.ForestActorPacks = (() => {
       const kind = unit.dataset.kind;
       if (!available(kind)) continue;
       if (unit.dataset.fallen === "true" || unit.dataset.monsterHidden) {
-        const previous = unit.querySelector(".forest-pack-picture[data-impact]");
-        if (previous) impact(previous, unit, Infinity);
+        const previous = unit.querySelector(".forest-pack-picture");
+        if (previous) {
+          stopApproach(previous);
+          impact(previous, unit, Infinity);
+        }
         continue;
       }
       if (!ready(kind)) {
@@ -260,6 +360,6 @@ window.ForestActorPacks = (() => {
     return Number.isFinite(next) ? next : 0;
   }
 
-  return {available, ready, waiting, whenReady, pose, duration, pictureMarkup, draw, usesFinalWolf, usesFinalFern,
+  return {available, ready, waiting, whenReady, pose, duration, pictureMarkup, draw, resetApproaches, usesFinalWolf, usesFinalFern,
     displayFor, displayStyle, displayMarkup, stillFor, legacyGoblin};
 })();

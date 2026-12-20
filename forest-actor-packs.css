@@ -66,6 +66,29 @@ body[data-motion=on] .hunt-map[data-playing=true] :is(.hm-boar-art, .hm-wolf-art
   aspect-ratio: 1;
 }
 
+/* Let the attack art extend past its slot without moving the world-space mask. */
+.hm-body[data-pack-approach] > :is(.hm-boar-art, .hm-wolf-art, .hm-fern-art, .hm-boss-art, .hm-final-art) {
+  --pack-approach-gutter: 100px;
+  padding: var(--pack-approach-gutter);
+  margin: calc(-1 * var(--pack-approach-gutter));
+  mask-origin: content-box;
+}
+
+.hm-mob[data-grade=boss] .hm-body[data-pack-approach] > :is(.hm-boss-art, .hm-final-art) {
+  --pack-approach-gutter: 160px;
+}
+
+.hm-body[data-pack-approach] > :is(.hm-boar-art, .hm-wolf-art, .hm-fern-art, .hm-boss-art) > .forest-pack-picture {
+  inset: auto var(--pack-approach-gutter) var(--pack-approach-gutter);
+  width: calc(100% - 2 * var(--pack-approach-gutter));
+}
+
+.hm-body[data-pack-approach] > .hm-final-art > .hm-final-pose {
+  bottom: calc(var(--pack-approach-gutter) + (100% - 2 * var(--pack-approach-gutter)) *
+    var(--body-ratio) * (var(--pack-legacy-inset) - var(--pack-scale) * (1 - var(--pack-anchor))));
+  width: calc((100% - 2 * var(--pack-approach-gutter)) * var(--pack-scale));
+}
+
 .hm-body[data-final-pack] > .hm-mob-hp {
   left: calc(50% + var(--pack-edge-x, 0px));
 }

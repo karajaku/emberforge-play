@@ -31,6 +31,7 @@ function syncMotion() {
   if (!motionEnabled()) {
     Impacts.clear(); Feedback.clear();
     MonsterMotion.stop(document);
+    window.ForestActorPacks?.resetApproaches?.();
     for (const animation of document.getAnimations()) animation.cancel();
   }
 }
