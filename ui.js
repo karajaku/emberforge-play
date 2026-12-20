@@ -1390,6 +1390,7 @@ function modalDataContent() {
   if (modal.startsWith("blade")) return BladeView.modal(s, modal);
   if (!archiveBlade && modal === "help") return BladeView.modal(s, "bladeGuide");
   if (modal.startsWith("inventory-")) return InventoryView.menu(s, modal.slice("inventory-".length));
+  if (modal === "bagFilter") return InventoryView.filterSheet();
   if (modal.startsWith("bagCompare:")) return InventoryView.cleanupDetail(s,modal.slice("bagCompare:".length));
   if (modal === "storyScene") return storyPage();
   if (modal === "storyBook") return storyBook(s);
@@ -1894,6 +1895,7 @@ function showModal(key, trigger = document.activeElement) {
     return;
   }
   if (key === "equipmentDraw") EquipmentDrawView.enter(state, trigger?.hasAttribute("data-equipment-draw-guide"));
+  if (key === "bagFilter") InventoryView.beginFilter();
   if (key === "skillDraw") SkillDrawView.enter(modal);
   if (key!==modal && GearAwakeningView.routeId(key))
     GearAwakeningView.enter(key, modal);
@@ -1952,6 +1954,7 @@ function closeModal(focus = true) {
   const key = lastFocus?.dataset.open;
   const targets = [
     lastFocus,
+    key === "bagFilter" && document.querySelector('[data-open="bagFilter"]'),
     lastFocus?.classList.contains("watch-start") && el("screen").querySelector(".watch-start"),
     lastFocus?.classList.contains("forge-strike") && el("screen").querySelector(".forge-strike"),
     key && el("screen").querySelector('[data-open="' + CSS.escape(key) + '"]'),
@@ -2168,6 +2171,11 @@ document.addEventListener("click", (e) => {
     return;
   }
   if ("bagPowerSort" in d && current() === "bag") return InventoryView.togglePowerSort();
+  if (modal === "bagFilter") {
+    if (d.bagFilter || "bagFilterReset" in d) return InventoryView.editFilter(d);
+    if ("bagFilterApply" in d) return InventoryView.applyFilter();
+  }
+  if ("bagFilterClear" in d && current() === "bag") return InventoryView.applyFilter(true);
   if (d.bagCleanup && current() === "bag") return InventoryView.cleanupAction(state,d.bagCleanup,d);
   if ("salvageHunt" in d) return InventoryView.visitCleanup({hunt:true});
   if (d.gearLock) return toggleGearLock(b);

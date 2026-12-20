@@ -574,6 +574,12 @@ const FirstForestView = (() => {
   function closeForReward() {
     cue(document.querySelector("#mobileNav [data-nav-close]"),"닫고 보상을 받으세요",false,"silent");
   }
+  // A hidden guide item still belongs to the player. Point at the one-tap
+  // reset until they reveal it, without changing their filter behind a sheet.
+  function revealBagItem(itemId) {
+    if (!itemId || !["all","gear"].includes(phonePage("bag")) || !InventoryView.filterHides(itemId)) return null;
+    return document.querySelector("[data-bag-filter-clear]");
+  }
   function engineTarget(s,id,modalOpen,resting) {
     const lesson=guideContext.lesson, e=lesson.engine;
     const find=selector=>document.querySelector(selector);
@@ -606,7 +612,8 @@ const FirstForestView = (() => {
       "bag.item":()=>{
         if(blocked || id!=="bag" || !item)return null;
         return Array.from(document.querySelectorAll('#screen [data-open="inventory-blade-'+item+'"],#screen [data-open="inventory-huntarmor-'+item+'"]'))
-          .find(button=>button.getClientRects().length) || (phonePage(id)!=="gear"?find('#pageNav [data-go="bag/gear"]'):null);
+          .find(button=>button.getClientRects().length) || revealBagItem(e.target.item) ||
+          (phonePage(id)!=="gear"?find('#pageNav [data-go="bag/gear"]'):null);
       },
       // The sheet scrolls its equip button into view for the hand (cue), as on the first journey's steps 3 and 5.
       "sheet.equip":()=>blocked && item?find('#modalBody [data-act="bladeEquip"][data-arg="'+item+'"],#modalBody [data-act="bladeArmorEquip"][data-arg="'+item+'"]'):null,
@@ -632,6 +639,7 @@ const FirstForestView = (() => {
       if(growing && !steps[i].control.startsWith("growth."))continue;
       const target=controls[steps[i].control]?.();
       if(!target)continue;
+      if(target.hasAttribute("data-bag-filter-clear")){cue(target,"필터 해제",false,"silent");return;}
       const words=steps[i].bubble;
       cue(target,words||target.getAttribute("aria-label")||target.textContent.trim(),false,
         !words?"silent":target.closest("#mobileNav")?"tab":"");
@@ -697,6 +705,7 @@ const FirstForestView = (() => {
       const item=CSS.escape(t.item||"");
       let target=Array.from(document.querySelectorAll('#screen [data-open="inventory-blade-'+item+'"],#screen [data-open="inventory-huntarmor-'+item+'"]'))
         .find(button=>button.getClientRects().length), hint="새 장비 선택";
+      if(!target && (target=revealBagItem(t.item)))hint="필터 해제";
       if(!target && phonePage(id)!=="gear"){target=find('#pageNav [data-go="bag/gear"]');hint="장비를 여세요";}
       point(target,hint);
       return;
@@ -812,6 +821,7 @@ const FirstForestView = (() => {
       else if(id!=="bag"){lead("bag",hint);return;}
       else{
         target=Array.from(document.querySelectorAll('#screen [data-open="inventory-blade-'+CSS.escape(hammer.id)+'"]')).find(button=>button.getClientRects().length);
+        if(!target && (target=revealBagItem(hammer.id)))hint="필터 해제";
         if(!target && phonePage(id)!=="gear"){
           target=find('#pageNav [data-go="bag/gear"]');
           hint="장비를 여세요";

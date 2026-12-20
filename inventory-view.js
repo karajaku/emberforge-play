@@ -111,6 +111,8 @@ const GearCompareView = (() => {
 
 const InventoryView = (() => {
   let sortByPower = false;
+  let bagFilter = BagFilter.defaults(), filterDraft;
+  let storedGear = [], filteredGear = [];
   let cleanup = null;
   let cleanupFocus = "";
   let cleanupReturnScroll = 0;
@@ -326,17 +328,70 @@ const InventoryView = (() => {
     document.querySelector("[data-bag-power-sort]")?.focus({preventScroll:true});
   }
 
+  // The sheet edits a copy. Closing it, including with Back, never changes the list.
+  function beginFilter() {
+    filterDraft = {...bagFilter};
+  }
+  function filterHides(id) {
+    return storedGear.some(item => item.id === id) && !filteredGear.some(item => item.id === id);
+  }
+  function filterCount() {
+    return fmt(BagFilter.select(storedGear,filterDraft).length) + "개 보기";
+  }
+  function filterSheet() {
+    const headings = {kind:"종류", rarity:"등급", lock:"잠금"};
+    const groups = Object.entries(BagFilter.options()).map(([key, options]) =>
+      '<div role="group" aria-label="' + headings[key] + '" class="bag-filter-group ' + key + '"><b>' + headings[key] + '</b>' +
+      options.map(([value, label]) => {
+        const art = key === "kind" && value && value !== "weapon" ?
+          '<span class="salvage-kind" aria-hidden="true">' + kindArt(value) + '</span>' : "";
+        return '<button class="salvage-option" data-bag-filter="' + key + '" data-value="' + value +
+          '" aria-pressed="' + (filterDraft[key] === value) + '"' + (key === "rarity" ? ' data-rarity="' + value + '"' : '') +
+          '>' + art + label + '</button>';
+      }).join("") + '</div>').join("");
+    return ["장비 필터", '<div class="bag-filter-choices">' + groups + '</div>' +
+      '<div class="bag-filter-actions"><button class="action" data-bag-filter-reset>초기화</button>' +
+      '<button class="primary" data-bag-filter-apply aria-live="polite">' + filterCount() + '</button></div>'];
+  }
+  function editFilter({bagFilter:key,value}) {
+    if (key) filterDraft[key] = value;
+    else filterDraft = BagFilter.defaults();
+    const sheet = el("modalBody");
+    for (const option of sheet.querySelectorAll("[data-bag-filter]"))
+      option.setAttribute("aria-pressed",String(filterDraft[option.dataset.bagFilter] === option.dataset.value));
+    sheet.querySelector("[data-bag-filter-apply]").textContent = filterCount();
+  }
+  function applyFilter(clear = false) {
+    bagFilter = clear ? BagFilter.defaults() : filterDraft;
+    if (!clear) closeModal(false);
+    render();
+    document.querySelector('[data-open="bagFilter"]')?.focus({preventScroll:true});
+    if (!document.querySelector(".bag-slot.journey-guide-target"))
+      document.querySelector(".bag-stored-heading")?.scrollIntoView({block:"start"});
+  }
+  function filterButtons() {
+    const on = BagFilter.active(bagFilter);
+    const count = on ? '<small>' + BagFilter.summary(bagFilter) + ' · ' + fmt(filteredGear.length) + '개</small>' : '';
+    return '<button data-open="bagFilter" aria-haspopup="dialog" class="bag-filter-open' + (on ? ' primary' : '') + '">' +
+      controlArt("filter") + '<span>' + (on ? '✓ ' : '') + '장비 필터' + count + '</span></button>' +
+      (on ? '<button data-bag-filter-clear aria-label="장비 필터 해제">해제</button>' : '');
+  }
+
   function storedSection(s, group, title, items) {
-    if (!items.length) return "";
+    if (!items.length && !(group === "gear" && BagFilter.active(bagFilter))) return "";
     let heading = '<h2 id="bag-title-' + group + '">' + title + '</h2>';
     if (group === "gear") {
+      storedGear = items;
+      filteredGear = BagFilter.select(items,bagFilter);
+      items = filteredGear;
       heading = '<div class="bag-stored-heading">' + heading +
         '<button class="action" data-bag-power-sort aria-label="착용 시 전투력 높은 순으로 정렬" aria-pressed="' + sortByPower + '">' +
         (sortByPower ? '✓ ' : '') + '착용 시 전투력 ↓</button></div>' +
         rackLines(s).map(text => '<p class="bag-rack-full">' + text + '</p>').join("");
       if (sortByPower) items = BagPower.sorted(s,items);
     }
-    return '<section class="bag-section" aria-labelledby="bag-title-' + group + '">' + heading + grid(items) + '</section>';
+    return '<section class="bag-section" aria-labelledby="bag-title-' + group + '">' + heading +
+      (items.length ? grid(items) : '<p class="salvage-empty">조건에 맞는 장비가 없습니다.</p>') + '</section>';
   }
 
   function view(s) {
@@ -606,6 +661,7 @@ const InventoryView = (() => {
   }
 
   function beforeRender() {
+    storedGear = filteredGear = [];
     const scroller = document.querySelector('[data-cleanup-view="select"],[data-cleanup-view="auto"]');
     if (cleanup && scroller) cleanup.scrollTop = scroller.scrollTop;
     if (cleanup && !cleanupFocus && !modal) cleanupFocus = focusKey(document.activeElement);
@@ -663,6 +719,7 @@ const InventoryView = (() => {
         buttons = cleanupButton("back","닫기") + cleanupButton("review","","primary");
       }
     }
+    if (!cleanup) buttons = filterButtons() + buttons;
     footer.classList.toggle("bag-cleanup-controls",!!cleanup);
     footer.innerHTML = '<p class="bag-cleanup-message" data-cleanup-message role="status" hidden></p>' +
       '<span class="bag-cleanup-live" data-cleanup-live role="status" aria-live="polite"></span>' + (above ? '<div class="salvage-dock">' + above + '</div>' : '') +
@@ -863,7 +920,8 @@ const InventoryView = (() => {
   const rackLine = row => row.name + ' ' + fmt(row.count - row.used) + ' / ' + fmt(row.capacity) + ' · 예비 ' + fmt(row.used) + ' / ' + fmt(row.spare);
   const rackLines = s => Game.rackStatus(s).filter(row => row.count >= row.capacity).map(rackLine);
   const ownsCleanupRequest = request => !!cleanup?.sending && cleanup.request === request;
-  return {view,menu,drawTiles,togglePowerSort,cleanupDetail,beforeRender,afterRender,cleanupAction,visitCleanup,cleanupTitle,cleanupTabs,rackLines,closeCleanup,backCleanup,finishCleanup,ownsCleanupRequest,stoneArt,gainText,drawnArt,
+  return {view,menu,drawTiles,togglePowerSort,filterHides,beginFilter,filterSheet,editFilter,applyFilter,
+    cleanupDetail,beforeRender,afterRender,cleanupAction,visitCleanup,cleanupTitle,cleanupTabs,rackLines,closeCleanup,backCleanup,finishCleanup,ownsCleanupRequest,stoneArt,gainText,drawnArt,
     get cleanupActive(){return !!cleanup;}, get cleanupReviewing(){return !!cleanup?.request;},
     get cleanupSending(){return !!cleanup?.sending;}};
 })();
