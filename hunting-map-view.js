@@ -141,6 +141,7 @@ const HuntingMapView = (() => {
   const gearRarity = {normal:'일반',magic:'매직',rare:'레어',unique:'유니크'};
   function pickupLabel(item, compact=false){
     if(item.type==='gold')return '+'+fmt(item.count)+' G';
+    if(item.type==='diamond')return '+'+fmt(item.count)+' 다이아';
     if(item.icon==='base-copy')return item.name+' '+fmt(item.count)+'장';
     if(item.type==='skill')return item.name+' '+fmt(item.count)+'개';
     const gear=gearPickup(item);
@@ -154,6 +155,7 @@ const HuntingMapView = (() => {
   }
   function pickupArt(item){
     const key=item.icon||item.type;
+    if(item.type==='diamond')return '<img src="assets/draw/diamond-96.png" alt="" aria-hidden="true">';
     if(key==='stone')return '<img src="assets/draw/stone-96.png" alt="" aria-hidden="true">';
     if(item.type==='gold')return atlas(0,1,'hunt-loot-coin');
     if(item.type==='ember')return EmberView.art(item.n,26);

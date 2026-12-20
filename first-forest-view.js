@@ -734,6 +734,7 @@ const FirstForestView = (() => {
     }
     const cell=GuideRewards.engineCells(e.rewards)[0];
     const mark=cell?'<span class="journey-guide-mark">'+enginePicture(cell,24)+
+      (cell.type==="다이아" && cell.text?'<small class="journey-guide-more" aria-hidden="true">'+escapeHtml(cell.text)+'</small>':'')+
       (cell.more?'<small class="journey-guide-more" aria-hidden="true">'+escapeHtml(cell.more)+'</small>':'')+heard+'</span>':
       '<img src="'+art[lesson.mark==="map"?"mapicon":"coin"]+'" alt="">'+heard;
     return word?'<button type="button" data-go="bag/gear" data-guide-open="bag">'+mark+copy+'<strong>'+escapeHtml(e.open)+'</strong></button>':

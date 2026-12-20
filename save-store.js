@@ -147,6 +147,8 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    // 74: the diamond wallet includes board-guide payment receipts.
+    if (state?.diamond?.version >= 2) return 74;
     // 73: an early field pack whose first attacks use the new opening schedule.
     if (state?.mapHunt?.run?.openingRevision !== undefined) return 73;
     // 72: awakening reaches every weapon kind and base 0 (docs/awaken-early/plan.md §3.6) — a hunt sealed under the new line

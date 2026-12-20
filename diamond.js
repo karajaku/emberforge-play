@@ -1,13 +1,18 @@
 "use strict";
 
 // Diamonds and the main guide's reward ledger (docs/diamond-draw/plan.md §5.1, §5.2, §8).
-// s.diamond = {version, seed, earned, spent, draws}: the balance is earned − spent and is never stored.
+// s.diamond = {version, seed, earned, spent, draws, guideReceipts?}: the balance is earned − spent.
 // s.guideRewards = {version, claimed:[guide id…]}: a guide pays once, when its saved fact is true.
 // Every fact below is something a save keeps once it becomes true, so a claim never depends on which card stands.
 const Diamond = (() => {
   const data = typeof module !== "undefined" ? require("./diamond-data.js") : DiamondData;
   const {draw, wallet, guide} = data.params;
   const range = key => data.definitions.find(row => row.key === key).range;
+  const guideRewardRange = Object.freeze([1, range("guide.grants")[1]]);
+  const guideReceiptLimit = 512;
+  const doneKey = /^[A-Za-z0-9_.-]{1,64}$/;
+  const grantKey = /^[A-Za-z0-9_.-]{1,64}@[1-9]\d{0,3}$/;
+  const guideReceipts = s => s.diamond?.guideReceipts ?? [];
   const skills = s => Object.values(s.skillLoadout ?? {}).filter(row => row && typeof row === "object");
   const facts = Object.freeze({
     "main.gear.draw": s => s.equipmentDraw?.reviewed === true,
@@ -18,7 +23,7 @@ const Diamond = (() => {
     "main.skill.draw": s => s.skillDraw?.result?.status === "done",
     "main.awakening.craft": s => s.mainEntry?.extraAwakeningCraft === true,
   });
-  // Read each time: a grant of 0 switches that guide's reward off, and all zeros switch diamonds off entirely.
+  // Read each time: a grant of 0 switches that guide's reward off, and all zeros switch those fixed rewards off.
   const grants = () => guide.grants.filter(row => row.diamond > 0);
   const claimed = s => s.guideRewards?.claimed ?? [];
   const frontier = s => (s.mapHunt?.highest ?? 0) + 1;
@@ -30,9 +35,10 @@ const Diamond = (() => {
       free:draw.free === 1, seed:a?.seed ?? seedOf(s)};
   }
   // Guides that can be claimed now, in the table's order.
-  const claimable = s => grants().filter(row => facts[row.id](s) && !claimed(s).includes(row.id));
+  const unclaimed = (s, id) => !claimed(s).includes(id) && !guidePaid(s, "done", id);
+  const claimable = s => grants().filter(row => facts[row.id](s) && unclaimed(s, row.id));
   function remaining(s) {
-    const left = grants().filter(row => !claimed(s).includes(row.id));
+    const left = grants().filter(row => unclaimed(s, row.id));
     return {count:left.length, diamond:left.reduce((sum, row) => sum + row.diamond, 0)};
   }
   // FNV-1a over a string the save keeps for good. Neither a claim nor a diamond draw calls the world's random.
@@ -56,6 +62,23 @@ const Diamond = (() => {
     const use = frontier(s) >= draw.openStage ? "장비 뽑기에 씁니다" : draw.openStage + "단계부터 장비 뽑기에 씁니다";
     return {ok:true, id:row.id, diamond:row.diamond, message:"다이아 " + row.diamond + " · " + use};
   }
+  // Board guides record the amount paid at each completion or mid-guide grant, independent of subsequent edits.
+  const guidePaid = (s, kind, key) => guideReceipts(s).some(receipt => receipt.kind === kind && receipt.key === key);
+  function guideLimit(s, amount, receipts) {
+    if (!amount) return "";
+    if (!whole(amount) || !Number.isSafeInteger((s.diamond?.earned ?? 0) + amount) ||
+        (s.diamond?.earned ?? 0) - (s.diamond?.spent ?? 0) + amount > wallet.cap) return "diamondLimit";
+    return guideReceipts(s).length + receipts > guideReceiptLimit ? "diamondHistory" : "";
+  }
+  function creditGuide(s, kind, key, amount) {
+    const a = s.diamond ??= {version:2, seed:seedOf(s), earned:0, spent:0, draws:0, guideReceipts:[]};
+    if (a.version === 1) {
+      a.version = 2;
+      a.guideReceipts = [];
+    }
+    a.earned += amount;
+    a.guideReceipts.push({kind,key,amount});
+  }
   // Called by the draw only after its quote passed.
   function charge(s, cost, count) {
     s.diamond.spent += cost;
@@ -65,23 +88,44 @@ const Diamond = (() => {
   const whole = n => Number.isSafeInteger(n) && n >= 0;
   // "ok", "future" (a newer build's save) or "corrupt". The bounds come from the data's ranges, not its current
   // values, so retuning a price or a grant never breaks an existing save.
+  function checkGuideReceipts(s, a) {
+    if (!Array.isArray(s.guideRun?.done) || !Array.isArray(s.guideRun?.paid) || !Array.isArray(a.guideReceipts) || !a.guideReceipts.length ||
+        a.guideReceipts.length > guideReceiptLimit) return null;
+    const seen = new Set();
+    let earned = 0;
+    for (const receipt of a.guideReceipts) {
+      if (!receipt || Object.keys(receipt).length !== 3 || typeof receipt.key !== "string" ||
+          !whole(receipt.amount) || receipt.amount < 1 || receipt.amount > range("wallet.cap")[1] || seen.has(receipt.key)) return null;
+      if (receipt.kind === "done" ? !doneKey.test(receipt.key) : receipt.kind !== "grant" ||
+          !grantKey.test(receipt.key) || !s.guideRun.paid?.includes(receipt.key)) return null;
+      seen.add(receipt.key);
+      earned += receipt.amount;
+    }
+    return earned;
+  }
   function check(s) {
     const a = s.diamond, ledger = s.guideRewards;
     if (a === undefined && ledger === undefined) return "ok";
-    if (a?.version > 1 || ledger?.version > 1) return "future";
-    if (!ledger || typeof ledger !== "object" || Array.isArray(ledger) || Object.keys(ledger).length !== 2 ||
-        ledger.version !== 1 || !Array.isArray(ledger.claimed) || ledger.claimed.length > 64 ||
-        ledger.claimed.some(id => typeof id !== "string") || new Set(ledger.claimed).size !== ledger.claimed.length) return "corrupt";
-    if (ledger.claimed.some(id => !guide.grants.some(row => row.id === id))) return "future";
-    if (a === undefined) return ledger.claimed.length ? "corrupt" : "ok";
+    if (a?.version > 2 || ledger?.version > 1) return "future";
+    if (ledger !== undefined) {
+      if (!ledger || typeof ledger !== "object" || Array.isArray(ledger) || Object.keys(ledger).length !== 2 ||
+          ledger.version !== 1 || !Array.isArray(ledger.claimed) || ledger.claimed.length > 64 ||
+          ledger.claimed.some(id => typeof id !== "string") || new Set(ledger.claimed).size !== ledger.claimed.length) return "corrupt";
+      if (ledger.claimed.some(id => !guide.grants.some(row => row.id === id))) return "future";
+    }
+    const claimedCount = ledger?.claimed.length ?? 0;
+    if (a === undefined) return claimedCount ? "corrupt" : "ok";
+    if (!a || typeof a !== "object" || Array.isArray(a) || ![1,2].includes(a.version) ||
+        Object.keys(a).length !== (a.version === 1 ? 5 : 6) ||
+        !Number.isInteger(a.seed) || a.seed < 0 || a.seed > 0xffffffff || ![a.earned, a.spent, a.draws].every(whole)) return "corrupt";
     const [low, high] = range("draw.price");
-    if (!a || typeof a !== "object" || Array.isArray(a) || Object.keys(a).length !== 5 || a.version !== 1 ||
-        !Number.isInteger(a.seed) || a.seed < 0 || a.seed > 0xffffffff || ![a.earned, a.spent, a.draws].every(whole) ||
-        a.spent > a.earned || a.earned - a.spent > range("wallet.cap")[1] || a.spent < a.draws * low || a.spent > a.draws * high ||
-        !ledger.claimed.length || a.earned > ledger.claimed.length * range("guide.grants")[1]) return "corrupt";
+    const fromGuides = a.version === 1 ? 0 : checkGuideReceipts(s, a);
+    if (fromGuides === null || a.earned < fromGuides || a.earned - fromGuides > claimedCount * guideRewardRange[1] ||
+        (a.version === 1 && !claimedCount) || a.spent > a.earned || a.earned - a.spent > range("wallet.cap")[1] ||
+        a.spent < a.draws * low || a.spent > a.draws * high) return "corrupt";
     return "ok";
   }
-  return {data, facts, status, claimable, remaining, claim, charge, check};
+  return {data, facts, status, claimable, remaining, claim, charge, check, guideRewardRange, guidePaid, guideLimit, creditGuide};
 })();
 
 if (typeof module !== "undefined") module.exports = Diamond;

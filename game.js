@@ -1897,10 +1897,14 @@ const Game = (() => {
       // GA1 plan §4.3: the engine's current guide takes the press; any other id is the diamond ledger's.
       if (guideEngine.owns(s, id)) {
         const paid = guideEngine.claim(s, id, guideEnv(s, random));
-        if (!paid.ok) return fail(paid.reason === "limit" ? "골드 보관 한도에 도달했습니다." :
-          paid.reason === "room" ? "보관함에 자리가 없습니다. 장비를 정리하고 받으세요." : "받을 수 있는 가이드 보상이 없습니다.");
+        if (!paid.ok) {
+          const reasons = {limit:"골드 보관 한도에 도달했습니다.", room:"보관함에 자리가 없습니다. 장비를 정리하고 받으세요.",
+            diamondLimit:"다이아 보유 한도에 도달했습니다. 다이아를 사용하고 받으세요.", diamondHistory:"다이아 수령 기록 한도에 도달했습니다."};
+          return fail(reasons[paid.reason] ?? "받을 수 있는 가이드 보상이 없습니다.");
+        }
         return {...success(paid.message), guideClaim:id, guidePaid:paid.paid};
       }
+      if (guideEngine.active(s) && guideEngine.assignsDiamond(id)) return fail("받을 수 있는 가이드 보상이 없습니다.");
       const result = diamond.claim(s, id);
       if (result.ok) success(result.message);
       return result;

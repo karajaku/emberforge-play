@@ -10,6 +10,8 @@
 const GuideEngine = (() => {
   const node = typeof module !== "undefined";
   const blades = node ? require("./blade-rules.js") : BladeRules;
+  const diamond = node ? require("./diamond.js") : Diamond;
+  const diamondReward = Object.freeze({type:"다이아", pay:"diamond", amount:diamond.guideRewardRange, icon:"assets/draw/diamond-96.png"});
   // The check tool writes guide-data.js through this engine's materials, so a missing file reads as "no guide".
   const shipped = node ? (() => { try { return require("./guide-data.js"); } catch (e) { if (e.code !== "MODULE_NOT_FOUND") throw e; return null; } })() : GuideData;
 
@@ -36,6 +38,7 @@ const GuideEngine = (() => {
     slots: Object.freeze(["weapon", "armor"]),
     rewards: Object.freeze([
       {type:"골드", pay:"gold"},
+      diamondReward,
       {type:"무기", pay:"gear", slot:"weapon"},
       {type:"흉갑", pay:"gear", slot:"armor"},
     ].map(Object.freeze)),
@@ -57,6 +60,8 @@ const GuideEngine = (() => {
   const object = v => !!v && typeof v === "object" && !Array.isArray(v);
   const highest = s => (Number.isInteger(s.mapHunt?.highest) ? s.mapHunt.highest : 0);
 
+  const defaultPay = (reward, claim) => claim || reward?.type === diamondReward.type ? "guide" : "show";
+
   // ---------- reading the data (plan §8.3, the game's column: a value the tool would refuse is read safely) ----------
   function compile(data) {
     const p = object(data?.params) ? data.params : {}, defs = Array.isArray(data?.definitions) ? data.definitions : [];
@@ -66,7 +71,7 @@ const GuideEngine = (() => {
     const stageOf = v => (whole(v, range("stage")) ? v : null);
     const rewardOf = (r, pay) => {
       const kind = materials.rewards.find(k => k.type === r?.type) ?? materials.rewards.find(k => k.slot && k.slot === r?.slot);
-      const payable = !!kind && whole(r.amount, range("guides[].rewards[].amount", kind.type));
+      const payable = !!kind && whole(r.amount, kind.amount ?? range("guides[].rewards[].amount", kind.type));
       return {type:String(r?.type ?? ""), amount:Number.isInteger(r?.amount) ? r.amount : 0, icon:typeof r?.icon === "string" ? r.icon : "",
         pay:pay === "guide" && payable ? "guide" : "show", kind:kind?.pay ?? "", slot:kind?.slot ?? "", stage:stageOf(r?.stage)};
     };
@@ -83,7 +88,7 @@ const GuideEngine = (() => {
       const claim = g.claim === true, total = goal ? goal.total : 0;
       const counted = !!row && (row.kind === "event" || total > 1);
       const rewards = (Array.isArray(g.rewards) ? g.rewards : []).map(r =>
-        rewardOf(r, materials.settings.pay.includes(r?.pay) ? r.pay : claim ? "guide" : "show"));
+        rewardOf(r, materials.settings.pay.includes(r?.pay) ? r.pay : defaultPay(r, claim)));
       // A mid-way grant belongs to a counted objective and to a step the guide reaches.
       const grants = !counted ? [] : (Array.isArray(g.grants) ? g.grants : [])
         .filter(grant => object(grant) && whole(grant.at, [1, total]) && Array.isArray(grant.rewards))
@@ -114,7 +119,7 @@ const GuideEngine = (() => {
   // ---------- the run ----------
   const fresh = () => ({version:1, at:null, done:[], paid:[], gear:{}});
   const active = s => !!s?.mainEntry && object(s.guideRun);
-  const current = s => table.guides.find(g => !s.guideRun.done.includes(g.id)) ?? null;
+  const current = s => table.guides.find(g => !s.guideRun.done.includes(g.id) && !diamond.guidePaid(s, "done", g.id)) ?? null;
   const rackOf = (s, slot) => (slot === "weapon" ? s.bladeForge?.items : s.bladeForge?.armors) ?? [];
   const wornOf = (s, slot) => {
     try { const item = slot === "weapon" ? blades.current(s) : blades.currentArmor(s); return item && !item.firstJourneyEmpty ? item : null; }
@@ -152,6 +157,11 @@ const GuideEngine = (() => {
   // A guide the player has started is not taken away from them by what its own steps bring in.
   const passes = (s, g, deps) => !!g.passIf.length && !progress(s, g) && g.passIf.some(key => deps.met?.(s, key));
   const payable = g => g.rewards.filter(r => r.pay === "guide");
+  const assignsDiamond = id => table.guides.some(g => g.id === id && payable(g).some(r => r.kind === "diamond"));
+  const rewardsFor = (s, g) => s.guideRewards?.claimed.includes(g.id) ?
+    g.rewards.filter(r => r.pay !== "guide" || r.kind !== "diamond") : g.rewards;
+  const dueFor = (s, g) => rewardsFor(s, g).filter(r => r.pay === "guide");
+  const amountOf = (rewards, kind) => rewards.reduce((sum, r) => sum + (r.kind === kind ? r.amount : 0), 0);
 
   // The racks these pieces go to still have their spare slots; a reward waits rather than being taken apart (salvage §6).
   function hasRoom(s, rewards, {deps}) {
@@ -159,15 +169,22 @@ const GuideEngine = (() => {
     for (const r of rewards) if (r.kind === "gear") need[r.slot] = (need[r.slot] ?? 0) + r.amount;
     return Object.entries(need).every(([slot, n]) => !deps.room || deps.room(s, slot) >= n);
   }
-  // Puts rewards into the save. Nothing is paid when the gold would pass the safe limit. env: {deps, random, run?}.
-  // deps: grant (MapRewards.grantEquipment), ensureWallet, conditions(tier) (what a pack of that stage seals), stage(s).
-  function pay(s, rewards, env, out) {
-    const gold = rewards.filter(r => r.kind === "gold").reduce((sum, r) => sum + r.amount, 0);
-    if (!Number.isSafeInteger(s.gold + gold) || !hasRoom(s, rewards, env)) return false;
+  // Check the whole payout before changing balances, storage or receipts.
+  function payBlock(s, rewards, env, receiptCount = 1) {
+    if (!Number.isSafeInteger(s.gold + amountOf(rewards, "gold"))) return "limit";
+    if (!hasRoom(s, rewards, env)) return "room";
+    return diamond.guideLimit(s, amountOf(rewards, "diamond"), receiptCount);
+  }
+
+  function pay(s, rewards, env, out, kind, key) {
+    const gems = amountOf(rewards, "diamond");
+    if (gems) diamond.creditGuide(s, kind, key, gems);
     for (const r of rewards) {
       if (r.kind === "gold") {
         s.gold += r.amount;
         out.push({type:"gold", rarity:"normal", name:r.type, count:r.amount, icon:"coins"});
+      } else if (r.kind === "diamond") {
+        out.push({type:"diamond", name:r.type, count:r.amount, icon:"diamond"});
       } else if (r.kind === "gear") {
         // The roll's stage: the reward's own, else the pack the kill fell in, else where the save stands now (plan §4.1).
         // A guide's piece always follows the spare-slot rule, whatever the running map sealed.
@@ -182,16 +199,19 @@ const GuideEngine = (() => {
         }
       }
     }
-    return true;
   }
-  // Once keyed only by progress. Keep the same receipt when the board moves the grant earlier or later.
+  // Keep the same receipt when the board moves the grant earlier or later.
   const receiptKey = (g, grant) => g.id + "@" + grant.receipt;
   const grantsDue = (run, g, n) => g.grants.filter(grant => grant.at <= n && !run.paid.includes(receiptKey(g,grant)));
   function payGrants(s, g, grants, env, out) {
     const rewards = grants.flatMap(grant => grant.rewards);
-    const gold = rewards.filter(r => r.kind === "gold").reduce((sum,r) => sum + r.amount,0);
-    if (!Number.isSafeInteger(s.gold + gold) || !hasRoom(s,rewards,env) || s.guideRun.paid.length + grants.length > 256) return false;
-    for (const grant of grants) if (pay(s,grant.rewards,env,out)) s.guideRun.paid.push(receiptKey(g,grant));
+    const receipts = grants.filter(grant => amountOf(grant.rewards, "diamond") > 0).length;
+    if (s.guideRun.paid.length + grants.length > 256 || payBlock(s,rewards,env,receipts)) return false;
+    for (const grant of grants) {
+      const key = receiptKey(g, grant);
+      pay(s, grant.rewards, env, out, "grant", key);
+      s.guideRun.paid.push(key);
+    }
     return true;
   }
   function finish(s, g) {
@@ -222,9 +242,10 @@ const GuideEngine = (() => {
         if (g.stuck === "skip" && needsGear.includes(g.action) && !subject(s, g, env.deps)) { finish(s, g); continue; }
         break;
       }
-      const due = payable(g);
+      const due = dueFor(s, g);
       if (g.claim && due.length && !(env.auto === false && table.offClaims === "auto")) break;
-      if (!pay(s, due, env, out)) break;
+      if (payBlock(s, due, env)) break;
+      pay(s, due, env, out, "done", g.id);
       finish(s, g);
     }
     return out;
@@ -245,12 +266,14 @@ const GuideEngine = (() => {
     return out;
   }
   const owns = (s, id) => active(s) && typeof id === "string" && current(s)?.id === id;
-  // The press on a finished guide's reward. {ok, paid, message} or {ok:false, reason:"notReady"|"limit"}.
+  // The press on a finished guide's reward.
   function claim(s, id, env) {
-    const g = owns(s, id) ? current(s) : null, due = g ? payable(g) : [];
+    const g = owns(s, id) ? current(s) : null, due = g ? dueFor(s, g) : [];
     if (!g || !g.claim || !due.length || progress(s, g) < g.total) return {ok:false, reason:"notReady"};
+    const reason = payBlock(s, due, env);
+    if (reason) return {ok:false, reason};
     const paid = [];
-    if (!pay(s, due, env, paid)) return {ok:false, reason:hasRoom(s, due, env) ? "limit" : "room"};
+    pay(s, due, env, paid, "done", g.id);
     finish(s, g);
     paid.push(...settle(s, env));
     return {ok:true, id, paid, message:paid.map(item => item.name + (item.count > 1 ? " " + item.count : "")).join(", ")};
@@ -272,7 +295,7 @@ const GuideEngine = (() => {
     if (!active(s)) return null;
     const g = current(s);
     if (!g) return null;
-    const n = progress(s, g), complete = n >= g.total, due = payable(g), ready = complete && g.claim && due.length > 0;
+    const n = progress(s, g), complete = n >= g.total, due = dueFor(s, g), ready = complete && g.claim && due.length > 0;
     const found = !complete && needsGear.includes(g.action) ? subject(s, g, deps) : null;
     if (!complete && (waiting(s, g, deps) || passes(s, g, deps) || g.stuck === "give" && needsGear.includes(g.action) && !found)) return null;
     let prep = null;
@@ -289,7 +312,7 @@ const GuideEngine = (() => {
     const closing = found?.short ? "bag.cleanup" : complete || prep ? "" : g.action === "equip" ? "sheet.equip" : g.action === "bossChallenge" ? "boss.button" :
       g.action === "salvage" && found ? "bag.cleanup" : g.action === "awaken" && found ? "sheet.awaken" : "";
     return {id:g.id, title:g.title, fact, claim:g.claim && due.length > 0, ready, action:g.action, progress:count, prep:!!prep,
-      yield:g.yield && !!prep, rewards:g.rewards.map(({type, amount, icon, pay, slot}) => ({type, amount, icon, pay, slot})),
+      yield:g.yield && !!prep, rewards:rewardsFor(s, g).map(({type, amount, icon, pay, slot}) => ({type, amount, icon, pay, slot})),
       slot:g.slot, open:g.open, steps:complete ? [] : g.steps.map(step => ({...step})), closing, target,
       bubble:ready ? table.claimBubble : ""};
   }
@@ -327,7 +350,7 @@ const GuideEngine = (() => {
           !(slot === "weapon" ? /^b[1-9]\d*$/ : /^a[1-9]\d*$/).test(id))) return "corrupt";
     return "ok";
   }
-  return {materials, load, fresh, active, settle, event, owns, claim, later, putOff, covers, card, adopt, check,
+  return {materials, defaultPay, load, fresh, active, settle, event, owns, assignsDiamond, claim, later, putOff, covers, card, adopt, check,
     get guides() { return table.guides; }, get data() { return shipped; }};
 })();
 
