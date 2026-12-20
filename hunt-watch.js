@@ -536,16 +536,20 @@ const HuntWatch=(()=>{
         '<div class="fp-weapon-clip" aria-hidden="true"><div class="watch-actor fp-weapon" data-weapon="'+asset+'"'+(current<=0?' data-defeated="true"':'')+'>'+
         '<img class="fp-weapon-art" src="'+HuntFP.art(asset)+'" alt="" draggable="false"></div></div>'+
         '<div class="fp-hurt" aria-hidden="true"></div><div class="watch-ward fp-guard" aria-hidden="true">'+icon('shield')+'</div></div>';
-      const actor = elite ? '<img class="trail-creature boss-creature" src="assets/hunt/boss-'+bossKind+'.webp" alt="">' : ['wolf','moth','tree','goblin'].includes(asset)
+      const packs = window.ForestActorPacks;
+      const goblin = encounter && enemy.kind==='goblin' && packs?.available('goblin');
+      const goblinStill = goblin && packs.stillFor('goblin');
+      const actor = goblinStill ? '<img class="trail-creature" src="'+goblinStill+'" alt="">' :
+        elite ? '<img class="trail-creature boss-creature" src="assets/hunt/boss-'+bossKind+'.webp" alt="">' : ['wolf','moth','tree','goblin'].includes(asset)
         ? '<img class="trail-creature" src="assets/hunt/'+asset+'.webp" alt="">'
         : '<canvas width="'+width+'" height="144" data-sprite="'+asset+'" aria-hidden="true"></canvas>';
-      const packPicture = encounter && enemy.kind==='goblin' && window.ForestActorPacks?.available('goblin')
+      const packPicture = goblin
         ? '<div class="trail-creature forest-pack-legacy" data-pack-picture="goblin" hidden></div>' : '';
       // No roll is drawn (M2): the readout is the health meter and the skill or forecast line under it.
       // The enemy faces the weapon: only its picture is mirrored (CSS), never its plate, numbers or shield.
       return '<div class="watch-fighter '+side+'"'+(unknown?' data-unknown':'')+' data-grade="'+(enemy.grade || (elite?'boss':'normal'))+'" data-fp-kind="'+(elite?bossKind:asset)+'"'+(elite?' data-elite="true" data-boss="'+bossKind+'"':'')+'>'+readout+
         '<div class="fp-monster-attack-clip" aria-hidden="true"><div class="watch-actor'+(asset==='moth'?' airborne':'')+'" data-monster-role="attack"'+(current<=0?' data-defeated="true"':'')+'>'+
-        '<div class="fp-monster-reaction" data-monster-role="reaction">'+actor+packPicture+'</div><div class="watch-ward" aria-hidden="true">'+icon('shield')+'</div></div></div></div>';
+        '<div class="fp-monster-reaction" data-monster-role="reaction"'+(goblinStill?' data-goblin-art':'')+'>'+actor+packPicture+'</div><div class="watch-ward" aria-hidden="true">'+icon('shield')+'</div></div></div></div>';
     }
     const w = Game.huntingStatus(s), held = h || pending();
     const finished = !held && !validRank(nextRank());

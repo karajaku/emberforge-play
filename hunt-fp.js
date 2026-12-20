@@ -87,6 +87,9 @@ const HuntFP = (() => {
     const parent = hand?.offsetParent?.getBoundingClientRect() || a;
     const corner = tight ? cornerWidths(arena) : null;
     const kind = enemy.dataset.fpKind || 'boar', boss = enemy.hasAttribute('data-boss'), head = HEAD[kind] ?? .1;
+    const goblinArt = kind === 'goblin' && enemy.querySelector('[data-goblin-art]')
+      ? window.ForestActorPacks?.legacyGoblin(tight) : null;
+    const plateHead = goblinArt?.plateHead ?? head, headGap = goblinArt ? 6 : 2;
     const ratio = boss ? RATIO[kind] || 2 / 3 : 1;
     const bandW = Math.min(cw * .46, 190);
     // ── writes that change the readouts' size ──
@@ -131,7 +134,11 @@ const HuntFP = (() => {
     const set = (name, value) => arena.style.setProperty(name, value);
     arena.toggleAttribute('data-fp-compact', compact);
     set('--fp-foe-x', px(x)); set('--fp-foot', px(foot)); set('--fp-foe-w', px(w)); set('--fp-foe-h', px(h));
-    set('--fp-head', String(head));
+    set('--fp-head', String(head)); set('--fp-plate-head', String(plateHead)); set('--fp-head-gap', px(headGap));
+    if (goblinArt) {
+      set('--fp-goblin-scale', goblinArt.scale);
+      set('--fp-goblin-bottom', goblinArt.bottom * 100 + '%');
+    }
     set('--fp-band-h', bandH + 'px');
     set('--fp-monster-floor',Math.max(0,a.bottom-band.getBoundingClientRect().top+4)+'px');
     set('--fp-monster-readout-right',Math.min(W,band.getBoundingClientRect().right-a.left+8)+'px');
@@ -161,7 +168,7 @@ const HuntFP = (() => {
     if (preload('assets/hunt/fp-hurt.webp').failed) arena.setAttribute('data-fp-hurt-missing', '');
     // A boss on the low scene: the plate keeps the name, level and health; the forecast (and on a defeat the estimate)
     // moves to the column left of the boss under the plan button (D30 ⑧). Nothing is left out. The plate's own box is
-    // known without reading it again: centred over the enemy (320: between the corner buttons), its bottom 2px above the head.
+    // known without reading it again: centred over the enemy (320: between the corner buttons), its bottom just above the head.
     const plateLeft = tight ? plateBox.left - plateBox.width / 2 : x - plateW / 2;
     set('--fp-side-w', Math.floor(foeLeft - 4 - 4) + 'px');
     const columnW = Math.floor(Math.min(foeLeft, plateLeft) - 4 - 4);
@@ -175,7 +182,7 @@ const HuntFP = (() => {
     }
     arena.toggleAttribute('data-fp-power-side', !!readout && tight);
     // ── reads (third layout): the plate's height, the left column, the defeat block, the motion control ──
-    const plateH = plate.offsetHeight, plateTop = foeTop + h * head - 2 - plateH;
+    const plateH = plate.offsetHeight, plateTop = foeTop + h * plateHead - headGap - plateH;
     // The low scene's left column, top to bottom: a boss's forecast, the encounter hint, the power comparison shown for a
     // moment as a hunt starts. Each starts below the one above. An ordinary enemy's forecast line is centred under the plate
     // and may be wider than it (the goblin's `줄행랑 4초에 도주`): when it reaches into the column, the column starts below it.

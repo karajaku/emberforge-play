@@ -33,7 +33,7 @@
 /* ── The enemy plate: name, level, health, then the forecast (or before a hunt the estimate), over its head ── */
 .watch-ground .watch-arena[data-fp] .enemy > .watch-readout {
   --fighter-ink:#ffccad;
-  left:var(--fp-foe-x); top:calc(var(--fp-foot) - var(--fp-foe-h) * (1 - var(--fp-head)) - 2px); translate:-50% -100%;
+  left:var(--fp-foe-x); top:calc(var(--fp-foot) - var(--fp-foe-h) * (1 - var(--fp-plate-head, var(--fp-head))) - var(--fp-head-gap, 2px)); translate:-50% -100%;
   width:min(58cqw,230px); justify-items:center; text-align:center;
 }
 .watch-ground .watch-arena[data-fp] .enemy .hp-name { justify-content:center; }
@@ -53,6 +53,9 @@
 }
 /* The low scene (320×568): the plate always between the two corner buttons, its forecast and estimate lines below them (D30). */
 .watch-ground .watch-arena[data-fp-tight] .enemy > .watch-readout { left:var(--fp-plate-x); width:var(--fp-plate-w); gap:1px; }
+.watch-ground .watch-arena[data-fp-tight][data-enemy-phase=escape] .enemy:has([data-goblin-art]) > .watch-readout {
+  translate:-50% calc(-100% - 4px);
+}
 .watch-ground .watch-arena[data-fp-tight] .enemy > .watch-readout :is(.watch-enemy-skill,.watch-estimate) { width:max-content; justify-self:center; flex-wrap:nowrap; }
 /* A boss on the low scene: the forecast (on a defeat the estimate) in the column left of the boss, text shadow only (D30 ⑧). */
 .watch-ground .watch-arena[data-fp-side] .enemy > .watch-readout :is(.watch-enemy-skill,.watch-estimate) {
@@ -74,6 +77,11 @@
 }
 .ui-game .watch-ground .watch-arena[data-fp] .enemy .watch-actor .fp-monster-reaction > :is(canvas,img) {
   width:100%; height:var(--fp-foe-h); max-width:none; max-height:none; scale:-1 1;
+}
+.ui-game .watch-ground .watch-arena[data-fp] .enemy .watch-actor [data-goblin-art] > :is(img,.forest-pack-legacy) {
+  position:absolute; inset:auto auto var(--fp-goblin-bottom) 50%; translate:-50% 0;
+  width:calc(100% * var(--fp-goblin-scale)); height:calc(var(--fp-foe-h) * var(--fp-goblin-scale));
+  image-rendering:pixelated;
 }
 .watch-ground .watch-arena[data-fp] .fp-monster-reaction {position:relative;width:100%;height:var(--fp-foe-h);transform-origin:50% 94%}
 .watch-ground .watch-arena[data-fp] .fp-monster-attack-clip {position:absolute;inset:0;z-index:2;pointer-events:none;

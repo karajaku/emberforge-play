@@ -40,6 +40,11 @@ const HuntEffects=(()=>{
       if(playback!==goblinPlayback||goblinPicture!==picture||!sprite.isConnected)return;
       const elapsed=Math.max(0,now()-time);
       const motion=motionEnabled()&&(arena.dataset.fpState==='fight'||clip==='death'||clip==='escape');
+      if(!motion && sprite===picture && picture.parentElement.hasAttribute('data-goblin-art')){
+        picture.hidden=true;
+        picture.previousElementSibling.style.removeProperty('visibility');
+        return;
+      }
       const shown=motion?(clip==='hurt'&&elapsed>=length?'idle':clip):'rest';
       const age=shown!==clip&&shown==='idle'?elapsed-length:elapsed;
       packs.pose(sprite,'goblin',shown,age);

@@ -22,6 +22,21 @@ window.ForestActorPacks = (() => {
 
   const artBaseline = ({ anchor, baselineAnchor = anchor, cell }) => baselineAnchor / cell;
 
+  function legacyGoblin(narrow) {
+    const display = displayFor("goblin");
+    if (!display) return null;
+    const scale = display.cell / (display.referenceWidth ?? display.width) * (narrow ? display.narrowScale ?? 1 : 1);
+    const inset = legacyInsets.goblin;
+    const baseline = artBaseline(display);
+    const pack = packs.goblin;
+    const head = Math.min(pack.head, ...(pack.clips.idle.heads || []), ...(pack.clips.hurt.heads || []));
+    return {
+      scale,
+      bottom: inset - scale * (1 - baseline),
+      plateHead: 1 - inset - scale * (baseline - head)
+    };
+  }
+
   function displayStyle(kind) {
     const display = displayFor(kind);
     if (!display) return "";
@@ -246,5 +261,5 @@ window.ForestActorPacks = (() => {
   }
 
   return {available, ready, waiting, whenReady, pose, duration, pictureMarkup, draw, usesFinalWolf, usesFinalFern,
-    displayFor, displayStyle, displayMarkup, stillFor};
+    displayFor, displayStyle, displayMarkup, stillFor, legacyGoblin};
 })();
