@@ -1761,6 +1761,38 @@ const HuntingMapView = (() => {
     golem:[.73,.63],moth:[.72,.62],tusk:[.5,.6],alpha:[.5,.6],wyrm:[.7,.68]};
   const meleeFlashFor=135;
   function meleeContact(W,H){return [W*.86,H-Math.min(W*.055,22)];}
+  // FC2A. The front row sends up to two attackers. Freeze their screen order
+  // once per simultaneous strike, before the HP update can rebuild the pack.
+  function pairStrike(c,arena){
+    const h=c.hit;
+    if(c.pair || h.side!=='enemy' || h.secondary)return;
+    const other=signals.find(p=>p.runId===c.runId && p.hit.at===h.at &&
+      p.hit.side==='enemy' && !p.hit.secondary && p.hit.enemyId!==h.enemyId);
+    if(!other || other.pair)return;
+    const centre=p=>{
+      const box=arena?.querySelector('[data-unit="'+CSS.escape(String(p.hit.enemyId))+'"] .hm-body')?.getBoundingClientRect();
+      return box?.width?box.left+box.width/2:null;
+    };
+    const a=centre(c),b=centre(other);
+    const leftFirst=(a!=null && b!=null && a!==b)?a<b:c.pose[0]<other.pose[0];
+    const [left,right]=leftFirst?[c,other]:[other,c];
+    const close=p=>p.hit.result!=='blocked' && MonsterMotion.mode(p.hit.skill)==='melee';
+    // Short damage numbers share one line. Land the two effects at the same
+    // depth too, so neither number reads as belonging to the nearer attack.
+    const short=p=>/^−[0-9]$/.test(resultLabel(p.hit,p.shown));
+    const aligned=short(left) && short(right);
+    const split=left.hit.result!=='miss' && right.hit.result!=='miss';
+    const xs=aligned?[.66,.86]:!split?[null,null]:close(right)?[close(left)?.66:null,null]:[.43,.75];
+    left.pair={side:'left',x:xs[0],key:c.key,aligned};
+    right.pair={side:'right',x:xs[1],key:c.key,aligned};
+  }
+  function strikeEnd(c,W,H){
+    const h=c.hit;
+    const near=c.pair?.aligned || (h.result!=='blocked' && MonsterMotion.mode(h.skill)==='melee');
+    const end=near?meleeContact(W,H):receiverPoint(h,W,H);
+    if(c.pair?.x)end[0]=W*c.pair.x;
+    return end;
+  }
   function meleeCut(c,age,W,H,unit,arena){
     const h=c.hit,miss=h.result==='miss';
     const progress=Math.min(1,Math.max(0,(age+90)/90));
@@ -1781,7 +1813,8 @@ const HuntingMapView = (() => {
     }
     if(!c.cutOrigin)return '';
     const {x,y}=c.cutOrigin;
-    const end=miss?[W*(x<W*.5?.02:.98),H*.88]:h.result==='blocked'?receiverPoint(h,W,H):meleeContact(W,H);
+    const left=c.pair?c.pair.side==='left':x<W*.5;
+    const end=miss?[W*(left?.02:.98),H*.88]:strikeEnd(c,W,H);
     const dx=end[0]-x,dy=end[1]-y;
     const reach=.12+.88*progress*progress;
     const angle=Math.atan2(dy,dx)*180/Math.PI;
@@ -1793,7 +1826,7 @@ const HuntingMapView = (() => {
   function strikeTrail(c,weapon,impactAge,W,H,point){
     const lead=enemy=>enemy?windupFor:(c.lead||windupFor);
     const enemy=c.hit.side==='enemy', t=Math.max(0,Math.min(1,(impactAge+lead(enemy))/lead(enemy)));
-    const kind=weapon?.dataset.kind,origin=enemy?point:[W*.96,H*.92],end=enemy?receiverPoint(c.hit,W,H):point;
+    const kind=weapon?.dataset.kind,origin=enemy?point:[W*.96,H*.92],end=enemy?strikeEnd(c,W,H):point;
     const travel=Math.min(1,t*t*1.1)*(c.hit.result==='miss'?.76:1);
     const dx=end[0]-origin[0],dy=end[1]-origin[1],length=Math.hypot(dx,dy) || 1;
     const x=origin[0]+dx*travel,y=origin[1]+dy*travel,angle=Math.atan2(dy,dx)*180/Math.PI+43;
@@ -1818,10 +1851,11 @@ const HuntingMapView = (() => {
   }
   function receivedImpact(c,W,H,age,motion,pose){
     const h=c.hit,melee=MonsterMotion.mode(h.skill)==='melee',t=motion?Math.min(1,age/(melee?meleeFlashFor:285)):0;
-    const [x,y]=melee?meleeContact(W,H):receiverPoint(h,W,H);
+    const [x,y]=strikeEnd(c,W,H);
     const ranged=MonsterMotion.mode(h.skill)==='ranged',moth=ranged && c.kind==='moth',root=ranged && (c.kind==='tree'||c.kind==='elder');
     const color=moth?'violet':root?'moss':c.kind==='golem'?'stone':'fire';
-    const strong=pose==='critical-hurt',size=melee?Math.min(W*(strong?.22:.18),strong?92:76):Math.min(W*(strong?.46:.37),strong?184:148);
+    const strong=pose==='critical-hurt',size=melee?Math.min(W*(strong?.22:.18),strong?92:76):
+      c.pair?.aligned?W*.26:Math.min(W*(strong?.46:.37),strong?184:148);
     const frame=motion?Math.min(3,Math.floor(t*4)):0;
     const attrs='data-fx-from="enemy" data-fx-unit="'+html(h.enemyId)+'" data-reaction-at="'+h.at+'" data-reaction="'+pose+'"';
     let fx=chip(x,y,size,frame,'impact',strong?-12:5,attrs);
@@ -1917,10 +1951,12 @@ const HuntingMapView = (() => {
       if(c.closeSize!==key){c.close=planMonster(c,W,H);c.closeSize=key;}
     }
     let hand=null,punch=null,wood=null,ownSwing=false;
+    const pairLabels=new Map();
     for(const c of signals){
       const age=now-c.start, impactAge=now-c.contact;
       if(age<0){boundary.push(-age);continue;}
       const h=c.hit,enemy=h.side==='enemy',point=movingBodyPoint(c,W,H,enemy?now:c.contact),unit=scene.querySelector('[data-unit="'+CSS.escape(String(h.enemyId))+'"]');
+      if(enemy)pairStrike(c,arena);
       const moving=motion && c.motionEpoch===MonsterMotion.epoch;
       const packed=window.ForestActorPacks?.ready(c.kind);
       const skill=DiceCombat.enemySkills[h.skill]?.name || '공격';
@@ -2016,7 +2052,17 @@ const HuntingMapView = (() => {
       const skillName=Game.skillLoadout.skills[h.skillId]?.name;
       const label=resultLabel(h,skillName?h.skillDamage:c.shown),critical=h.critical || h.result==='critical';
       if(enemy){
-        incoming.push('<span data-attack-from="'+html(h.enemyId)+'" data-hit-at="'+h.at+'"><b data-critical="'+critical+'">'+hitText(label)+'</b></span>');
+        const text='<span data-attack-from="'+html(h.enemyId)+'" data-hit-at="'+h.at+'"><b data-critical="'+critical+'">'+hitText(label)+'</b></span>';
+        if(!c.pair)incoming.push(text);
+        else {
+          let pair=pairLabels.get(c.pair.key);
+          if(!pair){
+            pair={index:incoming.length,left:'',right:''};
+            pairLabels.set(c.pair.key,pair);
+          }
+          pair[c.pair.side]=text;
+          incoming[pair.index]='<span class="hm-paired-hits"'+(c.pair.aligned?' data-short-hits':'')+'>'+pair.left+pair.right+'</span>';
+        }
       }else if(scene.querySelector('.hm-pack')){
         const pos='left:'+point[0]+'px;top:'+point[1]+'px';
         const oldStag=c.kind==='hollow-stag'&&!finalFernFor(c.kind);
@@ -2035,7 +2081,7 @@ const HuntingMapView = (() => {
       }
       const life=motion?(enemy && h.result==='blocked'?235:melee?meleeFlashFor:markerFor):stillMarkerFor;
       if(pose && impactAge<life && scene.querySelector('.hm-pack')){
-        const [x,y]=enemy?receiverPoint(h,W,H):point;
+        const [x,y]=enemy?strikeEnd(c,W,H):point;
         effects.push(h.result==='blocked'?ward(c,pose,x,y,impactAge,moving,W):receivedImpact(c,W,H,impactAge,moving,pose));
         boundary.push(moving?Math.min(24,life-impactAge):life-impactAge);
       }else if(!pose && moving && !enemy && impactAge<300 && h.result!=='miss' && h.damage){

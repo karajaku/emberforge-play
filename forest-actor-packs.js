@@ -4,7 +4,11 @@ window.ForestActorPacks = (() => {
   const packs = ForestActorPackData;
   const images = new Map();
   const sum = times => times.reduce((total, ms) => total + ms, 0);
-  const duration = (kind, action) => sum(packs[kind]?.clips[action]?.ms || []);
+  // The tree's first fall cell is still fully rooted. Borrow just that drawing for
+  // a living flinch, then play the original branch rebound and return to rest.
+  const treeHurt = { ms: [80, 70, 70], row: packs.tree.clips.hurt.row };
+  const clipFor = (kind, action) => kind === "tree" && action === "hurt" ? treeHurt : packs[kind]?.clips[action];
+  const duration = (kind, action) => sum(clipFor(kind, action)?.ms || []);
   const url = kind => "assets/monsters/moss-v1/" + (packs[kind].asset || kind + ".png");
   const available = kind => !window.MoleTiming && Object.hasOwn(packs, kind);
   const usesFinalWolf = () => packs.wolf?.asset === "wolf-final-motion.png";
@@ -37,7 +41,7 @@ window.ForestActorPacks = (() => {
 
   function pose(node, kind, action, elapsed = 0, leadWithSecond = false) {
     const pack = packs[kind];
-    const clip = pack.clips[action];
+    const clip = clipFor(kind, action);
     if (!clip) return 0;
     const loop = action === "idle" || action === "walk";
     let age = Math.max(0, elapsed);
@@ -45,7 +49,7 @@ window.ForestActorPacks = (() => {
     let index = 0;
     while (index < clip.ms.length - 1 && age >= clip.ms[index]) age -= clip.ms[index++];
     const delay = Math.max(0, clip.ms[index] - age);
-    if (leadWithSecond && index === 0) index = 1;
+    if (leadWithSecond && index === 0 && clip !== treeHurt) index = 1;
     if (node.dataset.packPicture !== kind || node.dataset.actorPose !== action || Number(node.dataset.actorFrame) !== index) {
       node.dataset.packPicture = kind;
       node.dataset.actorPose = action;
@@ -53,7 +57,8 @@ window.ForestActorPacks = (() => {
       if (clip.heads) node.closest(".hm-body").style.setProperty("--head", (clip.heads[index] * 100) + "%");
       node.style.backgroundImage = "url(" + url(kind) + ")";
       node.style.backgroundSize = pack.columns * 100 + "% " + pack.rows * 100 + "%";
-      node.style.backgroundPosition = (100 * index / (pack.columns - 1)) + "% " + (100 * clip.row / (pack.rows - 1)) + "%";
+      const row = clip === treeHurt && index === 0 ? pack.clips.death.row : clip.row;
+      node.style.backgroundPosition = (100 * index / (pack.columns - 1)) + "% " + (100 * row / (pack.rows - 1)) + "%";
     }
     return delay;
   }

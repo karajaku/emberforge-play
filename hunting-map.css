@@ -535,6 +535,15 @@ body[data-motion=on] .hunt-map[data-playing=true] .hm-weapon:not(.hm-swing):not(
 body[data-motion=on] :is(.hm-incoming,.hm-outgoing) b {animation:hm-damage-rise .36s ease-out both;transform-origin:50% 75%}
 @keyframes hm-damage-rise {0%{transform:translateY(3px) scale(.86)} 21%{transform:translateY(-2px) scale(1.16)} 55%{transform:translateY(-5px) scale(1)} 100%{transform:translateY(-7px)}}
 @media (max-width:340px) {.hm-incoming {gap:0;line-height:1.02}.hm-incoming b {line-height:1}}
+.hm-paired-hits {display:flex;align-items:baseline;gap:clamp(14px,5cqw,24px);padding-right:6px}
+/* Two short damage numbers can sit below the sparks. Keep the 320 guide clear. */
+.hm-paired-hits[data-short-hits] {gap:10.5cqw;padding-right:9cqw}
+/* A rally can begin or expire between the two hit and recovery frames. Keep
+   the pair anchored and lift the recovery clear of the guide beside it. */
+.hm-paired-hits ~ [data-heal] {translate:0 calc(-100% - 12px)}
+@media (max-width:340px) {
+  .hm-paired-hits[data-short-hits] {gap:7.5cqw;padding-right:5.5cqw}
+}
 
 .hm-outgoing [data-secondary=true] {font-size:clamp(20px,6vw,24px);color:#fff5d9}
 .hm-outgoing b small {display:block;color:#fff0bc;font-size:10px}
