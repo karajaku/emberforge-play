@@ -110,6 +110,7 @@ const GearCompareView = (() => {
 })();
 
 const InventoryView = (() => {
+  let sortByPower = false;
   let cleanup = null;
   let cleanupFocus = "";
   let cleanupReturnScroll = 0;
@@ -233,7 +234,9 @@ const InventoryView = (() => {
     return item?.equipmentMeta ? '<small class="bag-base">' + item.equipmentMeta + '</small>' : "";
   }
   function tile(item, press) {
+    const power = item.wearPower;
     const label = [item.rarity?.name, item.name, item.equipmentMeta, item.mark, item.status, item.affix, item.compareLabel,
+      power !== undefined && "착용 시 전투력 " + (power === null ? "확인 불가" : ProfileRules.whole(power)),
       item.comparison && GearCompareView.accessible(item.comparison), GearCompareView.sameLevelText(item.sameLevel), item.gearItem?.locked && "잠금 중"].filter(Boolean).join(" ");
     const open = item.open || "inventory-" + item.key;
     const control = press || ' data-open="' + escapeHtml(open) + '" aria-haspopup="dialog"';
@@ -244,9 +247,10 @@ const InventoryView = (() => {
       baseMark(item) +
       '<b class="bag-slot-name">' + (item.gearItem ? ItemDisplay.name(item.gearItem,{label:item.shortName || item.name}) : '<span class="item-name">' + escapeHtml(item.shortName || item.name) + '</span>') + '</b>' +
       (item.affix ? '<small class="bag-slot-affix">'+escapeHtml(item.affix)+'</small>' : '')+
-      (item.comparison ? GearCompareView.score(item.comparison,true) : '') +
+      (power !== undefined ? '<span class="gear-score bag-wear-power"><img src="assets/first-forest/sword-icon.png" alt=""><b>' +
+        ProfileRules.brief(power) + '</b></span>' : item.comparison ? GearCompareView.score(item.comparison,true) : '') +
       (item.compareLabel ? '<small class="bag-compare-label">' + escapeHtml(item.compareLabel) + '</small>' : '') +
-      GearCompareView.sameLevelMark(item.sameLevel) +
+      (power === undefined ? GearCompareView.sameLevelMark(item.sameLevel) : '') +
       (item.mark ? '<span class="bag-slot-mark' + (item.group === "gear" ? '' : ' item-quantity') + '">' + escapeHtml(item.mark) + '</span>' : '') + '</button>';
   }
 
@@ -316,10 +320,23 @@ const InventoryView = (() => {
     return '<section class="bag-loadout" aria-labelledby="bag-worn-title"><div class="bag-gear-heading"><h2 id="bag-worn-title">착용 장비 <small>방어력 ' + fmt(Game.blades.armorStats(s).armorRating) + '</small></h2>'+skill+draw+'</div>' +
       '<div class="bag-loadout-grid">' + cells.join("") + '</div></section>';
   }
-  function storedSection(group, title, items) {
+  function togglePowerSort() {
+    sortByPower = !sortByPower;
+    render();
+    document.querySelector("[data-bag-power-sort]")?.focus({preventScroll:true});
+  }
+
+  function storedSection(s, group, title, items) {
     if (!items.length) return "";
-    return '<section class="bag-section" aria-labelledby="bag-title-' + group + '"><h2 id="bag-title-' +
-      group + '">' + title + '</h2>' + (group === "gear" ? rackLines(state).map(text => '<p class="bag-rack-full">' + text + '</p>').join("") : '') + grid(items) + '</section>';
+    let heading = '<h2 id="bag-title-' + group + '">' + title + '</h2>';
+    if (group === "gear") {
+      heading = '<div class="bag-stored-heading">' + heading +
+        '<button class="action" data-bag-power-sort aria-label="착용 시 전투력 높은 순으로 정렬" aria-pressed="' + sortByPower + '">' +
+        (sortByPower ? '✓ ' : '') + '착용 시 전투력 ↓</button></div>' +
+        rackLines(s).map(text => '<p class="bag-rack-full">' + text + '</p>').join("");
+      if (sortByPower) items = BagPower.sorted(s,items);
+    }
+    return '<section class="bag-section" aria-labelledby="bag-title-' + group + '">' + heading + grid(items) + '</section>';
   }
 
   function view(s) {
@@ -333,9 +350,9 @@ const InventoryView = (() => {
       "보관 장비 · 원소 " + fmt(elementalCount) + "/" + fmt(Game.outfit.capacity);
     if (page === "all") {
       return wornGear(s,all) + phonePages.bag.slice(1).map(([group, title]) =>
-        storedSection(group,group === "gear" ? gearTitle : title,items.filter(item => item.group === group))).join("");
+        storedSection(s,group,group === "gear" ? gearTitle : title,items.filter(item => item.group === group))).join("");
     }
-    if (page === "gear") return wornGear(s,all) + storedSection("gear",gearTitle,items.filter(item => item.group === "gear"));
+    if (page === "gear") return wornGear(s,all) + storedSection(s,"gear",gearTitle,items.filter(item => item.group === "gear"));
     const list = items.filter(item => page === item.group ||
       (page === "stored" && item.key.startsWith("stored-")));
     let html = list.length ? grid(list) :
@@ -846,7 +863,7 @@ const InventoryView = (() => {
   const rackLine = row => row.name + ' ' + fmt(row.count - row.used) + ' / ' + fmt(row.capacity) + ' · 예비 ' + fmt(row.used) + ' / ' + fmt(row.spare);
   const rackLines = s => Game.rackStatus(s).filter(row => row.count >= row.capacity).map(rackLine);
   const ownsCleanupRequest = request => !!cleanup?.sending && cleanup.request === request;
-  return {view,menu,drawTiles,cleanupDetail,beforeRender,afterRender,cleanupAction,visitCleanup,cleanupTitle,cleanupTabs,rackLines,closeCleanup,backCleanup,finishCleanup,ownsCleanupRequest,stoneArt,gainText,drawnArt,
+  return {view,menu,drawTiles,togglePowerSort,cleanupDetail,beforeRender,afterRender,cleanupAction,visitCleanup,cleanupTitle,cleanupTabs,rackLines,closeCleanup,backCleanup,finishCleanup,ownsCleanupRequest,stoneArt,gainText,drawnArt,
     get cleanupActive(){return !!cleanup;}, get cleanupReviewing(){return !!cleanup?.request;},
     get cleanupSending(){return !!cleanup?.sending;}};
 })();

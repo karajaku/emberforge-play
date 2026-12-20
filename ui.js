@@ -2167,6 +2167,7 @@ document.addEventListener("click", (e) => {
     el("modalBody").querySelector("[data-test-attack]")?.focus({ preventScroll: true });
     return;
   }
+  if ("bagPowerSort" in d && current() === "bag") return InventoryView.togglePowerSort();
   if (d.bagCleanup && current() === "bag") return InventoryView.cleanupAction(state,d.bagCleanup,d);
   if ("salvageHunt" in d) return InventoryView.visitCleanup({hunt:true});
   if (d.gearLock) return toggleGearLock(b);
