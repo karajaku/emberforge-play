@@ -859,6 +859,14 @@ body:has(#shade:is([data-modal^="blade"],[data-modal^="outfit:"],[data-modal^="i
 @media (max-height:640px) { .ui-game:has(.journey-gate-note button) #noticeSlot { top:38%; } }
 .ui-game #noticeSlot[hidden] { display:flex; opacity:0; visibility:hidden; }
 .ui-game #noticeSlot, .ui-game #noticeSlot * { pointer-events:none; }
+@media (orientation:portrait) {
+  .ui-game:has(.hm-mob[data-kind=wyrm][data-grade=boss] .hm-body[data-final-pack]) #noticeSlot:has(> #toast.boss-auto-on) {
+    justify-content:flex-start;
+  }
+  .ui-game:has(.hm-mob[data-kind=wyrm][data-grade=boss] .hm-body[data-final-pack]) #toast.boss-auto-on {
+    width:130px;
+  }
+}
 body[data-motion="on"] #noticeSlot { transition:opacity .15s linear; }
 body[data-motion="on"] #noticeSlot[hidden] { transition:opacity .15s linear, visibility 0s .15s; }
 .ui-game #toast {

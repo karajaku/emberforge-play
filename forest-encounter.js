@@ -9,6 +9,8 @@ window.ForestEncounter=(()=>{
   const bossCombatFrames={
     tusk:{narrow:51,regular:25,large:25,forefoot:0,guideGap:8},
     alpha:{narrow:26,regular:32,large:33,forefoot:24,guideGap:6},
+    wyrm:{narrow:23,regular:0,large:0,forefoot:0,guideGap:6,
+      shiftX:{narrow:32,regular:12,large:10},entryX:{narrow:62,regular:61,large:57}},
   };
   let live=null,pan=null,raf=0,observer=null;
   const feet={boar:8/176,golem:7/144,wolf:1/64,goblin:5/256,tree:5/256,moth:5/256,'mud-person':8/128,'hollow-stag':8/128};
@@ -62,17 +64,20 @@ window.ForestEncounter=(()=>{
     }
   }
 
-  function geometry(arena,forest,protectGuide){
+  function geometry(arena,forest,protectGuide,protectGauge){
     const scene=arena.getBoundingClientRect(),wide=forest.width>forest.height,small=forest.height<680;
     const stop=wide ? .567 : small ? .698 : .704;
     const top=forest.top-scene.top;
     const growth=arena.nextElementSibling?.classList.contains('hm-growth');
     const ground=top+stop*forest.height;
-    const guide=protectGuide&&window.innerWidth<=340
-      ? arena.closest('.hunt-map')?.querySelector('.journey-guide')?.getBoundingClientRect() : null;
+    const narrow=window.innerWidth<=340;
+    const map=(protectGuide||protectGauge)&&narrow?arena.closest('.hunt-map'):null;
+    const guide=protectGuide?map?.querySelector('.journey-guide')?.getBoundingClientRect():null;
+    const gauge=protectGauge?map?.querySelector('.journey-gate')?.getBoundingClientRect():null;
     const guideTop=guide?.height ? guide.top-scene.top : Infinity;
+    const gaugeBottom=gauge?.height?gauge.bottom:null;
     return {w:scene.width,h:scene.height,forestHeight:forest.height,forestWidth:forest.width,
-      top,left:forest.left-scene.left,ground:growth?Math.min(ground,scene.height-12):ground,growth,guideTop,
+      top,left:forest.left-scene.left,ground:growth?Math.min(ground,scene.height-12):ground,growth,guideTop,gaugeBottom,
       flank:wide ? .97 : small ? .925 : .9};
   }
   // 등급이 오르면 그림과 자리가 함께 커진다. 앞줄 중앙의 유니크(59.5%)도 보스(66%)보다 작다.
@@ -137,7 +142,7 @@ window.ForestEncounter=(()=>{
     return {key,pair,z,width,offset:(x-center)/(end.scale(z)*ratio)};
   }
 
-  function project(box,path,v,post,ahead,approachProgress){
+  function project(box,path,v,post,ahead,approachProgress,motion){
     const lane=v.cell%3-1,ratio=box.forestWidth/path.width;
     const z=post.z+ahead,scale=path.scale(z)*ratio;
     // 승인 비교 화면의 몸체 폭을 기준으로 그림만 같은 비율로 키운다.
@@ -151,19 +156,22 @@ window.ForestEncounter=(()=>{
     const oldWolfFootLift=finalWolf?Math.round(slotWidth)/64:0;
     const groundY=path.y(z)*ratio-oldWolfFootLift;
     const combatFrame=v.boss&&v.display&&bossCombatFrames[v.kind];
-    let combatDrop=0;
+    let combatDrop=0,combatShiftX=0,entryShiftX=0;
     if(combatFrame&&box.forestHeight>box.forestWidth){
       // 접근을 그대로 이어서 알림과 안내 카드 사이에 발을 디딘다.
       const viewport=window.innerWidth;
-      const narrow=viewport<=340;
-      const wanted=(narrow?combatFrame.narrow:viewport<402?combatFrame.regular:combatFrame.large)*approachProgress;
+      const narrow=viewport<=340,size=narrow?'narrow':viewport<402?'regular':'large';
+      const wanted=combatFrame[size]*approachProgress;
+      combatShiftX=(combatFrame.shiftX?.[size]??0)*approachProgress;
+      // 안개 속의 첫 출현부터 알림 옆 길을 쓴다. 첫 타격 시선은 교전 자리로 이어진다.
+      entryShiftX=motion?(combatFrame.entryX?.[size]??0):0;
       const forefoot=narrow?combatFrame.forefoot*w*(v.display.narrowScale??1)/(v.display.referenceWidth??v.display.width):0;
       const guideClearance=box.guideTop-box.top-groundY-focus.y-combatFrame.guideGap-forefoot;
       combatDrop=Math.min(wanted,guideClearance);
     }
-    const baseY=groundY+combatDrop,center=path.center(z)*ratio,baseX=center+post.offset*scale;
+    const baseY=groundY+combatDrop,center=path.center(z)*ratio,baseX=center+post.offset*scale+combatShiftX+entryShiftX;
     const sole=finalWolf?8/176:finalFern?8/256:feet[v.kind]||0;
-    v.point={baseX,baseY,z,center,offset:post.offset,weightX:0,sole,combatDrop};
+    v.point={baseX,baseY,z,center,offset:post.offset,weightX:0,sole,combatDrop,combatShiftX};
     v.pose=[100*(box.left+baseX)/box.w,100*(1-(box.top+baseY+h*sole)/box.h),100*w/box.w,100*h/box.h];
     v.unit.forestPoint=v.point;
     const style=v.unit.style;
@@ -215,23 +223,25 @@ window.ForestEncounter=(()=>{
     }
   }
 
-  function clearBossHealthNotice(view){
+  function clearBossHealthNotice(view,box){
     const boss=view.find(v=>v.boss);
     const bar=boss?.bar;
     if(!bar)return;
     const slot=document.getElementById('noticeSlot');
     const oldLift=parseFloat(bar.style.getPropertyValue('--boss-hp-lift'))||0;
     let lift=0;
-    if(slot && getComputedStyle(slot).visibility!=='hidden'){
-      const notice=document.getElementById('toast').getBoundingClientRect();
+    const notice=slot&&getComputedStyle(slot).visibility!=='hidden'?
+      document.getElementById('toast').getBoundingClientRect():null;
+    if(notice||box.gaugeBottom!==null){
       const b=bar.getBoundingClientRect();
       const top=b.top+oldLift,bottom=b.bottom+oldLift;
-      if(b.left<notice.right&&b.right>notice.left){
+      if(notice&&b.left<notice.right&&b.right>notice.left){
         const noticeGap=top-notice.bottom;
         // 아래쪽 경계만 스치면 체력 막대가 알림 위로 순간 이동하지 않게 한다.
         if(bossCombatFrames[boss.kind]&&boss.display&&noticeGap>=-2&&noticeGap<2)lift=noticeGap-2;
         else if(top<notice.bottom&&bottom>notice.top)lift=bottom-notice.top+4;
       }
+      if(box.gaugeBottom!==null)lift=Math.min(lift,top-box.gaugeBottom-2);
     }
     if(lift!==oldLift)bar.style.setProperty('--boss-hp-lift',lift+'px');
   }
@@ -347,7 +357,7 @@ window.ForestEncounter=(()=>{
       post.fresh=posts.get(v.id)?.fresh??(camera.previous?null:camera.group);
       next.set(v.id,post);
       v.unit.style.opacity=active&&motion&&post.fresh===camera.group&&phase<entry.seen?smooth(phase/entry.seen):'';
-      project(state.box,path,v,post,remaining+spacing*row,approachProgress);
+      project(state.box,path,v,post,remaining+spacing*row,approachProgress,motion);
     }
     posts=next;
     for(const c of signals){
@@ -365,8 +375,9 @@ window.ForestEncounter=(()=>{
     const [x,y]=movingBodyPoint(c,W,H,c.contact);
     const mid=box.forestWidth>box.forestHeight ? box.forestHeight*165/390 : box.forestHeight*.5;
     const viewTargetY=box.growth?Math.min(box.top+mid,box.h*.56):box.top+mid;
-    // 시선이 아래로 옮긴 교전 자리를 따라가며 같은 높이로 되돌리지 않게 한다.
-    return {x:box.left+box.forestWidth/2-x,y:viewTargetY-y+(c.forestPoint.combatDrop||0)};
+    // 시선이 알림을 피해 옮긴 교전 자리를 원래 화면 위치로 되돌리지 않게 한다.
+    return {x:box.left+box.forestWidth/2-x+(c.forestPoint.combatShiftX||0),
+      y:viewTargetY-y+(c.forestPoint.combatDrop||0)};
   }
   // 이 전열로 걷기 시작하는 화면 시각과 남은 걸음 시간. 다음 전열이나 다음 묶음이 아직
   // 그려지지 않았으면 앞 장면(shownAt)과 쓰러지는 모습이 끝난 뒤부터 걷는다.
@@ -450,9 +461,10 @@ window.ForestEncounter=(()=>{
     if(!view.some(v=>v.row===0)||!Number.isFinite(view[0].elapsed))return;
     const active=scene.dataset.playing==='true'&&!scene.querySelector('.hm-details')&&!!canMarch?.();
     const protectGuide=view.some(v=>v.boss&&v.display&&bossCombatFrames[v.kind]);
-    const box=geometry(arena,forest.getBoundingClientRect(),protectGuide);
+    const protectGauge=view.some(v=>v.boss&&v.display&&v.kind==='wyrm');
+    const box=geometry(arena,forest.getBoundingClientRect(),protectGuide,protectGauge);
     if(!box.w||!box.h)return;
-    live={scene,arena,view,signals,stamp,motion,epoch,active,canMarch,forest,row,run,box,protectGuide,bodyPoint,movingBodyPoint,onStep,onView,ghosts:[]};
+    live={scene,arena,view,signals,stamp,motion,epoch,active,canMarch,forest,row,run,box,protectGuide,protectGauge,bodyPoint,movingBodyPoint,onStep,onView,ghosts:[]};
     march(live,performance.now());
   }
 
@@ -464,7 +476,7 @@ window.ForestEncounter=(()=>{
       march(live,now);
     }
     let animate=follow(live,now)||live.moving;
-    clearBossHealthNotice(view);
+    clearBossHealthNotice(view,box);
     const narrow=window.innerWidth<=340;
     for(const v of [...view,...ghosts]){
       const {unit,pixels,id}=v;
@@ -504,7 +516,7 @@ window.ForestEncounter=(()=>{
     if(!observer){
       observer=new ResizeObserver(()=>{
         if(!live)return;
-        const box=geometry(live.arena,live.forest.getBoundingClientRect(),live.protectGuide);
+        const box=geometry(live.arena,live.forest.getBoundingClientRect(),live.protectGuide,live.protectGauge);
         if(!box.w||!box.h)return;
         live.box=box;
         cancelAnimationFrame(raf);

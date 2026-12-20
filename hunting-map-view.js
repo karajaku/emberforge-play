@@ -3913,7 +3913,8 @@ const HuntingMapView = (() => {
       if(defeat && g.kills>=g.need)defeatLeft=defeat;
       if(prefs.sound)GameSound.unlock();
       GameMusic.unlock();
-      notify(Game.bossCrowded(state)?'자동 도전 켬 · 장비를 정리하면 도전':BossAuto.words.on);
+      if(Game.bossCrowded(state))notify('자동 도전 켬 · 장비를 정리하면 도전');
+      else notify(BossAuto.words.on,'boss-auto-on');
     }else{
       setBossAuto(null);
       notify(BossAuto.words.off);
