@@ -2908,7 +2908,7 @@ const HuntingMapView = (() => {
     // The face is the fight's own picture (creature): a boss's portrait, a regular enemy's still (its sheet's first frame).
     const own=bodies[kind]?kind:'tree',sheetFace=!boss && (own==='boar' || own==='golem');
     const face=boss?'<img src="'+bossFace(kind)+'" alt="">':sheetFace?'<span class="hm-sheet hm-defeat-face"><img src="assets/'+own+'-sheet.png" alt=""></span>':
-      '<img src="'+(own==='mud-person'?mudPersonStill:'assets/hunt/'+own+'.webp')+'" alt="">';
+      '<img src="'+(own==='mud-person'?stillFor(own):'assets/hunt/'+own+'.webp')+'" alt="">';
     const line=boss?'골드·장비 그대로'+(g?.standing?' · 보스 게이지 '+g.kills+'/'+g.need+'부터':''):'잃은 것 없음 · 주운 골드·장비 그대로';
     const grow=defeatGrowButton(s);
     return '<div class="hm-stage hm-trophy hm-elder-trophy" data-defeat-guide="'+(boss?'boss':'field')+'"><h3>'+(boss?'보스를 넘지 못함':l.tier+'단계에서 쓰러짐')+'</h3>'+
