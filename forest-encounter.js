@@ -58,14 +58,17 @@ window.ForestEncounter=(()=>{
     }
   }
 
-  function geometry(arena,forest){
+  function geometry(arena,forest,protectGuide){
     const scene=arena.getBoundingClientRect(),wide=forest.width>forest.height,small=forest.height<680;
     const stop=wide ? .567 : small ? .698 : .704;
     const top=forest.top-scene.top;
     const growth=arena.nextElementSibling?.classList.contains('hm-growth');
     const ground=top+stop*forest.height;
+    const guide=protectGuide&&window.innerWidth<=340
+      ? arena.closest('.hunt-map')?.querySelector('.journey-guide')?.getBoundingClientRect() : null;
+    const guideTop=guide?.height ? guide.top-scene.top : Infinity;
     return {w:scene.width,h:scene.height,forestHeight:forest.height,forestWidth:forest.width,
-      top,left:forest.left-scene.left,ground:growth?Math.min(ground,scene.height-12):ground,growth,
+      top,left:forest.left-scene.left,ground:growth?Math.min(ground,scene.height-12):ground,growth,guideTop,
       flank:wide ? .97 : small ? .925 : .9};
   }
   // 등급이 오르면 그림과 자리가 함께 커진다. 앞줄 중앙의 유니크(59.5%)도 보스(66%)보다 작다.
@@ -130,7 +133,7 @@ window.ForestEncounter=(()=>{
     return {key,pair,z,width,offset:(x-center)/(end.scale(z)*ratio)};
   }
 
-  function project(box,path,v,post,ahead){
+  function project(box,path,v,post,ahead,approachProgress){
     const lane=v.cell%3-1,ratio=box.forestWidth/path.width;
     const z=post.z+ahead,scale=path.scale(z)*ratio;
     // 승인 비교 화면의 몸체 폭을 기준으로 그림만 같은 비율로 키운다.
@@ -142,9 +145,17 @@ window.ForestEncounter=(()=>{
     const w=Math.round(slotWidth*pictureScale),h=w/v.aspect;
     // 늑대가 서 있던 자리는 이전 그림의 실제 발끝을 기준으로 잇는다.
     const oldWolfFootLift=finalWolf?Math.round(slotWidth)/64:0;
-    const baseY=path.y(z)*ratio-oldWolfFootLift,center=path.center(z)*ratio,baseX=center+post.offset*scale;
+    // 황금엄니의 교전 자리를 낮춰 기존 입장 알림 밑에서 엄니와 체력을 읽을 수 있게 한다.
+    const groundY=path.y(z)*ratio-oldWolfFootLift;
+    let tuskDrop=0;
+    if(v.boss&&v.kind==='tusk'&&v.display&&box.forestHeight>box.forestWidth){
+      const wanted=(window.innerWidth<=340?51:25)*approachProgress;
+      const guideClearance=box.guideTop-box.top-groundY-focus.y-8;
+      tuskDrop=Math.min(wanted,guideClearance);
+    }
+    const baseY=groundY+tuskDrop,center=path.center(z)*ratio,baseX=center+post.offset*scale;
     const sole=finalWolf?8/176:finalFern?8/256:feet[v.kind]||0;
-    v.point={baseX,baseY,z,center,offset:post.offset,weightX:0,sole};
+    v.point={baseX,baseY,z,center,offset:post.offset,weightX:0,sole,tuskDrop};
     v.pose=[100*(box.left+baseX)/box.w,100*(1-(box.top+baseY+h*sole)/box.h),100*w/box.w,100*h/box.h];
     v.unit.forestPoint=v.point;
     const style=v.unit.style;
@@ -197,7 +208,8 @@ window.ForestEncounter=(()=>{
   }
 
   function clearBossHealthNotice(view){
-    const bar=view.find(v=>v.boss)?.bar;
+    const boss=view.find(v=>v.boss);
+    const bar=boss?.bar;
     if(!bar)return;
     const slot=document.getElementById('noticeSlot');
     const oldLift=parseFloat(bar.style.getPropertyValue('--boss-hp-lift'))||0;
@@ -206,8 +218,12 @@ window.ForestEncounter=(()=>{
       const notice=document.getElementById('toast').getBoundingClientRect();
       const b=bar.getBoundingClientRect();
       const top=b.top+oldLift,bottom=b.bottom+oldLift;
-      if(b.left<notice.right && b.right>notice.left && top<notice.bottom && bottom>notice.top)
-        lift=bottom-notice.top+4;
+      if(b.left<notice.right&&b.right>notice.left){
+        const noticeGap=top-notice.bottom;
+        // 아래쪽 경계만 스치면 체력 막대가 알림 위로 순간 이동하지 않게 한다.
+        if(boss.kind==='tusk'&&boss.display&&noticeGap>=-2&&noticeGap<2)lift=noticeGap-2;
+        else if(top<notice.bottom&&bottom>notice.top)lift=bottom-notice.top+4;
+      }
     }
     if(lift!==oldLift)bar.style.setProperty('--boss-hp-lift',lift+'px');
   }
@@ -298,7 +314,8 @@ window.ForestEncounter=(()=>{
       camera.stepped=true;
       state.onStep?.(run,distance,now);
     }
-    const remaining=camera.steps*(1-smooth(phase));
+    const approachProgress=smooth(phase);
+    const remaining=camera.steps*(1-approachProgress);
     if(motion)camera.distance=camera.stopAt-remaining;
     else camera.stopAt=camera.distance;
     // 짧은 전진에서도 손과 시선은 0.41초에 한 걸음보다 빠르게 흔들리지 않는다.
@@ -322,7 +339,7 @@ window.ForestEncounter=(()=>{
       post.fresh=posts.get(v.id)?.fresh??(camera.previous?null:camera.group);
       next.set(v.id,post);
       v.unit.style.opacity=active&&motion&&post.fresh===camera.group&&phase<entry.seen?smooth(phase/entry.seen):'';
-      project(state.box,path,v,post,remaining+spacing*row);
+      project(state.box,path,v,post,remaining+spacing*row,approachProgress);
     }
     posts=next;
     for(const c of signals){
@@ -339,7 +356,9 @@ window.ForestEncounter=(()=>{
     const {box}=live;
     const [x,y]=movingBodyPoint(c,W,H,c.contact);
     const mid=box.forestWidth>box.forestHeight ? box.forestHeight*165/390 : box.forestHeight*.5;
-    return {x:box.left+box.forestWidth/2-x,y:(box.growth?Math.min(box.top+mid,box.h*.56):box.top+mid)-y};
+    const viewTargetY=box.growth?Math.min(box.top+mid,box.h*.56):box.top+mid;
+    // 시선이 아래로 옮긴 교전 자리를 따라가며 같은 높이로 되돌리지 않게 한다.
+    return {x:box.left+box.forestWidth/2-x,y:viewTargetY-y+(c.forestPoint.tuskDrop||0)};
   }
   // 이 전열로 걷기 시작하는 화면 시각과 남은 걸음 시간. 다음 전열이나 다음 묶음이 아직
   // 그려지지 않았으면 앞 장면(shownAt)과 쓰러지는 모습이 끝난 뒤부터 걷는다.
@@ -422,9 +441,10 @@ window.ForestEncounter=(()=>{
     const row=+scene.dataset.approachRow,run=scene.dataset.pathRun,view=members(arena,row);
     if(!view.some(v=>v.row===0)||!Number.isFinite(view[0].elapsed))return;
     const active=scene.dataset.playing==='true'&&!scene.querySelector('.hm-details')&&!!canMarch?.();
-    const box=geometry(arena,forest.getBoundingClientRect());
+    const protectGuide=view.some(v=>v.boss&&v.kind==='tusk'&&v.display);
+    const box=geometry(arena,forest.getBoundingClientRect(),protectGuide);
     if(!box.w||!box.h)return;
-    live={scene,arena,view,signals,stamp,motion,epoch,active,canMarch,forest,row,run,box,bodyPoint,movingBodyPoint,onStep,onView,ghosts:[]};
+    live={scene,arena,view,signals,stamp,motion,epoch,active,canMarch,forest,row,run,box,protectGuide,bodyPoint,movingBodyPoint,onStep,onView,ghosts:[]};
     march(live,performance.now());
   }
 
@@ -476,7 +496,7 @@ window.ForestEncounter=(()=>{
     if(!observer){
       observer=new ResizeObserver(()=>{
         if(!live)return;
-        const box=geometry(live.arena,live.forest.getBoundingClientRect());
+        const box=geometry(live.arena,live.forest.getBoundingClientRect(),live.protectGuide);
         if(!box.w||!box.h)return;
         live.box=box;
         cancelAnimationFrame(raf);
