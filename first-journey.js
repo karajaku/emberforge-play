@@ -1,14 +1,17 @@
 "use strict";
 
 const FirstJourney = (() => {
+  const T = typeof module !== "undefined" ? require("./tutorial-modules.js") : TutorialModules;
+  const tutorialKey = g => g.growth ? "growth." + g.step : g.kind === "open" ? "fj.open" : "fj." + g.step;
   const max = 5, cost = 3;
   // Cards 6~8 (docs/first-journey-next/plan.md §4): one training each, in this order. effect: raw equipment units a step adds
   // (attack to the weapon, life to the sealed flat health, guard to the armour rating). last: the last card shipped.
   const drills = ["attack", "life", "guard"], last = 8;
   const effect = Object.freeze({attack:1, life:12, guard:15});
-  const drillNames = {attack:"공격 수련", life:"체력 수련", guard:"방어 수련"};
   // One reward a card (reward-button plan v1.4 §0.1): card 8 gives the hammer alone, cards 6·7 their gold.
-  const drillRewards = [10, 10, 0];
+  const drillKey = (j, step = j.claimed + 1) => j.growth ? "growth." + (step + 2) : "fj." + step;
+  const drillReward = j => T.get(drillKey(j)).reward;
+  const drillName = j => T.state(drillKey(j)).title;
   const spares = ["stoneHammer-1"];
   const stepsOf = j => ({attack:j?.attack ?? 0, life:j?.life ?? 0, guard:j?.guard ?? 0});
   function trainingSteps(s) {
@@ -22,8 +25,8 @@ const FirstJourney = (() => {
   };
   // Cards 1~5 (docs/first-journey-craft/plan.md §3): card 1 gives the first ember alone, cards 2~5 their gold. The sum stays
   // 70G, the gold of the cards before, so the graduate's wallet does not move (§3.2).
-  const rewards = [0, 10, 10, 20, 30];
-  const titles = ["이끼숲 도착", "일반 적 처치", "보스에 도전", "검 세공하기", "보스 처치"];
+  const rewards = () => Array.from({length:5}, (_, i) => T.get("fj." + (i + 1))?.reward);
+  const titles = () => Array.from({length:5}, (_, i) => T.state("fj." + (i + 1)).title);
   // The boss gauge (plan §4.1): the one place its size is written. Rules, save checks, screens and tools read this.
   const gaugeMax = 3;
   const growthGauge = 5;
@@ -199,20 +202,15 @@ const FirstJourney = (() => {
   }
   function growthGuide(s) {
     const j=s.firstJourney, step=growthStep(j);
+    const key = "growth." + step, {title,label = ""} = T.state(key);
     if (step>=8) {
       const g=fieldGuide(s);
-      return {...g,step,arg:g.step,growth:true,gaugeMax:growthGauge,
-        ...(step===11 ? {title:"1단계로 출발",label:"출발"} : {})};
+      return {...g,step,arg:g.step,growth:true,gaugeMax:growthGauge,title,label};
     }
-    const [title,max,route] = [
-      ["몬스터 3마리 사냥",3],["나무검 장착",1,"bag/gear"],
-      ["몬스터 "+growthGauge+"마리 사냥",growthGauge],["나무갑옷 장착",1,"bag/gear"],
-      ["고목왕 처치",1],["나무검 불씨 세공",1,"ember"],["세공 후 3마리 사냥",3],
-    ][step-1];
+    const [max,route=""] = [[3],[1,"bag/gear"],[growthGauge],[1,"bag/gear"],[1],[1,"ember"],[3]][step-1];
     const count=max>1 ? Math.min(j.kills,max) : 0;
-    return {step,arg:step,growth:true,title,count,max,route:route||"",
-      label:route==="ember"?"대장간에서 세공":route?"보관함에서 장착":"",
-      reward:step===7?70:0,claimable:step===7&&count===max,ember:0,
+    return {step,arg:step,growth:true,title,count,max,route,label,
+      reward:T.get(key).reward ?? 0,claimable:step===7&&count===max,ember:0,
       gauge:step>=3&&step<=5?j.gauge:null,gaugeMax:growthGauge,button:buttonState(s),canBoss:canBoss(s)};
   }
   function growthDrop(s,before,blades) {
@@ -307,18 +305,21 @@ const FirstJourney = (() => {
     ][step-1];
     const claimable = count === max && s.mapHunt?.run?.firstJourney !== "boss";
     const route = step === 4 && !count ? "ember" : "";
-    return {step,title:titles[step-1],count,max,claimable,route,label:route ? "대장간에서 세공" : "",
-      reward:rewards[step-1],ember:Number(step === 1),gauge:j.gauge,gaugeMax,button:buttonState(s),canBoss:canBoss(s)};
+    return {step,title:T.state("fj." + step).title,count,max,claimable,route,label:route ? T.state("fj." + step).label : "",
+      reward:T.get("fj." + step).reward,ember:Number(step === 1),gauge:j.gauge,gaugeMax,button:buttonState(s),canBoss:canBoss(s)};
   }
 
   // Cards 6~8 on the open forest: a card that points to the forge, then the card that opens the adventure map.
   // No gauge and no boss (plan §2 rule 4): gauge is null so the forest draws neither.
   function fieldGuide(s) {
     const j = s.firstJourney, shared = {gauge:null, gaugeMax, button:"hidden", canBoss:false, claimable:false, ember:0};
-    if (j.claimed === last) return {...shared, step:last, kind:"open", title:"첫 여정 " + last + "/" + last, count:1, max:1, route:"", label:"모험 지도 열기", reward:0};
+    if (j.claimed === last) {
+      const {title,label} = T.state(j.growth ? "growth.11" : "fj.open");
+      return {...shared,step:last,kind:"open",title,count:1,max:1,route:"",label,reward:0};
+    }
     const key = drills[j.claimed - 5], count = stepsOf(j)[key];
     // The reward is taken on the forest's card (tutorial-guide plan §5.4): five steps make the card claimable.
-    return {...shared, claimable:count === max, step:j.claimed + 1, kind:"drill", drill:key, title:drillNames[key], count, max, route:"forge", label:"대장간에서 수련", reward:drillRewards[j.claimed - 5]};
+    return {...shared, claimable:count === max, step:j.claimed + 1, kind:"drill", drill:key, title:drillName(j), count, max, route:"forge", label:T.state(drillKey(j)).label, reward:drillReward(j)};
   }
 
   // The boss button (plan §4.2), one table for the rules, the save check and the screen:
@@ -456,10 +457,10 @@ const FirstJourney = (() => {
       s.gold -= cost;
       j[key] = count + 1;
       return { ok: true, trained: key, kind: "info", message: attack ? "공격 훈련 " + j.attack + "/" + max + " · 공격력 +1" :
-        drillNames[key] + " " + j[key] + "/" + max + (key === "life" ? " · 최대 체력 증가" : " · 받는 피해 감소") };
+        drillName(j) + " " + j[key] + "/" + max + (key === "life" ? " · 최대 체력 증가" : " · 받는 피해 감소") };
     }
-    const step = j.claimed + 1, reward = drillRewards[j.claimed - 5];
-    if (String(arg) !== String(step) || count !== max) return { message: attack ? "공격 훈련 5회를 먼저 마치세요." : drillNames[key] + " 5회를 먼저 마치세요." };
+    const step = j.claimed + 1, reward = drillReward(j);
+    if (String(arg) !== String(step) || count !== max) return { message: attack ? "공격 훈련 5회를 먼저 마치세요." : drillName(j) + " 5회를 먼저 마치세요." };
     if (!natural(s.gold + reward)) return { message: "보상을 받을 수 있는 골드 한도를 확인하세요." };
     if (step === last) {
       // One save: the hammer and its notice. No partial grant.
@@ -554,9 +555,9 @@ const FirstJourney = (() => {
       next = mapValues(after, game)[key];
     }
     return {
-      step: Math.min(last, j.claimed + 1)+(j.growth?2:0), drill: key, title: key ? drillNames[key] : null, steps, values,
+      step: Math.min(last, j.claimed + 1)+(j.growth?2:0), drill: key, title: key ? drillName(j) : null, steps, values,
       now: key ? values[key] : null, next,
-      count, max, cost, reward: key ? drillRewards[j.claimed - 5] : 0, claimed: !key, gold: s.gold,
+      count, max, cost, reward: key ? drillReward(j) : 0, claimed: !key, gold: s.gold,
       canTrain: !!key && count < max && s.gold >= cost,
       // The empty armour slot of the first journey is no armour: the training scene draws none (plan §8.2).
       weapon: summarize(game.blades.current(s)),
@@ -568,6 +569,6 @@ const FirstJourney = (() => {
 
   return {active,graduated,fieldOpen,worldClosed,last,drills,effect,trainingCost:cost,trainingLimit:max,spares,stepsOf,trainingSteps,trained,canJoin,join,valid,validRack,guide,canBoss,claim,notice,queueNotice,confirmNotice,requiredItem,protectedReason,act,openWorld,training,mapValues,
     startGrowth,growing,growthGauge,growthDrop,growthGearReceipt,growthAllowed,growthChanged,lesson,lessonStats,lessonBoss,
-    gaugeMax,bossFit,craft,settled,swordCap,swordCapReason,enhanceCap,buttonState,bossRunAllowed,defeatAction,craftDeferred,withoutCraft,crafted,craftLine,withCard,settledCard,cardNumbers,needsMigration,migrate,rewards,titles};
+    gaugeMax,tutorialKey,bossFit,craft,settled,swordCap,swordCapReason,enhanceCap,buttonState,bossRunAllowed,defeatAction,craftDeferred,withoutCraft,crafted,craftLine,withCard,settledCard,cardNumbers,needsMigration,migrate,get rewards(){return rewards();},get titles(){return titles();}};
 })();
 if (typeof module !== "undefined") module.exports = FirstJourney;

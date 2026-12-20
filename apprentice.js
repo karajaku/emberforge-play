@@ -4,6 +4,7 @@
 // next goal and the control that performs it, and never performs an action. Chapters are data; the engine
 // reads the small predicate vocabulary below so later chapters only add content.
 const Apprentice = (() => {
+  const T = typeof module !== "undefined" ? require("./tutorial-modules.js") : TutorialModules;
   const G = () => (typeof Game !== "undefined" ? Game : require("./game.js"));
   const safe = (fn, fallback) => { try { return fn(); } catch { return fallback; } };
   // The rack and the starter chest are created lazily by the game on first access. Reading must not
@@ -33,7 +34,6 @@ const Apprentice = (() => {
   const levelPhase = s => map(s).run?.phase === "level";
   // LP1 §6.4: the points left (views.js heroPointsLeft: the run's in a map, else the save's).
   const points = s => safe(() => heroPointsLeft(s), s.heroLevel?.pending || 0);
-  const pointsLine = n => "능력 포인트가 " + n + " 남았습니다. Lv 옆 +" + n + "을 눌러 쓰세요.";
   const levelCounts = s => {
     const c = s.heroLevel?.counts || {};
     let n = (c.attack || 0) + (c.life || 0) + (c.guard || 0);
@@ -109,52 +109,16 @@ const Apprentice = (() => {
   };
   const holds = (s, [word, ...args]) => !!words[word](s, ...args);
 
-  // OB1-B §6.3: the chapter 1 forge target N of G8 (weapon) and G9 (chest), +7 as the PD approved from the §8.4a v3.6
-  // measurement (the smallest N that passes both seed sets); the verbs, the reasons and the done checks all read this one number.
-  const CHAPTER1_FORGE = 7;
+  const chapters = [{
+    id:"c1", no:1, title:"돌다리", story:"단이네 숯수레가 다시 돌다리를 건너게 숲길을 연다.",
+    goals:T.list.filter(row => row.group === "chapter" && row.goal).map(row => {
+      const v = T.state(row.key);
+      return {id:row.key, ...row.goal, verb:v.button, verbHunt:v.title, why:v.hint,
+        ...(row.states.won ? {whyWon:row.states.won.hint} : {})};
+    })
+  }];
+  const CHAPTER1_FORGE = chapters[0].goals.find(g => g.id === "c1.weapon").done.find(([word]) => word === "enhanced")?.[2];
 
-  // ---------- chapter 1 (plan §6.1) ----------
-  // counted: part of the {done}/{9} chapter count (G6 is not).
-  // when: read for the four preparation goals only. Which goal is current is decided in one place, choose() below.
-  const chapters = [
-    { id: "c1", no: 1, title: "돌다리", story: "단이네 숯수레가 다시 돌다리를 건너게 숲길을 연다.", goals: [
-      { id: "c1.enter", verb: "숲 사냥", verbHunt: "1단계 사냥", counted: true, when: [], done: [["entered", 1]], target: "enter",
-        why: "숲 입구의 멧돼지 무리가 돌다리를 막고 있습니다. 모험 화면에 있으면 1단계 사냥이 저절로 시작됩니다." },
-      // LP1 §6.4: a stop asks (the scene owns that moment) or points are left after it (the Lv button).
-      { id: "c1.pick", verb: "능력 고르기", counted: true, when: [["pickTurn"]], done: [["picked"], ["entered", 2]], target: "sheet",
-        why: "레벨이 오르면 능력 포인트가 생깁니다. 공격·체력·방어에 쓰면 계속 남습니다. 바로 고르지 않아도 포인트로 남아 Lv 옆에서 쓸 수 있습니다." },
-      { id: "c1.ember", verb: "불씨 줍기", counted: true, when: [["inRun"]], done: [["ember"], ["entered", 2]], target: "none",
-        why: "사냥 중에 불씨를 주울 수 있습니다." },
-      { id: "c1.boss", verb: "숲 사냥", verbHunt: "1단계 사냥", counted: true,
-        when: [["inRun"]], done: [["firstMapEnded"], ["stage", 1]], target: "resume",
-        why: "모험 화면에 있으면 사냥이 이어집니다. 마지막 우두머리 고목왕을 쓰러뜨리면 지도를 완주합니다." },
-      { id: "c1.equip", verb: "착용", verbHunt: "새 장비 착용",
-        when: [["firstMapEnded"]], done: [["noBetter"], ["entered", 2]], target: "equip",
-        why: "주운 장비 가운데 지금보다 센 것이 있습니다. 강화하기 전에 먼저 갈아입으세요." },
-      { id: "c1.craft", verb: "불씨 세공", counted: true,
-        when: [["firstMapEnded"], ["emberUsable"], ["noBetter"]], done: [["crafted"], ["entered", 2]], target: "craft",
-        why: "주운 불씨로 착용한 장비에 옵션 한 줄을 새깁니다." },
-      { id: "c1.weapon", verb: "무기 강화 +" + CHAPTER1_FORGE, verbHunt: "무기 강화", counted: true,
-        when: [["firstMapEnded"], ["noBetter"], ["wearing", "weapon"]], done: [["enhanced", "weapon", CHAPTER1_FORGE], ["entered", 2]], target: "weapon",
-        // GS1 §6.4: once stage 1 is cleared (first try or rally) the reason stops speaking of the boss.
-        why: "고목왕을 빨리 쓰러뜨리려면 무기를 +" + CHAPTER1_FORGE + "까지 강화하세요.",
-        whyWon: "고목왕을 넘었습니다. +" + CHAPTER1_FORGE + "까지는 실패해도 단계가 내려가지 않습니다. 2단계 전에 무기를 강화해 두세요. 건너뛰고 2단계로 가도 됩니다." },
-      { id: "c1.chest", verb: "흉갑 강화 +" + CHAPTER1_FORGE, verbHunt: "흉갑 강화", counted: true,
-        when: [["firstMapEnded"], ["noBetter"], ["wearing", "chest"]], done: [["enhanced", "chest", CHAPTER1_FORGE], ["entered", 2]], target: "chest",
-        why: "흉갑을 +" + CHAPTER1_FORGE + "까지 강화하면 받는 피해가 줄어듭니다.",
-        whyWon: "2단계부터 적의 공격이 세집니다. 흉갑을 +" + CHAPTER1_FORGE + "까지 강화하면 받는 피해가 줄어듭니다. 건너뛰고 2단계로 가도 됩니다." },
-      { id: "c1.rally", verb: "숲 사냥", verbHunt: "고목왕 다시 넘기", counted: true,
-        when: [["rallyOpen"]], done: [["stage", 1]], target: "rally",
-        why: "준비를 마쳤으면 모험 화면으로 돌아가세요. 고목왕에게 곧장 다시 도전합니다." },
-      // Not in the ladder table: the first fall happened before the third boss, so there is no rally (plan §14 v3.1 row).
-      { id: "c1.retry", verb: "숲 사냥", verbHunt: "1단계 사냥",
-        when: [["firstMapEnded"], ["notRally"]], done: [["stage", 1]], target: "enter",
-        why: "준비를 마쳤으면 모험 화면으로 돌아가세요. 1단계 사냥이 다시 시작됩니다." },
-      { id: "c1.next", verb: "숲 사냥", verbHunt: "2단계 사냥", counted: true,
-        when: [["stage", 1]], done: [["entered", 2]], target: "enter2",
-        why: "돌다리 너머 2단계 사냥이 모험 화면에서 이어집니다." },
-    ] },
-  ];
   const chapter1 = chapters[0];
   const countedGoals = chapter1.goals.filter(g => g.counted);
   const lessons = countedGoals.map(g => [g.id, g.verbHunt && g.target !== "weapon" && g.target !== "chest" ? g.verbHunt : g.verb]);
@@ -171,50 +135,58 @@ const Apprentice = (() => {
 
   // ---------- after chapter 1 (plan §13.2, Q1~Q10) ----------
   function afterChapter(s, now) {
-    const m = map(s), g = G();
-    if (s.hunt) return tip("q.hunt", "재개", "사냥 재개", "forest", ".watch-start", "저장된 사냥이 남아 있습니다. 숲의 사냥 버튼으로 이어 가세요.", {fact: "숲"});
-    const order = safe(() => g.currentOrder(s), null);
-    if (order && (s.best || 0) >= order[0])
-      return tip("q.order", "의뢰", "의뢰 수령", "forge", '[data-act="order"]', "달성한 의뢰의 보상을 받으세요.", {fact: (order[1] || 0).toLocaleString("ko-KR") + " G"});
-    const rack = s.bladeForge;
-    if (rack) {
-      const sale = [...(rack.items || []), ...(rack.armors || [])].find(item => item.level >= 13 && item.id !== rack.equipped &&
-        item.id !== rack.armorEquipped && item.id !== rack.deployed && item.id !== rack.extraDeployed &&
-        item.id !== s.hunt?.bladeId && item.id !== s.hunt?.armorId && !item.soulChoice && !item.locked);
-      if (sale) return tip("q.sell", "판매", "+13 판매", "forge", '[data-forge-preview="sell"]', "착용하지 않은 +13 장비를 팔아 골드를 마련하세요. 확인 창에서 한 번 더 묻습니다.",
-        {item: sale.id, fact: safe(() => g.saleValue(sale.level), 0).toLocaleString("ko-KR") + " G"});
-    }
-    const up = better(s);
-    if (up) return tip("q.equip", "착용", "새 장비 착용", "bag", "", "지금보다 센 장비가 있습니다. 먼저 갈아입으세요.", {item: up.item.id, slot: up.slot, fact: "+" + Math.round(up.delta)});
-    // GS1 §6.5: the one fitted ember of a save, for a player who went straight on from the stage 1 result.
-    const fit = wallet(s);
-    if (fit?.pending?.fit === 1) return tip("q.craft", "세공", "불씨 세공", "forge", "[data-ember-card]", "맞춤 불씨의 카드를 고르세요.",
-      {slot: chest(s)?.id === fit.pending.id ? "chest" : "weapon", fact: "맞춤 불씨"});
-    if (fit?.fit === 1 && !fit.pending) {
-      const slot = [["weapon", blade(s)], ["chest", chest(s)]].find(([, item]) => item && usableEmber(s, item, true))?.[0];
-      if (slot) return tip("q.craft", "세공", "불씨 세공", "forge", '[data-home-ember="fit"]', "쓰지 않은 맞춤 불씨가 있습니다. 착용한 장비에 옵션 한 줄을 새기세요.", {slot, fact: "맞춤 불씨"});
-    }
-    const last = m.last;
-    if (last && !last.won && !last.retreated && last.tier > (m.highest || 0)) {
-      const pieces = [["weapon", blade(s)], ["chest", chest(s)]].filter(([, item]) => item);
-      pieces.sort((a, b) => a[1].level - b[1].level);
-      const weak = pieces[0];
-      if (weak && !riskOf(weak[1]) && (s.gold || 0) >= costOf(weak[1]) && weak[1].level < 20)
-        return tip("q.enhance", "강화", (weak[0] === "weapon" ? "무기" : "흉갑") + " 강화", "forge", ".forge-strike", "새 단계에서 졌습니다. 약한 쪽 장비를 한 단계 강화하세요.",
-          {slot: weak[0], fact: (weak[0] === "weapon" ? "무기" : "흉갑") + " +" + (weak[1].level + 1)});
-    }
-    // LP1 §6.4: points left block nothing, so they come after orders, sales, gear and enhancing.
-    if (points(s) > 0) return tip("q.level", "능력", "능력 고르기", "forest", "[data-hero-sheet]", pointsLine(points(s)), {fact: "포인트 " + points(s), press: "sheet"});
-    if ((s.unclaimed || 0) >= 1 && (rack?.deployed || rack?.extraDeployed || s.field?.length))
-      return tip("q.collect", "수익", "수익 수령", "forest", '[data-act="collect"]', "모인 수익을 받으세요.", {fact: Math.floor(s.unclaimed).toLocaleString("ko-KR") + " G"});
-    // GS1 §6.6: without a map for the next stage the guide names the stage that can be entered.
-    const top = m.highest || 0, open = (m.tickets || 0) > 0 || top < 1, next = Math.min(open ? top + 1 : top, 60 + 1);
-    // Auto hunt: the forest enters by itself, so this tip has no control to point at (2026-12-08; its fate is slice C's).
-    return tip("q.enter", "사냥", next + "단계 사냥", "forest", "",
-      open ? "모험 화면에 있으면 " + next + "단계 사냥이 이어집니다." : (top + 1) + "단계 지도가 없습니다. " + top + "단계를 완주하면 지도를 얻습니다.", {fact: next + "단계"});
+    const m = map(s), g = G(), rack = s.bladeForge;
+    const rules = {
+      "q.hunt":() => s.hunt ? tip("q.hunt","forest",".watch-start") : null,
+      "q.order":() => {
+        const order = safe(() => g.currentOrder(s), null);
+        return order && (s.best || 0) >= order[0] ?
+          tip("q.order","forge",'[data-act="order"]', {gold:(order[1] || 0).toLocaleString("ko-KR")}) : null;
+      },
+      "q.sell":() => {
+        const sale = [...(rack?.items || []), ...(rack?.armors || [])].find(item => item.level >= 13 && item.id !== rack.equipped &&
+          item.id !== rack.armorEquipped && item.id !== rack.deployed && item.id !== rack.extraDeployed &&
+          item.id !== s.hunt?.bladeId && item.id !== s.hunt?.armorId && !item.soulChoice && !item.locked);
+        return sale ? tip("q.sell","forge",'[data-forge-preview="sell"]',
+          {gold:safe(() => g.saleValue(sale.level),0).toLocaleString("ko-KR")},{item:sale.id}) : null;
+      },
+      "q.equip":() => {
+        const up = better(s);
+        return up ? tip("q.equip","bag","",{delta:Math.round(up.delta)},{item:up.item.id,slot:up.slot}) : null;
+      },
+      "q.craft":() => {
+        const fit = wallet(s);
+        if (fit?.pending?.fit === 1) return tip("q.craft","forge","[data-ember-card]",{},
+          {slot:chest(s)?.id === fit.pending.id ? "chest" : "weapon"},"pending");
+        if (fit?.fit !== 1 || fit.pending) return null;
+        const slot = [["weapon",blade(s)],["chest",chest(s)]].find(([,item]) => item && usableEmber(s,item,true))?.[0];
+        return slot ? tip("q.craft","forge",'[data-home-ember="fit"]',{},{slot}) : null;
+      },
+      "q.enhance":() => {
+        const last = m.last;
+        if (!last || last.won || last.retreated || last.tier <= (m.highest || 0)) return null;
+        const pieces = [["weapon",blade(s)],["chest",chest(s)]].filter(([,item]) => item).sort((a,b) => a[1].level - b[1].level);
+        const [slot,item] = pieces[0] ?? [];
+        if (!item || riskOf(item) || (s.gold || 0) < costOf(item) || item.level >= 20) return null;
+        return tip("q.enhance","forge",".forge-strike",{slot:slot === "weapon" ? "무기" : "흉갑",level:item.level + 1},{slot});
+      },
+      "q.level":() => {
+        const n = points(s);
+        return n > 0 ? tip("q.level","forest","[data-hero-sheet]",{points:n},{press:"sheet"}) : null;
+      },
+      "q.collect":() => (s.unclaimed || 0) >= 1 && (rack?.deployed || rack?.extraDeployed || s.field?.length) ?
+        tip("q.collect","forest",'[data-act="collect"]',{gold:Math.floor(s.unclaimed).toLocaleString("ko-KR")}) : null,
+      "q.enter":() => {
+        const top = m.highest || 0, open = (m.tickets || 0) > 0 || top < 1;
+        return tip("q.enter","forest","",{top,next:top + 1,stage:Math.min(open ? top + 1 : top,61)}, {}, open ? "default" : "noTicket");
+      }
+    };
+    return T.first("after",s, row => rules[row.key]()) ?? rules["q.collect"]() ?? rules["q.enter"]();
   }
-  function tip(id, verb, verbHunt, route, selector, why, extra = {}) {
-    return { id, verb, verbHunt, button: verbHunt, route, selector, text: why, ...extra };
+  function tip(id, route, selector, facts = {}, extra = {}, variant) {
+    const v = T.state(id,variant,facts);
+    return {id,verb:v.button,verbHunt:v.title,button:v.title,route,selector,text:v.hint,
+      ...(v.fact === undefined ? {} : {fact:v.fact}), ...extra};
   }
 
   // ---------- chapter 1 targets ----------
@@ -278,9 +250,9 @@ const Apprentice = (() => {
     const m = map(s), bypass = ctx.bypass || [];
     if (ctx.forest && !m.run && m.last?.won && m.last.tier === 1) return { goal: goalOf("c1.next"), won: true };
     const pick = goalOf("c1.pick");
-    if (!ctx.afterRescue && !bypass.includes("c1.pick") && !goalDone(s, pick) && points(s) > 0) return { goal: pick };
-    if (firstMapEnded(s)) for (const id of PREP) {
-      const goal = goalOf(id);
+    if (T.enabled("c1.pick",s) && !ctx.afterRescue && !bypass.includes("c1.pick") && !goalDone(s, pick) && goalTurn(s,pick) && points(s) > 0) return { goal: pick };
+    if (firstMapEnded(s)) for (const row of T.ordered("chapter",s).filter(row => PREP.includes(row.key))) {
+      const goal = goalOf(row.key);
       if (!goalDone(s, goal) && goalTurn(s, goal)) return { goal };
     }
     if (!bypass.includes("c1.pick") && points(s) > 0) return { goal: null, level: true };
@@ -314,17 +286,18 @@ const Apprentice = (() => {
     s = view(s);
     ctx = contextOf(ctx);
     if (s.hunt?.exploration?.kind === "cart")
-      return tip("cart", "보상 선택", "보상 선택", "forest", "[data-explore-choice]", "수레 보상을 하나 고르세요. 장비와 골드 중 지금 필요한 것을 선택합니다.");
-    if (s.hunt) return tip("hunt", "사냥 재개", "사냥 재개", "forest", ".watch-start", "저장된 사냥이 남아 있습니다. 숲의 사냥 버튼으로 이어 가세요. 숲의 재개 버튼을 눌러야 사냥이 이어집니다.");
+      return T.enabled("cart",s) ? tip("cart","forest","[data-explore-choice]") : null;
+    if (s.hunt) return T.enabled("hunt",s) ? tip("hunt","forest",".watch-start") : null;
     if (levelPhase(s)) return null; // the scene itself asks for the pick, in every chapter
     if (chapterDone(s)) return afterChapter(s, now);
     const c = choose(s, ctx);
     // LP1 §6.4: points left come after the chapter's own goal (the first pick is c1.pick's).
-    if (c.level) return tip("c1.level", "능력 포인트", "능력 고르기", "forest", "[data-hero-sheet]", pointsLine(points(s)), {fact: "포인트 " + points(s), press: "sheet"});
+    if (c.level) return T.enabled("c1.level",s) ? tip("c1.level","forest","[data-hero-sheet]",{points:points(s)},{press:"sheet"}) : null;
+    if (!c.goal || !T.enabled(c.goal.id,s)) return null;
     const out = chapterTip(s, c.goal, now);
     if (!out) return null;
     // The stage 1 result, before the next map starts by itself.
-    if (c.won) return { ...out, fact: "", text: "고목왕을 넘었습니다. 다리 너머 2단계 사냥이 곧 이어집니다." };
+    if (c.won) return { ...out, fact: "", text:T.state("c1.next","result").hint };
     return out;
   }
 
@@ -344,115 +317,75 @@ const Apprentice = (() => {
   // The card says the task (bold) and its number (fact) only: no companion speaks (2026-12-08 user decision).
   // ctx: choose()'s forest and afterRescue; auto (apprentice.auto !== false).
   const FORGE_TIPS = new Set(["c1.craft", "c1.weapon", "c1.chest", "q.order", "q.sell", "q.craft", "q.enhance"]);
-  function mainEntryCard(s) {
-    const entry = s.mainEntry;
-    if (!entry || highest(s) >= 1) return null;
-    const gauge = G().mapGauge(s);
-    const notice = (id, bold, fact, voice = bold) => ({id, bold, fact, voice, mark:"map", place:"forest", tip:{id}});
-    if (map(s).run?.stage === "boss") return notice("main.boss", "1단계 보스와 전투 중", "");
-    if (gauge?.open) return {...notice("main.boss", "1단계 보스에 도전하기", gauge.kills + " / " + gauge.need), hand:"boss"};
-
-    // The first weapon and chest belong to the board's guides now (GA1 plan §4.5): the engine's card stands before this one.
-    return mainFieldCard(s, "train") ??
-      notice("main.gauge", "사냥하며 보스 게이지 채우기", gauge ? gauge.kills + " / " + gauge.need : "");
-  }
   function mainFieldCard(s, mode) {
     const game = G(), growth = game.fieldGrowth;
     if (!s.mainEntry || !growth) return null;
     const history = growth.history(s);
-    let id, bold, fact, slot;
     if (mode === "train") {
-      const q = growth.quote(s, "attack");
-      if (history.trained || !q || q.blocked) return null;
-      id = "main.train"; bold = "전투 중 수련하기"; fact = "공격 · 체력 · 방어";
-    } else {
-      if (history.enhanced || !game.mainCraftGuide?.history(s).engraved) return null;
-      const q = ["weapon", "armor"].map(kind => growth.quote(s, kind)).find(quote => quote && !quote.blocked);
-      if (!q) return null;
-      id = "main.enhance"; bold = "착용 장비 강화하기"; slot = q.slot;
-      fact = slot === "armor" ? "흉갑" : "무기";
+      const q = growth.quote(s,"attack"), id = "main.train";
+      return history.trained || !q || q.blocked ? null : T.card(id,"default",{},{id,mode,slot:undefined});
     }
-    return {id, bold, fact, voice:bold, mark:"coin", place:"forest", hand:"card",
-      press:"main-growth", tip:{id, mode, slot}};
+    if (history.enhanced || !game.mainCraftGuide?.history(s).engraved) return null;
+    const q = ["weapon","armor"].map(kind => growth.quote(s,kind)).find(quote => quote && !quote.blocked);
+    const id = "main.enhance";
+    return q ? T.card(id,"default",{slot:q.slot === "armor" ? "흉갑" : "무기"},{id,mode,slot:q.slot}) : null;
   }
-  const mainCraftLessons = [
-    {id:"main.craft.first", n:1, bold:"첫불씨 새기기"},
-    {id:"main.craft.second", n:2, bold:"겹불씨로 한 줄 추가"},
-    {id:"main.craft.rare", n:3, bold:"첫 희귀 장비 만들기"},
-  ];
-  function mainCraftCard(s, ctx) {
+
+  function mainCraftCard(s,ctx,id,n) {
     if (!s.mainEntry || highest(s) < 1 || s.affixWallet?.pending || map(s).run?.stage === "boss") return null;
-    const game = G(), history = game.mainCraftGuide?.history(s);
-    if (!history) return null;
-    const counts = s.affixWallet?.counts;
-    if (!counts?.slice(0, 3).some(Boolean)) return null;
-    const blocked = [history.engraved, history.second || history.rare, history.rare || history.rareWorn || history.spacing];
+    const game = G(), history = game.mainCraftGuide?.history(s), counts = s.affixWallet?.counts;
+    if (!history || !counts?.[n - 1]) return null;
+    const blocked = [history.engraved,history.second || history.rare,history.rare || history.rareWorn || history.spacing];
+    if (blocked[n - 1]) return null;
     const all = game.affixList(s).filter(entry => !entry.id.startsWith("j:"));
     const preferred = all.filter(entry => entry.worn || entry.id === ctx.craftItem);
-    for (const {id, n, bold} of mainCraftLessons) {
-      if (blocked[n - 1] || !counts[n - 1]) continue;
-      const valid = entry => (entry.item.mods || []).length === n - 1 && !game.affixQuote(s, entry.id, n).reason;
-      const entry = preferred.find(it => it.id === ctx.craftItem && valid(it)) ?? preferred.find(valid) ??
-        (n === 1 ? all.find(valid) : null);
-      if (entry) return {id, bold, voice:bold, fact:entry.label, mark:"coin", place:"forge",
-        press:"main-craft", hand:"card", tip:{id, item:entry.id, n}};
-    }
-    return null;
+    const valid = entry => (entry.item.mods || []).length === n - 1 && !game.affixQuote(s,entry.id,n).reason;
+    const entry = preferred.find(it => it.id === ctx.craftItem && valid(it)) ?? preferred.find(valid) ?? (n === 1 ? all.find(valid) : null);
+    return entry ? T.card(id,"default",{item:entry.label},{id,item:entry.id,n}) : null;
   }
-  // The first salvage and the first awakening are the board's guides (docs/awaken-early/plan.md §3.8); this is the later
-  // card for the craft slot an awakening opened.
+
   function awakeningCraftCard(s) {
-    const game = G();
+    const game = G(), id = "main.awakening.craft";
     if (!s.mainEntry || s.mainEntry.extraAwakeningCraft || s.affixWallet?.pending || !s.affixWallet?.counts?.[4]) return null;
-    const gear = game.forgeItems.list(s).filter(({item}) => item.mods?.length >= 3), id = "main.awakening.craft";
-    const choice = gear.find(({id, item}) => (item.awakening >= 5 || item.awakeningFloor >= 4) && !game.affixQuote(s, id, 5).reason);
-    if (!choice) return null;
-    const bold = "열린 세공 칸에 별금 쓰기";
-    return {id, bold, fact:game.blades.name(choice.item), voice:bold, mark:"coin", place:"forge", hand:"card",
-      press:"main-craft", tip:{id, item:choice.id, n:5}};
+    const choice = game.forgeItems.list(s).find(({id,item}) => item.mods?.length >= 3 &&
+      (item.awakening >= 5 || item.awakeningFloor >= 4) && !game.affixQuote(s,id,5).reason);
+    return choice ? T.card(id,"default",{item:game.blades.name(choice.item)},{id,item:choice.id,n:5}) : null;
   }
-  function skillCard(s, ctx) {
+
+  function skillCard(s,ctx,only) {
     const field = map(s).run;
     if (!ctx.forest || !ctx.otherGearClear || field?.stage !== "field" || field.phase !== "combat" ||
         s.affixWallet?.pending || G().mapGauge(s)?.open) return null;
-    const {entries, equipped} = G().skillLoadout.view(s);
+    const {entries,equipped} = G().skillLoadout.view(s);
     const owned = entries.filter(skill => skill.rank);
     if (!owned.length) return null;
     const usable = owned.filter(skill => skill.id !== "sweep" || field.hero.kind !== "dagger");
     if (!owned.some(skill => skill.hit)) {
-      const skill = usable.find(skill => skill.id === equipped) ?? usable[0];
-      if (!skill) return null;
-      const testing = skill.id === equipped;
-      const bold = testing ? "사냥에서 기술 발동 확인" : "사냥 기술 장착하기";
-      return {id:"main.skill.equip", bold, fact:skill.name, voice:bold + " · " + skill.name, mark:"map",
-        place:"forest", ...(testing ? {} : {press:"main-skill", hand:"card"}), tip:{id:skill.id}};
+      const id = "main.skill.equip", skill = usable.find(one => one.id === equipped) ?? usable[0];
+      if (!skill || only && id !== only || !T.enabled(id,s)) return null;
+      return T.card(id,skill.id === equipped ? "test" : "default",{skill:skill.name},{id:skill.id});
     }
     if (owned.some(skill => skill.hit === 2)) return null;
-    const skill = usable.find(skill => skill.rank === 2) ?? usable.find(skill => skill.copies > 0 && !skill.deferred);
-    if (!skill) return null;
-    const testing = skill.rank === 2 && skill.id === equipped;
-    const bold = testing ? "합성한 기술 써 보기" : skill.rank === 2 ? "합성한 기술 장착하기" : "같은 기술 합성하기";
-    const fact = skill.name + (skill.rank === 2 ? " · 2단계" : " · 여분 " + skill.copies + "개");
-    return {id:"main.skill.merge", bold, fact, voice:bold + " · " + fact, mark:"map",
-      place:"forest", ...(testing ? {} : {press:"main-skill", hand:"card"}), tip:{id:skill.id}};
+    const id = "main.skill.merge", skill = usable.find(one => one.rank === 2) ?? usable.find(one => one.copies > 0 && !one.deferred);
+    if (!skill || only && id !== only || !T.enabled(id,s)) return null;
+    const variant = skill.rank === 2 ? skill.id === equipped ? "test" : "equip" : "default";
+    return T.card(id,variant,{skill:skill.name,copies:skill.copies},{id:skill.id});
   }
-  function skillDrawCard(s, ctx) {
-    const field = map(s).run, game = G();
+
+  function skillDrawCard(s,ctx) {
+    const field = map(s).run, game = G(), id = "main.skill.draw";
     if (!ctx.forest || !ctx.otherGearClear || field?.stage !== "field" || field.phase !== "combat" ||
         s.affixWallet?.pending || game.mapGauge(s)?.open || !s.skillDraw) return null;
     const offer = game.skillDraw.quote(s), result = offer.result;
-    const id = "main.skill.draw";
     if (result?.status === "test") {
       if (field.loadoutSkill?.id !== result.id || (result.id === "sweep" && field.hero.kind === "dagger")) return null;
-      const bold = "뽑은 기술 써 보기";
-      return {id,bold,fact:game.skillLoadout.skills[result.id].name,voice:bold,mark:"map",place:"forest",tip:{id}};
+      return T.card(id,"test",{skill:game.skillLoadout.skills[result.id].name});
     }
     const reviewing = result?.status === "review";
-    if (!offer.ok && !reviewing) return null;
-    const bold = reviewing ? "뽑은 기술 쓰임 비교하기" : "기술 뽑기권 사용하기";
-    const fact = reviewing ? game.skillLoadout.skills[result.id].name : "보유 1장";
-    return {id,bold,fact,voice:bold,mark:"coin",place:"forest",hand:"card",press:"main-skill-draw",tip:{id,reviewing}};
+    return offer.ok || reviewing ? T.card(id,reviewing ? "review" : "default",
+      {skill:reviewing ? game.skillLoadout.skills[result.id].name : ""},{id,reviewing}) : null;
   }
+
   // GA1 (docs/tutorial-growth/guide-board-apply/plan.md §4.4, §4.5): the board's guides, run by the engine. The engine
   // hands over what the card says (title, progress words, rewards, hand steps); this maps it onto the card the
   // screen already draws. The whole of the engine's answer rides along as card.engine for the screen
@@ -483,94 +416,83 @@ const Apprentice = (() => {
     // does not (the engine's own card says the same number).
     return guide && (!coded || coded.id === "main.gauge") ? guide : coded;
   }
-  function codeCard(s, ctx, now) {
-    const entry = mainEntryCard(s);
-    if (ctx.craftReview && (!entry || entry.id === "main.gauge")) {
-      const id = "main.craft.effect", bold = "새긴 효과 확인";
-      return {id, bold, fact:ctx.craftReview, voice:bold + " · " + ctx.craftReview, mark:"coin", place:"forest", tip:{id}};
-    }
-    if (entry && entry.id !== "main.gauge") return entry;
-    if (s.mainEntry && map(s).run?.stage === "boss") return null;
-    // A finished guide's diamonds wait on the card before the next task (docs/diamond-draw/plan.md §5.2):
-    // one claim at a time, in the table's order, never during a boss fight or while a craft card waits.
-    const due = ctx.forest && !s.affixWallet?.pending && map(s).run?.stage !== "boss" && G().diamond.claimable(s)[0];
-    if (due) {
-      const bold = due.name + " 완료", fact = "다이아 ×" + due.diamond;
-      return {id:"main.reward.claim", bold, fact, voice:bold + " · 다이아 " + due.diamond + " 받기", mark:"diamond",
-        place:"forest", hand:"card", press:"main-claim", tip:{id:due.id, diamond:due.diamond}};
-    }
-    const skillDraw = skillDrawCard(s, ctx);
-    if (skillDraw) return skillCard(s, ctx) ?? skillDraw;
-    if (ctx.forest && ctx.otherGearClear) {
-      const other = G().nextGearGuide.candidate(s);
-      if (other) {
-        const id = "main.gear.next", bold = other.mode === "compare" ? other.label + " 비교하기" : other.label + " 강화하기";
-        return {id, bold, fact:other.fact, voice:bold + " · " + other.fact, mark:"coin", place:"forest", hand:"card",
-          press:other.mode === "compare" ? "main-other-compare" : "main-growth", tip:{...other, guide:id}};
-      }
-    }
-    const game=G(), craftHistory=s.mainEntry && game.mainCraftGuide.history(s);
-    const firstRareWorn=s.mainEntry?.nextGear || craftHistory?.rareWorn || craftHistory?.rare;
-    const canGuideAwakening = ctx.forest && ctx.otherGearClear && firstRareWorn && map(s).run?.stage === "field";
-    if (ctx.forest && ctx.otherGearClear && firstRareWorn && !game.mapGauge(s)?.open &&
-        map(s).run?.stage === "field" && !s.affixWallet?.pending) {
-      const draw = game.equipmentDraw.guide(s), tickets = game.equipmentDraw.status(s).tickets;
-      if (!draw.done && (draw.id || tickets && game.equipmentDraw.defaultSelection(s, true))) {
-        const id = "main.gear.draw", bold = draw.id ? "뽑은 장비" : "장비 뽑기권 사용하기";
+  function contextCard(s,ctx) {
+    const game = G(), current = map(s).run, gauge = game.mapGauge(s), early = s.mainEntry && highest(s) < 1;
+    const boss = current?.stage === "boss", pending = s.affixWallet?.pending;
+    const train = early && T.enabled("main.train",s) && mainFieldCard(s,"train");
+    const clear = ctx.forest && ctx.otherGearClear;
+    const craftHistory = s.mainEntry && game.mainCraftGuide.history(s);
+    const rare = s.mainEntry?.nextGear || craftHistory?.rareWorn || craftHistory?.rare;
+    const field = clear && rare && current?.stage === "field";
+    const canOffer = field && !gauge?.open && !pending;
+    const rules = {
+      "main.boss.status":() => {
+        if (!early || !boss && !gauge?.open) return null;
+        const c = T.card("main.boss.status",boss ? "fighting" : "default",{kills:gauge?.kills,need:gauge?.need},{id:"main.boss"});
+        return {...c,id:"main.boss"};
+      },
+      "main.train":() => early && !boss && !gauge?.open ? train : null,
+      "main.craft.effect":() => ctx.craftReview && (!early || !boss && !gauge?.open && !train) ?
+        T.card("main.craft.effect","default",{effect:ctx.craftReview}) : null,
+      "main.reward.claim":() => {
+        const due = ctx.forest && !pending && !boss && game.diamond.claimable(s)[0];
+        return due ? T.card("main.reward.claim","default",{name:due.name,diamond:due.diamond},{id:due.id,diamond:due.diamond}) : null;
+      },
+      "main.skill.draw":() => {
+        const draw = skillDrawCard(s,ctx);
+        return draw ? skillCard(s,ctx) ?? draw : null;
+      },
+      "main.gear.next":() => {
+        const other = clear && game.nextGearGuide.candidate(s), id = "main.gear.next";
+        return other ? T.card(id,other.mode === "compare" ? "compare" : "default",{label:other.label,comparison:other.fact},{...other,guide:id}) : null;
+      },
+      "main.gear.draw":() => {
+        if (!canOffer) return null;
+        const draw = game.equipmentDraw.guide(s), tickets = game.equipmentDraw.status(s).tickets, id = "main.gear.draw";
+        if (draw.done || !draw.id && !(tickets && game.equipmentDraw.defaultSelection(s,true))) return null;
         const gear = draw.id && game.forgeItems.list(s).find(entry => entry.id === draw.id);
-        const fact = gear ? (gear.type === "outfit" ? game.outfit : game.blades).name(gear.item) :
-          "보유 " + tickets + "장";
-        const voice = draw.id ? "뽑은 장비 비교하기" : bold;
-        return {id,bold,fact,voice,mark:"coin",place:"forest",hand:"card",press:"main-draw",tip:{id,item:draw.id}};
-      }
-    }
-    if (ctx.forest && ctx.otherGearClear && firstRareWorn && !s.essences?.used && !game.mapGauge(s)?.open &&
-        map(s).run?.stage === "field" && !s.affixWallet?.pending) {
-      const target = game.forgeItems.list(s).find(e => ["blade","chest"].includes(e.type) && e.item.mods?.length === 2 &&
-        !game.essence.quote(s,e.id).reason);
-      if (target) {
-        const id="main.essence.craft", bold="세 번째 옵션 지정하기";
-        return {id,bold,fact:game.blades.name(target.item),voice:bold,mark:"coin",place:"forge",hand:"card",
-          press:"main-essence",tip:{id,item:target.id}};
-      }
-    }
-    if (ctx.forest && ctx.otherGearClear && firstRareWorn && map(s).run?.stage === "field" &&
-        !game.mapGauge(s)?.open) {
-      const sources=game.essence.sources(s), selected=game.essence.status(s).source;
-      const goal=sources.find(source=>source.id===selected);
-      if (sources.length && (!selected || goal)) {
-        if (goal) {
-          const skill = skillCard(s, ctx);
-          if (skill?.press) return skill;
-        }
-        const id = "main.essence.source", bold = goal ? goal.name + " 얻기" : "에센스 획득처 고르기";
-        const fact = goal ? goal.detail : map(s).run.tier + "단계";
-        return {id,bold,fact,voice:bold,mark:"map",place:"forest",
-          ...(goal ? {} : {press:"main-essence-source",hand:"card"}),tip:{id}};
-      }
-    }
-    const growth = entry ?? mainCraftCard(s, ctx) ?? mainFieldCard(s, "gear");
-    if (growth) return growth;
-    const skill = skillCard(s, ctx);
-    if (skill) return skill;
-    if (canGuideAwakening) {
-      const extra = awakeningCraftCard(s);
-      if (extra) return extra;
-    }
-    if (s.mainEntry && s.affixWallet?.pending) return null;
-    const t = target(s, now, ctx);
+        return T.card(id,gear ? "compare" : draw.id ? "noItem" : "default",
+          {item:gear ? (gear.type === "outfit" ? game.outfit : game.blades).name(gear.item) : "",tickets},{id,item:draw.id});
+      },
+      "main.essence.craft":() => {
+        if (!canOffer || s.essences?.used) return null;
+        const target = game.forgeItems.list(s).find(e => ["blade","chest"].includes(e.type) && e.item.mods?.length === 2 &&
+          !game.essence.quote(s,e.id).reason), id = "main.essence.craft";
+        return target ? T.card(id,"default",{item:game.blades.name(target.item)},{id,item:target.id}) : null;
+      },
+      "main.essence.source":() => {
+        if (!field || gauge?.open) return null;
+        const sources = game.essence.sources(s), selected = game.essence.status(s).source, goal = sources.find(source => source.id === selected);
+        if (!sources.length || selected && !goal) return null;
+        const skill = goal && skillCard(s,ctx);
+        if (skill?.press) return skill;
+        return T.card("main.essence.source",goal ? "seek" : "default",{name:goal?.name,detail:goal?.detail,stage:current.tier});
+      },
+      "main.gauge":() => early && !boss && !gauge?.open ?
+        T.card("main.gauge","default",{gauge:gauge ? gauge.kills + " / " + gauge.need : ""}) : null,
+      "main.craft.first":() => mainCraftCard(s,ctx,"main.craft.first",1),
+      "main.craft.second":() => mainCraftCard(s,ctx,"main.craft.second",2),
+      "main.craft.rare":() => mainCraftCard(s,ctx,"main.craft.rare",3),
+      "main.enhance":() => mainFieldCard(s,"gear"),
+      "main.skill.equip":() => skillCard(s,ctx,"main.skill.equip"),
+      "main.skill.merge":() => skillCard(s,ctx,"main.skill.merge"),
+      "main.awakening.craft":() => field ? awakeningCraftCard(s) : null
+    };
+    return T.first("context",s,row => s.mainEntry && boss && row.key !== "main.boss.status" ? null : rules[row.key]());
+  }
+
+  function codeCard(s,ctx,now) {
+    const contextual = contextCard(s,ctx);
+    if (contextual) return contextual;
+    if (s.mainEntry && (map(s).run?.stage === "boss" || s.affixWallet?.pending)) return null;
+    const t = target(s,now,ctx);
     if (s.mainEntry && t?.id === "q.craft") return null;
-    // Nothing to do by hand: the old hunt screen, a map that enters by itself, income (its card waits for a screen check).
-    if (!t || !t.id || ["cart", "hunt", "q.hunt", "q.enter", "q.collect", "c1.ember"].includes(t.id)) return null;
+    if (!t?.id || ["cart","hunt","q.hunt"].includes(t.id) || !T.enabled(t.id,s)) return null;
     const forge = t.id === "c1.weapon" || t.id === "c1.chest";
-    const press = t.press || "";
     const place = t.short ? "forest" : t.route === "bag" ? "bag" : FORGE_TIPS.has(t.id) ? "forge" : "forest";
-    const out = { id: t.id, bold: forge ? t.verb : t.verbHunt, fact: t.fact || "", press, place,
-      // The hand on the forest: the card's own word for the first pick, the bottom tab for a walk, none for what happens by itself.
-      hand: t.id === "c1.pick" ? "card" : place !== "forest" ? "tab" : "", mark: place === "forest" ? "map" : "coin", tip: t };
-    // Read aloud (#guide-status): the task sentence alone.
-    out.voice = out.bold;
-    return out;
+    const bold = forge ? t.verb : t.verbHunt;
+    return {id:t.id,bold,voice:bold,fact:t.fact || "",press:t.press || "",place,
+      hand:t.id === "c1.pick" ? "card" : place !== "forest" ? "tab" : "",mark:place === "forest" ? "map" : "coin",tip:t};
   }
 
   // ---------- progressive disclosure (plan §11) ----------
@@ -613,13 +535,12 @@ const Apprentice = (() => {
   }
   // One-time notices due now (plan §11): shown once, then recorded in apprentice.seen.
   function alerts(s) {
-    const r = reveal(s), out = [], late = highest(s) >= 5 || (s.rebirths || 0) > 0;
-    // The first journey's ember opens the bench under card 4's hand: its own notice waits for an ember of the wallet.
+    const r = reveal(s), late = highest(s) >= 5 || (s.rebirths || 0) > 0;
+    if (late) return [];
     const journeyBench = s.firstJourney?.ember === 1 && !embers(s) && !wallet(s)?.fit;
-    if (!late && r.emberBench && !journeyBench && !words.seen(s, "reveal.ember")) out.push({ id: "reveal.ember", text: "불씨로 장비에 옵션을 새길 수 있다" });
-    if (!late && entered(s, 2) && !words.seen(s, "c1.end")) out.push({ id: "c1.end", text: "대장간 작업대가 늘었다" });
-    if (!late && r.guardsRisk && !words.seen(s, "reveal.guards")) out.push({ id: "reveal.guards", text: "가호: 하락·파괴를 막는다" });
-    return out;
+    const eligible = {"reveal.ember":r.emberBench && !journeyBench,"c1.end":entered(s,2),"reveal.guards":r.guardsRisk};
+    return T.ordered("alert",s).filter(row => eligible[row.key] && !words.seen(s,row.key))
+      .map(({key}) => ({id:key,text:T.state(key).title}));
   }
 
   // ---------- save ----------

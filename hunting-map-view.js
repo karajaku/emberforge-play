@@ -2706,44 +2706,50 @@ const HuntingMapView = (() => {
     return true;
   }
   // The card's task now (tutorial-guide plan-C): the guide's growth button never says the same task (plan-defeat U3).
-  function cardTask(s){
-    try{
-      const c=typeof lessonContext==='function'?Apprentice.card(s,lessonContext()):null,id=c?.id||'';
-      return /^(q\.enhance|c1\.weapon|c1\.chest)$/.test(id)?'enhance':/^(q\.craft|c1\.craft)$/.test(id)?'craft':/^(q\.level|c1\.level|c1\.pick)$/.test(id)?'level':'';
-    }catch{return '';}
+  function cardTask(s) {
+    try {
+      const card = typeof lessonContext === "function" ? Apprentice.card(s,lessonContext()) : null;
+      return TutorialModules.get(card?.id)?.task || "";
+    } catch { return ""; }
   }
-  const slotWord=slot=>slot==='weapon'?'무기':'흉갑';
-  // §7.2: the one growth button, the first candidate whose condition holds and that the card is not saying now.
-  // Every number is the forge's own (Game.forgeItems.quote, Game.affixQuote, the points the Lv button counts).
-  // Named apart from the field-growth panel's growthButton below: two declarations of one name in this scope leave only
-  // the later one, and the defeat guide then drew a button that read "undefined".
-  function defeatGrowButton(s){
-    const said=cardTask(s),pts=heroPointsLeft(s);
-    const level=()=>'<button class="hm-go" data-map-action="hero-sheet" data-defeat-grow="level"><b>능력 고르기</b><small>능력 포인트 '+pts+'</small></button>';
-    if(pts>=3 && said!=='level')return level();
-    const worn=[['weapon',Game.blades.current(s)],['armor',Game.blades.currentArmor(s)]].filter(([,item])=>item && !item.firstJourneyEmpty);
-    if(said!=='enhance'){
-      let best=null;
-      for(const [slot,item] of worn){
-        let q=null;try{q=Game.forgeItems.quote(s,item.id);}catch{}
-        if(!q || q.enhanceBlocked || !(q.cost<=(s.gold||0)))continue;
-        if(!best || q.cost<best.cost)best={slot,item,cost:q.cost};
+  const slotWord=slot=>slot==="weapon"?"무기":"흉갑";
+
+  function defeatGrowButton(s) {
+    const said=cardTask(s), pts=heroPointsLeft(s);
+    const worn=[["weapon",Game.blades.current(s)],["armor",Game.blades.currentArmor(s)]].filter(([,item])=>item && !item.firstJourneyEmpty);
+    const level = row => pts >= row.points ? {attrs:'data-map-action="hero-sheet"',values:{points:pts}} : null;
+    const choices = {
+      "defeat.level":level,
+      "defeat.levelFallback":level,
+      "defeat.enhance":() => {
+        let best=null;
+        for(const [slot,item] of worn){
+          let q=null;try{q=Game.forgeItems.quote(s,item.id);}catch{}
+          if(!q || q.enhanceBlocked || !(q.cost<=(s.gold||0)))continue;
+          if(!best || q.cost<best.cost)best={slot,item,cost:q.cost};
+        }
+        if(!best)return null;
+        const attrs=(Game.fieldGrowth.gate(s).ok?'data-map-action="defeat-enhance"':'data-go="forge"')+' data-gear="'+best.slot+'"';
+        return {attrs,values:{slot:slotWord(best.slot),from:best.item.level,to:best.item.level+1,cost:fmt(best.cost)}};
+      },
+      "defeat.craft":() => {
+        const w=s.affixWallet,counts=w?.counts||[],held=counts.reduce((a,b)=>a+(b||0),0)+(w?.fit===1?1:0);
+        if(held<=0 || w?.pending)return null;
+        for(const [slot,item] of worn){
+          const usable=(n,fit)=>{try{return !(fit?Game.affixQuote(s,item.id,undefined,1):Game.affixQuote(s,item.id,n)).reason;}catch{return false;}};
+          const n=counts.findIndex((c,i)=>c>0 && usable(i+1)),pick=n>=0?String(n+1):w?.fit===1 && usable(0,true)?"fit":"";
+          if(pick)return {attrs:'data-go="forge" data-gear="'+slot+'" data-ember-preselect="'+pick+'"',values:{held,slot:slotWord(slot)}};
+        }
+        return null;
       }
-      // GT1 §7.3: the hunt goes on and the growth panel opens on this piece. Where the panel cannot open, the forge.
-      if(best)return '<button class="hm-go" '+(Game.fieldGrowth.gate(s).ok?'data-map-action="defeat-enhance"':'data-go="forge"')+
-        ' data-gear="'+best.slot+'" data-defeat-grow="enhance"><b>장비 강화</b><small>'+
-        slotWord(best.slot)+' +'+best.item.level+' → +'+(best.item.level+1)+' · '+fmt(best.cost)+' G</small></button>';
-    }
-    if(said!=='craft'){
-      const w=s.affixWallet,counts=w?.counts||[],held=counts.reduce((a,b)=>a+(b||0),0)+(w?.fit===1?1:0);
-      if(held>0 && !w?.pending)for(const [slot,item] of worn){
-        const usable=(n,fit)=>{try{return !(fit?Game.affixQuote(s,item.id,undefined,1):Game.affixQuote(s,item.id,n)).reason;}catch{return false;}};
-        const n=counts.findIndex((c,i)=>c>0 && usable(i+1)),pick=n>=0?String(n+1):w?.fit===1 && usable(0,true)?'fit':'';
-        if(pick)return '<button class="hm-go" data-go="forge" data-gear="'+slot+'" data-ember-preselect="'+pick+'" data-defeat-grow="craft"><b>세공</b><small>불씨 '+held+'개 · '+slotWord(slot)+'에 한 줄</small></button>';
-      }
-    }
-    if(pts>=1 && said!=='level')return level();
-    return '';
+    };
+    return TutorialModules.first("defeat",s,row=>{
+      if(row.task===said)return null;
+      const action=choices[row.key](row);
+      if(!action)return null;
+      const words=TutorialModules.state(row.key,"default",action.values);
+      return '<button class="hm-go" '+action.attrs+' data-defeat-grow="'+row.task+'"><b>'+html(words.title)+'</b><small>'+html(words.fact)+'</small></button>';
+    }) || "";
   }
   // §7.1: the defeat guide, the first journey's elder result (its face and bar, a line, a choice) on a stage's result.
   function defeatGuide(s,l){

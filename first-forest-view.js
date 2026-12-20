@@ -93,30 +93,7 @@ const FirstForestView = (() => {
     return '<div class="ff-trained" role="group" aria-label="수련 완료">'+["attack","life","guard"].map(key=>
       '<p>'+drillStats[key]+' <strong>'+drillValue(key,v.values[key])+'</strong></p>').join('')+'</div>';
   }
-  const noticeViews = {
-    woodSword: {title:"나무검 획득", image:"woodSword", amount:"나무검 1자루", hint:"나무검을 선택해 직접 장착하세요"},
-    bossWon: {title:"고목왕 토벌", image:"elder"},
-    forgeOpen: {title:"대장간 개방", image:"anvil", hint:"나무갑옷을 얻어 첫 강화를 준비하세요"},
-    woodArmor: {title:"나무갑옷 획득", image:"woodArmor", amount:"나무갑옷 1벌", hint:"보관함에서 나무갑옷을 입으세요"},
-    trainingOpen: {title:"훈련소 개방", image:"hammer", hint:"대장간의 수련에서 공격력을 올리세요"},
-    stoneHammer: {title:"돌머리망치 획득", image:"stoneHammer", amount:"돌머리망치 1자루"},
-    worldOpen: {title:"모험 지도 개방", image:"mapicon", hint:"모험에서 지도를 골라 입장하세요"},
-    // pd-approval.md condition 2 (b), a default before the user's review: opening the map turned the first-ember line
-    // (FJ01, +10 on the map) into the ordinary flat attack line. The two numbers are the rules' own, in the map's units.
-    craftSettled: {title:"첫 세공 정리", image:"woodSword", amount:()=>craftSettledLine(), hint:()=>craftSettledHint()},
-  };
-  // docs/first-craft-cards/plan.md §8.3: which card the graduate picked is read back from the sword's settled line; if that
-  // line is gone (changed by another ember before the notice) the notice says it without a card name.
-  const settledWords = {
-    FJ01:{name:"공격력", hint:"첫 여정의 공격력 +10이 일반 공격력 옵션으로 바뀌었습니다"},
-    FJ02:{name:"공격속도", hint:"첫 여정의 공격속도 +125%가 일반 공격속도 옵션으로 바뀌었습니다"},
-    FJ03:{name:"받는 피해", hint:"첫 여정의 받는 피해 감소가 일반 옵션으로 바뀌었습니다"},
-  };
   const settledState = () => typeof state!=="undefined" ? state : null;
-  function craftSettledHint() {
-    const card=Game.firstJourney.settledCard(settledState());
-    return card ? settledWords[card].hint : "첫 여정의 옵션이 일반 옵션으로 바뀌었습니다";
-  }
   function craftSettledLine() {
     const J=Game.firstJourney, s=settledState(), card=J.settledCard(s);
     if (!card) return "";
@@ -124,21 +101,23 @@ const FirstForestView = (() => {
     const after=sword && typeof AffixView!=="undefined" ? AffixView.value(line,sword) : UnitDisplay.affix(line.key,line.value);
     if (card==="FJ01") return "공격력 +"+Number(UnitDisplay.affix(card,Game.affixes.defs[card].fixed))+" → +"+after;
     // The general line keeps the card's direction: 공격속도 goes up (+), 받는 피해 goes down (−; SN08 is 받는 피해 감소).
-    return settledWords[card].name+" "+(card==="FJ02"?"+125% → +":"−50% → −")+after;
+    return TutorialModules.state("notice.craftSettled",card).label+" "+(card==="FJ02"?"+125% → +":"−50% → −")+after;
   }
   // These two open where the claim button was pressed: they take no input for their first 300ms.
   const guardedNotices=new Set(["stoneHammer","worldOpen","craftSettled"]);
   let shownNotice=null,noticeShownAt=-Infinity,hammerGuide=false,hammerLeft=false;
   const noticeReady=key=>!guardedNotices.has(key)||key!==shownNotice||performance.now()-noticeShownAt>=300;
   function journeyNotice(key) {
-    const notice = noticeViews[key];
-    if (!notice) return "";
+    const id = "notice." + key;
+    if (!TutorialModules.get(id)) return "";
+    const card = key === "craftSettled" ? Game.firstJourney.settledCard(settledState()) : undefined;
+    const notice = TutorialModules.state(id,card,{effect:key === "craftSettled" ? craftSettledLine() : ""});
     if (key !== shownNotice) {shownNotice = key; noticeShownAt = performance.now();}
     if (key === "stoneHammer" && !hammerGuide && !Game.firstJourney.growing(settledState())) {hammerGuide = true; hammerLeft = false;}
     return '<section class="journey-notice" data-journey-notice="'+key+'" aria-labelledby="journey-notice-title">'+
-      '<h2 id="journey-notice-title">'+notice.title+'</h2><img src="'+art[notice.image]+'" alt="">'+
-      (notice.amount?'<strong>'+escapeHtml(typeof notice.amount==="function"?notice.amount():notice.amount)+'</strong>':'')+(notice.hint?'<p>'+escapeHtml(typeof notice.hint==="function"?notice.hint():notice.hint)+'</p>':'')+
-      '<button type="button" data-act="firstJourneyNotice" data-arg="'+key+'">확인</button></section>';
+      '<h2 id="journey-notice-title">'+escapeHtml(notice.title)+'</h2><img src="'+art[notice.image]+'" alt="">'+
+      (notice.fact?'<strong>'+escapeHtml(notice.fact)+'</strong>':'')+(notice.hint?'<p>'+escapeHtml(notice.hint)+'</p>':'')+
+      '<button type="button" data-act="firstJourneyNotice" data-arg="'+key+'">'+escapeHtml(notice.button)+'</button></section>';
   }
 
   // The boss gate (docs/boss-auto/plan.md §3): one thick bar and the boss's face at its right end, on one axis, with a
@@ -652,10 +631,11 @@ const FirstForestView = (() => {
     document.querySelector('#awakeningStage [data-awaken-act="salvage"]');
   function lessonTarget(s,id,modalOpen,resting) {
     const lesson=guideContext.lesson;
+    if(lesson && TutorialModules.get(lesson.id==="main.boss"?"main.boss.status":lesson.id)?.group==="context" && lesson.press && lesson.hand===""){cue(null);return;}
     // GT1 §6.2 H2: the panel opened for the guide's other-gear offer keeps the hand on its enhance button. The offer's
     // own card stands on a clear field only, so it is not the lesson while the panel is drawn.
     const offered=id==="forest" && !modalOpen && !InventoryView.cleanupActive && growthDrawn() && HuntingMapView.growthPanel.otherGear;
-    if(offered && !growthAsk()){cue(growthControl("enhance",HuntingMapView.growthPanel.slot),"강화",false,"silent");return;}
+    if(offered && !growthAsk() && TutorialModules.state("main.gear.next").hand){cue(growthControl("enhance",HuntingMapView.growthPanel.slot),"강화",false,"silent");return;}
     if(!lesson || InventoryView.cleanupActive){cue(null);return;}
     if(lesson.engine){engineTarget(s,id,modalOpen,resting);return;}
     const find=selector=>document.querySelector(selector);
@@ -763,33 +743,35 @@ const FirstForestView = (() => {
   function lessonLines(lesson) {
     const sheet=document.querySelector("#screen [data-hero-sheet]");
     const pressable=lesson.press==="sheet" && !!sheet && sheet.getAttribute("aria-disabled")!=="true";
-    const mark='<img src="'+art[lesson.mark==="map"?"mapicon":["diamond","stone"].includes(lesson.mark)?lesson.mark:"coin"]+'" alt="">';
+    const icon=lesson.mark==="map"?"mapicon":lesson.mark;
+    const mark=icon && art[icon]?'<img src="'+art[icon]+'" alt="">':"";
+    const word=label=>'<strong>'+escapeHtml(lesson.button ?? label)+'</strong>';
     const lines=mark+'<span class="journey-guide-copy"><b>'+escapeHtml(lesson.bold)+'</b>'+
       (lesson.fact?'<small class="journey-guide-fact">'+escapeHtml(lesson.fact)+'</small>':'')+'</span>';
     // A finished guide's reward (plan §9.3-2): the pressed card, its word 수령; the claim itself opens no window.
     if(lesson.press==="main-claim")
-      return '<button type="button" data-act="guideRewardClaim" data-arg="'+escapeHtml(lesson.tip.id)+'">'+lines+'<strong>수령</strong></button>';
+      return '<button type="button" data-act="guideRewardClaim" data-arg="'+escapeHtml(lesson.tip.id)+'">'+lines+word('수령')+'</button>';
     if(lesson.press==="main-bag")
-      return '<button type="button" data-go="bag/gear" data-guide-open="bag">'+lines+'<strong>보관함</strong></button>';
+      return '<button type="button" data-go="bag/gear" data-guide-open="bag">'+lines+word('보관함')+'</button>';
     if(lesson.press==="main-craft")
       return '<button type="button" data-guide-open="craft" data-forge-item="'+escapeHtml(lesson.tip.item)+
-        '" data-ember-preselect="'+lesson.tip.n+'">'+lines+'<strong>대장간</strong></button>';
+        '" data-ember-preselect="'+lesson.tip.n+'">'+lines+word('대장간')+'</button>';
     if(lesson.press==="main-draw")
       return '<button type="button" data-open="equipmentDraw" data-equipment-draw-guide>'+lines+
-        '<strong>'+(lesson.tip.item?"비교":"뽑기")+'</strong></button>';
+        word(lesson.tip.item?'비교':'뽑기')+'</button>';
     if(lesson.press==="main-essence-source")
-      return '<button type="button" data-map-action="stage-sheet">'+lines+'<strong>획득처</strong></button>';
+      return '<button type="button" data-map-action="stage-sheet">'+lines+word('획득처')+'</button>';
     if(lesson.press==="main-essence")
-      return '<button type="button" data-open="affix:essence:'+escapeHtml(lesson.tip.item)+'">'+lines+'<strong>지정</strong></button>';
+      return '<button type="button" data-open="affix:essence:'+escapeHtml(lesson.tip.item)+'">'+lines+word('지정')+'</button>';
     if(lesson.press==="main-skill-draw")
-      return '<button type="button" data-open="skillDraw">'+lines+'<strong>'+(lesson.tip.reviewing?"비교":"뽑기")+'</strong></button>';
+      return '<button type="button" data-open="skillDraw">'+lines+word(lesson.tip.reviewing?'비교':'뽑기')+'</button>';
     if(lesson.press==="main-skill")
-      return '<button type="button" data-open="skillLoadout" data-skill-focus="'+escapeHtml(lesson.tip.id)+'">'+lines+'<strong>기술</strong></button>';
+      return '<button type="button" data-open="skillLoadout" data-skill-focus="'+escapeHtml(lesson.tip.id)+'">'+lines+word('기술')+'</button>';
     if(lesson.press==="main-other-compare")
-      return '<button type="button" data-other-gear="'+escapeHtml(lesson.tip.id)+'" data-guide-open="other-gear">'+lines+'<strong>비교</strong></button>';
+      return '<button type="button" data-other-gear="'+escapeHtml(lesson.tip.id)+'" data-guide-open="other-gear">'+lines+word('비교')+'</button>';
     // GT1 §6.3: training and enhancing are entered from the bottom menu's growth cell alone, so their card is not
     // pressed: it says the task, and the hand stands on the cell.
-    return pressable?'<button type="button" data-map-action="hero-sheet" data-guide-open="sheet">'+lines+'<strong>열기</strong></button>':
+    return pressable?'<button type="button" data-map-action="hero-sheet" data-guide-open="sheet">'+lines+word('열기')+'</button>':
       '<span class="journey-guide-progress">'+lines+'</span>';
   }
 
@@ -974,7 +956,7 @@ const FirstForestView = (() => {
       }
       if(lesson){
         const e=lesson.engine;
-        const signature=["lesson",lesson.id,lesson.bold,lesson.fact,lesson.press,lesson.tip.item,lesson.tip.n,
+        const signature=["lesson",lesson.id,lesson.bold,lesson.fact,lesson.press,lesson.button,lesson.mark,lesson.tip.item,lesson.tip.n,
           lesson.tip.id,lesson.tip.slot,lesson.tip.reviewing,
           document.querySelector("#screen [data-hero-sheet]")?.getAttribute("aria-disabled")||"",
           e?JSON.stringify([e.claim,e.ready,e.open,e.rewards,lesson.voice]):""].join("|");
@@ -1000,31 +982,26 @@ const FirstForestView = (() => {
       const fighting=s.mapHunt?.run?.firstJourney==="boss";
       // The last card opens the adventure map from the forest only: its one place, in the thumb's half of the screen.
       const opening=g.kind==="open", pressable=g.claimable || opening;
-      // The progress alone: what a card gives stands in its reward box (reward-button plan §4.1).
-      const progress=opening?(g.growth?"":"모험 지도"):
-        g.kind==="drill"?g.count+"/"+g.max+(g.claimable?"":" · "+(poor?"골드 "+drilling.cost+"G 필요":g.label)):
-        g.growth?(fighting?"고목왕 전투 중":g.label || (g.step===5?"보스 도전":g.count+"/"+g.max)):
-        g.step===2?"일반 적 "+g.count+"/"+g.max:
-        fighting?"고목왕 전투 중":
-        // Cards 3~5 (design-pre §d): the gauge until the button can be pressed, then the try; the craft; the win.
-        g.step===3?(g.count||g.gauge>=g.gaugeMax?"도전 "+g.count+"/"+g.max:"보스 게이지 "+g.gauge+"/"+g.gaugeMax):
-        g.step===4?"대장간에서 세공 "+g.count+"/"+g.max:
-        g.step===5?"고목왕 처치 "+g.count+"/"+g.max:"";
+      const module=Game.firstJourney.tutorialKey(g);
+      const variant=g.kind==="drill" && !g.claimable?(poor?"poor":"training"):
+        fighting?"fighting":!g.growth && g.step===3 && !g.count && g.gauge<g.gaugeMax?"gauge":"default";
+      const words=TutorialModules.state(module,variant,{...g,cost:drilling?.cost});
+      const progress=words.fact || "";
       const heading=opening?g.title:g.step+". "+g.title;
       const rewards=opening?[]:GuideRewards.list(g,Game.firstJourney);
       const ready=g.claimable&&!opening;
-      const signature=[g.step,heading,progress,JSON.stringify(rewards),ready,pressable].join("|");
+      const signature=[g.step,heading,progress,words.mark,words.action,words.button,JSON.stringify(rewards),ready,pressable].join("|");
       guidePanel.dataset.step=g.step;
       if(signature!==guideSignature){
         const copy='<span class="journey-guide-copy"><b>'+escapeHtml(heading)+'</b>'+
           (progress?'<small>'+escapeHtml(progress)+'</small>':'')+'</span>';
         // The last card opens the map: its picture and its word stay. Cards 1~8 lead with what they give.
-        const item=g.growth && ["","woodSword","woodSword","woodArmor","woodArmor","elder"][g.step];
-        const mark=item?'<img src="'+art[item]+'" alt="">':g.growth&&g.step===6?EmberView.art(1,28):"";
+        const item=words.mark;
+        const mark=item==="ember"?EmberView.art(1,28):item && art[item]?'<img src="'+art[item]+'" alt="">':"";
         const lines=opening?'<img src="'+art.mapicon+'" alt="">'+copy:(rewards.length?rewardBox(rewards,ready):mark)+copy;
-        guidePanel.innerHTML=pressable?'<button type="button" data-act="'+(opening?"firstJourneyOpen":g.kind==="drill"?"firstJourneyClaim":"firstJourneyGuide")+'" data-arg="'+(g.arg??g.step)+'"'+
+        guidePanel.innerHTML=pressable?'<button type="button" data-act="'+words.action+'" data-arg="'+(g.arg??g.step)+'"'+
           (opening?'':' aria-label="'+escapeHtml(GuideRewards.label(heading,progress,rewards))+'"')+'>'+
-          lines+(opening?'<strong>'+(g.growth?'출발':'열기')+'</strong>':'')+'</button>':'<span class="journey-guide-progress">'+lines+'</span>';
+          lines+(opening?'<strong>'+escapeHtml(words.button)+'</strong>':'')+'</button>':'<span class="journey-guide-progress">'+lines+'</span>';
         guideSignature=signature;
       }
       if(guidePanel.parentElement!==hunt)hunt.append(guidePanel);

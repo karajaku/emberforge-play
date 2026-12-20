@@ -87,7 +87,8 @@ const GuideEngine = (() => {
       // A mid-way grant belongs to a counted objective and to a step the guide reaches.
       const grants = !counted ? [] : (Array.isArray(g.grants) ? g.grants : [])
         .filter(grant => object(grant) && whole(grant.at, [1, total]) && Array.isArray(grant.rewards))
-        .map(grant => ({at:grant.at, rewards:grant.rewards.map(r => rewardOf(r, "guide")).filter(r => r.pay === "guide")}))
+        .map(grant => ({at:grant.at, receipt:whole(grant.receipt,[1,9999]) ? grant.receipt : grant.at,
+          rewards:grant.rewards.map(r => rewardOf(r, "guide")).filter(r => r.pay === "guide")}))
         .filter(grant => grant.rewards.length);
       const steps = (Array.isArray(g.steps) ? g.steps : []).map(step => {
         const spot = object(p.targets) ? p.targets[step?.target] : null;
@@ -183,6 +184,16 @@ const GuideEngine = (() => {
     }
     return true;
   }
+  // Once keyed only by progress. Keep the same receipt when the board moves the grant earlier or later.
+  const receiptKey = (g, grant) => g.id + "@" + grant.receipt;
+  const grantsDue = (run, g, n) => g.grants.filter(grant => grant.at <= n && !run.paid.includes(receiptKey(g,grant)));
+  function payGrants(s, g, grants, env, out) {
+    const rewards = grants.flatMap(grant => grant.rewards);
+    const gold = rewards.filter(r => r.kind === "gold").reduce((sum,r) => sum + r.amount,0);
+    if (!Number.isSafeInteger(s.gold + gold) || !hasRoom(s,rewards,env) || s.guideRun.paid.length + grants.length > 256) return false;
+    for (const grant of grants) if (pay(s,grant.rewards,env,out)) s.guideRun.paid.push(receiptKey(g,grant));
+    return true;
+  }
   function finish(s, g) {
     const done = s.guideRun.done;
     // The ledger keeps the format's bound: ids no longer in the data go first.
@@ -202,6 +213,8 @@ const GuideEngine = (() => {
       if (!g) { run.at = null; break; }
       if (run.at?.id !== g.id) run.at = {id:g.id, n:0};
       if (holds(s, g)) run.at.n = g.total;
+      const dueGrants = grantsDue(run,g,run.at.n);
+      if (dueGrants.length && (waiting(s,g,env.deps) || !payGrants(s,g,dueGrants,env,out))) break;
       if (run.at.n < g.total) {
         if (waiting(s, g, env.deps) || g.action && g.action === fired) break;
         if (passes(s, g, env.deps)) { finish(s, g); continue; }
@@ -224,14 +237,9 @@ const GuideEngine = (() => {
     if (g && g.action === name && g.counted && run.at.n < g.total && !waiting(s, g, env.deps) &&
         (g.stage === null || g.stage === info?.stage) && (!g.slot || !info?.slot || g.slot === info.slot)) {
       // A mid-way piece without room waits: the event is not counted until there is a slot.
-      const from = run.at.n, next = Math.min(g.total, from + (info?.count ?? 1)), due = g.grants.filter(grant => grant.at > from && grant.at <= next && !run.paid.includes(g.id + "@" + grant.at));
-      if (!hasRoom(s, due.flatMap(grant => grant.rewards), env)) return out;
+      const next = Math.min(g.total,run.at.n + (info?.count ?? 1)), due = grantsDue(run,g,next);
+      if (due.length && !payGrants(s,g,due,env,out)) return out;
       run.at.n = next;
-      for (const grant of g.grants) {
-        const key = g.id + "@" + grant.at;
-        if (grant.at <= from || grant.at > next || run.paid.includes(key) || run.paid.length >= 256) continue;
-        if (pay(s, grant.rewards, env, out)) run.paid.push(key);
-      }
     }
     out.push(...settle(s, env));
     return out;
@@ -292,15 +300,13 @@ const GuideEngine = (() => {
     const run = fresh(), entry = s.mainEntry ?? {}, ids = table.guides.map(g => g.id);
     if (highest(s) >= 1) run.done = ids;
     else {
-      let through = -1;
-      table.guides.forEach((g, i) => {
-        for (const slot of materials.slots) {
-          if (!Object.hasOwn(entry, slot)) continue;
-          if (payable(g).some(r => r.slot === slot)) through = i;
-          for (const grant of g.grants) if (grant.rewards.some(r => r.slot === slot)) run.paid.push(g.id + "@" + grant.at);
-        }
-      });
-      run.done = ids.slice(0, through + 1);
+      const adoption = shipped.params.adoption;
+      if (Object.hasOwn(entry,"weapon")) run.done = [...adoption.weaponDone];
+      if (Object.hasOwn(entry,"armor")) {
+        const guide = table.guides.find(g => g.id === adoption.armorGrant);
+        const grants = guide?.grants.filter(grant => grant.rewards.some(r => r.slot === "armor")) ?? [];
+        run.paid = [...new Set([adoption.armorAt,...grants.map(grant => grant.receipt)])].map(at => adoption.armorGrant + "@" + at);
+      }
     }
     s.guideRun = run;
     return run;
