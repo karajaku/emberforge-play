@@ -384,6 +384,8 @@ body:has(.watch-ground) #screen>[data-map-action="maps"] {position:absolute;inse
 .hm-grade-mark {position:absolute;z-index:2;top:calc(var(--head) - 1px);left:83%;translate:-50% 0;color:var(--grade);font:900 clamp(11px,3.6vw,16px)/1 system-ui;text-shadow:-1px -1px #211b17,1px 1px #211b17,-1px 1px #211b17,1px -1px #211b17}
 .hm-mob-hp {position:absolute;z-index:3;top:var(--head);left:50%;translate:-50% calc(-100% - 3px - var(--boss-hp-lift,0px));width:clamp(23px,44%,58px);height:5px;border:1px solid #291b17;background:#392526;box-shadow:0 1px #182419}
 .hm-mob-hp i {display:block;height:100%;background:#ff8065}
+.hm-hp-loss {position:absolute;top:0;height:100%;background:#fff;transform-origin:left;pointer-events:none}
+body:not([data-motion=on]) .hm-hp-loss {display:none}
 .hm-mob[data-fallen=true] .hm-pixels {opacity:.63}
 .hm-mob[data-primary=true]::after {content:"▴";position:absolute;bottom:max(1%,calc((100% - 100cqw)/2 + 1%));left:50%;translate:-50% 0;color:#ffe9a4;font:900 12px/1 sans-serif;text-shadow:0 1px 2px #17180c}
 .hm-mob[data-fallen=true]::after {display:none}
@@ -534,6 +536,14 @@ body[data-motion=on] .hunt-map[data-playing=true] .hm-weapon:not(.hm-swing):not(
 .hm-outgoing [data-critical=true],.hm-incoming [data-critical=true] {color:#ffb24e}
 body[data-motion=on] :is(.hm-incoming,.hm-outgoing) b {animation:hm-damage-rise .36s ease-out both;transform-origin:50% 75%}
 @keyframes hm-damage-rise {0%{transform:translateY(3px) scale(.86)} 21%{transform:translateY(-2px) scale(1.16)} 55%{transform:translateY(-5px) scale(1)} 100%{transform:translateY(-7px)}}
+/* 140ms to the apex, 320ms accelerating down to the feet, 100ms to fade. */
+body[data-motion=on] .hm-outgoing b[data-hit-arc] {animation:hm-damage-arc .56s linear both}
+@keyframes hm-damage-arc {
+  0% {transform:translateY(0);animation-timing-function:cubic-bezier(.333,.667,.667,1)}
+  25% {transform:translateY(var(--hit-peak));animation-timing-function:cubic-bezier(.333,0,.667,.333)}
+  82.142857% {transform:translateY(var(--hit-ground));opacity:1}
+  100% {transform:translateY(var(--hit-ground));opacity:0}
+}
 @media (max-width:340px) {.hm-incoming {gap:0;line-height:1.02}.hm-incoming b {line-height:1}}
 .hm-paired-hits {display:flex;align-items:baseline;gap:clamp(14px,5cqw,24px);padding-right:6px}
 /* Two short damage numbers can sit below the sparks. Keep the 320 guide clear. */

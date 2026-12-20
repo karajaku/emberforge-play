@@ -1253,7 +1253,12 @@ const HuntingMapView = (() => {
         const swing=own?Math.min(lungeFor,Math.round(.4*(interval || lungeFor/.4))):lungeFor;
         const lead=windup?Math.round(swing*windupFor/lungeFor):0;
         signals.push({key,bare,wood,runId:id,row:approach?.row,distance:approach?.distance,arrival,openingStrike:!!quick && h.side==='enemy' && original?.attacks===0,hit:e!==original?{...h,enemyName:e.name}:h,start:contact-(own?lead:windup),contact,swing,form:own&&!wood?nextForm():undefined,lead:own?lead:windup,shown:shownAmount(h,combat),pose,kind:e?.kind,grade:e?.grade,planted:!!approach,bleedOnly,motionEpoch:MonsterMotion.epoch,sounded:false});
-        if(original && h.side==='player'){original.hp=Math.max(0,original.hp-h.damage);lostUnit ||= h.defeated;}
+        if(original && h.side==='player'){
+          const beforeHp=original.hp;
+          original.hp=Math.max(0,beforeHp-h.damage);
+          if(original.hp<beforeHp)signals.at(-1).loss={from:beforeHp,to:original.hp};
+          lostUnit ||= h.defeated;
+        }
       } while(i<hits.length && hits[i].at===at);
       if(before){
         // A long tick can include several distinct exchanges, healing and reinforcements.
@@ -1923,10 +1928,57 @@ const HuntingMapView = (() => {
       placed.push(tag);
     }
   }
+  // FC3B. The number and the actor share the camera translation. Use the
+  // corrected torso position and the projected sole, including sprite padding.
+  function damageArc(tag,cue,host,scene){
+    const plane=host.getBoundingClientRect(),bounds=scene.getBoundingClientRect();
+    const half=tag.offsetWidth/2,h=tag.offsetHeight;
+    const left=bounds.left+railEdge+3-plane.left+half,right=bounds.right-3-plane.left-half;
+    const x=Math.max(left,Math.min(right,parseFloat(tag.style.left)));
+    const y=parseFloat(tag.style.top);
+    const [,bottom,,height]=cue.pose;
+    const sole=host.clientHeight*(1-(bottom+height*(cue.forestPoint?.sole||0))/100);
+    let ceiling=bounds.top+3;
+    for(const bar of scene.querySelectorAll('.hm-mob-hp,.journey-gate')){
+      const r=bar.getBoundingClientRect();
+      if(r.right>=plane.left+x-half && r.left<=plane.left+x+half && r.bottom<=plane.top+y)
+        ceiling=Math.max(ceiling,r.bottom+3);
+    }
+    const rise=Math.max(0,Math.min(parseFloat(getComputedStyle(tag).fontSize),plane.top+y-.65*h-ceiling));
+    tag.style.left=x+'px';
+    tag.style.setProperty('--hit-peak',-rise+'px');
+    tag.style.setProperty('--hit-ground',(Math.min(sole,bounds.bottom-plane.top-3)-y-.35*h)+'px');
+  }
   function hitText(label){
     const pieces=/^(.*?) (−?\d+)$/.exec(label);
     if(!pieces)return html(label);
     return '<em>'+html(pieces[1])+' </em><span>'+html(pieces[2])+'</span>';
+  }
+  // The red fill already shows the settled HP. Only the newest lost interval belongs to this bar.
+  function paintEnemyLoss(scene,now){
+    const hold=125, shrink=220;
+    if(!signals.some(c=>c.loss && now>=c.contact && now<c.contact+hold+shrink))return;
+    for(const bar of scene.querySelectorAll('.hm-mob[data-unit] .hm-mob-hp')){
+      const id=bar.closest('[data-unit]').dataset.unit;
+      const cue=signals.findLast(c=>c.loss && c.runId===scene.dataset.pathRun && String(c.hit.enemyId)===id &&
+        c.motionEpoch===MonsterMotion.epoch && now>=c.contact);
+      if(!cue || cue.loss.to!==Number(bar.getAttribute('aria-valuenow')))continue;
+      const age=now-cue.contact,old=bar.querySelector('.hm-hp-loss');
+      if(age>=hold+shrink || old?.dataset.event===cue.key)continue;
+      const max=Number(bar.getAttribute('aria-valuemax'));
+      const trail=document.createElement('span');
+      trail.className='hm-hp-loss';
+      trail.dataset.event=cue.key;
+      trail.setAttribute('aria-hidden','true');
+      trail.style.left=100*cue.loss.to/max+'%';
+      trail.style.width=100*(cue.loss.from-cue.loss.to)/max+'%';
+      old?.remove();
+      bar.append(trail);
+      // On a redraw, continue from the same contact rather than flashing again.
+      const anim=trail.animate([{transform:'scaleX(1)'},{transform:'scaleX(0)'}],
+        {delay:hold-age,duration:shrink,fill:'both'});
+      anim.onfinish=()=>trail.remove();
+    }
   }
   function paintHits(){
     clearTimeout(signalTimer);
@@ -2071,7 +2123,9 @@ const HuntingMapView = (() => {
         const prior=outgoing.get(h.enemyId);
         const hitLabel=skillName && !h.secondary?skillName+' · '+label:label;
         const face=skillName && !h.damage?'<em>'+html(hitLabel)+'</em>':hitText(hitLabel);
-        if(!prior || prior.contact<=c.contact)outgoing.set(h.enemyId,{contact:c.contact,html:'<b data-hit-at="'+h.at+'"'+(Number.isInteger(h.cell)?' data-hit-cell="'+h.cell+'"':'')+' data-hit-unit="'+html(h.enemyId)+'" data-secondary="'+!!h.secondary+'" data-critical="'+critical+'"'+chest+
+        const arc=moving && h.damage>0 && /−\d/.test(label);
+        if(arc && impactAge<560)boundary.push(560-impactAge);
+        if(!prior || prior.contact<=c.contact)outgoing.set(h.enemyId,{contact:c.contact,html:arc && impactAge>=560?'':'<b data-hit-at="'+h.at+'"'+(arc?' data-hit-arc':'')+(Number.isInteger(h.cell)?' data-hit-cell="'+h.cell+'"':'')+' data-hit-unit="'+html(h.enemyId)+'" data-secondary="'+!!h.secondary+'" data-critical="'+critical+'"'+chest+
           (skillName?' data-hit-skill="'+html(h.skillId)+'"':'')+' style="'+pos+'" aria-label="'+html(h.enemyName+' '+(skillName && h.secondary?skillName+' · ':'')+hitLabel)+'">'+face+(h.defeated?'<small>격파</small>':'')+'</b>'});
       }
       const melee=enemy && MonsterMotion.mode(h.skill)==='melee';
@@ -2145,8 +2199,10 @@ const HuntingMapView = (() => {
           }
           if(motion && host.matches('[data-map-signals]')){
             for(const tag of host.querySelectorAll('[data-hit-at]')){
-              const cue=signals.find(c=>c.hit.at===Number(tag.dataset.hitAt));
+              const cue=signals.find(c=>c.hit.at===Number(tag.dataset.hitAt) &&
+                (!tag.dataset.hitUnit || (c.hit.side==='player' && String(c.hit.enemyId)===tag.dataset.hitUnit)));
               const number=tag.matches('b')?tag:tag.querySelector('b');
+              if(cue && tag.hasAttribute('data-hit-arc'))damageArc(tag,cue,host,scene);
               if(cue && number)number.style.animationDelay=-Math.max(0,now-cue.contact)+'ms';
             }
             for(const tag of host.querySelectorAll('[data-heal-key]')){
@@ -2161,6 +2217,7 @@ const HuntingMapView = (() => {
       const loot=scene.querySelector('[data-loot-drops]');
       if(loot)settleLootNotes(loot,scene);
     }
+    if(motion)paintEnemyLoss(scene,now);
     if(boundary.length)signalTimer=setTimeout(paintHits,Math.max(1,Math.ceil(Math.min(...boundary))));
   }
   function pause(keepHits=false) {

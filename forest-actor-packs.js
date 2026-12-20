@@ -15,6 +15,7 @@ window.ForestActorPacks = (() => {
   const usesFinalFern = () => packs["hollow-stag"]?.asset === "fern-stag-final-motion.png";
   const holdContact = 55;
   const counterWindup = 55;
+  const impactReturn = 150; // Settle on the return pose, before the next paint at 180ms.
   // In these shipped sheets the first attack, technique and hurt cells are the rest drawing.
   const restLead = new Set(["golem", "moth", "tree", "tusk", "alpha", "wyrm", "elder"]);
 
@@ -95,9 +96,28 @@ window.ForestActorPacks = (() => {
     return verdict === "hurt" || verdict === "critical-hurt" || verdict === "guard-damage";
   }
 
+  // Sample the selected hurt pose's clock, so a redraw cannot restart the flash.
+  // Individual transforms leave the sheet's facing and the formation untouched.
+  function impact(node, unit, age) {
+    if (age >= impactReturn) {
+      if (node.dataset.impact) {
+        delete node.dataset.impact;
+        node.style.translate = node.style.scale = node.style.transformOrigin = "";
+      }
+      return;
+    }
+    node.dataset.impact = age < 45 ? "flash" : "recoil";
+    const shake = Math.cos(Math.PI * age / 32) * Math.max(0, 1 - age / 120);
+    const retreat = Math.min(1, .5 + age / 80, (impactReturn - age) / (impactReturn - 65));
+    node.style.transformOrigin = "50% " + (100 * (1 - (unit.forestPoint?.sole ?? 0))) + "%";
+    node.style.translate = "calc(min(3%, 4px) * " + shake.toFixed(3) + ")";
+    node.style.scale = (1 - .06 * retreat).toFixed(4);
+  }
+
   function mapFrame(node, unit, kind, cues, now, motion, active) {
     delete node.dataset.actorEvent;
     if (!motion) {
+      impact(node, unit, Infinity);
       pose(node, kind, "rest");
       return Infinity;
     }
@@ -148,6 +168,7 @@ window.ForestActorPacks = (() => {
     const useSecond = (restLead.has(kind) && (action === "attack" || action === "technique" || action === "hurt")) ||
       (counter && action === "hurt" && (kind === "wolf" || kind === "boar"));
     const delay = pose(node, kind, action, age, useSecond);
+    impact(node, unit, action === "hurt" ? age : Infinity);
     return delay > 0 && (event || active) ? Math.min(delay, next) : next;
   }
 
@@ -168,7 +189,12 @@ window.ForestActorPacks = (() => {
     let next = Infinity;
     for (const unit of scene.querySelectorAll(".hm-mob[data-unit]")) {
       const kind = unit.dataset.kind;
-      if (!available(kind) || unit.dataset.fallen === "true" || unit.dataset.monsterHidden) continue;
+      if (!available(kind)) continue;
+      if (unit.dataset.fallen === "true" || unit.dataset.monsterHidden) {
+        const previous = unit.querySelector(".forest-pack-picture[data-impact]");
+        if (previous) impact(previous, unit, Infinity);
+        continue;
+      }
       if (!ready(kind)) {
         whenReady(kind, repaint);
         // The earlier drawing of this monster is never shown first and swapped. A still of the pack itself may stand.

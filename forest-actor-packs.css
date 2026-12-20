@@ -39,6 +39,16 @@ body[data-motion=on] .hunt-map[data-playing=true] :is(.hm-boar-art, .hm-wolf-art
   visibility: hidden;
 }
 
+/* Flash only the current opaque pixels, inside the existing grade outline. */
+body[data-motion=on] .forest-pack-picture[data-impact=flash]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: inherit;
+  filter: brightness(0) invert(1);
+  opacity: .88;
+}
+
 /* The drawing keeps its own colours: a grade shows only as an outline and two layers of light around it. */
 .hm-mob:is([data-grade=magic], [data-grade=rare], [data-grade=unique]) .forest-pack-picture {
   filter: drop-shadow(var(--rim) 0 0 var(--glow-edge)) drop-shadow(calc(-1 * var(--rim)) 0 0 var(--glow-edge))
