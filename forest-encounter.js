@@ -152,6 +152,22 @@ window.ForestEncounter=(()=>{
     style.zIndex=String(13-Math.max(0,v.row)*3-(lane?1:0));
   }
 
+  // Keep the widest authored pose on-screen even while the view follows another actor.
+  // Only the art and its label move; the projected slot and attack coordinates stay fixed.
+  function fitSideArt(v,box,narrow){
+    const {unit,display,pose,cell}=v;
+    if(!display?.inkRight||!pose||!Number.isInteger(cell)||cell%3===1)return;
+    const {width,cell:artCell,inkLeft,inkRight,referenceWidth=width,narrowScale=1}=display;
+    const cx=pose[0]*box.w/100+focus.x;
+    const artWidth=pose[2]*box.w/100*artCell/referenceWidth*(narrow?narrowScale:1);
+    const left=cx+(inkLeft/artCell-.5)*artWidth,right=cx+(inkRight/artCell-.5)*artWidth;
+    const room=6;
+    const shift=v.row>0?0:Math.max(0,room-left)+Math.min(0,box.w-room-right);
+    const offset=Math.round(shift*4)/4+'px';
+    if(unit.style.getPropertyValue('--pack-edge-x')!==offset)unit.style.setProperty('--pack-edge-x',offset);
+    return offset!=='0px';
+  }
+
   // 원본 행동과 피격·사망 모션을 유지한 채 앞의 줄기와 길섶만 실루엣대로 뺀다.
   // 보스는 그림에만 마스크를 걸어 머리 위 체력 막대는 항상 읽을 수 있게 한다.
   function mask(v,path,box){
@@ -217,8 +233,9 @@ window.ForestEncounter=(()=>{
       const data=unit.dataset;
       return {unit,kind:data.kind,cell:+data.cell,id:data.unit,row:Math.floor(+data.cell/3)-row,
         boss:data.boss==='true',elapsed:+data.elapsed,ready:+data.readyAt,
+        display:window.ForestActorPacks?.displayFor?.(data.kind),
         aspect:+unit.querySelector('.hm-body').style.getPropertyValue('--body-ratio')||1,
-        art:unit.querySelector('.hm-boss-art,.hm-boar-art,.hm-wolf-art,.hm-fern-art'),bar:data.boss==='true'?unit.querySelector('.hm-mob-hp'):null,
+        art:unit.querySelector('.hm-boss-art,.hm-boar-art,.hm-wolf-art,.hm-fern-art,.hm-final-art'),bar:data.boss==='true'?unit.querySelector('.hm-mob-hp'):null,
         pixels:unit.querySelector('.mw-pixels')};
     });
     return list;
@@ -420,9 +437,14 @@ window.ForestEncounter=(()=>{
     }
     let animate=follow(live,now)||live.moving;
     clearBossHealthNotice(view);
+    const narrow=window.innerWidth<=340;
     for(const v of [...view,...ghosts]){
       const {unit,pixels,id}=v;
-      if(!v.ghost&&v.row===0&&String(focus.id)===id)unit.style.zIndex='15';
+      const inset=fitSideArt(v,box,narrow);
+      // An inset side attack can cross a neighbour. Keep its hands in front
+      // during the attack without moving either slot.
+      if(inset&&v.lunging)unit.style.zIndex='16';
+      else if(!v.ghost&&v.row===0&&String(focus.id)===id)unit.style.zIndex='15';
       if(v.point)mask(v,PathScene.frame,box);
       if(!pixels||unit.dataset.fallen==='true')continue;
       const cue=motion&&signals.findLast(c=>{
@@ -447,7 +469,8 @@ window.ForestEncounter=(()=>{
     for(const unit of arena.querySelectorAll('.hm-monster-ghost')){
       const cue=signals.find(c=>c.key===unit.dataset.monsterGhost);
       if(cue)live.ghosts.push({unit,ghost:true,id:unit.dataset.monsterUnit,point:cue.forestPoint,
-        pose:cue.pose,pixels:unit.querySelector('.mw-pixels')});
+        pose:cue.pose,cell:cue.hit.cell,display:window.ForestActorPacks?.displayFor?.(cue.kind),
+        pixels:unit.querySelector('.mw-pixels')});
     }
     paint(true);
     if(!observer){

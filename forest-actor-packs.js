@@ -7,12 +7,34 @@ window.ForestActorPacks = (() => {
   // The tree's first fall cell is still fully rooted. Borrow just that drawing for
   // a living flinch, then play the original branch rebound and return to rest.
   const treeHurt = { ms: [80, 70, 70], row: packs.tree.clips.hurt.row };
-  const clipFor = (kind, action) => kind === "tree" && action === "hurt" ? treeHurt : packs[kind]?.clips[action];
+  const clipFor = (kind, action) => kind === "tree" && action === "hurt" && !displayFor(kind)
+    ? treeHurt : packs[kind]?.clips[action];
   const duration = (kind, action) => sum(clipFor(kind, action)?.ms || []);
   const url = kind => "assets/monsters/moss-v1/" + (packs[kind].asset || kind + ".png");
   const available = kind => !window.MoleTiming && Object.hasOwn(packs, kind);
   const usesFinalWolf = () => packs.wolf?.asset === "wolf-final-motion.png";
   const usesFinalFern = () => packs["hollow-stag"]?.asset === "fern-stag-final-motion.png";
+  const displayFor = kind => available(kind) && packs[kind].restAsset && packs[kind].display;
+  const stillFor = kind => displayFor(kind) ? "assets/monsters/moss-v1/" + packs[kind].restAsset : null;
+  // Transparent space under the earlier rest drawing. Preserve its visible foot or flight line.
+  const legacyInsets = {golem:2/64, moth:14/64, tree:2/64, tusk:2/96, alpha:2/96,
+    wyrm:8/96, elder:2/96, mole:2/64, goblin:2/64, "mud-person":8/128};
+
+  const artBaseline = ({ anchor, baselineAnchor = anchor, cell }) => baselineAnchor / cell;
+
+  function displayStyle(kind) {
+    const display = displayFor(kind);
+    if (!display) return "";
+    const { width, cell, referenceWidth = width, narrowScale = 1 } = display;
+    return "--pack-base-scale:" + cell / referenceWidth + ";--pack-narrow-scale:" + narrowScale +
+      ";--pack-anchor:" + artBaseline(display) + ";--pack-legacy-inset:" + (legacyInsets[kind] ?? 0) +
+      ";--pack-head:" + packs[kind].head + ";";
+  }
+
+  function displayMarkup(kind, content) {
+    return displayFor(kind) ? '<div class="hm-final-art"><div class="hm-final-pose">' + content +
+      '</div></div>' : content;
+  }
   const holdContact = 55;
   const counterWindup = 55;
   const impactReturn = 150; // Settle on the return pose, before the next paint at 180ms.
@@ -55,7 +77,11 @@ window.ForestActorPacks = (() => {
       node.dataset.packPicture = kind;
       node.dataset.actorPose = action;
       node.dataset.actorFrame = index;
-      if (clip.heads) node.closest(".hm-body").style.setProperty("--head", (clip.heads[index] * 100) + "%");
+      const body = clip.heads && node.closest(".hm-body");
+      if (body) {
+        if (displayFor(kind)) body.style.setProperty("--pack-head", clip.heads[index]);
+        else body.style.setProperty("--head", (clip.heads[index] * 100) + "%");
+      }
       node.style.backgroundImage = "url(" + url(kind) + ")";
       node.style.backgroundSize = pack.columns * 100 + "% " + pack.rows * 100 + "%";
       const row = clip === treeHurt && index === 0 ? pack.clips.death.row : clip.row;
@@ -66,20 +92,20 @@ window.ForestActorPacks = (() => {
 
   function pictureMarkup(kind) {
     const forward = (kind === "wolf" && usesFinalWolf()) ||
-      (kind === "hollow-stag" && usesFinalFern()) ? " data-pack-forward" : "";
+      (kind === "hollow-stag" && usesFinalFern()) || displayFor(kind) ? " data-pack-forward" : "";
     return '<div class="hm-pixels forest-pack-picture" data-pack-picture="' + kind + '"' + forward + ' aria-hidden="true"></div>';
   }
 
   function mount(unit, kind) {
     const body = unit.querySelector(".hm-body");
     if (!body) return null;
-    const art = body.querySelector(".hm-boss-art, .hm-boar-art, .hm-wolf-art, .hm-fern-art") || body;
+    const art = body.querySelector(".hm-final-pose, .hm-boss-art, .hm-boar-art, .hm-wolf-art, .hm-fern-art") || body;
     let node = art.querySelector(".forest-pack-picture");
     if (!node) {
       art.insertAdjacentHTML("beforeend", pictureMarkup(kind));
       node = art.lastElementChild;
       body.dataset.forestPack = kind;
-      if (packs[kind].head !== undefined) body.style.setProperty("--head", (packs[kind].head * 100) + "%");
+      if (!displayFor(kind) && packs[kind].head !== undefined) body.style.setProperty("--head", (packs[kind].head * 100) + "%");
     }
     return node;
   }
@@ -109,7 +135,9 @@ window.ForestActorPacks = (() => {
     node.dataset.impact = age < 45 ? "flash" : "recoil";
     const shake = Math.cos(Math.PI * age / 32) * Math.max(0, 1 - age / 120);
     const retreat = Math.min(1, .5 + age / 80, (impactReturn - age) / (impactReturn - 65));
-    node.style.transformOrigin = "50% " + (100 * (1 - (unit.forestPoint?.sole ?? 0))) + "%";
+    const display = displayFor(unit.dataset.kind);
+    const pivot = display ? artBaseline(display) : 1 - (unit.forestPoint?.sole ?? 0);
+    node.style.transformOrigin = "50% " + (100 * pivot) + "%";
     node.style.translate = "calc(min(3%, 4px) * " + shake.toFixed(3) + ")";
     node.style.scale = (1 - .06 * retreat).toFixed(4);
   }
@@ -165,7 +193,8 @@ window.ForestActorPacks = (() => {
       age = active ? now + Number(unit.dataset.cell || 0) * 197 : 0;
     }
     // For the short recoil before a counter, show the bent neck / raised paw immediately.
-    const useSecond = (restLead.has(kind) && (action === "attack" || action === "technique" || action === "hurt")) ||
+    const useSecond = (!displayFor(kind) && restLead.has(kind) &&
+      (action === "attack" || action === "technique" || action === "hurt")) ||
       (counter && action === "hurt" && (kind === "wolf" || kind === "boar"));
     const delay = pose(node, kind, action, age, useSecond);
     impact(node, unit, action === "hurt" ? age : Infinity);
@@ -216,5 +245,6 @@ window.ForestActorPacks = (() => {
     return Number.isFinite(next) ? next : 0;
   }
 
-  return {available, ready, waiting, whenReady, pose, duration, pictureMarkup, draw, usesFinalWolf, usesFinalFern};
+  return {available, ready, waiting, whenReady, pose, duration, pictureMarkup, draw, usesFinalWolf, usesFinalFern,
+    displayFor, displayStyle, displayMarkup, stillFor};
 })();

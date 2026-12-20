@@ -1,11 +1,12 @@
 /* A decoded pack occupies the original actor's width and foot line. While it loads, the earlier drawing stays out of sight. */
 .hm-mob[data-pack-wait] .hm-action-pose,
 .hm-body[data-forest-pack] > .hm-action-pose,
-.hm-body[data-forest-pack] > :is(.hm-boss-art, .hm-boar-art, .hm-wolf-art, .hm-fern-art) > .hm-action-pose {
+.hm-body[data-forest-pack] > :is(.hm-boss-art, .hm-boar-art, .hm-wolf-art, .hm-fern-art) > .hm-action-pose,
+.hm-body[data-forest-pack] .hm-final-pose > .hm-action-pose {
   visibility: hidden;
 }
 
-:is(.hm-body, .hm-boss-art, .hm-boar-art, .hm-wolf-art, .hm-fern-art) > .forest-pack-picture {
+:is(.hm-body, .hm-boss-art, .hm-boar-art, .hm-wolf-art, .hm-fern-art, .hm-final-pose) > .forest-pack-picture {
   inset: auto 0 0;
   width: 100%;
   aspect-ratio: 1;
@@ -21,18 +22,56 @@
   mask-clip: no-clip;
 }
 
-:is(.hm-boar-art, .hm-wolf-art, .hm-fern-art) .hm-pixels,
+:is(.hm-boar-art, .hm-wolf-art, .hm-fern-art, .hm-final-pose) .hm-pixels,
 .forest-pack-picture:is([data-pack-picture=boar], [data-pack-forward]) {
   transform: none;
   image-rendering: pixelated;
 }
 
-body[data-motion=on] .hunt-map[data-playing=true] :is(.hm-boar-art, .hm-wolf-art, .hm-fern-art) .hm-idle-pose {
+body[data-motion=on] .hunt-map[data-playing=true] :is(.hm-boar-art, .hm-wolf-art, .hm-fern-art, .hm-final-pose) .hm-idle-pose {
   animation: none;
 }
 
-.hm-mob[data-kind=boar] .hm-mob-hp, :is(.hm-wolf-art, .hm-fern-art) ~ .hm-mob-hp {
+.hm-mob[data-kind=boar] .hm-mob-hp, :is(.hm-wolf-art, .hm-fern-art, .hm-final-art) ~ .hm-mob-hp {
   translate: -50% calc(-100% - 6px);
+}
+
+/* The forest still projects and masks the original body box. Only the visible art is resized. */
+.hm-body[data-final-pack] {
+  --pack-scale: var(--pack-base-scale);
+  --head: calc(100% - 100% * var(--body-ratio) * (var(--pack-legacy-inset) +
+    var(--pack-scale) * (var(--pack-anchor) - var(--pack-head))));
+}
+
+@media (max-width: 340px) {
+  .hm-body[data-final-pack] {
+    --pack-scale: calc(var(--pack-base-scale) * var(--pack-narrow-scale));
+  }
+}
+
+.hm-final-art {
+  position: absolute;
+  inset: 0;
+  mask-repeat: no-repeat;
+  mask-clip: no-clip;
+}
+
+.hm-final-pose {
+  position: absolute;
+  left: calc(50% + var(--pack-edge-x, 0px));
+  bottom: calc(100% * var(--body-ratio) * (var(--pack-legacy-inset) -
+    var(--pack-scale) * (1 - var(--pack-anchor))));
+  translate: -50% 0;
+  width: calc(100% * var(--pack-scale));
+  aspect-ratio: 1;
+}
+
+.hm-body[data-final-pack] > .hm-mob-hp {
+  left: calc(50% + var(--pack-edge-x, 0px));
+}
+
+.hm-body[data-final-pack] > .hm-grade-mark {
+  left: calc(83% + var(--pack-edge-x, 0px));
 }
 
 .hm-mob:is([data-monster-hidden=true], [data-fallen=true]) .forest-pack-picture {

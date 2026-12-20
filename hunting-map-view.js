@@ -1415,9 +1415,12 @@ const HuntingMapView = (() => {
     }
     if(!c.ghost || age<0 || age>=MonsterMotion.duration.death)return '';
     const [x,y,w,h]=c.pose;
-    if(window.ForestActorPacks?.ready(c.kind))
+    if(window.ForestActorPacks?.ready(c.kind)){
+      const packs=window.ForestActorPacks, displayStyle=packs.displayStyle?.(c.kind) || "";
       return '<div class="hm-mob hm-monster-ghost" data-monster-ghost="'+html(c.key)+'" data-monster-unit="'+html(c.hit.enemyId)+'" data-monster-at="'+c.hit.at+'" data-grade="'+html(c.grade)+'" aria-hidden="true" style="--x:'+x+'%;--y:'+y+'%;--w:'+w+'%;--h:'+h+'%">'+
-        '<div class="hm-body" style="--body-ratio:'+c.ghost.ratio+'">'+ForestActorPacks.pictureMarkup(c.kind)+'</div></div>';
+        '<div class="hm-body"'+(displayStyle?' data-final-pack':'')+' style="--body-ratio:'+c.ghost.ratio+';'+displayStyle+'">'+
+        (displayStyle?packs.displayMarkup(c.kind,packs.pictureMarkup(c.kind)):packs.pictureMarkup(c.kind))+'</div></div>';
+    }
     if(stillFor(c.kind) || window.ForestActorPacks?.waiting(c.kind))return '';
     const pixels=c.ghost.picture,flight=monsterFlight(c,c.contact);
     if(age>=0 && c.ghost.transform===undefined)c.ghost.transform=flight?MonsterMotion.transformAt(flight.close,c.contact-flight.start):'none';
@@ -2429,10 +2432,10 @@ const HuntingMapView = (() => {
   const mudPersonStill='assets/monsters/moss-v1/mud-person-rest.png';
   const finalWolfFor=kind=>kind==='wolf'&&window.ForestActorPacks?.usesFinalWolf?.();
   const finalFernFor=kind=>kind==='hollow-stag'&&window.ForestActorPacks?.usesFinalFern?.();
-  const stillFor=kind=>kind==='boar'?'assets/monsters/moss-v1/boar-final-rest.png':
+  const stillFor=kind=>window.ForestActorPacks?.stillFor?.(kind) || (kind==='boar'?'assets/monsters/moss-v1/boar-final-rest.png':
     finalWolfFor(kind)?'assets/monsters/moss-v1/wolf-final-rest.png':
     finalFernFor(kind)?'assets/monsters/moss-v1/fern-stag-final-rest.png':
-    kind==='mud-person'?mudPersonStill:kind==='hollow-stag'?'assets/monsters/moss-v1/hollow-stag-rest.png':null;
+    kind==='mud-person'?mudPersonStill:kind==='hollow-stag'?'assets/monsters/moss-v1/hollow-stag-rest.png':null);
   // Visible head and centre of each approved image (mirrored), measured inside its
   // square canvas or native boss image. Bars and contacts follow the ink, not the cell.
   const bodies={boar:[1,14/176,.50,.62],golem:[1,.10,.48,.53],tree:[1,.08,.47,.55],
@@ -2450,14 +2453,18 @@ const HuntingMapView = (() => {
     const finalWolf=finalWolfFor(e.kind),finalFern=finalFernFor(e.kind);
     if(e.kind==='wolf' && !finalWolf && window.ForestEncounter)return ForestEncounter.creature(e,elapsed,html,mark);
     const kind=bodies[e.kind]?e.kind:'tree', [ratio,oldHead]=bodies[kind],head=finalWolf?13/176:finalFern?14/256:oldHead;
-    const boar=kind==='boar',sheet=kind==='golem' || kind==='mole',boss=['alpha','elder','wyrm','tusk'].includes(kind);
+    const packs=window.ForestActorPacks, displayStyle=packs?.displayStyle?.(kind);
+    const boar=kind==='boar',sheet=!displayStyle&&(kind==='golem' || kind==='mole'),boss=['alpha','elder','wyrm','tusk'].includes(kind);
     const src=stillFor(kind) || (sheet?'assets/'+(kind==='mole'?'boar':kind)+'-sheet.png':'assets/hunt/'+(boss?'boss-':'')+kind+'.webp');
     const health=e.hp>0 && e.hp<e.maxHp;
     const phase=Math.round((playing?performance.now():elapsed)+e.id*397);
-    const figure='<div class="hm-action-pose" data-monster-role="attack"><div class="hm-react-pose" data-monster-role="reaction"><div class="hm-idle-pose"'+(kind==='hollow-stag'?' style="animation:none"':'')+'><div class="hm-pixels'+(sheet?' hm-sheet':'')+'"><img alt="" draggable="false" src="'+src+'"></div></div></div></div>'+mark;
+    const figure='<div class="hm-action-pose" data-monster-role="attack"><div class="hm-react-pose" data-monster-role="reaction"><div class="hm-idle-pose"'+(kind==='hollow-stag'?' style="animation:none"':'')+'><div class="hm-pixels'+(sheet?' hm-sheet':'')+'"><img alt="" draggable="false" src="'+src+'"></div></div></div></div>';
+    const bodyStyle='--body-ratio:'+ratio+';--idle-phase:-'+phase+'ms;'+(displayStyle || '--head:'+head*100+'%;');
     const artClass=boss?'hm-boss-art':boar?'hm-boar-art':finalWolf?'hm-wolf-art':finalFern?'hm-fern-art':'';
-    return '<div class="hm-body" style="--body-ratio:'+ratio+';--head:'+head*100+'%;--idle-phase:-'+phase+'ms">'+
-      (artClass?'<div class="'+artClass+'">'+figure+'</div>':figure)+
+    let art=figure+mark;
+    if(displayStyle)art=packs.displayMarkup(kind,figure)+mark;
+    else if(artClass)art='<div class="'+artClass+'">'+art+'</div>';
+    return '<div class="hm-body"'+(displayStyle?' data-final-pack':'')+' style="'+bodyStyle+'">'+art+
       (health?'<span class="hm-mob-hp" role="meter" aria-label="'+html(e.name)+' 체력" aria-valuemin="0" aria-valuemax="'+e.maxHp+'" aria-valuenow="'+e.hp+'"><i style="width:'+100*e.hp/e.maxHp+'%"></i></span>':'')+
       '<small class="hm-attacker-cue"></small></div>';
   }
