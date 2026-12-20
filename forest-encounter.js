@@ -6,6 +6,10 @@ window.ForestEncounter=(()=>{
   const smooth=t=>clamp(t)**2*(3-2*clamp(t));
   const focus={x:0,y:0,id:null,contact:null};
   const camera={distance:0,group:null};
+  const bossCombatFrames={
+    tusk:{narrow:51,regular:25,large:25,forefoot:0,guideGap:8},
+    alpha:{narrow:26,regular:32,large:33,forefoot:24,guideGap:6},
+  };
   let live=null,pan=null,raf=0,observer=null;
   const feet={boar:8/176,golem:7/144,wolf:1/64,goblin:5/256,tree:5/256,moth:5/256,'mud-person':8/128,'hollow-stag':8/128};
   // 적은 길 위의 한 자리에 서 있고 카메라만 다가간다. 전열은 이 걸음 수만큼 떨어져 선다.
@@ -145,17 +149,21 @@ window.ForestEncounter=(()=>{
     const w=Math.round(slotWidth*pictureScale),h=w/v.aspect;
     // 늑대가 서 있던 자리는 이전 그림의 실제 발끝을 기준으로 잇는다.
     const oldWolfFootLift=finalWolf?Math.round(slotWidth)/64:0;
-    // 황금엄니의 교전 자리를 낮춰 기존 입장 알림 밑에서 엄니와 체력을 읽을 수 있게 한다.
     const groundY=path.y(z)*ratio-oldWolfFootLift;
-    let tuskDrop=0;
-    if(v.boss&&v.kind==='tusk'&&v.display&&box.forestHeight>box.forestWidth){
-      const wanted=(window.innerWidth<=340?51:25)*approachProgress;
-      const guideClearance=box.guideTop-box.top-groundY-focus.y-8;
-      tuskDrop=Math.min(wanted,guideClearance);
+    const combatFrame=v.boss&&v.display&&bossCombatFrames[v.kind];
+    let combatDrop=0;
+    if(combatFrame&&box.forestHeight>box.forestWidth){
+      // 접근을 그대로 이어서 알림과 안내 카드 사이에 발을 디딘다.
+      const viewport=window.innerWidth;
+      const narrow=viewport<=340;
+      const wanted=(narrow?combatFrame.narrow:viewport<402?combatFrame.regular:combatFrame.large)*approachProgress;
+      const forefoot=narrow?combatFrame.forefoot*w*(v.display.narrowScale??1)/(v.display.referenceWidth??v.display.width):0;
+      const guideClearance=box.guideTop-box.top-groundY-focus.y-combatFrame.guideGap-forefoot;
+      combatDrop=Math.min(wanted,guideClearance);
     }
-    const baseY=groundY+tuskDrop,center=path.center(z)*ratio,baseX=center+post.offset*scale;
+    const baseY=groundY+combatDrop,center=path.center(z)*ratio,baseX=center+post.offset*scale;
     const sole=finalWolf?8/176:finalFern?8/256:feet[v.kind]||0;
-    v.point={baseX,baseY,z,center,offset:post.offset,weightX:0,sole,tuskDrop};
+    v.point={baseX,baseY,z,center,offset:post.offset,weightX:0,sole,combatDrop};
     v.pose=[100*(box.left+baseX)/box.w,100*(1-(box.top+baseY+h*sole)/box.h),100*w/box.w,100*h/box.h];
     v.unit.forestPoint=v.point;
     const style=v.unit.style;
@@ -221,7 +229,7 @@ window.ForestEncounter=(()=>{
       if(b.left<notice.right&&b.right>notice.left){
         const noticeGap=top-notice.bottom;
         // 아래쪽 경계만 스치면 체력 막대가 알림 위로 순간 이동하지 않게 한다.
-        if(boss.kind==='tusk'&&boss.display&&noticeGap>=-2&&noticeGap<2)lift=noticeGap-2;
+        if(bossCombatFrames[boss.kind]&&boss.display&&noticeGap>=-2&&noticeGap<2)lift=noticeGap-2;
         else if(top<notice.bottom&&bottom>notice.top)lift=bottom-notice.top+4;
       }
     }
@@ -358,7 +366,7 @@ window.ForestEncounter=(()=>{
     const mid=box.forestWidth>box.forestHeight ? box.forestHeight*165/390 : box.forestHeight*.5;
     const viewTargetY=box.growth?Math.min(box.top+mid,box.h*.56):box.top+mid;
     // 시선이 아래로 옮긴 교전 자리를 따라가며 같은 높이로 되돌리지 않게 한다.
-    return {x:box.left+box.forestWidth/2-x,y:viewTargetY-y+(c.forestPoint.tuskDrop||0)};
+    return {x:box.left+box.forestWidth/2-x,y:viewTargetY-y+(c.forestPoint.combatDrop||0)};
   }
   // 이 전열로 걷기 시작하는 화면 시각과 남은 걸음 시간. 다음 전열이나 다음 묶음이 아직
   // 그려지지 않았으면 앞 장면(shownAt)과 쓰러지는 모습이 끝난 뒤부터 걷는다.
@@ -441,7 +449,7 @@ window.ForestEncounter=(()=>{
     const row=+scene.dataset.approachRow,run=scene.dataset.pathRun,view=members(arena,row);
     if(!view.some(v=>v.row===0)||!Number.isFinite(view[0].elapsed))return;
     const active=scene.dataset.playing==='true'&&!scene.querySelector('.hm-details')&&!!canMarch?.();
-    const protectGuide=view.some(v=>v.boss&&v.kind==='tusk'&&v.display);
+    const protectGuide=view.some(v=>v.boss&&v.display&&bossCombatFrames[v.kind]);
     const box=geometry(arena,forest.getBoundingClientRect(),protectGuide);
     if(!box.w||!box.h)return;
     live={scene,arena,view,signals,stamp,motion,epoch,active,canMarch,forest,row,run,box,protectGuide,bodyPoint,movingBodyPoint,onStep,onView,ghosts:[]};

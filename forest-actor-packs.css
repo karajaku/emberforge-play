@@ -70,7 +70,7 @@ body[data-motion=on] .hunt-map[data-playing=true] :is(.hm-boar-art, .hm-wolf-art
   left: calc(50% + var(--pack-edge-x, 0px));
 }
 
-.hm-mob[data-kind=tusk][data-grade=boss] .hm-body[data-final-pack] > .hm-mob-hp {
+.hm-mob:is([data-kind=tusk],[data-kind=alpha])[data-grade=boss] .hm-body[data-final-pack] > .hm-mob-hp {
   translate: -50% calc(-100% - 6px - var(--boss-hp-lift,0px));
 }
 
