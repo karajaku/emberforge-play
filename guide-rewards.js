@@ -8,6 +8,7 @@ const GuideRewards = (() => {
   // The words for each kind, in the units of the notices after a claim (`나무검 1자루`, `나무갑옷 1벌`).
   const names = {
     gold: n => "골드 " + n,
+    diamond: n => "다이아 " + n,
     woodSword: n => "나무검 " + n + "자루",
     woodArmor: n => "나무갑옷 " + n + "벌",
     stoneHammer: n => "돌머리망치 " + n + "자루",
@@ -23,7 +24,7 @@ const GuideRewards = (() => {
     if (g.ember > 0) gear.set("ember", g.ember);
     if ((g.arg ?? g.step) === rules.last) for (const mark of rules.spares) gear.set(gearOf(mark), (gear.get(gearOf(mark)) || 0) + 1);
     const items = [...gear].map(([kind, amount]) => ({ kind, amount }));
-    if (g.reward > 0) items.push({ kind: "gold", amount: g.reward });
+    if (g.reward > 0) items.push({ kind: g.rewardKind ?? "gold", amount: g.reward });
     return items;
   }
   const speech = items => items.map(item => names[item.kind](item.amount)).join(", ");

@@ -147,6 +147,8 @@ const SaveStore = (() => {
   }
   // Format 9 marks exploration state; earlier builds compute at most 8 and reject it as future.
   function saveFormat(state) {
+    // 75: the diamond wallet includes a first-journey reward receipt.
+    if (state?.diamond?.version >= 3) return 75;
     // 74: the diamond wallet includes board-guide payment receipts.
     if (state?.diamond?.version >= 2) return 74;
     // 73: an early field pack whose first attacks use the new opening schedule.

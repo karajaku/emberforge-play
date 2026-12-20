@@ -243,6 +243,20 @@ const GameSound = (() => {
         filter.frequency.setValueAtTime(1900, at);
         filter.frequency.exponentialRampToValueAtTime(720, at + .09);
         voice(source, at, .14, .19, filter, .024);
+      } else if (kind === "received") {
+        // A short, low impact at the listener. Keep the player's brighter blade
+        // audible even when both hits arrive within a single paint.
+        const source = context.createBufferSource(), filter = context.createBiquadFilter();
+        source.buffer = noise;
+        filter.type = "bandpass";
+        filter.frequency.value = 850;
+        filter.Q.value = .85;
+        voice(source, at, .095, .28, filter, .002);
+        const body = context.createOscillator();
+        body.type = "triangle";
+        body.frequency.setValueAtTime(224, at);
+        body.frequency.exponentialRampToValueAtTime(96, at + .065);
+        voice(body, at, .15, .16, null, .004);
       } else if (kind === "slash") {
         const source = context.createBufferSource(), filter = context.createBiquadFilter();
         source.buffer = noise;

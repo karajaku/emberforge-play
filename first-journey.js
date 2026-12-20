@@ -10,7 +10,25 @@ const FirstJourney = (() => {
   const effect = Object.freeze({attack:1, life:12, guard:15});
   // One reward a card (reward-button plan v1.4 §0.1): card 8 gives the hammer alone, cards 6·7 their gold.
   const drillKey = (j, step = j.claimed + 1) => j.growth ? "growth." + (step + 2) : "fj." + step;
+  // Diamond loads later than this module in the browser. Resolve it only at settlement time.
+  const diamonds = () => typeof module !== "undefined" ? require("./diamond.js") : Diamond;
+  const rewardKind = key => T.get(key)?.rewardKind === "diamond" ? "diamond" : "gold";
+  const rewardDisplay = key => rewardKind(key) === "diamond" ? {rewardKind:"diamond"} : {};
   const drillReward = j => T.get(drillKey(j)).reward;
+  function rewardBlocked(s, key, amount) {
+    if (rewardKind(key) === "gold") return natural(s.gold + amount) ? "" : "골드 보유 한도를 확인하세요.";
+    const reason = diamonds().guideLimit(s, amount, 1);
+    return reason === "diamondHistory" ? "다이아 수령 기록 한도에 도달했습니다." :
+      reason ? "다이아 보유 한도에 도달했습니다. 다이아를 사용하고 받으세요." : "";
+  }
+  function payReward(s, key, amount) {
+    if (rewardKind(key) === "diamond") {
+      if (amount) diamonds().creditGuide(s, "journey", key, amount);
+      return "다이아 " + amount;
+    }
+    s.gold += amount;
+    return amount + "G";
+  }
   const drillName = j => T.state(drillKey(j)).title;
   const spares = ["stoneHammer-1"];
   const stepsOf = j => ({attack:j?.attack ?? 0, life:j?.life ?? 0, guard:j?.guard ?? 0});
@@ -210,7 +228,7 @@ const FirstJourney = (() => {
     const [max,route=""] = [[3],[1,"bag/gear"],[growthGauge],[1,"bag/gear"],[1],[1,"ember"],[3]][step-1];
     const count=max>1 ? Math.min(j.kills,max) : 0;
     return {step,arg:step,growth:true,title,count,max,route,label,
-      reward:T.get(key).reward ?? 0,claimable:step===7&&count===max,ember:0,
+      reward:T.get(key).reward ?? 0,...rewardDisplay(key),claimable:step===7&&count===max,ember:0,
       gauge:step>=3&&step<=5?j.gauge:null,gaugeMax:growthGauge,button:buttonState(s),canBoss:canBoss(s)};
   }
   function growthDrop(s,before,blades) {
@@ -306,7 +324,7 @@ const FirstJourney = (() => {
     const claimable = count === max && s.mapHunt?.run?.firstJourney !== "boss";
     const route = step === 4 && !count ? "ember" : "";
     return {step,title:T.state("fj." + step).title,count,max,claimable,route,label:route ? T.state("fj." + step).label : "",
-      reward:T.get("fj." + step).reward,ember:Number(step === 1),gauge:j.gauge,gaugeMax,button:buttonState(s),canBoss:canBoss(s)};
+      reward:T.get("fj." + step).reward,...rewardDisplay("fj." + step),ember:Number(step === 1),gauge:j.gauge,gaugeMax,button:buttonState(s),canBoss:canBoss(s)};
   }
 
   // Cards 6~8 on the open forest: a card that points to the forge, then the card that opens the adventure map.
@@ -319,7 +337,7 @@ const FirstJourney = (() => {
     }
     const key = drills[j.claimed - 5], count = stepsOf(j)[key];
     // The reward is taken on the forest's card (tutorial-guide plan §5.4): five steps make the card claimable.
-    return {...shared, claimable:count === max, step:j.claimed + 1, kind:"drill", drill:key, title:drillName(j), count, max, route:"forge", label:T.state(drillKey(j)).label, reward:drillReward(j)};
+    return {...shared, claimable:count === max, step:j.claimed + 1, kind:"drill", drill:key, title:drillName(j), count, max, route:"forge", label:T.state(drillKey(j)).label, reward:drillReward(j), ...rewardDisplay(drillKey(j))};
   }
 
   // The boss button (plan §4.2), one table for the rules, the save check and the screen:
@@ -376,13 +394,13 @@ const FirstJourney = (() => {
     const g = guide(s);
     // Cards 1~5 only. A finished drill's card is claimable too, and act() pays it (card 8 brings its three items there).
     if (!g?.claimable || g.kind || String(arg)!==String(g.step)) return {message:"현재 가이드 조건을 확인하세요."};
-    if (!natural(s.gold + g.reward)) return {message:"골드 보유 한도를 확인하세요."};
+    const key = tutorialKey(g), blocked = rewardBlocked(s, key, g.reward);
+    if (blocked) return {message:blocked};
     const j = s.firstJourney;
     if (g.growth) {
       j.claimed=5;
       j.forest=1;
-      s.gold+=g.reward;
-      return {ok:true,message:"공격 수련 개방 · "+g.reward+"G 획득",kind:"loot"};
+      return {ok:true,message:"공격 수련 개방 · "+payReward(s, key, g.reward)+" 획득",kind:"loot"};
     }
     // Card 2 counts from its own start (user, 2026-12-09): from here kills holds the kills since card 1 was taken,
     // and card 2's progress is the only place that reads it.
@@ -401,8 +419,8 @@ const FirstJourney = (() => {
       rack.items = rack.items.filter(i=>!i.firstJourneyEmpty);
     }
     j.claimed = g.step;
-    s.gold += g.reward;
-    return {ok:true,message:g.step+"번 완료 · "+(g.step===1?"첫불씨":g.reward+"G"),kind:"loot"};
+    const receipt = payReward(s, key, g.reward);
+    return {ok:true,message:g.step+"번 완료 · "+(g.step===1?"첫불씨":receipt+(g.rewardKind==="diamond"?" 획득":"")),kind:"loot"};
   }
   // Marked gear stays until card 10 (plan §4.8): salvage, sale, rebirth, ember work and a destroying enhancement refuse it.
   const requiredItem = (s,item) => !!s?.firstJourney && (s.firstJourney.growth?growing(s):s.firstJourney.claimed<10) && !!item?.firstForestItem;
@@ -461,7 +479,8 @@ const FirstJourney = (() => {
     }
     const step = j.claimed + 1, reward = drillReward(j);
     if (String(arg) !== String(step) || count !== max) return { message: attack ? "공격 훈련 5회를 먼저 마치세요." : drillName(j) + " 5회를 먼저 마치세요." };
-    if (!natural(s.gold + reward)) return { message: "보상을 받을 수 있는 골드 한도를 확인하세요." };
+    const rewardKey = drillKey(j), blocked = rewardBlocked(s, rewardKey, reward);
+    if (blocked) return {message:rewardKind(rewardKey)==="gold" ? "보상을 받을 수 있는 골드 한도를 확인하세요." : blocked};
     if (step === last) {
       // One save: the hammer and its notice. No partial grant.
       const rack = blades.state(s);
@@ -470,8 +489,8 @@ const FirstJourney = (() => {
       if (j.version === 2) queueNotice(j, "stoneHammer");
     }
     j.claimed = step;
-    s.gold += reward;
-    return { ok: true, message: (j.growth?step+2:step) + "번 완료 · " + (step === last ? "돌머리망치 획득" : reward + "G 획득"), kind: "loot" };
+    const receipt = payReward(s, rewardKey, reward);
+    return { ok: true, message: (j.growth?step+2:step) + "번 완료 · " + (step === last ? "돌머리망치 획득" : receipt+" 획득"), kind: "loot" };
   }
 
   // The card after card 8 (plan §2 rule 6): one save closes the moss forest and opens the food maps.

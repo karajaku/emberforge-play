@@ -71,11 +71,10 @@ const Diamond = (() => {
     return guideReceipts(s).length + receipts > guideReceiptLimit ? "diamondHistory" : "";
   }
   function creditGuide(s, kind, key, amount) {
-    const a = s.diamond ??= {version:2, seed:seedOf(s), earned:0, spent:0, draws:0, guideReceipts:[]};
-    if (a.version === 1) {
-      a.version = 2;
-      a.guideReceipts = [];
-    }
+    const version = kind === "journey" ? 3 : 2;
+    const a = s.diamond ??= {version, seed:seedOf(s), earned:0, spent:0, draws:0, guideReceipts:[]};
+    if (a.version === 1) a.guideReceipts = [];
+    a.version = Math.max(a.version, version);
     a.earned += amount;
     a.guideReceipts.push({kind,key,amount});
   }
@@ -88,25 +87,40 @@ const Diamond = (() => {
   const whole = n => Number.isSafeInteger(n) && n >= 0;
   // "ok", "future" (a newer build's save) or "corrupt". The bounds come from the data's ranges, not its current
   // values, so retuning a price or a grant never breaks an existing save.
+  // A journey reward's key names a fixed step in one of two mutually exclusive journey paths.
+  function journeyReceiptValid(journey, key, amount) {
+    if (!journey) return false;
+    const match = journey.growth === 1 ? /^growth\.([7-9])$/.exec(key) : /^fj\.([2-7])$/.exec(key);
+    if (!match || amount > guideRewardRange[1]) return false;
+    const step = Number(match[1]) - (journey.growth === 1 ? 2 : 0);
+    return Number.isInteger(journey.claimed) && journey.claimed >= step;
+  }
   function checkGuideReceipts(s, a) {
-    if (!Array.isArray(s.guideRun?.done) || !Array.isArray(s.guideRun?.paid) || !Array.isArray(a.guideReceipts) || !a.guideReceipts.length ||
-        a.guideReceipts.length > guideReceiptLimit) return null;
+    if (!Array.isArray(a.guideReceipts) || !a.guideReceipts.length || a.guideReceipts.length > guideReceiptLimit) return null;
     const seen = new Set();
-    let earned = 0;
+    let earned = 0, journeyPaid = false;
     for (const receipt of a.guideReceipts) {
-      if (!receipt || Object.keys(receipt).length !== 3 || typeof receipt.key !== "string" ||
-          !whole(receipt.amount) || receipt.amount < 1 || receipt.amount > range("wallet.cap")[1] || seen.has(receipt.key)) return null;
-      if (receipt.kind === "done" ? !doneKey.test(receipt.key) : receipt.kind !== "grant" ||
-          !grantKey.test(receipt.key) || !s.guideRun.paid?.includes(receipt.key)) return null;
-      seen.add(receipt.key);
+      if (!receipt || Object.keys(receipt).length !== 3 || typeof receipt.key !== "string" || !whole(receipt.amount) ||
+          receipt.amount < 1 || receipt.amount > range("wallet.cap")[1]) return null;
+      const key = receipt.kind + ":" + receipt.key;
+      if (seen.has(key)) return null;
+      if (receipt.kind === "journey") {
+        if (a.version < 3 || !journeyReceiptValid(s.firstJourney, receipt.key, receipt.amount)) return null;
+        journeyPaid = true;
+      } else {
+        if (!Array.isArray(s.guideRun?.done) || !Array.isArray(s.guideRun?.paid)) return null;
+        if (receipt.kind === "done" ? !doneKey.test(receipt.key) : receipt.kind !== "grant" ||
+            !grantKey.test(receipt.key) || !s.guideRun.paid.includes(receipt.key)) return null;
+      }
+      seen.add(key);
       earned += receipt.amount;
     }
-    return earned;
+    return (a.version === 3) === journeyPaid ? earned : null;
   }
   function check(s) {
     const a = s.diamond, ledger = s.guideRewards;
     if (a === undefined && ledger === undefined) return "ok";
-    if (a?.version > 2 || ledger?.version > 1) return "future";
+    if (a?.version > 3 || ledger?.version > 1) return "future";
     if (ledger !== undefined) {
       if (!ledger || typeof ledger !== "object" || Array.isArray(ledger) || Object.keys(ledger).length !== 2 ||
           ledger.version !== 1 || !Array.isArray(ledger.claimed) || ledger.claimed.length > 64 ||
@@ -115,7 +129,7 @@ const Diamond = (() => {
     }
     const claimedCount = ledger?.claimed.length ?? 0;
     if (a === undefined) return claimedCount ? "corrupt" : "ok";
-    if (!a || typeof a !== "object" || Array.isArray(a) || ![1,2].includes(a.version) ||
+    if (!a || typeof a !== "object" || Array.isArray(a) || ![1,2,3].includes(a.version) ||
         Object.keys(a).length !== (a.version === 1 ? 5 : 6) ||
         !Number.isInteger(a.seed) || a.seed < 0 || a.seed > 0xffffffff || ![a.earned, a.spent, a.draws].every(whole)) return "corrupt";
     const [low, high] = range("draw.price");

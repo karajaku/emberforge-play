@@ -1755,15 +1755,44 @@ const HuntingMapView = (() => {
   function chip(x,y,size,frame,palette,angle=0,attributes=''){
     return '<i aria-hidden="true" '+attributes+' data-fx-chip="'+palette+'" style="left:'+x.toFixed(1)+'px;top:'+y.toFixed(1)+'px;width:'+size.toFixed(1)+'px;--fx-angle:'+angle+'deg;background-position-x:'+frame*100/3+'%"></i>';
   }
+  // FC1. Strike points on the displayed square, including transparent margins.
+  // The camera can move the actor independently of the formation's logical slot.
+  const meleeAnchors={tree:[.22,.73],elder:[.68,.69],wolf:[.79,.81],boar:[.5,.53],
+    golem:[.73,.63],moth:[.72,.62],tusk:[.5,.6],alpha:[.5,.6],wyrm:[.7,.68]};
+  const meleeFlashFor=135;
+  function meleeContact(W,H){return [W*.86,H-Math.min(W*.055,22)];}
+  function meleeCut(c,age,W,H,unit,arena){
+    const h=c.hit,miss=h.result==='miss';
+    const progress=Math.min(1,Math.max(0,(age+90)/90));
+    if(!progress)return '';
+    // HP and formation updates can rebuild the pack even during preparation.
+    // Keep the first measured origin for this cut unless the viewport changed.
+    if(c.cutOrigin && (c.cutOrigin.W!==W || c.cutOrigin.H!==H))delete c.cutOrigin;
+    if(!c.cutOrigin){
+      const actor=unit?.querySelector('.hm-body')?.getBoundingClientRect();
+      const plane=arena?.querySelector('.hm-fx')?.getBoundingClientRect();
+      if(actor?.width && plane?.width && plane.height){
+        const [ax,ay]=meleeAnchors[c.kind]||[.5,.6];
+        // The square pack is bottom-aligned in the actor's box.
+        const x=Math.max(6,Math.min(W-6,(actor.left+actor.width*ax-plane.left)*W/plane.width));
+        const y=(actor.bottom-actor.width*(1-ay)-plane.top)*H/plane.height;
+        c.cutOrigin={x,y,W,H};
+      }
+    }
+    if(!c.cutOrigin)return '';
+    const {x,y}=c.cutOrigin;
+    const end=miss?[W*(x<W*.5?.02:.98),H*.88]:h.result==='blocked'?receiverPoint(h,W,H):meleeContact(W,H);
+    const dx=end[0]-x,dy=end[1]-y;
+    const reach=.12+.88*progress*progress;
+    const angle=Math.atan2(dy,dx)*180/Math.PI;
+    const opacity=.94*(1-Math.max(0,age)/55);
+    const style='--cut-length:'+(Math.hypot(dx,dy)*reach/55).toFixed(3)+';opacity:'+opacity.toFixed(2);
+    const attrs=(age<0?'data-fx-travel="enemy" ':'')+'data-fx-kind="'+html(c.kind)+'" data-fx-unit="'+html(h.enemyId)+'" data-melee-cut';
+    return '<span style="'+style+'">'+effect(x+dx*reach/2,y+dy*reach/2,1,3,attrs,angle)+'</span>';
+  }
   function strikeTrail(c,weapon,impactAge,W,H,point){
     const lead=enemy=>enemy?windupFor:(c.lead||windupFor);
     const enemy=c.hit.side==='enemy', t=Math.max(0,Math.min(1,(impactAge+lead(enemy))/lead(enemy)));
-    if(enemy && MonsterMotion.mode(c.hit.skill)==='melee'){
-      if(t<.62)return '';
-      const here=movingBodyPoint(c,W,H,c.contact+impactAge);
-      return effect(here[0],here[1]+12,1,2+Math.min(3,Math.floor(t*4)),
-        'data-fx-travel="enemy" data-fx-kind="'+html(c.kind)+'" data-fx-scratch',c.hit.result==='miss'?-36:20);
-    }
     const kind=weapon?.dataset.kind,origin=enemy?point:[W*.96,H*.92],end=enemy?receiverPoint(c.hit,W,H):point;
     const travel=Math.min(1,t*t*1.1)*(c.hit.result==='miss'?.76:1);
     const dx=end[0]-origin[0],dy=end[1]-origin[1],length=Math.hypot(dx,dy) || 1;
@@ -1788,8 +1817,8 @@ const HuntingMapView = (() => {
     return trail;
   }
   function receivedImpact(c,W,H,age,motion,pose){
-    const h=c.hit,melee=MonsterMotion.mode(h.skill)==='melee',t=motion?Math.min(1,age/285):0;
-    const [x,y]=melee?[W*.86,H-Math.min(W*.055,22)]:receiverPoint(h,W,H);
+    const h=c.hit,melee=MonsterMotion.mode(h.skill)==='melee',t=motion?Math.min(1,age/(melee?meleeFlashFor:285)):0;
+    const [x,y]=melee?meleeContact(W,H):receiverPoint(h,W,H);
     const ranged=MonsterMotion.mode(h.skill)==='ranged',moth=ranged && c.kind==='moth',root=ranged && (c.kind==='tree'||c.kind==='elder');
     const color=moth?'violet':root?'moss':c.kind==='golem'?'stone':'fire';
     const strong=pose==='critical-hurt',size=melee?Math.min(W*(strong?.22:.18),strong?92:76):Math.min(W*(strong?.46:.37),strong?184:148);
@@ -1957,7 +1986,9 @@ const HuntingMapView = (() => {
         if(moving && !h.secondary){
           // WS2 carries its own white arc. The fist and the wooden sword both
           // follow their resolved targets without a second generic travel line.
-          if(!c.wood && (enemy || !scene.querySelector(".hm-bare-hand")))
+          if(enemy && MonsterMotion.mode(h.skill)==='melee')
+            effects.push(meleeCut(c,impactAge,W,H,unit,arena));
+          else if(!c.wood && (enemy || !scene.querySelector(".hm-bare-hand")))
             effects.push(strikeTrail(c,scene.querySelector('.hm-weapon'),impactAge,W,H,point));
           boundary.push(17);
         }
@@ -1967,7 +1998,8 @@ const HuntingMapView = (() => {
         c.sounded=true;
         if(prefs.sound && !h.secondary){
           // A wound can still tick on a miss. Follow the strike verdict, not total damage.
-          const sound=h.result==='miss'?'miss':h.result==='blocked'?'block':'slash';
+          const sound=h.result==='miss'?'miss':h.result==='blocked'?'block':
+            enemy && h.damage>0 && !c.bleedOnly?'received':'slash';
           GameSound.play(sound,0,true);
         }
       }
@@ -1996,7 +2028,12 @@ const HuntingMapView = (() => {
         if(!prior || prior.contact<=c.contact)outgoing.set(h.enemyId,{contact:c.contact,html:'<b data-hit-at="'+h.at+'"'+(Number.isInteger(h.cell)?' data-hit-cell="'+h.cell+'"':'')+' data-hit-unit="'+html(h.enemyId)+'" data-secondary="'+!!h.secondary+'" data-critical="'+critical+'"'+chest+
           (skillName?' data-hit-skill="'+html(h.skillId)+'"':'')+' style="'+pos+'" aria-label="'+html(h.enemyName+' '+(skillName && h.secondary?skillName+' · ':'')+hitLabel)+'">'+face+(h.defeated?'<small>격파</small>':'')+'</b>'});
       }
-      const life=motion?(enemy && h.result==='blocked'?235:markerFor):stillMarkerFor;
+      const melee=enemy && MonsterMotion.mode(h.skill)==='melee';
+      if(melee && moving && !h.secondary && impactAge<55){
+        effects.push(meleeCut(c,impactAge,W,H,unit,arena));
+        boundary.push(Math.min(17,55-impactAge));
+      }
+      const life=motion?(enemy && h.result==='blocked'?235:melee?meleeFlashFor:markerFor):stillMarkerFor;
       if(pose && impactAge<life && scene.querySelector('.hm-pack')){
         const [x,y]=enemy?receiverPoint(h,W,H):point;
         effects.push(h.result==='blocked'?ward(c,pose,x,y,impactAge,moving,W):receivedImpact(c,W,H,impactAge,moving,pose));

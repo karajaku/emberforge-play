@@ -569,6 +569,11 @@ body[data-motion=on] :is(.hm-incoming,.hm-outgoing) b {animation:hm-damage-rise 
 .hm-fx i[data-fx-chip=impact] {filter:hue-rotate(-21deg) saturate(1.35) brightness(1.12) drop-shadow(1px 2px #501c1e)}
 .hm-fx i[data-fx-chip=steel] {filter:saturate(.2) brightness(1.9) drop-shadow(1px 1px #255451)}
 .hm-fx [data-fx-scratch] {scale:.75 1.25}
+/* FC1. Keep the single forward stroke of impacts.png row 1, frame 3. */
+.hm-fx i[data-melee-cut] {
+  width:96px;clip-path:inset(0 0 42px 53px);filter:none;
+  transform:scaleX(var(--cut-length)) rotate(51deg) translate(-22px,18px)
+}
 .hm-fx [data-fx-small=true] {width:clamp(37px,15cqw,66px)}
 .hm-fx [data-fx-kind=dagger][data-fx-from=player] {scale:.7 1.1}
 body[data-motion=off] .hunt-map :is(.hm-idle-pose,.hm-sheet img,.hm-action-pose,.hm-react-pose,.hm-weapon,.hm-mob) {animation:none}

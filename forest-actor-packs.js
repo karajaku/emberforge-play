@@ -10,6 +10,9 @@ window.ForestActorPacks = (() => {
   const usesFinalWolf = () => packs.wolf?.asset === "wolf-final-motion.png";
   const usesFinalFern = () => packs["hollow-stag"]?.asset === "fern-stag-final-motion.png";
   const holdContact = 55;
+  const counterWindup = 55;
+  // In these shipped sheets the first attack, technique and hurt cells are the rest drawing.
+  const restLead = new Set(["golem", "moth", "tree", "tusk", "alpha", "wyrm", "elder"]);
 
   function ready(kind) {
     if (!available(kind)) return false;
@@ -32,7 +35,7 @@ window.ForestActorPacks = (() => {
     image.addEventListener("error", repaint, {once:true});
   }
 
-  function pose(node, kind, action, elapsed = 0) {
+  function pose(node, kind, action, elapsed = 0, leadWithSecond = false) {
     const pack = packs[kind];
     const clip = pack.clips[action];
     if (!clip) return 0;
@@ -41,6 +44,8 @@ window.ForestActorPacks = (() => {
     if (loop) age %= duration(kind, action);
     let index = 0;
     while (index < clip.ms.length - 1 && age >= clip.ms[index]) age -= clip.ms[index++];
+    const delay = Math.max(0, clip.ms[index] - age);
+    if (leadWithSecond && index === 0) index = 1;
     if (node.dataset.packPicture !== kind || node.dataset.actorPose !== action || Number(node.dataset.actorFrame) !== index) {
       node.dataset.packPicture = kind;
       node.dataset.actorPose = action;
@@ -50,7 +55,7 @@ window.ForestActorPacks = (() => {
       node.style.backgroundSize = pack.columns * 100 + "% " + pack.rows * 100 + "%";
       node.style.backgroundPosition = (100 * index / (pack.columns - 1)) + "% " + (100 * clip.row / (pack.rows - 1)) + "%";
     }
-    return Math.max(0, clip.ms[index] - age);
+    return delay;
   }
 
   function pictureMarkup(kind) {
@@ -97,18 +102,30 @@ window.ForestActorPacks = (() => {
       const name = attackClip(kind, cue);
       return now < cue.contact + duration(kind, name) - packs[kind].clips[name].contact;
     });
-    let action, age, event, next = Infinity;
+    let action, age, event, counter = false, next = Infinity;
     const reaction = cues.findLast(cue => cue.contact <= now && now < cue.contact + hurtDuration + holdContact && physical(cue));
     if (reaction) {
       const simultaneous = cues.findLast(cue => cue.hit.side === "enemy" &&
         cue.contact <= reaction.contact && reaction.contact < cue.contact + holdContact);
       const started = simultaneous ? simultaneous.contact + holdContact : reaction.contact;
-      const atAttackContact = attack && now >= attack.contact && now < attack.contact + holdContact;
-      const preparingOpening = attack?.openingStrike && now < attack.contact;
-      if (now >= started && now < started + hurtDuration && !atAttackContact && !preparingOpening) {
+      // A counter consumes the earlier recoil, even after its own recovery has ended.
+      // A new hit at or after contact has its own reaction and is never consumed by that strike.
+      const answered = cues.some(cue => cue.hit.side === "enemy" && reaction.contact < cue.contact && cue.contact <= now);
+      counter = attack && reaction.contact < attack.contact;
+      // A late hit can interrupt an exposed windup. If a previous hit occupied the
+      // first part of the attack, keep the final windup instead of losing it entirely.
+      let recoilEnd = Infinity;
+      if (counter) {
+        const prepareAt = attack.contact - counterWindup;
+        const needsWindup = reaction.contact < prepareAt || cues.some(cue =>
+          cue.contact < prepareAt && cue.contact + hurtDuration > attack.start && physical(cue));
+        recoilEnd = needsWindup ? prepareAt : attack.contact;
+      }
+      if (!answered && now >= started && now < started + hurtDuration && now < recoilEnd) {
         action = "hurt";
         age = now - started;
         event = reaction;
+        next = recoilEnd - now;
       } else if (started > now) next = started - now;
     }
     if (!event && attack) {
@@ -122,7 +139,10 @@ window.ForestActorPacks = (() => {
       action = "idle";
       age = active ? now + Number(unit.dataset.cell || 0) * 197 : 0;
     }
-    const delay = pose(node, kind, action, age);
+    // For the short recoil before a counter, show the bent neck / raised paw immediately.
+    const useSecond = (restLead.has(kind) && (action === "attack" || action === "technique" || action === "hurt")) ||
+      (counter && action === "hurt" && (kind === "wolf" || kind === "boar"));
+    const delay = pose(node, kind, action, age, useSecond);
     return delay > 0 && (event || active) ? Math.min(delay, next) : next;
   }
 

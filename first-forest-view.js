@@ -185,7 +185,7 @@ const FirstForestView = (() => {
   let guideCue=null, guideTarget=null, guideFrame=null;
   const guideTargetClass="journey-guide-target";
 
-  const rewardArt={gold:"coin",woodSword:"woodSword",woodArmor:"woodArmor",stoneHammer:"stoneHammer"};
+  const rewardArt={gold:"coin",diamond:"diamond",woodSword:"woodSword",woodArmor:"woodArmor",stoneHammer:"stoneHammer"};
   // Card 1's first ember is the ember sheet's first cell (plan §3.1, no new picture); the others are pictures of their own.
   const rewardPicture=kind=>kind==="ember"?EmberView.art(1,28):'<img src="'+art[rewardArt[kind]]+'" alt="">';
   // The reward box of cards 1~8: each reward's picture with its amount under it. Dark while the step is on its way,
