@@ -104,7 +104,7 @@
   transform-origin:61.98% 83.98%; z-index:auto; pointer-events:none;
 }
 .watch-ground .watch-arena[data-fp] .fp-weapon::before { content:none; }
-.fp-weapon-art { display:block; width:100%; height:100%; rotate:var(--fp-rot,30deg); transform-origin:61.98% 83.98%; image-rendering:pixelated; user-select:none; -webkit-user-drag:none; }
+.fp-weapon-art { display:block; width:100%; height:100%; rotate:var(--fp-rot,30deg); transform-origin:inherit; image-rendering:pixelated; user-select:none; -webkit-user-drag:none; }
 /* Between attacks of a running fight only, a slow breath of under 1.6% of the weapon's width (D2). Still in every other state. */
 body[data-motion="on"] .watch-ground .watch-arena[data-fp][data-fp-state="fight"] .fp-weapon-art { animation:fp-breathe 2.6s ease-in-out infinite; }
 /* The axe picture faces its edge away from the enemy: mirror it across its own shaft (through the grip). */

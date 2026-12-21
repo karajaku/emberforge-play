@@ -2558,9 +2558,9 @@ function animate(now) {
       el("bathNeedle").style.left = Swordcraft.needle(working.work, Date.now()) * 100 + "%";
     for (const canvas of document.querySelectorAll("canvas[data-sprite]")) {
       const id = canvas.dataset.sprite,
-        im = images[id];
-      if (!im?.naturalWidth) continue;
-      const equipment = id.startsWith("blade") || id === "cuirass",
+        im = images[id], sword = SwordArt.get(id);
+      if (!sword && !im?.naturalWidth) continue;
+      const equipment = sword || id.startsWith("blade") || id === "cuirass",
         actor = canvas.closest('.watch-actor'),
         delta = now - (actor ? Number(actor.dataset.attackAt ?? -1e6) : animationStart);
       let index = 0;
@@ -2593,7 +2593,11 @@ function animate(now) {
           index = 4 + (Math.floor((now - battle.start) / 90) % 4);
         else index = Math.floor(now / 180) % 4;
       }
-      if (canvas.dataset.frame === String(index)) continue;
+      if (canvas.dataset.frame === String(index) && (!sword || canvas.dataset.swordArt === sword.id)) continue;
+      if (sword) {
+        BladeView.drawSword(canvas, sword, index);
+        continue;
+      }
       const ctx = canvas.getContext("2d");
       ctx.imageSmoothingEnabled = false;
       ctx.clearRect(0, 0, canvas.width, 144);

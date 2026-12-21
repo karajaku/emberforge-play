@@ -51,6 +51,8 @@ const line = (a, b) => '<div class="line"><span>' + a + "</span><strong>" + b + 
 const section = (name, end = "") =>
   '<div class="sectiontitle"><h2>' + name + "</h2>" + end + "</div>";
 const gearPortrait = (g, type) => {
+  if (type === "weapon" && typeof SwordArt !== "undefined" && SwordArt.sprite(g))
+    return BladeView.artwork(g);
   const sprite = type === "armor" ? "cuirass" : "blade" + (Game.bladeStage(g) || "");
   return '<span class="gear-portrait" aria-hidden="true" style="background-image:url(assets/' +
     sprite + '-sheet.png)"></span>';
@@ -157,6 +159,7 @@ function creature(f) {
   return ["scarecrow", "sentinel", "golem", "dragon"][Math.min(3, Math.floor((f - 1) / 5))];
 }
 function scene(id, heading, english, loc, sprite = "", grade = 0, enemy = null, artwork = "", item = null) {
+  const sword = typeof SwordArt !== "undefined" && SwordArt.get(sprite);
   return (
     '<div class="scene"' + (enemy ? ' data-enemy="' + enemy.kind + '" data-depth="' + Math.min(3, Math.floor((enemy.rank - 1) / 15)) + '"' : "") + ' style="--image:url(assets/' +
     (id === "forge" ? "hud/workshop.webp" : id + ".png") +
@@ -165,8 +168,8 @@ function scene(id, heading, english, loc, sprite = "", grade = 0, enemy = null, 
       ? '<canvas class="grade' +
         grade +
         '" width="' +
-        (sprite.startsWith("blade") || sprite === "cuirass" ? 128 : 144) +
-        '" height="144" data-sprite="' +
+        (sword || sprite.startsWith("blade") || sprite === "cuirass" ? 128 : 144) +
+        '" height="144"' + (sword ? ' data-sword-art="' + sword.id + '"' : '') + ' data-sprite="' +
         sprite +
         '" aria-label="' +
         heading +

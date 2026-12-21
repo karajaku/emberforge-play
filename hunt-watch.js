@@ -515,7 +515,8 @@ const HuntWatch=(()=>{
     const blade=h && !h.powerHeld ? Game.huntBlade(s,h) : {name:Game.blades.name(item),level:item.level,weaponKind:item.weaponKind,stage:Game.bladeStage({level:item.level,grade:0})};
     const fightingItem = h?.bladeId ? fightingGear(s,h,blade) :
       h ? null : item;
-    const sprite=BladeView.sprite(blade,blade.stage || 0);
+    // Bound snapshots without a matching item keep their historical weapon.
+    const sprite=BladeView.sprite(fightingItem || blade,blade.stage || 0);
     const resultHealth=result?.health;
     const skillState = h || (result?.bladeCombat && result.lastDice ? {
       ...result, ...result.lastDice, lastDice:result.lastDice,

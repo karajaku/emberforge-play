@@ -26,6 +26,8 @@ const HuntFP = (() => {
   const ART_W = 352, ART_W_LOW = 176, GRIP_IN = 20, GRIP_IN_LOW = 11;
   // The file names are the first set's: `v` keeps a browser from pairing a cached first-set picture with these numbers.
   const art = key => 'assets/hunt/fp-' + key + '.webp?v=2';
+  const weaponArt = key => SwordArt.get(key)?.src || art(key);
+  const rotation = (key,tight=false) => SwordArt.get(key) ? -11 : (tight ? ROT_LOW[key] : undefined) ?? ROT[key] ?? 16;
   const WIDE = new Set(['blade-axe', 'blade-mace', 'blade-dagger']);
   // Share of each enemy picture above its ink (alpha 128 and up; a sheet takes its tallest frame), and the boss pictures' proportions.
   const HEAD = {boar: .403, golem: .104, wolf: .301, moth: .164, tree: .086, goblin: .125, tusk: .005, alpha: .004, wyrm: .007, elder: 0};
@@ -51,7 +53,7 @@ const HuntFP = (() => {
   function prepare(s) {
     try {
       const item = Game.blades.current(s);
-      if (item) preload(art(BladeView.sprite(item, Game.bladeStage({level: item.level, grade: 0}))));
+      if (item) preload(weaponArt(BladeView.sprite(item, Game.bladeStage({level: item.level, grade: 0}))));
     } catch {}
     preload('assets/hunt/fp-hurt.webp');
   }
@@ -150,11 +152,17 @@ const HuntFP = (() => {
     // The weapon: its grip behind the map button (390·414 20px in from its right edge, 4px below its top; 320 11px, 6px).
     let grip = null;
     if (hand && side) {
-      const ww = Math.round((tight ? ART_W_LOW : ART_W) * (SCALE[key] ?? 1)), wh = ww * 512 / 384, rot = (tight ? ROT_LOW[key] : undefined) ?? ROT[key] ?? 16;
+      const vertical = SwordArt.get(key), rot = rotation(key,tight);
+      const [sw,sh] = vertical?.size || [384,512];
+      const pivot = vertical ? {x:vertical.grip[0]/sw,y:vertical.grip[1]/sh} : GRIP;
+      const ww = vertical ? Math.min(.85*W,.92*H,354)*sw/sh : Math.round((tight ? ART_W_LOW : ART_W) * (SCALE[key] ?? 1));
+      const wh = ww * sh / sw;
       const gx = Math.round(side.right - (tight ? GRIP_IN_LOW : GRIP_IN)), gy = Math.round(side.top + (tight ? 6 : 4));
       hand.style.width = ww + 'px';
-      hand.style.left = px(gx - parent.left - GRIP.x * ww);
-      hand.style.top = px(gy - parent.top - GRIP.y * wh);
+      hand.style.left = px(gx - parent.left - pivot.x * ww);
+      hand.style.top = px(gy - parent.top - pivot.y * wh);
+      hand.style.aspectRatio = sw+' / '+sh;
+      hand.style.transformOrigin = (100*pivot.x)+'% '+(100*pivot.y)+'%';
       hand.style.setProperty('--fp-rot', rot + 'deg');
       hand.dataset.grip = gx + ',' + gy;
       grip = {x: gx, y: gy, width: ww, height: wh, rot};
@@ -270,9 +278,10 @@ const HuntFP = (() => {
   // The aimed swing (S0b, H3·H3-2): at the contact (half of the 300ms swing) a point of the weapon lies on the enemy's body.
   // Swords put 98% of the blade (320: 112%) on the body's middle; the wide heads (axe, mace, dagger) aim at its lower right quarter.
   function swing(arena, event, body) {
-    const r = arena.fpRest, g = r?.grip, tip = TIP[r?.key];
+    const r = arena.fpRest, g = r?.grip, vertical = SwordArt.get(r?.key), tip = vertical?.tip || TIP[r?.key];
     if (!g || !tip || !body) return null;
-    const k = g.width / 384, a0 = g.rot * Math.PI / 180, t0 = [tip[0] - 238, tip[1] - 430];
+    const [gx,gy] = vertical?.grip || [238,430];
+    const k = g.width / (vertical?.size[0] || 384), a0 = g.rot * Math.PI / 180, t0 = [tip[0] - gx, tip[1] - gy];
     const v = [(t0[0] * Math.cos(a0) - t0[1] * Math.sin(a0)) * k, (t0[0] * Math.sin(a0) + t0[1] * Math.cos(a0)) * k];
     const box = {x: body.left, y: body.top + body.height * body.head, w: body.width, h: body.height * (1 - body.head)};
     const wide = WIDE.has(r.key);
@@ -298,7 +307,7 @@ const HuntFP = (() => {
     const minY = !miss && r.key === 'blade-axe' ? (r.tight ? -5 : -3) : -Infinity;
     // A miss stops short in front of the enemy: the tip reaches 70% of the way.
     const target=miss ? [g.x + (C[0]-g.x)*.7,g.y + (C[1]-g.y)*.7] : C;
-    return aimedSwing({grip:[g.x,g.y],tip:v,target,rotation:deg,scale:z,reach:miss ? 1 : f,minY});
+    return aimedSwing({grip:[g.x,g.y],tip:v,target,rotation:deg,scale:z,reach:miss || vertical ? 1 : f,minY});
   }
   // The guard: the pivot moves off the right edge, the blade and guard come in flat across the lower scene, the grip stays off screen.
   function guard(arena) {
@@ -322,5 +331,5 @@ const HuntFP = (() => {
     const r = arena.fpRest;
     return r && {x: r.x + r.w / 2, y: r.y + r.h - r.h * (1 - r.head) * .72};
   }
-  return {layout, prepare, preload, art, foeBox, swing, aimedSwing, swingDuration, swingContact, guard, approach, enemySpot, rot: key => ROT[key] ?? 16};
+  return {layout, prepare, preload, art:weaponArt, foeBox, swing, aimedSwing, swingDuration, swingContact, guard, approach, enemySpot, rot: key => rotation(key)};
 })();

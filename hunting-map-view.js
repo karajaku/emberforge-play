@@ -166,6 +166,14 @@ const HuntingMapView = (() => {
     if(item.type==='gear'&&outfitKinds.has(key))return OutfitView.art(key);
     const weapon=String(key).match(/^(?:assets\/hunt\/fp-)?(blade(?:[123]|-(?:axe|mace|dagger|sword))?|cuirass)(?:\.webp)?$/);
     const sprite=weapon?weapon[1].replace('blade-sword','blade'):item.type==='armor'?'cuirass':item.type==='weapon'?'blade':null;
+    // Keep old receipts intact. Resolve a sword only when its recorded item and
+    // name agree; the owned copy may since have been equipped, sold, or enhanced.
+    if(item.type==='weapon' && item.itemId && weapon && /^blade[123]?$/.test(sprite)){
+      const sword={id:item.itemId,weaponKind:'sword',base:item.base};
+      const stage=Number(sprite.slice(5))||0;
+      const art=SwordArt.get(SwordArt.sprite(sword,stage));
+      if(art && item.name?.endsWith(Game.blades.name(sword)))return BladeView.swordPortrait(art);
+    }
     if(sprite)return '<span class="gear-portrait" aria-hidden="true" style="background-image:url(assets/'+sprite+'-sheet.png)"></span>';
     const cell=materialCells[key]||materialCells[item.type];
     return cell?atlas(...cell):atlas(2,0);
@@ -1474,6 +1482,19 @@ const HuntingMapView = (() => {
     lastForm=(lastForm+1+Math.floor(Math.random()*2))%3;
     return lastForm;
   }
+  function weaponFrame(weapon,oldTip){
+    const vertical=SwordArt.get(weapon.dataset.art);
+    const {grip,tip,size}=vertical || {grip:[238,430],tip:oldTip,size:[384,512]};
+    const css=vertical && getComputedStyle(weapon);
+    const width=vertical?parseFloat(css.width):weapon.offsetWidth;
+    const height=vertical?parseFloat(css.height):weapon.offsetHeight;
+    const left=vertical?parseFloat(css.left):weapon.offsetLeft;
+    const top=vertical?parseFloat(css.top):weapon.offsetTop;
+    return {
+      vertical, gx:left+width*grip[0]/size[0], gy:top+height*grip[1]/size[1],
+      bladeX:width*(tip[0]-grip[0])/size[0], bladeY:height*(tip[1]-grip[1])/size[1],
+    };
+  }
   function aim(weapon,c){
     const scene=weapon.offsetParent,W=scene.clientWidth,H=scene.clientHeight;
     if(!W || !H)return;
@@ -1483,9 +1504,9 @@ const HuntingMapView = (() => {
     const [x,y]=movingBodyPoint(c,W,H,c.contact),tip=tipOf(weapon.dataset.art);
     const look=window.ForestEncounter?.aim(c,W,H,movingBodyPoint);
     const cx=x+(look?.x||0),cy=y+(look?.y||0);
-    const gx=weapon.offsetLeft+width*238/384, gy=weapon.offsetTop+height*430/512;
-    const bladeX=width*(tip[0]-238)/384,bladeY=height*(tip[1]-430)/512;
-    // Keep the wrist low on the right. A close enemy meets the middle of the
+    const {vertical,gx,gy,bladeX,bladeY}=weaponFrame(weapon,tip);
+    // The upright blade meets its resolved target at the very tip.
+    // Keep the wrist low on the right. With older artwork a close enemy meets the middle of the
     // cutting edge; a distant enemy meets its tip. The grip never follows the tip.
     const sword=kind==='sword';
     const wristX=sword?Math.max(.68*W,Math.min(.93*W,cx+.22*W)):Math.max(.72*W,Math.min(.93*W,cx+.36*W));
@@ -1498,9 +1519,10 @@ const HuntingMapView = (() => {
     // shaft, not the image's y-axis (a curved dagger points up and to the left).
     // At very close range move the hand farther down the same line instead of
     // flattening the head; the point still meets the exact resolved enemy.
-    const depth=sword?(miss?nominal:Math.max(nominal,Math.min(nominal+.14,distance/length))):Math.max(.88,distance/length);
+    const depth=vertical&&!miss?Math.max(.94,Math.min(nominal,distance/length)):
+      sword?(miss?nominal:Math.max(nominal,Math.min(nominal+.14,distance/length))):Math.max(.88,distance/length);
     const reach=sword?depth:Math.min(nominal,depth*1.5);
-    const extension=sword?1:depth*length/Math.max(1,distance);
+    const extension=sword&&(!vertical||miss)?1:depth*length/Math.max(1,distance);
     const dx=cx-vx*extension-gx,dy=cy-vy*extension-gy,angle=direction+(miss?22:0);
     const pose=(x,y,deg,wide,along=wide)=>{
       let transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) rotate('+deg.toFixed(1)+'deg)';
@@ -1529,10 +1551,10 @@ const HuntingMapView = (() => {
     return [W*.62,Math.min(H*.88,H-Math.min(W*.13,53)-20)];
   }
   function setGuardAngle(weapon,W,H){
-    const width=weapon.offsetWidth,height=weapon.offsetHeight,tip=tipOf(weapon.dataset.art);
-    const vx=(tip[0]-238)*width/384,vy=(tip[1]-430)*height/512, length=Math.hypot(vx,vy);
+    const tip=tipOf(weapon.dataset.art);
+    const {gx:gripX,gy:gripY,bladeX:vx,bladeY:vy}=weaponFrame(weapon,tip), length=Math.hypot(vx,vy);
     if(!length)return;
-    const gripX=weapon.offsetLeft+width*238/384,gripY=weapon.offsetTop+height*430/512;
+
     const [blockX,blockY]=receiverPoint({result:'blocked'},W,H);
     // Raise the cutting edge across the near plane, with the hand just past the
     // right edge. Place the shield and the incoming trail on that very edge.
@@ -2559,12 +2581,14 @@ const HuntingMapView = (() => {
         mark.startsWith("stoneHammer-")&&r.hero.kind==="mace"?"stone-hammer":BladeView.sprite({...original,weaponKind:r.hero.kind});
       heroArt={run:r.id,id:r.hero.bladeId,art,bare};
     }
-    const art=heroArt.art;
+    const art=heroArt.art,vertical=SwordArt.get(art);
+    const handStyle=vertical?';--sword-gx:'+vertical.grip[0]/vertical.size[0]+';--sword-gy:'+vertical.grip[1]/vertical.size[1]:'';
     const hand=' class="hm-weapon" style="--hm-breath-delay:-'+Math.round(performance.now())+'ms'+
-      (mirrors[art]==null?'':';--hm-mirror:'+mirrorTransform(art))+'" data-art="'+html(art)+'" data-kind="'+html(r.hero.kind)+'"';
+      handStyle+(mirrors[art]==null?'':';--hm-mirror:'+mirrorTransform(art))+'" data-art="'+html(art)+'" data-kind="'+html(r.hero.kind)+'"';
     const weapon=bare?bareHand():
       original.firstJourneyEmpty?'':art==="wood-sword"?'<span'+hand+'>'+woodArt()+'</span>':
       art==="stone-hammer"?'<span'+hand+'><img alt="" src="'+BladeView.firstArt(art)+'"></span>':
+      vertical?'<img'+hand+' data-vertical-sword="'+vertical.id+'" alt="" src="'+vertical.src+'">':
       '<img'+hand+' alt="" src="'+HuntFP.art(art)+'">';
     return '<div class="hm-pack"'+(formed?' data-formation="'+r.version+'"':'')+'>'+mobs+'</div>'+
       '<div class="hm-foreground" aria-hidden="true">'+weapon+'</div><div class="hm-fx" aria-hidden="true"></div><div class="hm-outgoing'+(formed?' hm-cell-hits':'')+'" data-map-signals="enemy"></div>';

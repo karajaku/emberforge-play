@@ -165,7 +165,8 @@ function createForgeItems(blades, outfit, craft, price, compareGear) {
     const risk = destroy > 0 ? {
       // What a destroy leaves worn: a named spare, a new iron item, an empty slot, or null for a stored item.
       after: after && {fate:after.fate, slot:after.slot, id:after.item?.id,
-        name:after.fate === "emptied" ? "" : blades.name(after.item || blades.starter(type === "chest" ? "armor" : "blade", "")),
+        name:after.fate === "emptied" ? "" : blades.name(after.item || (type === "chest" ?
+          blades.starter("armor", "") : blades.starter("blade", "b" + (rack.serial + 1)))),
         level:after.item?.level ?? 0},
       noticeNeeded: !blades.riskNoticed(s),
       paths: safePaths(type, item, wornSlot, permitId !== undefined, deployed),

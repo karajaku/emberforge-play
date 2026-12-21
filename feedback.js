@@ -61,14 +61,18 @@ const ForgeHammer = (() => {
     const left = hb.left + holder.clientLeft, top0 = hb.top + holder.clientTop;
     const box = {left, top: top0, right: left + holder.clientWidth, bottom: top0 + holder.clientHeight, width: holder.clientWidth, height: holder.clientHeight};
     if (box.width < 60 || a.width < 20 || a.bottom < 0 || a.top > innerHeight) return null;
-    const known = art.tagName === "CANVAS" && sheets[art.dataset.sprite];
+    const sword = art.tagName === "CANVAS" && SwordArt.get(art.dataset.sprite);
+    const known = sword ? BladeView.swordSheet(sword) : art.tagName === "CANVAS" && sheets[art.dataset.sprite];
     const [ink, cell] = known || fallback;
-    const fx = known ? v => v / art.width : v => v, fy = known ? v => v / art.height : v => v;
+    const fx = known ? v => v / (sword ? 128 : art.width) : v => v;
+    const fy = known ? v => v / (sword ? 144 : art.height) : v => v;
     const at = (vx, vy) => [a.left + fx(vx) * a.width, a.top + fy(vy) * a.height];
     const inkBox = [...at(ink[0], ink[1]), ...at(ink[2], ink[3])];
     // §16 A2: 390·414 about 200 (205 at most); 320 about 175, and never more than 1.5 × the item's own pixel
     // (a hammer pixel is 4 canvas px). With the result notice open, 320 shows the item small; too small, no hammer.
-    const itemPixel = a.height / (known ? art.height : 96), narrow = box.width < 330;
+    // A vertical blade has a fixed contact on its centre line. Keep enough reach to hide the grip on 320px.
+    const itemPixel = sword ? Math.max(162, a.height) / 144 : a.height / (known ? art.height : 96);
+    const narrow = box.width < 330;
     const width = Math.min(narrow ? 175 : 200, Math.floor(1.5 * itemPixel * canvasW / 4));
     if (width < minWidth) return {contact: at(cell[0], cell[1]), tooSmall: true};
     const g = {scene, art, clip: box, width, k: width / canvasW, narrow, scale: width / (narrow ? 175 : 200),

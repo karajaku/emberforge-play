@@ -13,6 +13,8 @@ const BladeView = (() => {
   const prefix = item => isArmor(item) ? "bladeArmor" : "blade";
   function sprite(item, stage = Game.bladeStage({level:item.level, grade:0})) {
     if (isArmor(item)) return "cuirass";
+    const sword = SwordArt.sprite(item, stage);
+    if (sword) return sword;
     return ["axe","mace","dagger"].includes(item.weaponKind) ? "blade-" + item.weaponKind : "blade" + (stage || "");
   }
   function damageRange(stats) {
@@ -34,14 +36,67 @@ const BladeView = (() => {
   // The first journey's own pictures: the stone-headed hammer, and the wooden pair for every other marked item.
   const journeyArt = item => item.firstForestItem.startsWith("stoneHammer-") ? "stone-hammer" : item.type === "armor" ? "wood-armor" : "wood-sword";
   const firstArt = name => "assets/first-forest/" + name + ".png" + (name === "wood-sword" ? "?v=ws1" : "");
-  const artPath = item => item.firstForestItem ? firstArt(journeyArt(item)) :
-    "assets/" + sprite(item) + "-sheet.png";
+  const artPath = item => {
+    if (item.firstForestItem) return firstArt(journeyArt(item));
+    const key = sprite(item);
+    return SwordArt.get(key)?.iconSrc || "assets/" + key + "-sheet.png";
+  };
   // FL1 A: in the forge scene the wooden sword is the rim-lit picture (the fire's side lit), back to the plain one if it fails.
   const sceneArt = item => !item.firstForestItem ? "" : journeyArt(item) === "wood-sword" ?
     '<img class="ff-forge-equipment" alt="" data-forge-light="wood-sword" src="assets/first-forest/wood-sword-rimlit.png?v=ws1" onerror="this.onerror=null;this.src=\'' + artPath(item) + '\'">' :
     '<img class="ff-forge-equipment" alt="" src="' + artPath(item) + '">';
-  const artwork = item => '<span class="gear-portrait" aria-hidden="true" style="background-image:url(' + artPath(item) + ')' +
-    (item.firstForestItem ? ';background-size:contain;background-position:center;background-repeat:no-repeat' : '') + '"></span>';
+  const swordPortrait = art => '<span class="gear-portrait" aria-hidden="true" data-sword-art="' +
+    art.id + '" style="--sword-icon:url(' + art.iconSrc + ')"></span>';
+  function artwork(item) {
+    const sword = !item.firstForestItem && SwordArt.get(sprite(item));
+    if (sword) return swordPortrait(sword);
+    return '<span class="gear-portrait" aria-hidden="true" style="background-image:url(' + artPath(item) + ')' +
+      (item.firstForestItem ? ';background-size:contain;background-position:center;background-repeat:no-repeat' : '') + '"></span>';
+  }
+
+  // WA8. Triple the old 128×144 drawing resolution, preserving its layout and the hammer's cell coordinates.
+  const swordImages = new Map();
+  const radians = degrees => degrees * Math.PI / 180;
+  const angle = radians(-12);
+  const cx = 192, cy = 216;
+  function swordSheet(art) {
+    // Strike the centre line two thirds down from the point. The hammer must not slide off a narrow rapier.
+    const dy = art.tip[1] + art.height * .66 - art.size[1] / 2;
+    const x = (cx - dy * Math.sin(angle)) / 3, y = (cy + dy * Math.cos(angle)) / 3;
+    return [[43, 8, 93, 136], [x, y, x]];
+  }
+  function swordImage(art) {
+    let image = swordImages.get(art.src);
+    if (!image) {
+      image = new Image();
+      image.src = art.src;
+      swordImages.set(art.src, image);
+    }
+    return image;
+  }
+  function drawSword(canvas, art, frame) {
+    const image = swordImage(art);
+    if (!image.naturalWidth) return;
+    if (canvas.width !== 2 * cx || canvas.height !== 2 * cy) {
+      canvas.width = 2 * cx;
+      canvas.height = 2 * cy;
+    }
+    canvas.dataset.swordArt = art.id;
+    // The 180ms contact is on frame 8. Recoil only after contact and pivot at the actual grip.
+    const recoil = frame === 9 ? -4 : frame === 10 ? 1.5 : 0;
+    const bob = [0, -1, -2, -3, -2, -1, 0, 0, 0, 5, -1, 0][frame];
+    const [gx, gy] = art.grip;
+    const dy = gy - art.size[1] / 2;
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.save();
+    ctx.translate(cx - dy * Math.sin(angle), cy + dy * Math.cos(angle) + bob);
+    ctx.rotate(angle + radians(recoil));
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(image, -gx, -gy);
+    ctx.restore();
+    canvas.dataset.frame = frame;
+  }
   function switches(type) {
     const quick = [["weapon","hunt","무기"],["armor","equip","흉갑"]].map(([id,ic,label]) =>
       '<button data-gear="' + id + '" aria-pressed="' + (type === id) + '">' + controlArt(ic) + label + "</button>");
@@ -51,8 +106,15 @@ const BladeView = (() => {
   }
   function forge(s, quote) {
     const b = rules(), item = quote.item, style = b.state(s).style;
-        // The first journey's +5 lock (ForgeItemView.capped): no enhancement to preview, the odds say why.
-        const next = item.level >= 20 || ForgeItemView.capped(quote) ? "" : ' <span class="mint">→ ' + UnitDisplay.weaponOf(s, {...item, level:item.level + 1}).dpsText + "</span>";
+    // Resolve the artwork ahead of the strike so the first frame after a stage change is already decoded.
+    const art = SwordArt.get(sprite(item));
+    if (art) {
+      swordImage(art);
+      const upcoming = SwordArt.get(sprite({...item, level:item.level + 1}));
+      if (upcoming && upcoming !== art) swordImage(upcoming);
+    }
+    // The first journey's +5 lock (ForgeItemView.capped): no enhancement to preview, the odds say why.
+    const next = item.level >= 20 || ForgeItemView.capped(quote) ? "" : ' <span class="mint">→ ' + UnitDisplay.weaponOf(s, {...item, level:item.level + 1}).dpsText + "</span>";
     const odds = ForgeItemView.odds(quote);
     const main = ForgeItemView.strike(s,quote);
     return '<div class="columns forge-layout blade-layout"><div class="stage-side">' + switches("weapon") +
@@ -255,5 +317,5 @@ const BladeView = (() => {
       btn("bladeSalvage","분해 확정",target.id,"action",!!Game.forgeItems.quote(s,target.id).disposeBlocked)];
     return [label(target),itemDetail(s,target),b.itemRarity(target)];
   }
-  return {forge, armor, switches, modal, sprite, artwork, artPath, firstArt, sceneArt, damageRange, hitLine, hitMark, itemDetail, armorDetail, label, processes, soulActions};
+  return {forge, armor, switches, modal, sprite, artwork, swordPortrait, swordSheet, drawSword, artPath, firstArt, sceneArt, damageRange, hitLine, hitMark, itemDetail, armorDetail, label, processes, soulActions};
 })();

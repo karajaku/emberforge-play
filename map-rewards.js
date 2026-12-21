@@ -53,7 +53,11 @@ const MapRewards = (() => {
     else {
       preview.lootVersion = 1;
       if (id[0] === "a") preview.type = "armor";
-      else preview.weaponKind = item.weaponKind || "sword";
+      else {
+        preview.weaponKind = item.weaponKind || "sword";
+        // The copy gets the next rack number, which also determines its sword appearance.
+        if (preview.weaponKind === "sword") preview.id = "b" + (store[sequence] + 1);
+      }
     }
     return {store, items, sequence, capacity, preview};
   }
@@ -91,9 +95,14 @@ const MapRewards = (() => {
   const charmWeights = p => [p["charm.kindWeights"].spirit, p["charm.kindWeights"].smith, p["charm.kindWeights"].god];
   const emberChance = (p, tier) => p["clear.ember"][tier % 5 === 0 ? "fifth" : "normal"];
 
-  function describe(item, type) {
+  // Keep the original generic sword names on receipts sealed with the older drop tables.
+  function receiptName(item, type, run) {
+    if (type === "outfit") return outfit.name(item);
+    return blades.name(run && (run.drops ?? 1) < 3 && blades.swordFamily(item) ? {...item, id:null} : item);
+  }
+  function describe(item, type, run) {
     const result={type,grade:item.grade,rarity:blades.itemRarity(item).key,
-      name:blades.itemRarity(item).name+" · "+(type==="outfit"?outfit.name(item):blades.name(item)),count:1};
+      name:blades.itemRarity(item).name+" · "+receiptName(item,type,run),count:1};
     if (item.itemLevel !== undefined) result.itemLevel = item.itemLevel;
     if (Number.isInteger(item.base)) result.base = item.base;
     // RL2: a display reference to the owned item. Older builds ignore the extra key.
@@ -129,9 +138,9 @@ const MapRewards = (() => {
       return undefined;
     }
     if (item) {
-      const name = drop.type === "outfit" ? outfit.name(item) : blades.name(item);
+      const name = receiptName(item,drop.type,run);
       receipt.gear.push(blades.itemRarity(item).name + " · " + name);
-      receipt.clearPickups?.push(describe(item,drop.type));
+      receipt.clearPickups?.push(describe(item,drop.type,run));
     }
     else if(blades.state(s).ore>oreBefore)receipt.clearPickups?.push({type:"ore",rarity:"normal",name:"각인석",count:blades.state(s).ore-oreBefore});
     return item;
@@ -148,7 +157,7 @@ const MapRewards = (() => {
     const item=grantEquipment(s,run,drop,false,rng,receipt);
     if (receipt.taken) return receipt.taken;
     if (!item) return {type:"ore",rarity:"normal",name:"각인석",count:s.bladeForge.ore-before};
-    return describe(item,drop.type);
+    return describe(item,drop.type,run);
   }
 
   // Active runs still record the roll's bucket so earlier builds can read the same hunt.
