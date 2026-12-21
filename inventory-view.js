@@ -284,8 +284,15 @@ const InventoryView = (() => {
   // Its picture from what the draw still says: the part, the base and, for a weapon, the kind its name ends with.
   function drawnArt(draw) {
     if (draw.kind) return OutfitView.art(draw.kind);
-    const weaponKind = Game.blades.weaponKinds.find(kind => draw.salvaged.name.endsWith(Game.blades.weaponProfile({weaponKind:kind}).name)) || "sword";
-    return BladeView.artwork({id:"b1",base:draw.base,level:0,grade:0,mods:[],rank:Math.max(1,draw.base * 5),...(draw.type === "armor" ? {type:"armor"} : {weaponKind})});
+    const item = {base:draw.base,level:0,grade:0,mods:[],rank:Math.max(1,draw.base * 5)};
+    if (draw.type === "armor") return BladeView.artwork({...item,type:"armor"});
+    for (const weaponKind of Game.blades.weaponKinds) {
+      const original = {...item,id:draw.itemId,weaponKind};
+      if (draw.salvaged.name === Game.blades.name(original)) return BladeView.artwork(original);
+      if (draw.salvaged.name.endsWith(Game.blades.weaponProfile({weaponKind}).name))
+        return BladeView.artwork({...item,weaponKind});
+    }
+    return BladeView.artwork(item);
   }
   function grid(items) {
     return '<div class="bag-grid">' + items.map(item => tile(item)).join("") + '</div>';

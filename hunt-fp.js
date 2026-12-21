@@ -27,7 +27,11 @@ const HuntFP = (() => {
   // The file names are the first set's: `v` keeps a browser from pairing a cached first-set picture with these numbers.
   const art = key => 'assets/hunt/fp-' + key + '.webp?v=2';
   const weaponArt = key => SwordArt.get(key)?.src || art(key);
-  const rotation = (key,tight=false) => SwordArt.get(key) ? -11 : (tight ? ROT_LOW[key] : undefined) ?? ROT[key] ?? 16;
+  function rotation(key,tight=false) {
+    if (!SwordArt.get(key)) return (tight ? ROT_LOW[key] : undefined) ?? ROT[key] ?? 16;
+    if (key.startsWith('axe-')) return -6;
+    return /^(mace|dagger)-/.test(key) ? -7 : -11;
+  }
   const WIDE = new Set(['blade-axe', 'blade-mace', 'blade-dagger']);
   // Share of each enemy picture above its ink (alpha 128 and up; a sheet takes its tallest frame), and the boss pictures' proportions.
   const HEAD = {boar: .403, golem: .104, wolf: .301, moth: .164, tree: .086, goblin: .125, tusk: .005, alpha: .004, wyrm: .007, elder: 0};

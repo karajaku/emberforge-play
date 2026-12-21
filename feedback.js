@@ -63,7 +63,7 @@ const ForgeHammer = (() => {
     if (box.width < 60 || a.width < 20 || a.bottom < 0 || a.top > innerHeight) return null;
     const sword = art.tagName === "CANVAS" && SwordArt.get(art.dataset.sprite);
     const known = sword ? BladeView.swordSheet(sword) : art.tagName === "CANVAS" && sheets[art.dataset.sprite];
-    const [ink, cell] = known || fallback;
+    const [ink, cell, metal] = known || fallback;
     const fx = known ? v => v / (sword ? 128 : art.width) : v => v;
     const fy = known ? v => v / (sword ? 144 : art.height) : v => v;
     const at = (vx, vy) => [a.left + fx(vx) * a.width, a.top + fy(vy) * a.height];
@@ -73,9 +73,14 @@ const ForgeHammer = (() => {
     // A vertical blade has a fixed contact on its centre line. Keep enough reach to hide the grip on 320px.
     const itemPixel = sword ? Math.max(162, a.height) / 144 : a.height / (known ? art.height : 96);
     const narrow = box.width < 330;
-    const width = Math.min(narrow ? 175 : 200, Math.floor(1.5 * itemPixel * canvasW / 4));
+    // High contact on short screens puts the grip below the slide. Elsewhere the
+    // handle must reach the right edge from the metal point without sliding off it.
+    const high = metal === "head", target = metal && at(cell[0], cell[1]);
+    const width = high && narrow ? Math.max(minWidth, Math.ceil((box.bottom + 4 - target[1]) * 1.24)) :
+      metal ? Math.ceil((box.right + 4 - target[0]) / .94) :
+      Math.min(narrow ? 175 : 200, Math.floor(1.5 * itemPixel * canvasW / 4));
     if (width < minWidth) return {contact: at(cell[0], cell[1]), tooSmall: true};
-    const g = {scene, art, clip: box, width, k: width / canvasW, narrow, scale: width / (narrow ? 175 : 200),
+    const g = {scene, art, high, clip: box, width, k: width / canvasW, narrow, scale: width / (narrow ? 175 : 200),
       item: inkBox, upper: [inkBox[0], inkBox[1], inkBox[2], inkBox[1] + (inkBox[3] - inkBox[1]) * 2 / 3],
       swing: known ? at(116, 0)[0] : inkBox[2]}; // the struck frames of every sheet reach x 116 of the cell
     // The contact slides right along the lower-third band only as far as needed to keep the grip past the scene edge.
@@ -85,8 +90,8 @@ const ForgeHammer = (() => {
     // Flat handle first; if the grip would still show (320 with the notice open), lay the handle down toward the
     // lower-right corner until the grip and the handle's end are past the scene's right or bottom edge (§16 A2).
     const hidden = pose => [grip, capPoint].every(p => { const [x, y] = pointOf(g, pose, p); return x >= box.right + 2 || y >= box.bottom + 2; });
-    g.turn = contactTurn;
-    for (let r = contactTurn; r <= contactTurn + 40; r += 2) { g.turn = r; if (hidden(place(g, face, g.contact, r))) break; }
+    g.turn = high && narrow ? 8 : contactTurn;
+    for (let r = g.turn; r <= contactTurn + 40; r += 2) { g.turn = r; if (hidden(place(g, face, g.contact, r))) break; }
     if (!hidden(place(g, face, g.contact, g.turn))) return {contact: g.contact, tooSmall: true};
     // Room to stay raised: below the lowest control of the right rail, above the caption (name and summary) and the
     // step row, right of the item's upper two-thirds.
@@ -173,7 +178,8 @@ const ForgeHammer = (() => {
     const [cx, cy] = g.contact, t = strikeMs, s = g.scale, turnGap = g.turn - contactTurn;
     const contact = place(g, face, g.contact, g.turn);
     // Raised to the right of the item (not over its upper part), then down onto the contact.
-    const lift = g.narrow ? (finale ? [64, -42, -34] : [58, -32, -40]) : finale ? [96, -84, -14] : [88, -58, -24];
+    const lift = g.high ? (g.narrow ? [72, 25, -50] : [90, 32, -30])
+      : g.narrow ? (finale ? [64, -42, -34] : [58, -32, -40]) : finale ? [96, -84, -14] : [88, -58, -24];
     const clear = r => g.upper[2] - headExtent(g, r)[0] + 4; // head centre x that clears the item's upper part
     const windup = place(g, head, [Math.max(cx + lift[0] * s, clear(lift[2] + turnGap)), cy + lift[1] * s], lift[2] + turnGap);
     const start = from || offscreen(g, g.narrow ? cy - 10 : Math.max(cy - 20, g.zone[1] + 40), -30);

@@ -34,6 +34,20 @@
   transform:rotate(-34deg) scale(1.1);
   filter:drop-shadow(0 1px 1px #151525);
 }
+/* Keep the WA9 silhouettes centred at 38px without touching the worn level. */
+.gear-portrait:is([data-sword-art^="axe-"],[data-sword-art^="mace-"],[data-sword-art^="dagger-"])::before {
+  transform:translate(var(--tool-x,0px),var(--tool-y,0px)) rotate(-34deg) scale(var(--tool-k,1.13));
+}
+.gear-portrait[data-sword-art^="axe-"] {--tool-y:1px}
+.gear-portrait[data-sword-art="axe-13"],.gear-portrait[data-sword-art="axe-20"] {--tool-y:2px}
+.gear-portrait[data-sword-art^="dagger-"] {--tool-x:-1.6px;--tool-y:-.7px;--tool-k:1.11}
+@media(max-width:355px) {
+  .bag-worn-slot .gear-portrait[data-sword-art="axe-13"] {--tool-x:-1.9px}
+  .bag-worn-slot .gear-portrait[data-sword-art="axe-20"] {--tool-x:-3px;--tool-k:1.09}
+  .bag-worn-slot .gear-portrait[data-sword-art="mace-20"] {--tool-x:-3px;--tool-k:1.09}
+}
+/* Stored icons sit in a row shorter than the picture itself. */
+.bag-slot[data-group=gear] .gear-portrait:is([data-sword-art^="axe-"],[data-sword-art^="mace-"],[data-sword-art^="dagger-"]) {--tool-k:.98;--tool-y:-1px}
 .forge-item-pager { position:absolute; z-index:2; top:8px; left:50%; transform:translateX(-50%); color:#fff1cd; font-size:13px; font-variant-numeric:tabular-nums; pointer-events:none; }
 .forge-item-browser.forge-control-layout .forge-readout > .forge-step-row {
   display:grid; grid-template-columns:44px minmax(0,1fr) 44px; gap:4px; align-items:center; padding:0;
@@ -903,17 +917,29 @@ body[data-motion="on"] #noticeSlot[hidden] { transition:opacity .15s linear, vis
 .ui-game #toast {
   /* The kinds keep their hues; these are the bright steps the forge scene already uses on dark. */
   --forge-success:#a4f5c4; --forge-hold:#b2d9ff; --forge-drop:#ffda8d; --forge-destroy:#ffb3aa;
-  position:relative; display:flex; align-items:flex-start; gap:8px; box-sizing:border-box;
-  width:fit-content; max-width:min(100%,360px); min-height:38px; padding:10px 16px;
+  position:relative; display:flex; align-items:flex-start; gap:var(--weapon-notice-gap,8px); box-sizing:border-box;
+  width:fit-content; max-width:min(100%,360px); min-height:var(--weapon-notice-height,38px); padding:var(--weapon-notice-pad,10px 16px);
   border:0; border-radius:12px; background:rgba(34,38,43,.8); color:#f6f3e9;
   -webkit-backdrop-filter:blur(2px); backdrop-filter:blur(2px);
-  font:13px/18px var(--sans); text-align:left; text-shadow:0 1px 1px rgba(0,0,0,.55); user-select:none; -webkit-user-select:none;
+  font:var(--weapon-notice-size,13px)/18px var(--sans); text-align:left; text-shadow:0 1px 1px rgba(0,0,0,.55); user-select:none; -webkit-user-select:none;
+}
+/* On short phones these three longer forge names wrap an ordinary success notice
+   over the caption. Keep the notice within BA1's band and the metal point clear. */
+@media (max-width:355px) and (max-height:640px) {
+  .ui-game:has(.forge-slide > canvas:is([data-sword-art^="axe-"],[data-sword-art^="mace-"],[data-sword-art^="dagger-"]))
+    #noticeSlot:has(> #toast.forge-item-notice:is(.forge-success,.forge-hold,.forge-drop)) {
+    top:28.15%;
+    --weapon-notice-size:12px;
+    --weapon-notice-height:26px;
+    --weapon-notice-pad:4px 6px;
+    --weapon-notice-gap:4px;
+  }
 }
 .ui-game #toast.loss { --fx:#ffaaa0; }
 .ui-game #noticeMark { flex:0 0 8px; align-self:flex-start; width:8px; height:8px; margin-top:5px; border-radius:50%; background:var(--fx,#dfc38a); }
 .ui-game #noticeText { flex:1 1 auto; min-width:0; font:inherit; overflow-wrap:anywhere; word-break:keep-all; white-space:normal; }
 .ui-game #noticeMessage { font:inherit; }
-.ui-game #noticeTitle { margin-right:2px; font:700 13px/18px var(--sans); color:inherit; }
+.ui-game #noticeTitle { margin-right:2px; font:700 var(--weapon-notice-size,13px)/18px var(--sans); color:inherit; }
 .ui-game #noticeTitle:empty { display:none; }
 /* Closing is for the keyboard and screen readers: the button shows only while it holds the focus. */
 .ui-game #noticeClose {

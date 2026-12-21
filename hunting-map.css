@@ -425,6 +425,28 @@ body[data-motion=on] .hunt-map[data-playing=true] :is([data-kind=tree],[data-kin
   image-rendering:auto;
   filter:brightness(1.28) drop-shadow(0 1px 0 #09132f);
 }
+/* WA9의 손잡이와 실제 그림 높이를 사용한다. 우측 끝과 바닥에 여유를 두고
+   넓은 날과 철퇴 머리는 오른쪽 적의 눈 위에 놓는다. */
+.hunt-map .hm-scene > .hm-foreground > .hm-weapon[data-vertical-sword]:is([data-kind=axe],[data-kind=mace],[data-kind=dagger]) {
+  --rest:-7deg;
+  left:calc(min(91%, 100% - var(--edge, .1) * var(--sword-height)) - var(--sword-gx) * var(--sword-width));
+  top:calc(104% - (var(--sword-gy) + var(--lift, .02)) * var(--sword-height));
+}
+.hunt-map .hm-scene > .hm-foreground > .hm-weapon[data-vertical-sword][data-kind=axe] {--rest:-6deg}
+.hm-weapon[data-art="mace-20"] {--edge:.154}
+.hm-weapon[data-art="dagger-7"],.hm-weapon[data-art="dagger-20"] {--edge:.125}
+.hm-weapon[data-art="dagger-13"] {--edge:.1375;--lift:.079}
+@container (height >= 360px) {
+  .hm-weapon[data-art="axe-1"] {--lift:.08}
+  .hm-weapon[data-art="axe-7"],.hm-weapon[data-art="mace-7"],.hm-weapon[data-art="mace-13"] {--lift:.17}
+  .hm-weapon[data-art="axe-13"] {--lift:.21}
+  .hm-weapon[data-art="axe-20"] {--lift:.36}
+  .hm-weapon[data-art="mace-20"] {--lift:.32}
+}
+@container (height < 360px) {
+  .hm-weapon[data-art="axe-20"] {--lift:.055}
+  .hm-weapon[data-art="dagger-7"],.hm-weapon[data-art="dagger-13"],.hm-weapon[data-art="dagger-20"] {--lift:.215}
+}
 .hm-weapon[data-art="wood-sword"] > img {
   position:absolute;left:28.70%;top:34.77%;width:42.1875%;height:56.25%;image-rendering:pixelated;
 }

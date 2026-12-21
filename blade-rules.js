@@ -114,18 +114,22 @@ const BladeRules = (() => {
   };
   const weaponKinds = Object.keys(weaponProfiles);
   const weaponProfile = (item, legacy=false) => (legacy ? legacyProfiles : weaponProfiles)[item.weaponKind ?? "sword"];
-  // Cosmetic identity follows the permanent rack number, never quality, enhancement or a roll.
-  function swordFamily(item) {
+  // Only swords use the rack number to pick a variant. Quality and enhancement never change the family.
+  function weaponFamily(item) {
     if (!item || item.firstJourneyEmpty || item.firstForestItem || item.recordId || item.journeyBlade ||
-        item.unique || item.type === "armor" || (item.weaponKind ?? "sword") !== "sword" ||
+        item.unique || item.type === "armor" ||
         !/^b[1-9]\d*$/.test(item.id)) return null;
+    const kind = item.weaponKind ?? "sword";
+    if (kind !== "sword") return weaponKinds.includes(kind) ? kind : null;
     return /[13579]$/.test(item.id) ? "rapier" : "bastard";
   }
-  const swordNames = {rapier:"레이피어", bastard:"바스타드 소드"};
+  const swordFamily = item => (item?.weaponKind ?? "sword") === "sword" ? weaponFamily(item) : null;
+  const weaponNames = {rapier:"레이피어", bastard:"바스타드 소드",
+    axe:"비어디드 액스", mace:"플랜지드 메이스", dagger:"론델 대거"};
   const name = item => item.firstJourneyEmpty ? (item.type === "armor" ? "미착용" : "맨손") :
     item.unique ? affixes.uniqueNames[affixes.kinds.indexOf(affixes.kindOf(item))] :
     item.firstForestItem ? (item.type === "armor" ? "나무갑옷" : item.firstForestItem === "stoneHammer-1" ? "돌머리망치" : "나무검") : item.type === "armor" ? armorNames[item.base] :
-    (item.base ? names[item.base - 1] : "순철") + " " + (swordNames[swordFamily(item)] || weaponProfile(item).name);
+    (item.base ? names[item.base - 1] : "순철") + " " + (weaponNames[weaponFamily(item)] || weaponProfile(item).name);
   // Keep the older powers for deployment income and for fights already in progress.
   function attack(item, level = item.level, legacy = false, balanced = true) {
     if (item.boundAttack != null) return item.boundAttack;
@@ -737,7 +741,7 @@ const BladeRules = (() => {
     modDefs,
     state,
     current,
-    swordFamily,
+    swordFamily, weaponFamily, weaponFamilyName:key=>weaponNames[key],
     name,
     attack,
     area,

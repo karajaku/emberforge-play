@@ -166,13 +166,21 @@ const HuntingMapView = (() => {
     if(item.type==='gear'&&outfitKinds.has(key))return OutfitView.art(key);
     const weapon=String(key).match(/^(?:assets\/hunt\/fp-)?(blade(?:[123]|-(?:axe|mace|dagger|sword))?|cuirass)(?:\.webp)?$/);
     const sprite=weapon?weapon[1].replace('blade-sword','blade'):item.type==='armor'?'cuirass':item.type==='weapon'?'blade':null;
-    // Keep old receipts intact. Resolve a sword only when its recorded item and
+    // Keep old receipts intact. Resolve a weapon only when its recorded item and
     // name agree; the owned copy may since have been equipped, sold, or enhanced.
-    if(item.type==='weapon' && item.itemId && weapon && /^blade[123]?$/.test(sprite)){
-      const sword={id:item.itemId,weaponKind:'sword',base:item.base};
+    // A legacy kill can announce a new drop without an item ID. Only use the
+    // named variant if the kind and the title agree; a generic receipt stays generic.
+    if(item.type==='gear' && weapon && sprite.startsWith('blade-')){
+      const kind=sprite.slice(6),title=Game.blades.weaponFamilyName(kind);
+      const art=title && item.name?.endsWith(' '+title) && SwordArt.get(kind+'-1');
+      if(art)return BladeView.swordPortrait(art);
+    }
+    if(item.type==='weapon' && item.itemId && weapon && sprite.startsWith('blade')){
+      const weaponKind=sprite.split('-')[1] || 'sword';
+      const original={id:item.itemId,weaponKind,base:item.base};
       const stage=Number(sprite.slice(5))||0;
-      const art=SwordArt.get(SwordArt.sprite(sword,stage));
-      if(art && item.name?.endsWith(Game.blades.name(sword)))return BladeView.swordPortrait(art);
+      const art=SwordArt.get(SwordArt.sprite(original,stage));
+      if(art && item.name?.endsWith(Game.blades.name(original)))return BladeView.swordPortrait(art);
     }
     if(sprite)return '<span class="gear-portrait" aria-hidden="true" style="background-image:url(assets/'+sprite+'-sheet.png)"></span>';
     const cell=materialCells[key]||materialCells[item.type];
@@ -1521,12 +1529,13 @@ const HuntingMapView = (() => {
     // flattening the head; the point still meets the exact resolved enemy.
     const depth=vertical&&!miss?Math.max(.94,Math.min(nominal,distance/length)):
       sword?(miss?nominal:Math.max(nominal,Math.min(nominal+.14,distance/length))):Math.max(.88,distance/length);
-    const reach=sword?depth:Math.min(nominal,depth*1.5);
+    // Vertical masters keep the head and the shaft at one scale throughout the swing.
+    const reach=vertical||sword?depth:Math.min(nominal,depth*1.5);
     const extension=sword&&(!vertical||miss)?1:depth*length/Math.max(1,distance);
     const dx=cx-vx*extension-gx,dy=cy-vy*extension-gy,angle=direction+(miss?22:0);
     const pose=(x,y,deg,wide,along=wide)=>{
       let transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) rotate('+deg.toFixed(1)+'deg)';
-      if(sword || wide===along)return transform+' scale('+wide.toFixed(3)+')';
+      if(vertical || sword || wide===along)return transform+' scale('+wide.toFixed(3)+')';
       return transform+' rotate('+bladeAngle.toFixed(3)+'deg) scale('+along.toFixed(3)+','+wide.toFixed(3)+') rotate('+(-bladeAngle).toFixed(3)+'deg)';
     };
     const [drawX,drawY,drawAngle,drawScale]=stroke.draw,[passX,passY,turn]=stroke.pass;

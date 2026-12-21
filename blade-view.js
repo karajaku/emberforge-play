@@ -59,7 +59,24 @@ const BladeView = (() => {
   const radians = degrees => degrees * Math.PI / 180;
   const angle = radians(-12);
   const cx = 192, cy = 216;
+  // WA11. [pivot offset from canvas centre at −12°, metal point on the upright art].
+  // The hammer strikes inside the axe edge, mace flange or dagger blade, away from the grip.
+  const forgeMetal = {
+    "axe-1": [43,115,136,43], "axe-7": [53,116,131,37],
+    "axe-13": [61,115,138,46], "axe-20": [73,109,126,66],
+    "mace-1": [30,116,144,68], "mace-7": [33,115,144,82],
+    "mace-13": [41,116,144,78], "mace-20": [47,116,144,101],
+    "dagger-1": [12,125,144,128], "dagger-7": [3,113,144,134],
+    "dagger-13": [2,93,144,126], "dagger-20": [4,114,144,130],
+  };
   function swordSheet(art) {
+    const part = forgeMetal[art.id];
+    if (part) {
+      const [dx, dy, u, v] = part, [gx, gy] = art.grip;
+      const x = (cx + dx + (u - gx) * Math.cos(angle) - (v - gy) * Math.sin(angle)) / 3;
+      const y = (cy + dy + (u - gx) * Math.sin(angle) + (v - gy) * Math.cos(angle)) / 3;
+      return [[26, 8, 102, 136], [x, y, x], art.id.startsWith("dagger-") ? "blade" : "head"];
+    }
     // Strike the centre line two thirds down from the point. The hammer must not slide off a narrow rapier.
     const dy = art.tip[1] + art.height * .66 - art.size[1] / 2;
     const x = (cx - dy * Math.sin(angle)) / 3, y = (cy + dy * Math.cos(angle)) / 3;
@@ -76,7 +93,8 @@ const BladeView = (() => {
   }
   function drawSword(canvas, art, frame) {
     const image = swordImage(art);
-    if (!image.naturalWidth) return;
+    // A streamed PNG exposes its dimensions before it can be drawn. Do not cache a blank idle frame.
+    if (!image.complete || !image.naturalWidth) return;
     if (canvas.width !== 2 * cx || canvas.height !== 2 * cy) {
       canvas.width = 2 * cx;
       canvas.height = 2 * cy;
@@ -90,7 +108,9 @@ const BladeView = (() => {
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.save();
-    ctx.translate(cx - dy * Math.sin(angle), cy + dy * Math.cos(angle) + bob);
+    const part = forgeMetal[art.id];
+    if (part) ctx.translate(cx + part[0], cy + part[1] + bob);
+    else ctx.translate(cx - dy * Math.sin(angle), cy + dy * Math.cos(angle) + bob);
     ctx.rotate(angle + radians(recoil));
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(image, -gx, -gy);

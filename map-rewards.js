@@ -55,8 +55,8 @@ const MapRewards = (() => {
       if (id[0] === "a") preview.type = "armor";
       else {
         preview.weaponKind = item.weaponKind || "sword";
-        // The copy gets the next rack number, which also determines its sword appearance.
-        if (preview.weaponKind === "sword") preview.id = "b" + (store[sequence] + 1);
+        // Resolve the same appearance and name before and after accepting the copy.
+        preview.id = "b" + (store[sequence] + 1);
       }
     }
     return {store, items, sequence, capacity, preview};
@@ -95,10 +95,10 @@ const MapRewards = (() => {
   const charmWeights = p => [p["charm.kindWeights"].spirit, p["charm.kindWeights"].smith, p["charm.kindWeights"].god];
   const emberChance = (p, tier) => p["clear.ember"][tier % 5 === 0 ? "fifth" : "normal"];
 
-  // Keep the original generic sword names on receipts sealed with the older drop tables.
+  // Keep the generic weapon names on receipts sealed with the older drop tables.
   function receiptName(item, type, run) {
     if (type === "outfit") return outfit.name(item);
-    return blades.name(run && (run.drops ?? 1) < 3 && blades.swordFamily(item) ? {...item, id:null} : item);
+    return blades.name(run && (run.drops ?? 1) < 3 && blades.weaponFamily(item) ? {...item, id:null} : item);
   }
   function describe(item, type, run) {
     const result={type,grade:item.grade,rarity:blades.itemRarity(item).key,
