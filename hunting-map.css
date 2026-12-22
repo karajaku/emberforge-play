@@ -420,8 +420,27 @@ body[data-motion=on] .hunt-map[data-playing=true] :is([data-kind=tree],[data-kin
   transform-origin:calc(100% * var(--sword-gx)) calc(100% * var(--sword-gy));
   pointer-events:none;
 }
+/* WA15 · 소매가 화면 끝까지 이어지도록 하되 가방과 회복약은 전경보다 앞에 둔다. */
+.ui-game #screen > .hunt-map:has(.hm-weapon[data-gauntlet]) {overflow-clip-margin:14px}
+.hm-foreground:has(> .hm-weapon[data-gauntlet]) {clip-path:none}
+.hm-weapon[data-gauntlet] {overflow:visible}
+.hm-weapon[data-gauntlet] > img {
+  position:absolute;display:block;pointer-events:none;max-width:none;image-rendering:pixelated;
+}
+.hm-weapon[data-gauntlet] > [data-part="sword"] {inset:0;width:100%;height:100%}
+/* 288×400 무기의 개별 축에 두 손 그림의 (64,64)를 맞춘다. 그림에 포함된 대기각만 상쇄한다. */
+.hm-weapon[data-gauntlet] > :is([data-part="back"],[data-part="front"]) {
+  --hand-w:224;--hand-h:224;
+  width:calc(100% * var(--hand-w) / 288);
+  height:calc(100% * var(--hand-h) / 400);
+  left:calc(100% * (var(--sword-gx) - 64 / 288));
+  top:calc(100% * (var(--sword-gy) - 64 / 400));
+  transform-origin:calc(100% * 64 / var(--hand-w)) calc(100% * 64 / var(--hand-h));
+  transform:rotate(11deg);
+}
+.hm-weapon[data-gauntlet] > [data-part="back"] {--hand-w:384;--hand-h:256}
 /* 가는 은강 날은 화면 한 칸에 여러 원화 열이 들어가므로 축소할 때 반사선을 보존한다. */
-.hm-weapon[data-vertical-sword="rapier-1"] {
+.hm-weapon[data-vertical-sword="rapier-1"] > [data-part="sword"] {
   image-rendering:auto;
   filter:brightness(1.28) drop-shadow(0 1px 0 #09132f);
 }

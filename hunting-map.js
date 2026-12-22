@@ -215,7 +215,13 @@ const HuntingMap = (() => {
     const rev=running ? runDrops(run) : latest, params=drops.revision(rev);
     // A challenge opened from an active field pack is a new expedition with the latest boss rule.
     const bossParams=running && isStageBoss(run) ? params : drops.revision(latest);
-    return {...preview(tier,rev),gradeShare:drops.gradeShare(params,tier),bossRareFloor:bossParams["stage.bossRareFloor"]};
+    const plan=preview(tier,rev);
+    const detail={...plan,gradeShare:drops.gradeShare(params,tier),bossRareFloor:bossParams["stage.bossRareFloor"]};
+    if (hasGearBonus(params)) {
+      const share=running && isField(run) ? gearShare(run) : (balanceOf().stage(revisionFor(stageVersion),tier)?.gearFactor ?? 1);
+      detail.fieldGear=Object.fromEntries(grades.slice(0,4).map(g=>[g,drops.fieldGear(params,plan.odds[g],g,share)]));
+    }
+    return detail;
   }
   function randomAt(seed,index,salt) {
     let n=(seed ^ Math.imul(index+1,0x9e3779b9) ^ Math.imul(salt,0x27d4eb2d))>>>0;
@@ -279,6 +285,30 @@ const HuntingMap = (() => {
     const params=drops.revision(rev), odds=preview(tier,rev).odds[grade], p=probability*100/share;
     if (p>=odds.gear) return null;
     return {rarity:drops.pickRarity(params,odds,p),type:drops.pickType(params,typeRoll)};
+  }
+  // Data validation allows at most +2400%, so a 100% base chance can award 25 pieces.
+  const maxGearPerKill=25;
+  const hasGearBonus = p => Object.values(p["monster.gradeGearQuantity"]).some(Boolean) ||
+    Object.values(p["monster.gradeGearRarity"]).some(Boolean);
+  function killGear(run,id,grade) {
+    if (run.firstJourney) return [];
+    if (isStageBoss(run)) return run.first===1 ? [stageBossGear(run)].filter(Boolean) : [];
+    const share=gearShare(run), rev=runDrops(run), roll=salt=>randomAt(run.seed,id,salt);
+    const params=drops.revision(rev);
+    if (run.version>=stageVersion && isField(run) &&
+        (params["monster.gradeGearQuantity"][grade] || params["monster.gradeGearRarity"][grade])) {
+      const gear=drops.fieldGear(params,preview(run.tier,rev).odds[grade],grade,share);
+      const whole=Math.floor(gear.expected);
+      const count=whole+Number(roll(11)<gear.expected-whole);
+      return Array.from({length:count},(_,i)=>{
+        // Slots 128–177 are reserved for the rarity and type of each piece from this kill.
+        const value=roll(128+i*2);
+        const rarity=value<gear.unique?"unique":value<gear.rarePlus?"rare":value<gear.magicOrBetter?"magic":"normal";
+        return {rarity,type:drops.pickType(params,roll(129+i*2))};
+      });
+    }
+    const item=rollGear(run.tier,grade,roll(11),roll(12),share,rev);
+    return item ? [item] : [];
   }
   // BC1 §5.5 (v3.1): the stage boss's first win always leaves one boss-grade piece. The dice of whether it drops is gone (the
   // same roll, scaled into the gear part of the odds), the dice of its rarity and its kind stay as they are.
@@ -902,12 +932,11 @@ const HuntingMap = (() => {
     const levelBefore=run.version>=levelVersion ? levelOf(run).level : 0;
     // Settle the entire captured formation before advancing or spawning replacements.
     for(const unit of dead) {
-      // Version 13: a pack's gear odds carry the sealed share; the stage boss rolls once, on its first win only.
-      const gear=run.firstJourney || (isStageBoss(run) && run.first!==1) ? null : isStageBoss(run) ? stageBossGear(run) :
-        rollGear(run.tier,unit.grade,randomAt(run.seed,unit.id,11),randomAt(run.seed,unit.id,12),gearShare(run),runDrops(run));
+      const gear=killGear(run,unit.id,unit.grade);
       const death=run.hits.findLast(h=>h.side==='player' && h.enemyId===unit.id && h.defeated);
-      if(death)Object.assign(death,{enemyKind:unit.kind,enemyGrade:unit.grade,lootIndex:gear?run.loot.length:null});
-      if(gear && !run.firstJourney) run.loot.push(gear);
+      if(death)Object.assign(death,{enemyKind:unit.kind,enemyGrade:unit.grade,
+        lootIndex:gear.length?run.loot.length:null,...(gear.length>1?{lootCount:gear.length}:{})});
+      if(gear.length) run.loot.push(...gear);
       if(run.version>=2) run.defeatedIds.push(unit.id);
       if(unit.grade==="boss") {
         run.bossWins++;
@@ -1116,7 +1145,7 @@ const HuntingMap = (() => {
         (!hasUnits(r)&&(r.healCarry!==undefined||r.counterCharges!==undefined||r.balance!==undefined))||!int(r.maxHp,1)||!int(r.hp,0,r.maxHp)||!int(r.kills,0,60)||!int(r.bossWins,0,3)||
         !int(r.nextPlayerAt,0)||!obj(r.skillReady)||!int(r.skillReady.heavyStrike,0)||!int(r.skillReady.counter,0)||
         !int(r.momentum,0,2)||typeof r.counter!=="boolean"||typeof r.fortified!=="boolean"||
-        !int(r.supplies,0,1)||!int(r.chests,0,1)||!Array.isArray(r.loot)||r.loot.length>r.kills+r.bossWins||
+        !int(r.supplies,0,1)||!int(r.chests,0,1)||!Array.isArray(r.loot)||r.loot.length>20*maxGearPerKill||
         !r.loot.every(l=>obj(l)&&types.includes(l.type)&&rarities.includes(l.rarity))||
         !Array.isArray(r.enemies)||r.enemies.length>8||!Array.isArray(r.hits)||r.hits.length>20) return false;
     if (r.openingRevision !== undefined && (r.openingRevision !== 1 || !hasQuickOpening(r))) return false;
@@ -1170,6 +1199,8 @@ const HuntingMap = (() => {
     // GD1 R2·R3: the sealed drop revision — an integer the game knows, on a version 13 map that is not the first journey's only
     // (a newer revision than the game knows is a future save, save-store.js). A map without the mark reads revision 1.
     if (r.drops!==undefined && (!staged || r.firstJourney!==undefined || !int(r.drops,1,drops.latest()))) return false;
+    const lootPerKill=staged && isField(r) && !r.firstJourney && hasGearBonus(drops.forRun(r)) ? maxGearPerKill : 1;
+    if (r.loot.length>r.kills*lootPerKill+r.bossWins) return false;
     if (!validRoster(r.rosterRevision,r.tier,r.version,r.stage,r.firstJourney)) return false;
     if (r.bankPoints!==undefined && (r.bankPoints!==1 || !r.firstJourney || r.version!==pointsVersion || r.enemies.length>1)) return false;
     if (r.practice!==undefined && (r.practice!==1 || !journey.craft.cards.includes(r.lesson))) return false;
@@ -1304,10 +1335,10 @@ const HuntingMap = (() => {
     if (r.firstJourney==="field") return r.loot.length===0;
     let cursor=0;
     function checkDrop(id,grade) {
-      const item=rollGear(r.tier,grade,randomAt(r.seed,id,11),randomAt(r.seed,id,12),gearShare(r),runDrops(r));
-      if(!item) return true;
-      const saved=r.loot[cursor++];
-      return saved?.type===item.type && saved.rarity===item.rarity;
+      return killGear(r,id,grade).every(item=>{
+        const saved=r.loot[cursor++];
+        return saved?.type===item.type && saved.rarity===item.rarity;
+      });
     }
     if(recordedIds){
       for(const id of r.defeatedIds) if(!checkDrop(id,id>60?"boss":fieldGrade(r,id))) return false;

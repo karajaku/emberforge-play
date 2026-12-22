@@ -2418,8 +2418,15 @@ const HuntingMapView = (() => {
       '<p class="hm-stage-effects" data-none>효과 없음</p>';
     // A pack's gear odds carry the stage's sealed share (hunting-map.js gearShare); the boss leaves one piece on its first win.
     const share=Game.mapEquations.stage(rev,pick)?.gearFactor ?? 1,f=n=>Number((n*share).toPrecision(2))+'%';
+    const fieldGearOdds=(id,key,legacy)=>{
+      const gear=p.fieldGear?.[id];
+      if(!gear?.boosted)return f(legacy);
+      const chance=DropTables.atLeastOne(gear.expected,gear[key]);
+      const shown=Number((chance*100).toPrecision(2));
+      return shown===100 && chance<1?'99% 초과':shown+'%';
+    };
     const more=stageMore?'<div class="hm-stage-more" id="hm-stage-more"><p>처치당 장비 획득 확률</p><ul>'+
-      ['normal','magic','rare','unique'].map(id=>'<li>'+html(grades[id] || id)+' · 등장 '+p.gradeShare[id]/100+'% · 희귀 이상 '+f(p.displayOdds[id].rarePlus)+' · 유니크 '+f(p.odds[id].unique)+'</li>').join('')+
+      ['normal','magic','rare','unique'].map(id=>'<li>'+html(grades[id] || id)+' · 등장 '+p.gradeShare[id]/100+'% · 희귀 이상 '+fieldGearOdds(id,'displayRarePlus',p.displayOdds[id].rarePlus)+' · 유니크 '+fieldGearOdds(id,'unique',p.odds[id].unique)+'</li>').join('')+
       '<li>보스 · 처음 이길 때 '+(p.bossRareFloor?'레어 이상 ':'')+'장비 1개</li></ul><p data-map-gold-rule>골드는 처치 즉시 받습니다. 스테이지 보스는 처음 이길 때 골드를 더 줍니다.</p></div>':'';
     const cells=[];
     for(let i=1;i<=top;i++){
@@ -2597,7 +2604,10 @@ const HuntingMapView = (() => {
     const weapon=bare?bareHand():
       original.firstJourneyEmpty?'':art==="wood-sword"?'<span'+hand+'>'+woodArt()+'</span>':
       art==="stone-hammer"?'<span'+hand+'><img alt="" src="'+BladeView.firstArt(art)+'"></span>':
-      vertical?'<img'+hand+' data-vertical-sword="'+vertical.id+'" alt="" src="'+vertical.src+'">':
+      vertical?'<span'+hand+' data-vertical-sword="'+vertical.id+'" data-gauntlet>'+
+        '<img data-part="back" alt="" src="assets/swords/gauntlet-back.png">'+
+        '<img data-part="sword" alt="" src="'+vertical.src+'">'+
+        '<img data-part="front" alt="" src="assets/swords/gauntlet-front.png"></span>':
       '<img'+hand+' alt="" src="'+HuntFP.art(art)+'">';
     return '<div class="hm-pack"'+(formed?' data-formation="'+r.version+'"':'')+'>'+mobs+'</div>'+
       '<div class="hm-foreground" aria-hidden="true">'+weapon+'</div><div class="hm-fx" aria-hidden="true"></div><div class="hm-outgoing'+(formed?' hm-cell-hits':'')+'" data-map-signals="enemy"></div>';

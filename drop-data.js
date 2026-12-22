@@ -41,7 +41,7 @@ const DropData = /*JSON*/{
    "name": "등급별 체력",
    "unit": "배",
    "meaning": "일반 몬스터의 체력을 1로 본 배율. 새 묶음부터 적용. 개정판 1로 들어간 판은 이 값을 읽지 않고 옛 식으로 계산한다. 허용 범위 안이라도 패배율이 안전하다는 뜻은 아니다.",
-   "basis": "docs/monster-grade-power/plan.md (임시). 디아블로 2 확장판의 챔피언 체력 2~3배·피해 1.66~1.9배·경험치 3배, 유니크 체력 2~4배·경험치 5배(팬 위키)를 참고. 정상 진행 영웅의 패배율 0.1% 이하에서 고른 값",
+   "basis": "docs/monster-grade-power/plan.md (임시). 디아블로 2 확장판의 챔피언 체력 2~3배·피해 1.66~1.9배·경험치 3배, 유니크 체력 2~4배·경험치 5배(팬 위키)를 참고. 정상 진행 영웅의 패배율 0.1% 이하에서 고른 값 실판 PoE2 실험 허용 범위: docs/monster-grade-power/poe2-trial.md.",
    "shape": "byKey",
    "parts": [
     "normal",
@@ -51,7 +51,7 @@ const DropData = /*JSON*/{
    ],
    "range": [
     1,
-    5
+    29
    ],
    "integer": false,
    "decimals": 2,
@@ -64,8 +64,8 @@ const DropData = /*JSON*/{
    "group": "tune",
    "name": "등급별 공격",
    "unit": "배",
-   "meaning": "일반 몬스터의 공격을 1로 본 배율(기술 포함). 새 묶음부터 적용. 개정판 1로 들어간 판은 이 값을 읽지 않고 옛 식으로 계산한다. 허용 범위 안이라도 패배율이 안전하다는 뜻은 아니다.",
-   "basis": "docs/monster-grade-power/plan.md (임시). 디아블로 2 확장판의 챔피언 체력 2~3배·피해 1.66~1.9배·경험치 3배, 유니크 체력 2~4배·경험치 5배(팬 위키)를 참고. 피할 수 없는 자동 전투라 낮춘 값",
+   "meaning": "일반 몬스터의 공격을 1로 본 배율(기술 포함). 새 묶음부터 적용. 개정판 1로 들어간 판은 이 값을 읽지 않고 옛 식으로 계산한다. 허용 범위 안이라도 패배율이 안전하다는 뜻은 아니다. 등급이 높아도 공격 배율을 낮출 수 있습니다.",
+   "basis": "docs/monster-grade-power/plan.md (임시). 디아블로 2 확장판의 챔피언 체력 2~3배·피해 1.66~1.9배·경험치 3배, 유니크 체력 2~4배·경험치 5배(팬 위키)를 참고. 피할 수 없는 자동 전투라 낮춘 값 실판 PoE2 실험 허용 범위: docs/monster-grade-power/poe2-trial.md.",
    "shape": "byKey",
    "parts": [
     "normal",
@@ -74,7 +74,7 @@ const DropData = /*JSON*/{
     "unique"
    ],
    "range": [
-    1,
+    0.65,
     2
    ],
    "integer": false,
@@ -130,6 +130,56 @@ const DropData = /*JSON*/{
    "decimals": 2,
    "used": [
     "hunting-map.js fieldXp"
+   ]
+  },
+  {
+   "key": "monster.gradeGearQuantity",
+   "group": "tune",
+   "name": "장비 드랍 수량 보정",
+   "unit": "%",
+   "meaning": "기존 장비 기대 개수에 1 + 이 값 ÷ 100을 곱합니다. 정수 개수를 먼저 지급하고 소수 부분은 한 번 굴립니다.",
+   "basis": "PoE2 등급별 수치와 잿불 대장간의 변환식: docs/monster-grade-power/poe2-trial.md.",
+   "shape": "byKey",
+   "parts": [
+    "normal",
+    "magic",
+    "rare",
+    "unique"
+   ],
+   "range": [
+    0,
+    2400
+   ],
+   "integer": true,
+   "decimals": 0,
+   "used": [
+    "drop-tables.js fieldGear",
+    "hunting-map.js killGear"
+   ]
+  },
+  {
+   "key": "monster.gradeGearRarity",
+   "group": "tune",
+   "name": "장비 드랍 희귀도 보정",
+   "unit": "%",
+   "meaning": "일반 이외의 장비 등급 가중치에 1 + 이 값 ÷ 100을 곱하고 합계 100%로 환산합니다.",
+   "basis": "PoE2 등급별 수치와 잿불 대장간의 변환식: docs/monster-grade-power/poe2-trial.md.",
+   "shape": "byKey",
+   "parts": [
+    "normal",
+    "magic",
+    "rare",
+    "unique"
+   ],
+   "range": [
+    0,
+    1500
+   ],
+   "integer": true,
+   "decimals": 0,
+   "used": [
+    "drop-tables.js fieldGear",
+    "hunting-map.js killGear"
    ]
   },
   {
@@ -986,7 +1036,19 @@ const DropData = /*JSON*/{
      "rare": 800,
      "unique": 200
     },
-    "stage.bossRareFloor": 0
+    "stage.bossRareFloor": 0,
+    "monster.gradeGearQuantity": {
+     "normal": 0,
+     "magic": 0,
+     "rare": 0,
+     "unique": 0
+    },
+    "monster.gradeGearRarity": {
+     "normal": 0,
+     "magic": 0,
+     "rare": 0,
+     "unique": 0
+    }
    }
   },
   {
@@ -1142,7 +1204,19 @@ const DropData = /*JSON*/{
      "rare": 800,
      "unique": 200
     },
-    "stage.bossRareFloor": 0
+    "stage.bossRareFloor": 0,
+    "monster.gradeGearQuantity": {
+     "normal": 0,
+     "magic": 0,
+     "rare": 0,
+     "unique": 0
+    },
+    "monster.gradeGearRarity": {
+     "normal": 0,
+     "magic": 0,
+     "rare": 0,
+     "unique": 0
+    }
    }
   },
   {
@@ -1298,7 +1372,19 @@ const DropData = /*JSON*/{
      "rare": 1000,
      "unique": 200
     },
-    "stage.bossRareFloor": 1
+    "stage.bossRareFloor": 1,
+    "monster.gradeGearQuantity": {
+     "normal": 0,
+     "magic": 0,
+     "rare": 0,
+     "unique": 0
+    },
+    "monster.gradeGearRarity": {
+     "normal": 0,
+     "magic": 0,
+     "rare": 0,
+     "unique": 0
+    }
    }
   }
  ]

@@ -270,7 +270,10 @@ const MapExpedition = (() => {
         ledger.paid += amount; s.gold += amount; ledger.paidIds.push(h.enemyId);
         items.push({type:"gold", rarity:"normal", name:"골드", count:amount, icon:"coins"});
       }
-      if (Number.isInteger(h.lootIndex)) items.push(pickups[h.lootIndex - run.pickups.length]);
+      if (Number.isInteger(h.lootIndex)) {
+        const offset = h.lootIndex - run.pickups.length;
+        items.push(...pickups.slice(offset, offset + (h.lootCount ?? 1)));
+      }
       if (field) {
         if (ledger.emberN && !ledger.emberPaid && ledger.paidIds.length === ledger.emberAt) {
           deps.ensureWallet(s).fit = 1;

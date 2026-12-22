@@ -79,10 +79,10 @@ const MapEquations = (() => {
       if (!p || p["field.nLate"] === undefined) return null;
       const key = JSON.stringify([p["field.nFirst"], p["field.nLate"], p["field.gearKills"], p["boss.firstShare"], p["ref.rampTier"], tier]);
       if (!stages.has(key)) {
-        const w = Math.min(1, (tier - 1) / (p["ref.rampTier"] - 1)), count = p["field.nLate"] + (p["field.nFirst"] - p["field.nLate"]) * (1 - w);
+        const {w, count, gearFactor} = data.stageField(p, tier);
         const parts = budgetParts(tier), budget = (60 * parts.regular + parts.bosses) * gold.calibration().findMultiplier, share = p["boss.firstShare"];
         stages.set(key, {tier, w, count, budget, regularPay: parts.regular, goldFactor: budget / (count * parts.regular),
-          killXp: heroLevel.fieldXp(tier, count), stageXp: heroLevel.stageXp(tier), gearFactor: p["field.gearKills"] / count,
+          killXp: heroLevel.fieldXp(tier, count), stageXp: heroLevel.stageXp(tier), gearFactor,
           share, bossGold: share * budget, bossXp: heroLevel.bossFirstXp(tier, share)});
       }
       return stages.get(key);

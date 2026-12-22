@@ -7,7 +7,7 @@
 const DropTables = (() => {
   const node = typeof module !== "undefined";
   // The keys the formulas read (format 1). The data's definitions must name exactly these.
-  const KEYS = Object.freeze(["monster.gradeShare", "monster.gradeHp", "monster.gradeAttack", "monster.gradeGold", "monster.gradeXp", "map.gear.chance", "map.gear.bossChance", "map.gear.rarePlus", "map.gear.unique",
+  const KEYS = Object.freeze(["monster.gradeShare", "monster.gradeHp", "monster.gradeAttack", "monster.gradeGold", "monster.gradeXp", "monster.gradeGearQuantity", "monster.gradeGearRarity", "map.gear.chance", "map.gear.bossChance", "map.gear.rarePlus", "map.gear.unique",
     "map.gear.riskRarePlus", "map.gear.riskUnique", "map.gear.riskMax", "map.gear.magicShare", "map.gear.typeWeights",
     "clear.ore", "clear.shards", "clear.seals", "clear.charm", "clear.fiber", "clear.ember", "charm.kindWeights", "ember.kindWeights",
     "baseGrade.rare", "baseGrade.epic", "baseGrade.legend", "baseGrade.bossBonus", "baseGrade.legacyItemPercent",
@@ -103,6 +103,7 @@ const DropTables = (() => {
     for (const key of GRADE_RATIOS) {
       const v = p[key], name = defs[key].name;
       if (v.normal !== 1) fail(name + ": 일반은 기준이라 1이어야 합니다(입력 " + fmt(v.normal) + ").");
+      if (key === "monster.gradeAttack") continue;
       for (const [low, high] of [["normal", "magic"], ["magic", "rare"], ["rare", "unique"]]) if (v[high] < v[low])
         fail(name + ": " + josa(PART_NAMES[high] + "(" + fmt(v[high]) + ")", "이/가") + " " + PART_NAMES[low] + "(" + fmt(v[low]) + ")보다 작을 수 없습니다.");
     }
@@ -210,6 +211,26 @@ const DropTables = (() => {
     return roll < odds.unique ? "unique" : roll < odds.rarePlus ? "rare" :
       roll < odds.rarePlus + (odds.gear - odds.rarePlus) * p["map.gear.magicShare"] ? "magic" : "normal";
   }
+  // A stage kill's equipment count and the conditional rarity of each awarded piece.
+  function fieldGear(p, odds, grade, share) {
+    const quantity = Number(p["monster.gradeGearQuantity"][grade]);
+    const rarity = Number(p["monster.gradeGearRarity"][grade]);
+    const base = Math.max(0, Math.min(1, odds.gear * share / 100));
+    const rare = Number(p["map.gear.rarePlus"][grade]) / 100;
+    const rarePlus = odds.gear ? odds.rarePlus / odds.gear : rare;
+    const unique = odds.gear ? odds.unique / odds.gear : 0;
+    const magic = (1 - rarePlus) * p["map.gear.magicShare"];
+    const higher = rarePlus + magic;
+    const factor = 1 + rarity / 100;
+    const scale = factor / (1 + higher * (factor - 1));
+    return {boosted: quantity > 0 || rarity > 0, expected: base * (1 + quantity / 100),
+      unique: unique * scale, rarePlus: rarePlus * scale, magicOrBetter: higher * scale,
+      displayRarePlus: (rarePlus + magic * threeLineMagicShare(p)) * scale};
+  }
+  function atLeastOne(expected, chance) {
+    const whole = Math.floor(expected);
+    return 1 - (1 - chance) ** whole * (1 - (expected - whole) * chance);
+  }
   // The grade of a regular: roll < thresholds[0] normal, < [1] magic, < [2] rare, otherwise unique (cumulative ÷ 10000).
   const gradeShare = (p, fieldTier) => fieldTier >= 6 ? p["stage.monsterGradeShare"] : p["monster.gradeShare"];
   function gradeThresholds(p, fieldTier) {
@@ -256,6 +277,21 @@ const DropTables = (() => {
   const legacy = () => revision(1);
   // A run's sealed revision (R2); a run without the mark reads revision 1 (R3).
   const forRun = run => revision(run?.drops ?? 1);
+  // An open board game can have missed several revisions. Preserve the exact rules (and cached
+  // parameter objects) of every revision that could already be sealed into a running map.
+  function acceptAppended(source) {
+    const previous = data;
+    if (previous && same(previous, source)) return latest();
+    if (previous && (!Array.isArray(source?.revisions) || source.revisions.length <= previous.revisions.length ||
+      !same(source?.definitions, previous.definitions) ||
+      !previous.revisions.every((entry, i) => same(entry, source.revisions[i]))))
+      fail("드랍 자료의 기존 개정판이나 정의가 달라졌습니다. 마지막으로 확인한 개정판을 유지합니다.");
+    const checked = install(source);
+    data = previous ? Object.freeze({...checked, definitions: previous.definitions,
+      revisions: Object.freeze([...previous.revisions, ...checked.revisions.slice(previous.revisions.length)])}) : checked;
+    error = null;
+    return latest();
+  }
   // The most any revision gave a value (the spoils cap, §4.3): a number, a part of a byKey value, or (clear.fiber) a stage.
   function maxOver(key, part) {
     if (error) fail(error);
@@ -275,6 +311,6 @@ const DropTables = (() => {
   }
 
   return Object.freeze({KEYS, validate, revision, revisionEntry, latest, legacy, forRun, maxOver, mapOdds, displayMapOdds, threeLineMagicShare, pickRarity, gradeShare, gradeThresholds, pickType,
-    baseGradeWeights, fiber, get error() { return error; }, get data() { if (error) fail(error); return data; }, testReplace});
+    baseGradeWeights, fiber, fieldGear, atLeastOne, acceptAppended, get error() { return error; }, get data() { if (error) fail(error); return data; }, testReplace});
 })();
 if (typeof module !== "undefined") module.exports = DropTables;

@@ -1,7 +1,7 @@
 "use strict";
 // BL1-1 (docs/balance-equations-design.md §1.6–§1.8, §2): the map balance parameters. The game and the local
 // balance page read this one file. A published revision is never edited: a balance change adds a revision,
-// and a map in progress finishes on the revision it entered with. Data only.
+// and a map in progress finishes on the revision it entered with.
 const MapBalance = (() => {
   const freeze = value => {
     if (value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); }
@@ -183,6 +183,12 @@ const MapBalance = (() => {
     if (patch) tuned.set(id, freeze({...r, params:{...r.params, ...patch}})); else tuned.delete(id);
   }
   const revision = id => tuned.get(id) || revisions.find(r => r.id === id) || null;
-  return {definitions, revisions, latest, newest, revision, tuneDraft};
+  // The regular-kill budget is shared by the stage rules and the board's drop preview.
+  function stageField(params, tier) {
+    const w = Math.min(1, (tier - 1) / (params["ref.rampTier"] - 1));
+    const count = params["field.nLate"] + (params["field.nFirst"] - params["field.nLate"]) * (1 - w);
+    return {w, count, gearFactor: params["field.gearKills"] / count};
+  }
+  return {definitions, revisions, latest, newest, revision, tuneDraft, stageField};
 })();
 if (typeof module !== "undefined") module.exports = MapBalance;
